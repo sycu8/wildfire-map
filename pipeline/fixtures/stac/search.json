@@ -1,0 +1,78 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "id": "S2A_before_clear",
+      "bbox": [107.8, 15.8, 108.8, 16.8],
+      "properties": {
+        "datetime": "2024-02-10T03:20:00Z",
+        "eo:cloud_cover": 4.5,
+        "platform": "sentinel-2a"
+      },
+      "assets": {
+        "visual": { "href": "https://example.invalid/visual-before.tif" },
+        "swir22": { "href": "https://example.invalid/swir-before.tif" },
+        "thumbnail": { "href": "https://example.invalid/thumb-before.jpg" }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S2B_before_closer_cloudier",
+      "bbox": [107.8, 15.8, 108.8, 16.8],
+      "properties": {
+        "datetime": "2024-02-20T03:20:00Z",
+        "eo:cloud_cover": 12,
+        "platform": "sentinel-2b"
+      },
+      "assets": {
+        "visual": { "href": "https://example.invalid/visual-before-cloud.tif" },
+        "swir16": { "href": "https://example.invalid/swir16-before.tif" },
+        "thumbnail": { "href": "https://example.invalid/thumb-before-cloud.jpg" }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S2A_before_too_cloudy",
+      "bbox": [107.8, 15.8, 108.8, 16.8],
+      "properties": {
+        "datetime": "2024-02-25T03:20:00Z",
+        "eo:cloud_cover": 80,
+        "platform": "sentinel-2a"
+      },
+      "assets": {
+        "visual": { "href": "https://example.invalid/cloudy.tif" }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S2B_after_clear",
+      "bbox": [107.8, 15.8, 108.8, 16.8],
+      "properties": {
+        "datetime": "2024-03-20T03:20:00Z",
+        "eo:cloud_cover": 8,
+        "platform": "sentinel-2b"
+      },
+      "assets": {
+        "visual": { "href": "https://example.invalid/visual-after.tif" },
+        "swir22": { "href": "https://example.invalid/swir-after.tif" },
+        "thumbnail": { "href": "https://example.invalid/thumb-after.jpg" }
+      }
+    },
+    {
+      "type": "Feature",
+      "id": "S2A_after_clearer_later",
+      "bbox": [107.8, 15.8, 108.8, 16.8],
+      "properties": {
+        "datetime": "2024-03-28T03:20:00Z",
+        "eo:cloud_cover": 3,
+        "platform": "sentinel-2a"
+      },
+      "assets": {
+        "visual": { "href": "https://example.invalid/visual-after-best.tif" },
+        "swir22": { "href": "https://example.invalid/swir-after-best.tif" },
+        "thumbnail": { "href": "https://example.invalid/thumb-after-best.jpg" }
+      }
+    }
+  ]
+}

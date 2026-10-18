@@ -2,6 +2,8 @@
 
 Clickable draft of the command-center look for a public 3D map of wildfires in Vietnam. The figures on the map are **sample data** (`Dữ liệu mẫu / Sample data`). This is not an official warning and it does not deploy anywhere.
 
+The data pipeline (NASA FIRMS, Canadian FWI, Sentinel-2 lookups, D1 migrations, R2 exports) lives in [`pipeline/`](pipeline/README.md). Its licence table is [`docs/LICENSES.md`](docs/LICENSES.md). This look prototype does not read that pipeline yet.
+
 ## Run
 
 ```bash
@@ -43,4 +45,4 @@ Do not ship the EOX tiles in a commercial product until that licence is cleared.
 
 Working in this draft: shell, VI/EN, both map modes, flatten, fly-to, burn scar, chevron paths, fire front, contour lines, timeline with area / spread rate / elevation charts locked to the playhead, Hoàng Sa and Trường Sa labels.
 
-Not wired, and labelled as such in the UI: FIRMS detections, real burn perimeters (dNBR / MCD64A1), Sentinel-2 before/after chips, weather observations, news links, the FWI grid, and an official boundary layer. Drones, aircraft, and crews are omitted on purpose.
+Not wired into this UI, and labelled as such on screen: FIRMS detections, real burn perimeters (dNBR / MCD64A1), Sentinel-2 before/after chips, weather observations, news links, the FWI grid, and an official boundary layer. The pipeline directory has the data side of several of those. Drones, aircraft, and crews are omitted on purpose.

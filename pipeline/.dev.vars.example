@@ -1,0 +1,10 @@
+# Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
+# Request a free key: https://firms.modaps.eosdis.nasa.gov/api/map_key/
+# Production: `npx wrangler secret put FIRMS_MAP_KEY` (creates a Worker version; needs approval).
+FIRMS_MAP_KEY=
+
+# Offline backfill only. Not a Worker secret. Leave empty to skip NOAA-20/21 archive downloads.
+# 1. Create an Earthdata Login: https://urs.earthdata.nasa.gov/
+# 2. Generate a token: https://urs.earthdata.nasa.gov/profile
+# 3. Request the FIRMS archive: https://firms.modaps.eosdis.nasa.gov/download/
+EARTHDATA_TOKEN=
