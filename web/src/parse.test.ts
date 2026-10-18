@@ -62,6 +62,9 @@ test("ranges are calendar days the API accepts", () => {
   const year = rangeFor("1y", now);
   const span = (Date.parse(`${year.to}T00:00:00Z`) - Date.parse(`${year.from}T00:00:00Z`)) / 86_400_000;
   assert.ok(span <= 366 && span >= 364);
+  const history = rangeFor("5y", now);
+  assert.equal(history.from, "2021-01-01");
+  assert.equal(history.to, "2026-10-18");
 });
 
 test("satellite view stops around zoom 10", () => {

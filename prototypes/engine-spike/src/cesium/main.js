@@ -18,7 +18,7 @@ import {
   Viewer,
   WebMercatorTilingScheme,
 } from "cesium";
-import { EOX_ATTRIBUTION, EOX_TILES, FLY, TERRAIN_ATTRIBUTION, VIEW } from "../constants.js";
+import { FLY, GIBS_ATTRIBUTION, GIBS_TILES, TERRAIN_ATTRIBUTION, VIEW } from "../constants.js";
 import { installMetrics, markReady, webglRenderer } from "../metrics.js";
 import { mountShell } from "../shell.js";
 import { buildPoints, loadFires, visibleUntil } from "../points.js";
@@ -29,7 +29,7 @@ Ion.defaultAccessToken = "";
 installMetrics("cesium");
 
 const credit = new Credit(
-  `${EOX_ATTRIBUTION}. ${TERRAIN_ATTRIBUTION}`,
+  `${GIBS_ATTRIBUTION} ${TERRAIN_ATTRIBUTION}`,
   true,
 );
 
@@ -44,7 +44,7 @@ const terrainProvider = new CustomHeightmapTerrainProvider({
 const viewer = new Viewer("map", {
   baseLayer: new ImageryLayer(
     new UrlTemplateImageryProvider({
-      url: EOX_TILES,
+      url: GIBS_TILES,
       credit,
       maximumLevel: 14,
     }),

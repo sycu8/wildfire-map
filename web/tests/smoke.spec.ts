@@ -430,6 +430,29 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
   await expect(tour).toBeHidden();
 });
 
+test("five year preset starts in 2021 and the disclaimer is on the map", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
+  await expect(page.getByTestId("about-link")).toHaveText(copy.vi.aboutLink);
+  await page.getByTestId("preset-5y").click();
+  await expect.poll(() => detectionUrl).toContain("from=2021-01-01");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
+});
+
+test("about page explains the map in both languages", async ({ page }) => {
+  await page.goto("/about");
+  await expect(page.getByTestId("about")).toBeVisible();
+  await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
+  await expect(page.getByTestId("about-sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.getByTestId("about-contact")).toContainText("không phải dịch vụ cảnh báo chính thức");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("about")).toContainText(copy.en.aboutWhat);
+  await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
+  await expect(page.getByTestId("home-link")).toHaveAttribute("href", "/");
+});
+
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockApi(page);

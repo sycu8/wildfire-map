@@ -96,7 +96,7 @@ export const STRINGS = {
     eventContained: "Mốc khống chế mẫu",
     elevNeedsIncident: "Chọn một sự cố để xem mặt cắt theo đầu lửa.",
     attribution:
-      "Ảnh: EOxCloudless (Copernicus Sentinel-2). Địa hình: AWS Terrain Tiles (SRTM / GMTED / ETOPO1).",
+      "Ảnh: NASA GIBS Blue Marble. Địa hình: AWS Terrain Tiles (SRTM / GMTED / ETOPO1).",
     loadingMap: "Đang tải địa hình…",
     frontPill: "Đầu lửa",
     ignitionPill: "Bắt đầu",
@@ -201,7 +201,7 @@ export const STRINGS = {
     eventContained: "Sample containment",
     elevNeedsIncident: "Select an incident to see the front's elevation trace.",
     attribution:
-      "Imagery: EOxCloudless (Copernicus Sentinel-2). Terrain: AWS Terrain Tiles (SRTM / GMTED / ETOPO1).",
+      "Imagery: NASA GIBS Blue Marble. Terrain: AWS Terrain Tiles (SRTM / GMTED / ETOPO1).",
     loadingMap: "Loading terrain…",
     frontPill: "Fire front",
     ignitionPill: "Start",

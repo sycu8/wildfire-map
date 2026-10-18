@@ -4,7 +4,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import { MapboxOverlay } from "@deck.gl/mapbox";
 import { PathLayer, PolygonLayer, ScatterplotLayer } from "@deck.gl/layers";
 import { TripsLayer } from "@deck.gl/geo-layers";
-import { EOX_ATTRIBUTION, EOX_TILES, FLY, TERRAIN_ATTRIBUTION, VIEW } from "../constants.js";
+import { FLY, GIBS_ATTRIBUTION, GIBS_TILES, TERRAIN_ATTRIBUTION, VIEW } from "../constants.js";
 import { installMetrics, markReady, webglRenderer } from "../metrics.js";
 import { mountShell } from "../shell.js";
 import { buildPoints, loadFires, visibleUntil } from "../points.js";
@@ -16,9 +16,9 @@ const style = {
   sources: {
     satellite: {
       type: "raster",
-      tiles: [EOX_TILES],
+      tiles: [GIBS_TILES],
       tileSize: 256,
-      attribution: `${EOX_ATTRIBUTION}. ${TERRAIN_ATTRIBUTION}`,
+      attribution: `${GIBS_ATTRIBUTION} ${TERRAIN_ATTRIBUTION}`,
       maxzoom: 14,
     },
     terrain: {

@@ -61,7 +61,10 @@ export type HeatBin = {
   frpMax: number | null;
 };
 
-export type Preset = "24h" | "7d" | "30d" | "1y";
+export type Preset = "24h" | "7d" | "30d" | "1y" | "5y";
+
+/** First day of the public FIRMS history this map offers. */
+export const HISTORY_FROM = "2021-01-01";
 
 /** `/api/heat` cell sizes, in degrees. `0.25` is the API default. */
 export const HEAT_CELLS = ["0.1", "0.25", "0.5"] as const;
@@ -248,7 +251,7 @@ export function parseMeta(body: unknown): Meta {
   return { sources, latestDetection: typeof latest === "string" ? latest : null };
 }
 
-function presetSpan(preset: Preset): number {
+function presetSpan(preset: Exclude<Preset, "5y">): number {
   if (preset === "24h") return 86_400_000;
   if (preset === "7d") return 7 * 86_400_000;
   if (preset === "30d") return 30 * 86_400_000;
@@ -261,12 +264,13 @@ function utcDay(ms: number): string {
 
 /** Calendar days for the detection and stats queries. `to` is an inclusive UTC day. */
 export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: string } {
-  const span = presetSpan(preset);
-  return { from: utcDay(now - span), to: utcDay(now) };
+  if (preset === "5y") return { from: HISTORY_FROM, to: utcDay(now) };
+  return { from: utcDay(now - presetSpan(preset)), to: utcDay(now) };
 }
 
 /** Cursor window in milliseconds. `toMs` is now, so the last day is not clipped at midnight. */
 export function rangeMillis(preset: Preset, now = Date.now()): { fromMs: number; toMs: number } {
+  if (preset === "5y") return { fromMs: Date.parse(`${HISTORY_FROM}T00:00:00Z`), toMs: now };
   return { fromMs: now - presetSpan(preset), toMs: now };
 }
 

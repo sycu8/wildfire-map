@@ -124,6 +124,32 @@ h1 {
   line-height: 1.4;
 }
 
+.disclaimer {
+  margin: 0;
+  padding: 0 14px 4px;
+  font-size: 13px;
+  line-height: 1.35;
+  color: var(--label);
+  background: #fff6eb;
+}
+
+.about {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 20px 16px 48px;
+}
+
+.about-bar {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin-bottom: 16px;
+}
+
+.about h1 { margin: 0 0 8px; font-size: 28px; }
+.about p, .about li { line-height: 1.5; }
+.about ul { padding-left: 18px; }
+
 .info {
   flex: none;
   min-width: 44px;
