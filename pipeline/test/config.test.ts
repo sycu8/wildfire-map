@@ -54,6 +54,8 @@ describe("wrangler config", () => {
     expect(loader).toContain('"--remote"');
     expect(loader).toContain("`--file=");
     expect(loader).toContain("REMOTE_BACKFILL_INGESTED_AT");
+    expect(loader).toMatch(/ingestedAt:\s*REMOTE_BACKFILL_INGESTED_AT/);
+    expect(loader).not.toMatch(/ingestedAt:\s*new Date\(/);
     expect(deploy).toContain("vn-wildfire-remote");
     expect(backfill).toContain("vn-wildfire-remote");
     expect(readFileSync(join(repo, "docs/deploy.md"), "utf8")).toContain("vn-wildfire-pipeline");

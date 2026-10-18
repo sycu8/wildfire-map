@@ -1,4 +1,5 @@
 import { assignProvinceCodes, type ProvinceIndex } from "./admin/provinces.ts";
+import { REMOTE_BACKFILL_INGESTED_AT } from "./backfill/remote.ts";
 import { CLUSTER } from "./config.ts";
 import { clusterDetections } from "./cluster/cluster.ts";
 import { dailyStats } from "./cluster/stats.ts";
@@ -55,7 +56,8 @@ export function buildBackfill(
     resetEvents?: boolean;
   } = {},
 ): { files: OutputFile[]; summary: BackfillSummary; detections: Detection[]; events: FireEvent[] } {
-  const ingestedAt = options.ingestedAt ?? new Date().toISOString();
+  // A clock stamp changes every chunk hash, so a second identical run never skips.
+  const ingestedAt = options.ingestedAt ?? REMOTE_BACKFILL_INGESTED_AT;
   const summary: BackfillSummary = { files: [], detections: 0, events: 0, skippedFiles: [] };
   const detections: Detection[] = [];
   const seen = new Set<string>();

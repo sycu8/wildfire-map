@@ -73,11 +73,11 @@ VALUES ('backfill', 'coverage', ${sqlString(started)}, ${sqlString(finished)}, $
  * Pull the JSON array out of wrangler d1 execute --json output.
  * Wrangler pretty-prints that array (`[\n  {`), so a search for `[{` misses it.
  */
-export function rowsFromWranglerJson(text: string): Record<string, string | null>[] {
+export function rowsFromWranglerJson(text: string): RecordedRun[] {
   const parsed = parseWranglerJsonArray(text);
   if (parsed == null) return [];
   if (!Array.isArray(parsed)) return [];
-  const rows: Record<string, string | null>[] = [];
+  const rows: RecordedRun[] = [];
   for (const item of parsed) {
     if (!item || typeof item !== "object") continue;
     const results = (item as { results?: unknown }).results;

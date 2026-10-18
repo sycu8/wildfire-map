@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildBackfill } from "../src/backfill.ts";
 import { REMOTE_BACKFILL_INGESTED_AT } from "../src/backfill/remote.ts";
 import { SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES } from "../src/config.ts";
@@ -114,5 +114,31 @@ describe("D1 SQL", () => {
     expect(once.files.some((file) => file.contents.includes(REMOTE_BACKFILL_INGESTED_AT))).toBe(true);
     expect(once.detections.every((row) => row.source === "VIIRS_SNPP_SP")).toBe(true);
     expect(once.detections.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the same chunk sha256 when ingestedAt falls back to the clock", async () => {
+    const text = readFixture("fixtures/firms/viirs-snpp_2024_Vietnam.csv");
+    const inputs = [{ name: "viirs-snpp_2024_Vietnam.csv", text }];
+    const digest = async (files: { contents: string }[]): Promise<string[]> => {
+      const hashes: string[] = [];
+      for (const file of files) {
+        const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(file.contents));
+        hashes.push([...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join(""));
+      }
+      return hashes;
+    };
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-10-18T00:00:00.000Z"));
+      const once = buildBackfill(inputs);
+      vi.setSystemTime(new Date("2026-10-18T00:00:01.000Z"));
+      const twice = buildBackfill(inputs);
+      expect(await digest(twice.files)).toEqual(await digest(once.files));
+      expect(once.files.some((file) => file.contents.includes(REMOTE_BACKFILL_INGESTED_AT))).toBe(true);
+      expect(once.files.some((file) => file.contents.includes("2026-10-18T00:00:00.000Z"))).toBe(false);
+      expect(once.files.some((file) => file.contents.includes("2026-10-18T00:00:01.000Z"))).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
