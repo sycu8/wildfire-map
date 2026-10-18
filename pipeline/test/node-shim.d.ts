@@ -9,6 +9,16 @@ declare module "node:fs" {
   export function mkdtempSync(prefix: string): string;
   export function readdirSync(path: string): string[];
   export function rmSync(path: string, options: { recursive: boolean; force: boolean }): void;
+  export function openSync(path: string, flags: string): number;
+  export function readSync(fd: number, buffer: Uint8Array, offset: number, length: number, position: number | null): number;
+  export function closeSync(fd: number): void;
+  export function unlinkSync(path: string): void;
+}
+
+declare module "node:crypto" {
+  export function createHash(algorithm: "sha256"): {
+    update(data: string): { digest(encoding: "hex"): string };
+  };
 }
 
 declare module "node:os" {
@@ -55,5 +65,6 @@ declare module "node:sqlite" {
       all(...args: unknown[]): Record<string, unknown>[];
       run(...args: unknown[]): void;
     };
+    close(): void;
   }
 }

@@ -288,7 +288,7 @@ describe("read API", () => {
     expect(fires.status).toBe(200);
     const firesText = await fires.text();
     expect(firesText).toContain("truong-sa");
-    expect(firesText).toContain('"as_of":"2026-10-18T00:00:00.000Z"');
+    expect(firesText).toContain('"as_of":"2025-12-31T00:00:00.000Z"');
     expect(firesText).toContain('"counts":"snapshot"');
 
     let assetFetches = 0;
@@ -306,6 +306,21 @@ describe("read API", () => {
     expect(unknown.headers.get("content-type")).toContain("application/json");
     expect(unknown.headers.get("content-type")).not.toContain("text/html");
     expect(await unknown.json()).toEqual({ error: "not_found" });
+
+    assetFetches = 0;
+    const bare = await handleRequest(new Request("https://chayrung.orangecloud.vn/data"), {
+      ...deps(),
+      assets: {
+        async fetch() {
+          assetFetches += 1;
+          return new Response("<html>spa</html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+        },
+      },
+    });
+    expect(assetFetches).toBe(0);
+    expect(bare.status).toBe(404);
+    expect(bare.headers.get("content-type")).toContain("application/json");
+    expect(await bare.json()).toEqual({ error: "not_found" });
   });
 });
 
