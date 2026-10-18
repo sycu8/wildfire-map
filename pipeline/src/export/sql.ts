@@ -403,9 +403,10 @@ DELETE FROM event_detections WHERE event_id NOT IN (SELECT id FROM fire_events_l
 DELETE FROM fire_events WHERE id NOT IN (SELECT id FROM fire_events_load);
 `
     : "";
-  return `-- Swap staged clusters into the live tables in one transaction.
+  return `-- Swap staged clusters into the live tables.
+-- wrangler d1 execute --file already applies this file atomically.
+-- Do not add BEGIN, COMMIT, or SAVEPOINT: D1 rejects them.
 -- Events that are not in this load are kept unless this file was built with resetEvents.
-BEGIN;
 INSERT INTO fire_events (${columns})
 SELECT ${columns} FROM fire_events_load
 WHERE 1
@@ -420,7 +421,6 @@ SELECT event_id, day, detection_count, max_frp, sum_frp, est_area_ha FROM event_
 ${wipe}DROP TABLE IF EXISTS event_daily_stats_load;
 DROP TABLE IF EXISTS event_detections_load;
 DROP TABLE IF EXISTS fire_events_load;
-COMMIT;
 `;
 }
 

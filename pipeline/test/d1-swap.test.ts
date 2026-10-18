@@ -1,0 +1,237 @@
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { buildBackfill, buildFwiHistory } from "../src/backfill.ts";
+import { annotateLandcover, landcoverSqlFiles } from "../src/worldcover/sql.ts";
+import { sampleClassLookup } from "../src/worldcover/sample.ts";
+import { fixturePath, readFixture } from "./helpers.ts";
+
+const FIRMS = [
+  "fixtures/firms/viirs-snpp_2024_Vietnam.csv",
+  "fixtures/firms/modis_2024_Vietnam.csv",
+  "fixtures/firms/viirs-noaa20_2024_Vietnam.csv",
+  "fixtures/firms/viirs-noaa21_2024_Vietnam.csv",
+];
+
+/** Statement-level transaction control. Comments and string literals are ignored. */
+function transactionControlStatements(sql: string): string[] {
+  const found: string[] = [];
+  let index = 0;
+  let atStatement = true;
+  while (index < sql.length) {
+    const char = sql[index];
+    if (atStatement && /\s/.test(char ?? "")) {
+      index += 1;
+      continue;
+    }
+    if (char === "-" && sql[index + 1] === "-") {
+      const newline = sql.indexOf("\n", index);
+      index = newline === -1 ? sql.length : newline + 1;
+      continue;
+    }
+    if (char === "/" && sql[index + 1] === "*") {
+      const end = sql.indexOf("*/", index + 2);
+      index = end === -1 ? sql.length : end + 2;
+      continue;
+    }
+    if (char === "'") {
+      index += 1;
+      while (index < sql.length) {
+        if (sql[index] === "'") {
+          if (sql[index + 1] === "'") {
+            index += 2;
+            continue;
+          }
+          index += 1;
+          break;
+        }
+        index += 1;
+      }
+      atStatement = false;
+      continue;
+    }
+    if (char === ";") {
+      atStatement = true;
+      index += 1;
+      continue;
+    }
+    if (atStatement) {
+      const match = /^(begin|commit|rollback|savepoint|release)\b/i.exec(sql.slice(index));
+      if (match?.[1]) {
+        found.push(match[1].toUpperCase());
+        index += match[1].length;
+        atStatement = false;
+        continue;
+      }
+      atStatement = false;
+    }
+    index += 1;
+  }
+  return found;
+}
+
+function firmsInputs(): { name: string; text: string }[] {
+  return FIRMS.map((name) => ({ name, text: readFixture(name) }));
+}
+
+function sqlBodies(): { label: string; contents: string }[] {
+  const bodies: { label: string; contents: string }[] = [];
+  const migrations = fixturePath("migrations");
+  for (const name of readdirSync(migrations).filter((item) => item.endsWith(".sql")).sort()) {
+    bodies.push({ label: `migrations/${name}`, contents: readFileSync(join(migrations, name), "utf8") });
+  }
+  for (const resetEvents of [false, true]) {
+    const built = buildBackfill(firmsInputs(), { ingestedAt: "2026-10-18T00:00:00.000Z", resetEvents });
+    for (const file of built.files) {
+      if (!file.relativePath.endsWith(".sql")) continue;
+      bodies.push({ label: `backfill resetEvents=${resetEvents} ${file.relativePath}`, contents: file.contents });
+    }
+  }
+  const labeled = buildBackfill(firmsInputs(), { ingestedAt: "2026-10-18T00:00:00.000Z" });
+  const samples = JSON.parse(readFixture("fixtures/worldcover/samples.json")) as {
+    samples: { lat: number; lon: number; class: number }[];
+  };
+  const annotation = annotateLandcover(labeled.detections, labeled.events, (lat, lon) =>
+    sampleClassLookup(lat, lon, samples.samples),
+  );
+  for (const file of landcoverSqlFiles(annotation)) {
+    if (!file.relativePath.endsWith(".sql")) continue;
+    bodies.push({ label: file.relativePath, contents: file.contents });
+  }
+  const fwi = buildFwiHistory(
+    [
+      {
+        date: "2024-04-01",
+        cells: [
+          {
+            cell_id: "c16.00_108.00",
+            lat: 16,
+            lon: 108,
+            date: "2024-04-01",
+            temp_c: 30,
+            rh_pct: 50,
+            wind_kmh: 10,
+            precip_mm: 0,
+          },
+        ],
+      },
+    ],
+    { updatedAt: "2026-10-18T00:00:00.000Z", kind: "era5" },
+  );
+  for (const file of fwi.files) {
+    if (!file.relativePath.endsWith(".sql")) continue;
+    bodies.push({ label: file.relativePath, contents: file.contents });
+  }
+  return bodies;
+}
+
+interface D1Result {
+  results: Record<string, unknown>[];
+  success: boolean;
+}
+
+function localD1(persistTo: string, input: { file?: string; command?: string }): D1Result[] {
+  const pipelineRoot = dirname(fixturePath("wrangler.jsonc"));
+  const wrangler = join(pipelineRoot, "node_modules", ".bin", "wrangler");
+  const args = ["d1", "execute", "vn_wildfire", "--local", "--persist-to", persistTo, "--json", "--yes"];
+  if (input.file) args.push("--file", input.file);
+  if (input.command) args.push("--command", input.command);
+  if (args.includes("--remote") || args.includes("--preview")) {
+    throw new Error("local D1 test must not target a remote database");
+  }
+  const env: Record<string, string | undefined> = { ...process.env, CI: "true", WRANGLER_SEND_METRICS: "false" };
+  for (const key of Object.keys(env)) {
+    if (/CLOUDFLARE|FIRMS|MAP_KEY|API_KEY|TOKEN|SECRET|CDSAPI/i.test(key)) delete env[key];
+  }
+  let stdout = "";
+  try {
+    stdout = execFileSync(wrangler, args, {
+      cwd: pipelineRoot,
+      env,
+      encoding: "utf8",
+      timeout: 60_000,
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+  } catch (error) {
+    const failed = error as { status?: number; stdout?: string; stderr?: string };
+    const detail = `${failed.stdout ?? ""}\n${failed.stderr ?? ""}`.trim();
+    throw new Error(`wrangler d1 execute --local failed (${failed.status ?? "?"}): ${detail.slice(0, 2_000)}`);
+  }
+  const parsed = JSON.parse(stdout) as D1Result[];
+  if (!Array.isArray(parsed) || parsed.some((row) => row.success !== true)) {
+    throw new Error(`local D1 execute returned a failure: ${stdout.slice(0, 2_000)}`);
+  }
+  return parsed;
+}
+
+describe("D1 SQL files", () => {
+  it("has no BEGIN, COMMIT, or SAVEPOINT in migrations or generated SQL", () => {
+    expect(transactionControlStatements("BEGIN;\nSELECT 1;\nCOMMIT;")).toEqual(["BEGIN", "COMMIT"]);
+    expect(transactionControlStatements("BEGIN TRANSACTION;\nCOMMIT TRANSACTION;")).toEqual(["BEGIN", "COMMIT"]);
+    expect(transactionControlStatements("-- BEGIN;\nSELECT 'COMMIT;';\nSAVEPOINT keep;")).toEqual(["SAVEPOINT"]);
+    const bodies = sqlBodies();
+    expect(bodies.length).toBeGreaterThan(3);
+    expect(bodies.some((file) => file.label.includes("events_swap.sql"))).toBe(true);
+    expect(bodies.some((file) => file.label.startsWith("migrations/"))).toBe(true);
+    expect(bodies.some((file) => file.label.includes("worldcover"))).toBe(true);
+    expect(bodies.some((file) => file.label.includes("fwi_"))).toBe(true);
+    for (const file of bodies) {
+      expect(transactionControlStatements(file.contents), file.label).toEqual([]);
+    }
+  });
+
+  it("swaps staged events into local D1 with wrangler d1 execute --local", () => {
+    const built = buildBackfill(firmsInputs(), { ingestedAt: "2026-10-18T00:00:00.000Z" });
+    const order = built.files.find((file) => file.relativePath === "sql/order.txt");
+    expect(order).toBeDefined();
+    const paths = order!.contents
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.endsWith(".sql"));
+    expect(paths).toContain("sql/events_swap.sql");
+    const swap = built.files.find((file) => file.relativePath === "sql/events_swap.sql");
+    expect(transactionControlStatements(swap?.contents ?? "")).toEqual([]);
+
+    const root = mkdtempSync(join(tmpdir(), "vn-wildfire-d1-"));
+    const persistTo = join(root, "state");
+    try {
+      const migrations = fixturePath("migrations");
+      for (const name of readdirSync(migrations).filter((item) => item.endsWith(".sql")).sort()) {
+        localD1(persistTo, { file: join(migrations, name) });
+      }
+      localD1(persistTo, {
+        command: `INSERT INTO fire_events (
+          id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+          detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
+        ) VALUES (
+          'cron-2026', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', 16, 108, 108, 16, 108, 16,
+          1, 1, 1, 1, '48', 1.5, 36, '2026-10-01T00:00:00Z'
+        )`,
+      });
+      for (const path of paths) {
+        const file = built.files.find((item) => item.relativePath === path);
+        expect(file, path).toBeDefined();
+        const absolute = join(root, path);
+        mkdirSync(dirname(absolute), { recursive: true });
+        writeFileSync(absolute, file!.contents);
+        localD1(persistTo, { file: absolute });
+      }
+      const queried = localD1(persistTo, {
+        command: `SELECT 'detections' AS k, COUNT(*) AS n FROM detections
+UNION ALL SELECT 'events', COUNT(*) FROM fire_events
+UNION ALL SELECT 'kept', COUNT(*) FROM fire_events WHERE id = 'cron-2026' AND province = '48'
+UNION ALL SELECT 'members', COUNT(*) FROM event_detections
+UNION ALL SELECT 'staging', COUNT(*) FROM sqlite_master
+  WHERE type = 'table' AND name IN ('fire_events_load', 'event_detections_load', 'event_daily_stats_load')`,
+      });
+      const counts = Object.fromEntries(
+        (queried[0]?.results ?? []).map((row) => [String(row.k), Number(row.n)]),
+      );
+      expect(counts).toEqual({ detections: 7, events: 5, kept: 1, members: 7, staging: 0 });
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  }, 120_000);
+});
