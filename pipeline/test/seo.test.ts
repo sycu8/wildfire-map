@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { closeSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -157,6 +157,10 @@ describe("server-rendered pages", () => {
     expect(html).toContain('property="og:title"');
     expect(html).toContain('property="og:url" content="https://firetrace.orangecloud.vn/"');
     expect(html).toContain('name="twitter:card" content="summary"');
+    expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og.png"');
+    expect(html).toContain("body.seo-page {");
+    expect(html).not.toMatch(/body \{/);
+    expect(html).not.toContain("tiles.openfreemap.org");
     expect(html).toContain(DISCLAIMER);
     expect(html).toContain('data-hydrate="map"');
     expect(html).not.toContain('class="seo-page"');
@@ -183,6 +187,23 @@ describe("server-rendered pages", () => {
     expect(haNoi).toContain("Thành phố Hà Nội");
     expect(haNoi).toContain("Ha Noi City");
     expect(haNoi).toContain("Nghị quyết 202/2025/QH15");
+    const home = await (await text("/")).text();
+    const about = await (await text("/about")).text();
+    const idOf = (html: string, type: string) => {
+      const graph = graphs(html) as { "@type"?: string; "@id"?: string }[];
+      return graph.find((node) => node["@type"] === type)?.["@id"];
+    };
+    expect(idOf(home, "Dataset")).toBe(`${CANONICAL_ORIGIN}/#dataset`);
+    expect(idOf(about, "Dataset")).toBe(`${CANONICAL_ORIGIN}/about#dataset`);
+    expect(idOf(haNoi, "Dataset")).toBe(`${CANONICAL_ORIGIN}/tinh/ha-noi#dataset`);
+    expect(idOf(home, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/#faq`);
+    expect(idOf(about, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/about#faq`);
+    expect(idOf(haNoi, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/tinh/ha-noi#faq`);
+    expect(home).toContain("Điểm nhiệt tại Việt Nam");
+    expect(about).toContain("Điểm nhiệt trên FireTrace");
+    expect(about).not.toContain("tại FireTrace");
+    expect(haNoi).toContain("Điểm nhiệt tại Thành phố Hà Nội");
+    expect(home).not.toContain("Điểm nhiệt tại Thành phố Hà Nội");
   });
 
   it("renders an article from the content directory shape", async () => {
@@ -197,6 +218,9 @@ describe("server-rendered pages", () => {
     expect(html).toContain(DISCLAIMER);
     expect(html).toContain('data-hydrate="page"');
     expect(html).toContain('property="og:type" content="article"');
+    expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og.png"');
+    expect(html).toContain(`"image":"${CANONICAL_ORIGIN}/og.png"`);
+    expect(html).not.toMatch(/og:image" content="[^"]*(eox|googleapis|esri|bing\.com|openfreemap)/i);
     expect(validateGraph(graphs(html), true)).toEqual([]);
     const sitemap = await handleSite(new Request(`${CANONICAL_ORIGIN}/sitemap.xml`), null, [sample]);
     expect(await sitemap.text()).toContain(`${CANONICAL_ORIGIN}/bai-viet/vi-du`);
@@ -220,6 +244,26 @@ describe("server-rendered pages", () => {
     expect(article.status).toBe(404);
     const bare = await text("/tinh");
     expect(bare.status).toBe(404);
+
+    let htmlFetches = 0;
+    const unknownHtml = await handleRequest(new Request(`${CANONICAL_ORIGIN}/khong-co.html`), {
+      ...emptyRead,
+      assets: {
+        async fetch() {
+          htmlFetches += 1;
+          return new Response(shell, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+        },
+      },
+    });
+    expect(htmlFetches).toBe(0);
+    expect(unknownHtml.status).toBe(404);
+    expect(unknownHtml.headers.get("X-Robots-Tag")).toBe("noindex");
+    const unknownHtmlBody = await unknownHtml.text();
+    expect(unknownHtmlBody).toContain("Không tìm thấy trang / Page not found");
+    expect(unknownHtmlBody).toContain("This address is not on FireTrace");
+    expect(unknownHtmlBody).toContain(DISCLAIMER);
+    expect(unknownHtmlBody).not.toContain("/assets/index-abc.js");
+    expect(unknownHtmlBody).not.toContain('rel="canonical"');
 
     let fetches = 0;
     const soft = await handleRequest(new Request(`${CANONICAL_ORIGIN}/khong-co-trang`), {
@@ -263,6 +307,9 @@ describe("server-rendered pages", () => {
     const index = await text("/index.html");
     expect(index.status).toBe(301);
     expect(index.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/`);
+    const oldHost = await handleRequest(new Request("https://chayrung.orangecloud.vn/index.html"), { ...emptyRead, assets });
+    expect(oldHost.status).toBe(301);
+    expect(oldHost.headers.get("Location")).toBe("https://chayrung.orangecloud.vn/");
   });
 
   it("rejects a dataset graph that omits the licence", () => {
@@ -341,5 +388,12 @@ Paragraph one.
     expect(html).not.toContain("<div id=\"app\"></div>");
     expect(html).not.toContain("chayrung");
     expect(html).not.toContain("fonts.googleapis.com");
+    expect(html).not.toContain("tiles.openfreemap.org");
+    expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og.png"');
+    const png = openSync(join(repoRoot, "web/public/og.png"), "r");
+    const header = new Uint8Array(8);
+    readSync(png, header, 0, 8, 0);
+    closeSync(png);
+    expect([...header]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   });
 });
