@@ -36,6 +36,7 @@ export type Stats = {
 };
 
 export type SourceLine = {
+  id: string;
   name: string;
   licence: string;
   attribution: string;
@@ -232,6 +233,7 @@ export function parseMeta(body: unknown): Meta {
       if (!item || typeof item !== "object") continue;
       const row = item as Record<string, unknown>;
       sources.push({
+        id: String(row.id ?? ""),
         name: String(row.name ?? row.title ?? ""),
         licence: String(row.licence ?? row.license ?? ""),
         attribution: String(row.attribution ?? ""),
@@ -317,6 +319,39 @@ function islandKind(item: { code: string; nameVi: string }): "hoang" | "truong" 
   if (code === "hoang-sa" || code === "hs" || /hoàng sa/i.test(item.nameVi)) return "hoang";
   if (code === "truong-sa" || code === "ts" || /trường sa/i.test(item.nameVi)) return "truong";
   return null;
+}
+
+const SATELLITE_NAMES: Record<string, string> = {
+  N: "Suomi NPP",
+  NPP: "Suomi NPP",
+  N20: "NOAA-20",
+  NOAA20: "NOAA-20",
+  "NOAA-20": "NOAA-20",
+  N21: "NOAA-21",
+  NOAA21: "NOAA-21",
+  "NOAA-21": "NOAA-21",
+  T: "Terra",
+  TERRA: "Terra",
+  A: "Aqua",
+  AQUA: "Aqua",
+};
+
+/** FIRMS satellite codes, as short names a reader can say. */
+export function plainSatellite(code: string): string {
+  const key = code.trim().toUpperCase();
+  return SATELLITE_NAMES[key] ?? code;
+}
+
+/** VIIRS n/l/h and MODIS percent, in plain words. */
+export function plainConfidence(raw: string, lang: "vi" | "en"): string {
+  const value = raw.trim().toLowerCase();
+  const words =
+    lang === "vi"
+      ? { n: "thường", nominal: "thường", l: "thấp", low: "thấp", h: "cao", high: "cao" }
+      : { n: "usual", nominal: "usual", l: "low", low: "low", h: "high", high: "high" };
+  if (value in words) return words[value as keyof typeof words];
+  if (/^\d+(\.\d+)?$/.test(value)) return `${value}%`;
+  return raw;
 }
 
 export function isIsland(item: { code: string; nameVi: string }): boolean {

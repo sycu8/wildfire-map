@@ -6,7 +6,8 @@ import { fileURLToPath } from "node:url";
 import { GIBS_ACKNOWLEDGEMENT, sentinelAttribution } from "./attribution.ts";
 import { resolveSatellite } from "./config.ts";
 import { SATELLITE_VIEW_MAX_ZOOM } from "./config.ts";
-import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, parseDetections, parseFires, parseHeat, parseMeta, parseStats, rangeFor, splitProvinces, type FirePoint, type ProvinceFeature } from "./parse.ts";
+import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, parseDetections, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, splitProvinces, type FirePoint, type ProvinceFeature } from "./parse.ts";
+import { sourceName } from "./i18n.ts";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "../tests/fixtures/api");
 
@@ -154,6 +155,21 @@ test("checked-in API fixtures match the detections contract", () => {
   const boundaries = meta.sources.map((source) => source.attribution).join(" ");
   assert.match(boundaries, /\/data\/provinces\.geojson/);
   assert.match(boundaries, /\/data\/provinces_with_fires\.geojson/);
+});
+
+test("satellite and certainty codes become plain words", () => {
+  assert.equal(plainSatellite("N"), "Suomi NPP");
+  assert.equal(plainSatellite("N20"), "NOAA-20");
+  assert.equal(plainSatellite("N21"), "NOAA-21");
+  assert.equal(plainSatellite("Terra"), "Terra");
+  assert.equal(plainSatellite("Aqua"), "Aqua");
+  assert.equal(plainConfidence("n", "vi"), "thường");
+  assert.equal(plainConfidence("l", "vi"), "thấp");
+  assert.equal(plainConfidence("h", "en"), "high");
+  assert.equal(plainConfidence("70", "vi"), "70%");
+  assert.equal(sourceName("osm-provinces", "Vietnam provincial boundaries", "vi"), "Ranh giới tỉnh Việt Nam");
+  assert.equal(sourceName("nasa-firms", "NASA FIRMS", "vi"), "NASA FIRMS");
+  assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "en"), "Canadian Fire Weather Index");
 });
 
 test("missing islands are not replaced with boxes", () => {

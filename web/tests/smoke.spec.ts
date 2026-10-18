@@ -86,14 +86,19 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   await expect(page.getByTestId("firms")).toHaveText(copy.vi.firms);
   await expect(page.locator(".fresh")).toContainText(copy.vi.updated);
-  await expect(page.locator(".slider-label")).toContainText(copy.vi.updated);
+  await expect(page.locator(".slider-label")).toContainText(copy.vi.until);
+  await expect(page.locator(".fresh")).toContainText(copy.vi.updated);
   const creditBox = await page.getByTestId("credit-toggle").boundingBox();
   expect(creditBox && creditBox.width).toBeLessThan(80);
   await expect(page.getByTestId("credit-body")).toBeHidden();
   await page.getByTestId("credit-toggle").click();
-  await expect(page.getByTestId("credit-body")).toHaveText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.getByTestId("credit-body")).toContainText(copy.vi.gibsLead);
+  await expect(page.getByTestId("credit-body")).toContainText(GIBS_ACKNOWLEDGEMENT);
   await page.getByText(copy.vi.sources, { exact: true }).click();
+  await expect(page.getByTestId("sources")).toContainText(copy.vi.gibsLead);
   await expect(page.getByTestId("sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.getByTestId("sources")).toContainText("Ranh giới tỉnh Việt Nam");
+  await expect(page.getByTestId("sources")).toContainText("ODbL-1.0");
   await expect(page.getByTestId("sources")).toContainText("/data/provinces.geojson");
   await expect(page.getByTestId("sources")).toContainText("/data/provinces_with_fires.geojson");
   await expect(page.getByTestId("total-heat")).toContainText("17");
@@ -102,7 +107,14 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect(page.getByTestId("updated")).toContainText("2024");
   await expect(page.getByTestId("updated")).toContainText("UTC+7");
   await expect(page.locator("main")).toHaveCount(1);
-  await expect(page.getByTestId("truncation")).toHaveText(copy.vi.showingLatest.replaceAll("{shown}", "2").replaceAll("{total}", "17764"));
+  await expect(page.getByTestId("truncation")).toHaveText(copy.vi.showingHeat.replaceAll("{total}", "17764"));
+  await expect(page.getByTestId("cursor")).toBeDisabled();
+  await expect(page.getByTestId("cursor-note")).toHaveText(copy.vi.cursorOff);
+  await expect(page.getByTestId("empty")).toBeHidden();
+  await expect(page.getByTestId("total")).toHaveText("4");
+  await expect(page.getByTestId("lang-vi")).toHaveAttribute("aria-label", copy.vi.langVi);
+  expect(copy.vi.langVi).toContain("VI");
+  expect(copy.vi.langEn).toContain("EN");
   expect(detectionUrl).toContain("limit=5000");
   expect(heatUrl).toContain("cell=0.25");
   await expect.poll(() => page.locator("#map").getAttribute("data-view-max-zoom")).toBe("10");
@@ -138,8 +150,13 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await expect(page.getByTestId("credit-body")).toBeHidden();
   await page.getByTestId("mode-satellite").click();
   await page.getByTestId("credit-toggle").click();
-  await expect(page.getByTestId("credit-body")).toHaveText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.getByTestId("credit-body")).toContainText(copy.en.gibsLead);
+  await expect(page.getByTestId("credit-body")).toContainText(GIBS_ACKNOWLEDGEMENT);
   await page.keyboard.press("Escape");
+  await expect.poll(() => page.locator("#map canvas").first().getAttribute("aria-label")).toBe(copy.en.mapLabel);
+  await page.getByTestId("lang-vi").click();
+  await expect.poll(() => page.locator("#map canvas").first().getAttribute("aria-label")).toBe(copy.vi.mapLabel);
+  await page.getByTestId("lang-en").click();
   const province = page.getByRole("button", { name: "Da Nang" });
   const provinceBox = await province.boundingBox();
   expect(provinceBox?.height).toBeGreaterThanOrEqual(44);
@@ -188,15 +205,16 @@ test("truncated fixture says showing X of Y and requests a heat cell", async ({ 
   await mockApi(page);
   await page.goto("/");
   const notice = page.getByTestId("truncation");
-  await expect(notice).toHaveText("Đang hiện 2/17764.");
+  await expect(notice).toHaveText(copy.vi.showingHeat.replaceAll("{total}", "17764"));
   expect(detectionUrl).toContain("limit=5000");
   expect(heatUrl).toContain("cell=0.25");
   expect(heatUrl).not.toMatch(/cell=(?!0\.1|0\.25|0\.5)/);
   await page.locator("[data-preset='30d']").click();
-  await expect(notice).toHaveText("Đang hiện 2/17764.");
+  await expect(notice).toHaveText(copy.vi.showingHeat.replaceAll("{total}", "17764"));
   expect(heatUrl).toContain("cell=0.25");
+  await expect(page.getByTestId("cursor")).toBeDisabled();
   await page.getByTestId("lang-en").click();
-  await expect(notice).toHaveText("Showing 2 of 17764.");
+  await expect(notice).toHaveText(copy.en.showingHeat.replaceAll("{total}", "17764"));
 });
 
 test("mobile bottom sheet and smaller demo banner", async ({ page }) => {
@@ -247,7 +265,7 @@ test("hides heat when it is missing or zero", async ({ page }) => {
         total: 1,
         truncated: false,
         cols,
-        rows: [[21.03, 105.85, 0, "nominal", "VIIRS", new Date().toISOString(), "TT"]],
+        rows: [[21.03, 105.85, 0, "n", "N", new Date().toISOString(), "TT"]],
       },
     }),
   );
@@ -275,6 +293,9 @@ test("hides heat when it is missing or zero", async ({ page }) => {
   const detail = await page.getByTestId("detail").innerText();
   expect(detail).not.toContain("Độ nóng");
   expect(detail).not.toContain("FRP");
+  expect(detail).toContain("Suomi NPP");
+  expect(detail).toContain("thường");
+  expect(detail).not.toContain("Độ chắc n");
 });
 
 test("info popovers explain terms in both languages", async ({ page }) => {

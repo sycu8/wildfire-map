@@ -1,12 +1,14 @@
 import { loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION } from "./attribution.ts";
 import { ARTISTIC_STYLE, isDemoMode, reliefTiles, satelliteView } from "./config.ts";
-import { copy, loadLang, saveLang, type CopyKey, type Lang } from "./i18n.ts";
+import { copy, loadLang, saveLang, sourceName, type CopyKey, type Lang } from "./i18n.ts";
 import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import {
   centroid,
   filterByCursor,
   isIsland,
+  plainConfidence,
+  plainSatellite,
   rangeMillis,
   splitProvinces,
   type FirePoint,
@@ -146,11 +148,12 @@ export function start(root: HTMLElement): void {
             </section>
             <div class="slider" data-tour="timeline">
               <div class="slider-label" id="cursor-name">
-                <span data-i18n="updated"></span>
+                <span data-i18n="until"></span>
                 ${infoButton("timeline", true)}
               </div>
               <input id="cursor" data-testid="cursor" type="range" min="0" max="100" value="100" aria-labelledby="cursor-name" />
               <span data-testid="cursor-label"></span>
+              <p class="notice" data-testid="cursor-note" hidden></p>
             </div>
             <div class="legend">
               <span class="swatch pulse" data-testid="glow"></span>
@@ -210,6 +213,7 @@ export function start(root: HTMLElement): void {
     sheetToggle: must<HTMLButtonElement>("[data-testid='sheet-toggle']"),
     cursor: must<HTMLInputElement>("[data-testid='cursor']"),
     cursorLabel: must<HTMLElement>("[data-testid='cursor-label']"),
+    cursorNote: must<HTMLElement>("[data-testid='cursor-note']"),
     map: must<HTMLElement>("#map"),
     popover: must<HTMLElement>("[data-testid='popover']"),
     popoverBody: must<HTMLElement>("[data-testid='popover-body']"),
@@ -226,6 +230,11 @@ export function start(root: HTMLElement): void {
   applyStatic();
   root.addEventListener("click", onClick);
   ui.cursor.addEventListener("input", () => {
+    if (bundle?.truncated) {
+      cursor = 1;
+      ui.cursor.value = "100";
+      return;
+    }
     cursor = Number(ui.cursor.value) / 100;
     render();
     pushMap();
@@ -298,7 +307,9 @@ export function start(root: HTMLElement): void {
       const key = node.dataset.i18nAria as CopyKey | undefined;
       if (key && key in copy.vi) node.setAttribute("aria-label", text(key));
     }
-    ui.map.setAttribute("aria-label", text("mapLabel"));
+    const mapLabel = text("mapLabel");
+    ui.map.setAttribute("aria-label", mapLabel);
+    for (const canvas of ui.map.querySelectorAll("canvas")) canvas.setAttribute("aria-label", mapLabel);
     ui.sheet.setAttribute("aria-label", text("panelLabel"));
   }
 
@@ -313,6 +324,10 @@ export function start(root: HTMLElement): void {
       ui.banner.hidden = !next.demo;
       ui.status.dataset.state = "";
       ui.status.textContent = "";
+      if (next.truncated) {
+        cursor = 1;
+        ui.cursor.value = "100";
+      }
     } catch {
       if (token !== request) return;
       bundle = null;
@@ -343,8 +358,15 @@ export function start(root: HTMLElement): void {
     return known.reduce((sum, value) => sum + value, 0);
   }
 
+  function creditLine(): string {
+    if (mode !== "satellite") return ARTISTIC_ATTRIBUTION;
+    const view = satelliteView();
+    if (view.kind !== "gibs") return view.attribution;
+    return `${text("gibsLead")} ${view.attribution}`;
+  }
+
   function metrics(code: string, fires: FirePoint[]): { count: number; frp: number | null } {
-    if (bundle && !bundle.demo && cursor >= 0.999) {
+    if (bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999)) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
       if (row) {
         if (row.frp != null) return { count: row.count, frp: row.frp };
@@ -370,14 +392,15 @@ export function start(root: HTMLElement): void {
     const ranked = [...main].sort((a, b) => metrics(b.code, fires).count - metrics(a.code, fires).count);
     const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count);
     const max = Math.max(1, ...counts);
-    const useApiTotals = Boolean(bundle && !bundle.demo && cursor >= 0.999);
-    const totalCount = useApiTotals && bundle ? bundle.stats.totalCount : fires.length;
+    const wholeWindow = Boolean(bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999));
+    const totalCount = wholeWindow && bundle ? bundle.stats.totalCount : fires.length;
     const totalFrp =
-      useApiTotals && bundle && bundle.stats.totalFrp != null
+      wholeWindow && bundle && bundle.stats.totalFrp != null
         ? bundle.stats.totalFrp
         : sumFrp(fires.map((fire) => fire.frp));
     const shownCount = bundle?.fires.length ?? 0;
     const fullCount = bundle?.total ?? shownCount;
+    const drawingHeat = Boolean(bundle?.truncated && bundle.heat?.length);
 
     applyStatic();
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
@@ -398,7 +421,7 @@ export function start(root: HTMLElement): void {
       flatButton.textContent = flat ? text("relief") : text("flat");
     }
 
-    ui.creditBody.textContent = mode === "satellite" ? satelliteView().attribution : ARTISTIC_ATTRIBUTION;
+    ui.creditBody.textContent = creditLine();
     ui.creditBody.hidden = !creditOpen;
     ui.creditToggle.setAttribute("aria-expanded", String(creditOpen));
     const updatedAt = bundle?.meta.latestDetection ?? null;
@@ -409,9 +432,16 @@ export function start(root: HTMLElement): void {
     ui.totalFrp.textContent = hasHeat(totalFrp) ? String(Math.round(totalFrp)) : "";
     ui.empty.textContent = text("empty");
     ui.empty.hidden = !(bundle && ui.status.dataset.state === "" && totalCount === 0);
-    if (bundle?.truncated) {
+    const scrub = !bundle?.truncated;
+    ui.cursor.disabled = !scrub;
+    ui.cursorNote.hidden = scrub;
+    ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
+    if (bundle?.truncated && drawingHeat) {
       ui.notice.hidden = false;
-      ui.notice.textContent = text("showingLatest")
+      ui.notice.textContent = text("showingHeat").replaceAll("{total}", String(fullCount));
+    } else if (bundle?.truncated) {
+      ui.notice.hidden = false;
+      ui.notice.textContent = text("showingDots")
         .replaceAll("{shown}", String(shownCount))
         .replaceAll("{total}", String(fullCount));
     } else {
@@ -502,7 +532,9 @@ export function start(root: HTMLElement): void {
       ...recent.map((fire) => {
         const item = document.createElement("li");
         const heatPart = fire.frp != null && hasHeat(fire.frp) ? `${text("heat")} ${fire.frp.toFixed(1)} · ` : "";
-        item.textContent = `${formatStamp(fire.time, lang)} · ${heatPart}${text("sat")} ${fire.satellite} · ${text("confidence")} ${fire.confidence}`;
+        const satellite = plainSatellite(fire.satellite);
+        const certainty = plainConfidence(fire.confidence, lang);
+        item.textContent = `${formatStamp(fire.time, lang)} · ${heatPart}${text("sat")} ${satellite} · ${text("confidence")} ${certainty}`;
         return item;
       }),
     );
@@ -514,12 +546,12 @@ export function start(root: HTMLElement): void {
     const lines = [
       ...(mode === "satellite"
         ? satellite.kind === "gibs"
-          ? [satellite.attribution, text("gibsNote")]
+          ? [creditLine(), text("gibsNote")]
           : [satellite.attribution]
         : [ARTISTIC_ATTRIBUTION]),
       relief?.synthetic ? text("reliefDemo") : relief ? text("reliefLive") : text("reliefOff"),
       ...(bundle?.meta.sources ?? []).map((source) =>
-        [source.name, source.attribution, source.licence].filter(Boolean).join(" — "),
+        [sourceName(source.id, source.name, lang), source.attribution, source.licence].filter(Boolean).join(" — "),
       ),
     ];
     ui.sources.replaceChildren(
