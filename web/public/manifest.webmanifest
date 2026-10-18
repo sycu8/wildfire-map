@@ -2,7 +2,7 @@
   "name": "FireTrace",
   "short_name": "FireTrace",
   "lang": "vi",
-  "start_url": "/lam-gi.html",
+  "start_url": "/lam-gi",
   "scope": "/",
   "display": "standalone",
   "background_color": "#f3f0e8",

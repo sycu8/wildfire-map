@@ -224,6 +224,7 @@ export function json(body: unknown, status = 200, extra?: HeadersInit): Response
 }
 
 export function cacheSeconds(pathname: string): number {
+  if (pathname === "/api/notices") return 0;
   if (pathname === "/api/provinces") return 3600;
   if (pathname === "/api/meta") return 120;
   if (pathname.startsWith("/data/")) return 86_400;

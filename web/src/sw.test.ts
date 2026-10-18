@@ -8,5 +8,6 @@ test("checklist cache is versioned and API reads are not stored", () => {
   assert.match(source, /cache:\s*"no-store"/);
   assert.match(source, /\/api/);
   assert.equal(source.includes("cache.put"), false);
-  assert.match(source, /lam-gi\.html/);
+  assert.match(source, /"\/lam-gi"/);
+  assert.equal(source.includes("lam-gi.html"), false);
 });

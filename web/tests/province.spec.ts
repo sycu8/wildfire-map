@@ -104,7 +104,7 @@ test("province page shows hotspots, windows, and the 114 card", async ({ page })
   await expect(page.getByTestId("stat-7-window")).toContainText("2026-10-12");
   await expect(page.getByTestId("hotspot-list")).toContainText("VIIRS");
   await expect(page.getByTestId("call-114")).toHaveAttribute("href", "tel:114");
-  await expect(page.getByTestId("checklist-link")).toHaveAttribute("href", "/lam-gi.html");
+  await expect(page.getByTestId("checklist-link")).toHaveAttribute("href", "/lam-gi");
   await page.getByTestId("info-hotspot").click();
   await expect(page.getByTestId("popover-body")).toContainText("chỗ vệ tinh thấy nhiệt");
   await page.getByTestId("lang-en").click();
@@ -145,17 +145,18 @@ test("Hoàng Sa links to Đà Nẵng and says it is part of Vietnam", async ({ p
   await expect(page.getByTestId("parent-province")).toHaveText("Da Nang City");
 });
 
-test("unknown province slug says the page is missing", async ({ page }) => {
-  await page.goto("/tinh/nope");
-  await expect(page.getByTestId("status")).toHaveText("Không có trang này.");
-  await expect(page.getByTestId("disclaimer")).toContainText(DISCLAIMER);
+test("unknown province slug is a real 404", async ({ page }) => {
+  const response = await page.goto("/tinh/nope");
+  expect(response?.status()).toBe(404);
+  await expect(page.locator("h1")).toContainText("Không tìm thấy trang");
+  await expect(page.locator("body")).toContainText(DISCLAIMER);
 });
 
 test("fire panel links to 114 and the province page", async ({ page }) => {
   await mockHome(page);
   await page.goto("/");
   await expect(page.getByTestId("call-114")).toHaveAttribute("href", "tel:114");
-  await expect(page.getByTestId("checklist-link")).toHaveAttribute("href", "/lam-gi.html");
+  await expect(page.getByTestId("checklist-link")).toHaveAttribute("href", "/lam-gi");
   await page.getByRole("button", { name: "Đà Nẵng" }).click();
   await expect(page.getByTestId("province-page")).toHaveAttribute("href", "/tinh/da-nang");
   await expect(page.getByTestId("province-page")).toHaveText("Mở trang tỉnh");

@@ -13,6 +13,21 @@ export function slugFromSourceDir(sourceDir: string): string {
   return slug;
 }
 
+/**
+ * Page titles for the two đặc khu. The parent is part of the name.
+ * Hoàng Sa belongs to Đà Nẵng. Trường Sa belongs to Khánh Hòa.
+ */
+const ZONE_NAME: Record<string, { vi: string; en: string }> = {
+  "hoang-sa": {
+    vi: "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+    en: "Hoang Sa Special Zone (Da Nang)",
+  },
+  "truong-sa": {
+    vi: "Đặc khu Trường Sa (tỉnh Khánh Hòa)",
+    en: "Truong Sa Special Zone (Khanh Hoa)",
+  },
+};
+
 export type ProvinceKind = "province" | "city" | "archipelago";
 
 export interface ProvinceUnit {
@@ -50,8 +65,8 @@ export const PROVINCE_UNITS: readonly ProvinceUnit[] = PROVINCE_CATALOG.flatMap(
       code: island.id,
       name_vi: island.name_vi,
       name_en: island.name_en,
-      full_name_vi: island.name_vi,
-      full_name_en: island.name_en,
+      full_name_vi: ZONE_NAME[island.id]?.vi ?? island.name_vi,
+      full_name_en: ZONE_NAME[island.id]?.en ?? island.name_en,
       kind: "archipelago",
       parent_id: island.parent_id,
       parent_province: unit.slug,

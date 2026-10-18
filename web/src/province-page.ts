@@ -95,13 +95,27 @@ export function parseProvincePage(body: unknown): ProvinceView | null {
 }
 
 export function startProvince(root: HTMLElement, slug: string): void {
+  openProvince(root, slug, false);
+}
+
+/** Attach the map, language switch, and ⓘ bubbles to the server-rendered view. */
+export function hydrateProvince(root: HTMLElement, slug: string): void {
+  openProvince(root, slug, true);
+}
+
+function displayName(page: ProvinceView, lang: Lang): string {
+  if (page.parentProvince) return lang === "vi" ? page.fullNameVi : page.fullNameEn;
+  return lang === "vi" ? page.nameVi : page.nameEn;
+}
+
+function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
   let lang = loadLang();
   let page: ProvinceView | null = null;
   let infoKey: InfoId | null = null;
   let infoAnchor: HTMLElement | null = null;
   let adapter: WildfireMapAdapter | null = null;
 
-  root.innerHTML = `
+  if (!hydrate || !root.querySelector("[data-province-view]")) root.innerHTML = `
     <a class="skip" href="#province-main" data-i18n="skip"></a>
     <main class="province-shell" id="province-main">
       <header class="topbar">
@@ -125,7 +139,7 @@ export function startProvince(root: HTMLElement, slug: string): void {
       </header>
       <p class="disclaimer" data-testid="disclaimer">${DISCLAIMER} <button type="button" class="info" data-info="hotspot" data-i18n-aria="infoHotspotLabel" aria-expanded="false" aria-haspopup="dialog" data-testid="info-hotspot"><span aria-hidden="true">ⓘ</span></button></p>
       <p class="status" data-testid="status" role="status"></p>
-      <article data-testid="province-article" hidden>
+      <article data-testid="province-article" data-province-view hidden>
         <h1 data-testid="province-name"></h1>
         <p class="note" data-testid="province-note" hidden></p>
         <p class="note" data-testid="parent-row" hidden><a class="text-link" data-testid="parent-province"></a></p>
@@ -144,7 +158,7 @@ export function startProvince(root: HTMLElement, slug: string): void {
             <h2 data-i18n="notices"></h2>
             <p class="empty" data-testid="no-notices" hidden></p>
             <ul data-testid="notice-list"></ul>
-            <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi.html" data-i18n="checklistLink"></a></p>
+            <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi" data-i18n="checklistLink"></a></p>
           </div>
         </div>
       </article>
@@ -197,8 +211,14 @@ export function startProvince(root: HTMLElement, slug: string): void {
 
   function apply(): void {
     document.documentElement.lang = lang;
-    const name = page ? (lang === "vi" ? page.nameVi : page.nameEn) : slug;
-    document.title = page ? (lang === "vi" ? `${page.nameVi}: điểm nhiệt vệ tinh` : `${page.nameEn}: satellite hotspots`) : "FireTrace";
+    const name = page ? displayName(page, lang) : slug;
+    if (page) {
+      document.title = page.parentProvince
+        ? `${displayName(page, lang)} — FireTrace`
+        : lang === "vi"
+          ? `${page.nameVi}: điểm nhiệt vệ tinh`
+          : `${page.nameEn}: satellite hotspots`;
+    } else if (!hydrate) document.title = "FireTrace";
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n]")) {
       const key = node.dataset.i18n as CopyKey | undefined;
       if (key && key in copy.vi) node.textContent = text(key);
@@ -210,7 +230,7 @@ export function startProvince(root: HTMLElement, slug: string): void {
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-lang]")) {
       button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
     }
-    ui.name.textContent = name;
+    if (page || !hydrate) ui.name.textContent = name;
     if (!page) return;
     const note = lang === "vi" ? page.noteVi : page.noteEn;
     ui.note.hidden = !note;
@@ -258,7 +278,7 @@ export function startProvince(root: HTMLElement, slug: string): void {
   }
 
   async function load(): Promise<void> {
-    ui.status.textContent = text("loading");
+    if (!hydrate) ui.status.textContent = text("loading");
     try {
       const response = await fetch(`/api/tinh/${slug}`);
       if (!response.ok) throw new Error(String(response.status));
@@ -270,6 +290,7 @@ export function startProvince(root: HTMLElement, slug: string): void {
       apply();
       void mountMap();
     } catch {
+      if (hydrate) return;
       page = null;
       ui.article.hidden = true;
       ui.status.textContent = text("pageMissing");

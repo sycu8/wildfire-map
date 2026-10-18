@@ -128,6 +128,11 @@ describe("public SEO files", () => {
     expect(locs).toContain(`${CANONICAL_ORIGIN}/`);
     expect(locs).toContain(`${CANONICAL_ORIGIN}/about`);
     expect(locs.filter((loc) => loc.includes("/tinh/"))).toHaveLength(36);
+    const daNangAt = locs.indexOf(`${CANONICAL_ORIGIN}/tinh/da-nang`);
+    const hoangSaAt = locs.indexOf(`${CANONICAL_ORIGIN}/tinh/hoang-sa`);
+    expect(hoangSaAt).toBeGreaterThan(daNangAt);
+    expect(body).toContain("<!-- /tinh/hoang-sa nested under /tinh/da-nang -->");
+    expect(body).toContain("<!-- /tinh/truong-sa nested under /tinh/khanh-hoa -->");
     for (const unit of PROVINCE_UNITS) {
       expect(locs).toContain(`${CANONICAL_ORIGIN}/tinh/${unit.slug}`);
     }
@@ -147,6 +152,11 @@ describe("public SEO files", () => {
     expect(body).toContain(`${CANONICAL_ORIGIN}/sitemap.xml`);
     expect(body).toContain(`${CANONICAL_ORIGIN}/tinh/ha-noi`);
     expect(body).toContain("NASA FIRMS");
+    expect(body).toContain("Đặc khu Hoàng Sa (TP Đà Nẵng) / Hoang Sa Special Zone (Da Nang)");
+    expect(body).toContain("Đặc khu Trường Sa (tỉnh Khánh Hòa) / Truong Sa Special Zone (Khanh Hoa)");
+    expect(body).toMatch(/\/tinh\/da-nang\):[^\n]*\n  - \[Đặc khu Hoàng Sa/);
+    expect(body).toMatch(/\/tinh\/khanh-hoa\):[^\n]*\n  - \[Đặc khu Trường Sa/);
+    expect(body).not.toMatch(/island group/i);
     expect(body).not.toContain("chayrung");
   });
 });
@@ -229,12 +239,75 @@ describe("server-rendered pages", () => {
     expect(about).not.toContain("tại FireTrace");
     expect(haNoi).toContain("Điểm nhiệt tại Thành phố Hà Nội");
     expect(home).not.toContain("Điểm nhiệt tại Thành phố Hà Nội");
+    expect(haNoi).toContain('href="tel:114"');
+    expect(haNoi).toContain("ⓘ");
+    expect(haNoi).toContain('data-testid="stat-7"');
+    expect(haNoi).toContain('data-testid="stat-30"');
+    expect(haNoi).toContain('data-testid="hotspot-list"');
+    expect(haNoi).toContain('data-testid="notice-list"');
+    expect(haNoi).toContain("data-province-view");
     const hoangSa = await (await text("/tinh/hoang-sa")).text();
+    expect(hoangSa).toContain("Đặc khu Hoàng Sa (TP Đà Nẵng)");
+    expect(hoangSa).toContain("Hoang Sa Special Zone (Da Nang)");
     expect(hoangSa).toContain('href="/tinh/da-nang"');
     expect(hoangSa).toContain("Thành phố Đà Nẵng");
+    expect(hoangSa).not.toMatch(/island group/i);
+    expect(hoangSa).not.toContain("Quần đảo");
+    const hoangGraph = graphs(hoangSa) as { "@type"?: string; spatialCoverage?: { containedInPlace?: { url?: string } }; itemListElement?: { item?: string }[] }[];
+    const hoangPlace = hoangGraph.find((node) => node["@type"] === "Dataset")?.spatialCoverage?.containedInPlace;
+    expect(hoangPlace?.url).toBe(`${CANONICAL_ORIGIN}/tinh/da-nang`);
+    const hoangCrumbs = hoangGraph.find((node) => node["@type"] === "BreadcrumbList")?.itemListElement?.map((item) => item.item);
+    expect(hoangCrumbs).toEqual([
+      `${CANONICAL_ORIGIN}/`,
+      `${CANONICAL_ORIGIN}/tinh/da-nang`,
+      `${CANONICAL_ORIGIN}/tinh/hoang-sa`,
+    ]);
     const truongSa = await (await text("/tinh/truong-sa")).text();
+    expect(truongSa).toContain("Đặc khu Trường Sa (tỉnh Khánh Hòa)");
+    expect(truongSa).toContain("Truong Sa Special Zone (Khanh Hoa)");
     expect(truongSa).toContain('href="/tinh/khanh-hoa"');
     expect(truongSa).toContain("Tỉnh Khánh Hòa");
+    const truongGraph = graphs(truongSa) as { "@type"?: string; spatialCoverage?: { containedInPlace?: { url?: string } }; itemListElement?: { item?: string }[] }[];
+    expect(truongGraph.find((node) => node["@type"] === "Dataset")?.spatialCoverage?.containedInPlace?.url).toBe(
+      `${CANONICAL_ORIGIN}/tinh/khanh-hoa`,
+    );
+    expect(truongGraph.find((node) => node["@type"] === "BreadcrumbList")?.itemListElement?.map((item) => item.item)).toEqual([
+      `${CANONICAL_ORIGIN}/`,
+      `${CANONICAL_ORIGIN}/tinh/khanh-hoa`,
+      `${CANONICAL_ORIGIN}/tinh/truong-sa`,
+    ]);
+    expect(home).toMatch(/href="\/tinh\/da-nang"[\s\S]*?<ul>[\s\S]*?href="\/tinh\/hoang-sa"/);
+    expect(home).toMatch(/href="\/tinh\/khanh-hoa"[\s\S]*?<ul>[\s\S]*?href="\/tinh\/truong-sa"/);
+    expect(home).toContain("Đặc khu Hoàng Sa (TP Đà Nẵng)");
+    expect(home).not.toMatch(/island group/i);
+  });
+
+  it("serves the checklist at /lam-gi and redirects the .html address", async () => {
+    let assetFetches = 0;
+    const response = await handleRequest(new Request(`${CANONICAL_ORIGIN}/lam-gi`), {
+      ...emptyRead,
+      assets: {
+        async fetch() {
+          assetFetches += 1;
+          return new Response(null, { status: 307, headers: { Location: `${CANONICAL_ORIGIN}/lam-gi` } });
+        },
+      },
+    });
+    expect(assetFetches).toBe(0);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    const html = await response.text();
+    expect(html).toContain("Việc nên làm khi ở gần cháy rừng");
+    expect(html).toContain('href="tel:114"');
+    expect(html).toContain(DISCLAIMER);
+    expect(html).toContain('rel="canonical" href="https://firetrace.orangecloud.vn/lam-gi"');
+    expect(html).toBe(readFileSync(join(repoRoot, "web/public/lam-gi.html"), "utf8"));
+    const alias = await text("/lam-gi.html");
+    expect(alias.status).toBe(301);
+    expect(alias.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/lam-gi`);
+    const slash = await text("/lam-gi/");
+    expect(slash.status).toBe(301);
+    expect(slash.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/lam-gi`);
   });
 
   it("renders an article from the content directory shape", async () => {

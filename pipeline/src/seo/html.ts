@@ -2,7 +2,9 @@ import { FIRMS_ATTRIBUTION } from "../config.ts";
 import type { Article } from "./articles.ts";
 import { DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml, ogCardForPath, ogImageUrl } from "./copy.ts";
 import { aboutFaqs, aboutGraph, articleGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
-import { provincesByName, type ProvincePage } from "./provinces.ts";
+import type { ProvincePageData } from "../province/page.ts";
+import { provinceViewHtml } from "./province-view.ts";
+import { provinceCrumbs, provinceForest, type ProvincePage } from "./provinces.ts";
 
 export interface SpaTags {
   styles: string;
@@ -95,11 +97,19 @@ function shell(main: string): string {
 }
 
 export function homeBody(): string {
-  const links = provincesByName()
-    .map(
-      (page) =>
-        `<li><a href="/tinh/${page.slug}">${escapeHtml(page.nameVi)} / ${escapeHtml(page.nameEn)}</a></li>`,
-    )
+  const links = provinceForest()
+    .map(({ page, children }) => {
+      const childList =
+        children.length === 0
+          ? ""
+          : `<ul>${children
+              .map(
+                (child) =>
+                  `<li><a href="/tinh/${child.slug}">${escapeHtml(child.fullNameVi)} / ${escapeHtml(child.fullNameEn)}</a></li>`,
+              )
+              .join("")}</ul>`;
+      return `<li><a href="/tinh/${page.slug}">${escapeHtml(page.nameVi)} / ${escapeHtml(page.nameEn)}</a>${childList}</li>`;
+    })
     .join("");
   return shell(`
     <h1>${SITE_NAME}</h1>
@@ -140,7 +150,7 @@ export function aboutBody(): string {
   `);
 }
 
-export function provinceBody(page: ProvincePage): string {
+export function provinceBody(page: ProvincePage, data: ProvincePageData): string {
   const former =
     page.oldProvinces.length > 0
       ? `<p>Gồm các địa bàn trước đây: ${escapeHtml(page.oldProvinces.join(", "))}. / Includes the former areas: ${escapeHtml(page.oldProvinces.join(", "))}.</p>`
@@ -150,17 +160,14 @@ export function provinceBody(page: ProvincePage): string {
       ? `<p>Thuộc <a href="/tinh/${escapeHtml(page.parentSlug)}">${escapeHtml(page.parentNameVi)}</a>. / Part of <a href="/tinh/${escapeHtml(page.parentSlug)}">${escapeHtml(page.parentNameEn ?? page.parentNameVi)}</a>.</p>`
       : "";
   return shell(`
-    ${crumbs([
-      { name: "FireTrace", path: "/" },
-      { name: page.fullNameVi, path: `/tinh/${page.slug}` },
-    ])}
+    ${crumbs(provinceCrumbs(page))}
     <h1>${escapeHtml(page.fullNameVi)}</h1>
     <p>${escapeHtml(page.fullNameVi)} / ${escapeHtml(page.fullNameEn)}. Mã / Code: ${escapeHtml(page.code)}.</p>
-    ${disclaimer()}
     <p>Trang này mô tả điểm nhiệt vệ tinh trong địa bàn ${escapeHtml(page.nameVi)}. Đây chưa phải danh sách đám cháy đã kiểm tra dưới đất. This page describes satellite hotspots in ${escapeHtml(page.nameEn)}. It is not a list of fires checked on the ground.</p>
     ${former}
     ${parent}
     <p>Tên theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under ODbL 1.0.</p>
+    ${provinceViewHtml(data)}
     <p><a href="/">Mở bản đồ / Open the map</a></p>
     ${faqBlock(pageFaqs(page.fullNameVi, page.fullNameEn))}
   `);
@@ -231,7 +238,7 @@ export function aboutDocument(tags: SpaTags): DocumentModel {
   };
 }
 
-export function provinceDocument(page: ProvincePage, tags: SpaTags): DocumentModel {
+export function provinceDocument(page: ProvincePage, data: ProvincePageData, tags: SpaTags): DocumentModel {
   return {
     title: `${page.fullNameVi} — ${SITE_NAME}`,
     description: `Điểm nhiệt vệ tinh tại ${page.fullNameVi}. Satellite hotspots in ${page.fullNameEn}. ${DISCLAIMER}`,
@@ -239,7 +246,7 @@ export function provinceDocument(page: ProvincePage, tags: SpaTags): DocumentMod
     hydrate: "page",
     status: 200,
     ogType: "website",
-    body: provinceBody(page),
+    body: provinceBody(page, data),
     graph: provinceGraph(page),
     tags,
   };

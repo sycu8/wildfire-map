@@ -209,7 +209,7 @@ export function start(root: HTMLElement): void {
           <button type="button" class="sheet-toggle" data-testid="sheet-toggle"></button>
           <div class="panel-body">
             ${callCardHtml()}
-            <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi.html" data-i18n="checklistLink"></a></p>
+            <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi" data-i18n="checklistLink"></a></p>
             <div class="summary">
               <p class="fresh">
                 <span data-i18n="updated"></span>

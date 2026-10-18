@@ -120,8 +120,14 @@ describe("province pages", () => {
       parent_id: "48",
       parent_province: "da-nang",
       name_vi: "Hoàng Sa",
+      full_name_vi: "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+      full_name_en: "Hoang Sa Special Zone (Da Nang)",
     });
-    expect(PROVINCE_UNITS.find((unit) => unit.slug === "truong-sa")?.parent_province).toBe("khanh-hoa");
+    expect(PROVINCE_UNITS.find((unit) => unit.slug === "truong-sa")).toMatchObject({
+      parent_province: "khanh-hoa",
+      full_name_vi: "Đặc khu Trường Sa (tỉnh Khánh Hòa)",
+      full_name_en: "Truong Sa Special Zone (Khanh Hoa)",
+    });
   });
 
   it("loads recent hotspots, 7- and 30-day stats, and the bilingual disclaimer", async () => {
@@ -226,7 +232,19 @@ describe("province pages", () => {
     expect(missing.status).toBe(404);
     const notices = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/notices?province=da-nang"), deps);
     expect(notices.status).toBe(200);
+    expect(notices.headers.get("Cache-Control")).toBe("no-store");
     expect(await notices.json()).toMatchObject({ province_slug: "da-nang", notices: [{ id: 4 }] });
+    const html = await handleRequest(new Request("https://firetrace.orangecloud.vn/tinh/da-nang"), deps);
+    expect(html.status).toBe(200);
+    const markup = await html.text();
+    expect(markup).toContain('href="tel:114"');
+    expect(markup).toContain("ⓘ");
+    expect(markup).toContain('data-testid="stat-7">2<');
+    expect(markup).toContain('data-testid="stat-30">5<');
+    expect(markup).toContain("2026-10-17T00:00:00Z");
+    expect(markup).toContain('data-testid="notice-list"');
+    expect(markup).toContain(">A<");
+    expect(markup).toContain("data-province-view");
     const bad = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/notices?province=nope"), deps);
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({ error: "invalid_province", param: "province" });

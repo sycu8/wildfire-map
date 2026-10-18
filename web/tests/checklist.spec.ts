@@ -5,7 +5,10 @@ const DISCLAIMER = "Điểm nhiệt không phải đám cháy đã xác nhận /
 test.use({ serviceWorkers: "allow" });
 
 test("checklist stays readable offline", async ({ page, context }) => {
-  await page.goto("/lam-gi.html");
+  const alias = await page.request.get("/lam-gi.html", { maxRedirects: 0 });
+  expect(alias.status()).toBe(301);
+  expect(alias.headers().location).toMatch(/\/lam-gi$/);
+  await page.goto("/lam-gi");
   await expect(page.getByTestId("disclaimer")).toHaveText(DISCLAIMER);
   await expect(page.getByRole("heading", { name: "Việc nên làm khi ở gần cháy rừng" })).toBeVisible();
   await expect(page.getByRole("heading", { name: "English" })).toBeVisible();

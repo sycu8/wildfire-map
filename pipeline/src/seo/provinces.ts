@@ -1,6 +1,6 @@
 import { ARCHIPELAGOS, PROVINCE_CATALOG } from "../admin/provinces.ts";
 import { bundledProvinceIndex } from "../boundaries/bundled.ts";
-import { slugForCode, slugFromSourceDir } from "../province/units.ts";
+import { PROVINCE_UNITS, slugForCode, slugFromSourceDir } from "../province/units.ts";
 
 export interface ProvincePage {
   code: string;
@@ -52,13 +52,14 @@ function pages(): ProvincePage[] {
   }));
   for (const island of ARCHIPELAGOS) {
     const parent = catalog.get(island.parent_id);
+    const unit = PROVINCE_UNITS.find((item) => item.slug === island.id);
     list.push({
       code: island.id,
       slug: island.id,
       nameVi: island.name_vi,
       nameEn: island.name_en,
-      fullNameVi: `Quần đảo ${island.name_vi}`,
-      fullNameEn: `${island.name_en} island group`,
+      fullNameVi: unit?.full_name_vi ?? island.name_vi,
+      fullNameEn: unit?.full_name_en ?? island.name_en,
       kind: "archipelago",
       oldProvinces: [],
       parentNameVi: parent?.full_name_vi ?? null,
@@ -87,6 +88,42 @@ export function provinceBySlug(slug: string): ProvincePage | undefined {
 
 export function provincesByName(): ProvincePage[] {
   return [...PROVINCE_PAGES].sort((a, b) => a.nameVi.localeCompare(b.nameVi, "vi"));
+}
+
+export interface ProvinceCrumb {
+  name: string;
+  path: string;
+}
+
+/** FireTrace, then the parent province when this page has one, then this page. */
+export function provinceCrumbs(page: ProvincePage): ProvinceCrumb[] {
+  const crumbs: ProvinceCrumb[] = [{ name: "FireTrace", path: "/" }];
+  if (page.parentSlug && page.parentNameVi) {
+    crumbs.push({ name: page.parentNameVi, path: `/tinh/${page.parentSlug}` });
+  }
+  crumbs.push({ name: page.fullNameVi, path: `/tinh/${page.slug}` });
+  return crumbs;
+}
+
+export interface ProvinceBranch {
+  page: ProvincePage;
+  children: ProvincePage[];
+}
+
+/** Provinces in name order. Hoàng Sa and Trường Sa sit under their parent, not beside it. */
+export function provinceForest(): ProvinceBranch[] {
+  const children = new Map<string, ProvincePage[]>();
+  const roots: ProvincePage[] = [];
+  for (const page of provincesByName()) {
+    if (page.parentSlug) {
+      const list = children.get(page.parentSlug) ?? [];
+      list.push(page);
+      children.set(page.parentSlug, list);
+    } else {
+      roots.push(page);
+    }
+  }
+  return roots.map((page) => ({ page, children: children.get(page.slug) ?? [] }));
 }
 
 export function provinceBox(code: string): ProvinceBox | null {
