@@ -1,6 +1,8 @@
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { CRON_FIRMS, CRON_FWI } from "../src/config.ts";
-import { readFixture } from "./helpers.ts";
+import { fixturePath, readFixture } from "./helpers.ts";
 
 describe("wrangler config", () => {
   it("declares the public Worker, crons, D1, R2, and static assets", () => {
@@ -24,5 +26,28 @@ describe("wrangler config", () => {
     expect(text).toContain('"FIRMS_INCLUDE_NOAA": "true"');
     expect(text).not.toMatch(/MAP_KEY"\s*:\s*"[^"]+/);
     expect(text).not.toContain("sk-");
+  });
+
+  it("serves the Vietnamese coming-soon page until web/ exists, and does not rewrite the FIRMS secret", () => {
+    const page = readFixture("public/coming-soon.html");
+    expect(page).toContain('lang="vi"');
+    expect(page).toContain("Sắp ra mắt");
+    const repo = join(fixturePath("."), "..");
+    const deploy = readFileSync(join(repo, ".github/workflows/deploy.yml"), "utf8");
+    const ci = readFileSync(join(repo, ".github/workflows/ci.yml"), "utf8");
+    const backfill = readFileSync(join(repo, ".github/workflows/backfill.yml"), "utf8");
+    expect(deploy).not.toContain("secret put");
+    expect(deploy).toContain("pipeline/public/coming-soon.html");
+    expect(ci).toContain("pipeline/public/coming-soon.html");
+    expect(backfill).toContain("workflow_dispatch");
+    expect(backfill).not.toContain("pull_request:");
+    expect(backfill).toContain("github.ref == 'refs/heads/main'");
+    expect(backfill).toContain("npm run backfill:remote -- --remote");
+    const loader = readFixture("scripts/load-remote-backfill.ts");
+    expect(loader).toContain('"d1"');
+    expect(loader).toContain('"execute"');
+    expect(loader).toContain('"vn_wildfire"');
+    expect(loader).toContain('"--remote"');
+    expect(loader).toContain("`--file=");
   });
 });

@@ -8,11 +8,11 @@ The Worker cron `0 */3 * * *` pulls FIRMS NRT when `FIRMS_MAP_KEY` is set. A mis
 
 `0 18 * * *` steps FWI from `weather/noon/{day}.json` objects already in R2. Those objects are produced by the pipeline's ECMWF/ERA5 scripts, not by this Worker. If the noon files are missing the cron logs `weather_grids_missing` and does not call Open-Meteo. `OPEN_METEO_ENABLED` stays `false`.
 
-`GET /api/meta` shows the last run per source, plus the FIRMS and province attribution strings. `GET /health` returns `{ "ok": true, "service": "vn-wildfire" }`.
+`GET /api/meta` shows the last run per source, plus the FIRMS and province attribution strings. `freshness.latest_detection_utc` is the value to print as "Cập nhật lúc …". `freshness.backfill` is the oldest and newest detection dates in D1, and `freshness.crons` is the last successful FIRMS and FWI cron. `GET /health` returns `{ "ok": true, "service": "vn-wildfire" }`.
 
 ## History
 
-FIRMS history is the pipeline backfill in `pipeline/README.md` (`npm run backfill`). This Worker does not download another copy and does not call the FIRMS area API for the archive. Load the SQL it writes only when Cuong wants the remote D1 write, and only after migrations have been applied. Do not run `wrangler d1 execute --remote` from a pull request.
+FIRMS history for 2021–2025, the 2026 area-API catch-up, and the event clustering are loaded by `.github/workflows/backfill.yml`. See `docs/deploy.md`. Dispatch that workflow on `main` after merge. It is resumable: a chunk that already has an `ok` row in `pipeline_runs` for the same SQL hash is not executed again. The 3-hour Worker cron keeps pulling NRT after that load. It does not backfill 2021–2025. Do not run `wrangler d1 execute --remote` from a pull request.
 
 Schema on the remote database is `wrangler d1 migrations apply vn_wildfire --remote`, which applies `0001` through `0004` once. Do not also execute those files with `d1 execute`.
 
@@ -24,8 +24,8 @@ Put satellite bytes at `tiles/sentinel/{z}/{x}/{y}.jpg` and Terrarium DEM bytes 
 
 - CI on the pull request is green.
 - The data-pipeline branch this Worker is based on is merged first.
-- `web/` contains a frontend whose `npm run build` writes `web/dist`.
+- `web/` contains a frontend whose `npm run build` writes `web/dist`, or the deploy is expected to serve `pipeline/public/coming-soon.html` until that frontend is merged.
 - `OPEN_METEO_ENABLED` is still `false`.
-- `FIRMS_MAP_KEY` is the GitHub secret, not a value in git.
+- `FIRMS_MAP_KEY` is set once as a Worker secret. Deploy does not write it. The value is not in git.
 - The custom domain route is unchanged.
 - A QA pass on the map, as Cuong requires, before merge.

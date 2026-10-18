@@ -8,7 +8,8 @@ import { FIRMS_AREA_ENDPOINT, FIRMS_DAY_RANGE, VIETNAM_BBOX } from "../config.ts
  * VIIRS NOAA-20 and NOAA-21 country files returned HTTP 404 on that check.
  * Those two sensors are read from CSVs saved out of the FIRMS Archive Download
  * tool (https://firms.modaps.eosdis.nasa.gov/download/), which needs an
- * Earthdata login or an email code. The script never calls the area API.
+ * Earthdata login or an email code. Country downloads do not call the area
+ * API. The 2026 catch-up does, because the 2026 country CSVs return 404.
  */
 export interface ArchiveDataset {
   id: string;
@@ -46,6 +47,30 @@ export const ARCHIVE_DATASETS: readonly ArchiveDataset[] = [
     countryUrl: null,
     note: "No public country CSV (HTTP 404 as of 2026-10-18). Archive Download only. Record starts 2024-01-17.",
   },
+  {
+    id: "VIIRS_SNPP_NRT",
+    filename: (year) => `viirs-snpp-nrt_${year}_Vietnam.csv`,
+    countryUrl: null,
+    note: "Area API only. Used for the 2026 catch-up near the present.",
+  },
+  {
+    id: "MODIS_NRT",
+    filename: (year) => `modis-nrt_${year}_Vietnam.csv`,
+    countryUrl: null,
+    note: "Area API only. Used for the 2026 catch-up near the present.",
+  },
+  {
+    id: "VIIRS_NOAA20_NRT",
+    filename: (year) => `viirs-noaa20-nrt_${year}_Vietnam.csv`,
+    countryUrl: null,
+    note: "Area API only. Used for the 2026 catch-up near the present.",
+  },
+  {
+    id: "VIIRS_NOAA21_NRT",
+    filename: (year) => `viirs-noaa21-nrt_${year}_Vietnam.csv`,
+    countryUrl: null,
+    note: "Area API only. Used for the 2026 catch-up near the present.",
+  },
 ];
 
 export function datasetById(id: string): ArchiveDataset | undefined {
@@ -71,7 +96,7 @@ export function yearFromFilename(filename: string): number | null {
  * Area API URL. DAY_RANGE is clamped to 1..5.
  * The MAP_KEY is a path segment. Callers must not log the returned URL.
  */
-export function firmsAreaUrl(mapKey: string, source: string, dayRange = FIRMS_DAY_RANGE): string {
+export function firmsAreaUrl(mapKey: string, source: string, dayRange = FIRMS_DAY_RANGE, date?: string): string {
   if (!mapKey) throw new Error("FIRMS_MAP_KEY is empty");
   const range = Math.min(5, Math.max(1, Math.trunc(dayRange)));
   const area = [
@@ -80,7 +105,10 @@ export function firmsAreaUrl(mapKey: string, source: string, dayRange = FIRMS_DA
     VIETNAM_BBOX.east,
     VIETNAM_BBOX.north,
   ].join(",");
-  return `${FIRMS_AREA_ENDPOINT}/${encodeURIComponent(mapKey)}/${encodeURIComponent(source)}/${area}/${range}`;
+  const base = `${FIRMS_AREA_ENDPOINT}/${encodeURIComponent(mapKey)}/${encodeURIComponent(source)}/${area}/${range}`;
+  if (date == null || date === "") return base;
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error("FIRMS area date must be YYYY-MM-DD");
+  return `${base}/${date}`;
 }
 
 export class FirmsHttpError extends Error {
