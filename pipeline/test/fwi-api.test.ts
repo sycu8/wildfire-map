@@ -61,8 +61,8 @@ function grid(day: string, source = "ecmwf_ifs") {
 }
 
 describe("FWI grid parse", () => {
-  it("drops an Open-Meteo grid and keeps an ECMWF grid", () => {
-    expect(parseFwiGrid(grid("2026-10-18", "open_meteo"))).toBeNull();
+  it("drops a grid from an unknown source and keeps an ECMWF grid", () => {
+    expect(parseFwiGrid(grid("2026-10-18", "other"))).toBeNull();
     const parsed = parseFwiGrid(grid("2026-10-18"));
     expect(parsed?.cells).toEqual([{ lon: 108, lat: 16, fwi: 18.2, level: "very_high" }]);
     expect(parsed?.spinUp).toBe(true);
@@ -74,10 +74,9 @@ describe("GET /api/fwi", () => {
     const response = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/fwi"), {
       api: new EmptyRead(),
       now,
-      openMeteo: "false",
     });
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Cache-Control")).toBe("public, max-age=600");
+    expect(response.status).toBe(503);
+    expect(response.headers.get("Cache-Control")).toBe("no-store");
     const body = (await response.json()) as {
       status: string;
       reason: string;
@@ -108,6 +107,8 @@ describe("GET /api/fwi", () => {
       now,
       objects,
     });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=600");
     const body = (await response.json()) as {
       status: string;
       cell_cols: string[];

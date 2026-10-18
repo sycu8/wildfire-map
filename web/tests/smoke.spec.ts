@@ -15,6 +15,7 @@ const detectionsFixture = loadFixture("detections.json");
 const heatFixture = loadFixture("heat.json");
 const statsFixture = loadFixture("stats.json");
 const metaFixture = loadFixture("meta.json");
+const fwiFixture = loadFixture("fwi.json");
 
 let detectionUrl = "";
 let heatUrl = "";
@@ -51,6 +52,7 @@ function mockApi(page: Page): Promise<void[]> {
     ),
     page.route("**/api/stats**", (route) => route.fulfill({ json: statsFixture })),
     page.route("**/api/meta", (route) => route.fulfill({ json: metaFixture })),
+    page.route("**/api/fwi**", (route) => route.fulfill({ json: fwiFixture })),
   ]);
 }
 
@@ -86,7 +88,10 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   await expect(page.getByTestId("firms")).toHaveText(copy.vi.firms);
   await expect(page.getByTestId("forecast-disclaimer")).toHaveText(copy.vi.forecastDisclaimer);
-  await expect(page.getByTestId("forecast-toggle")).toBeDisabled();
+  await expect(page.getByTestId("forecast")).toContainText("Chỉ số mô hình FWI");
+  await expect(page.getByTestId("forecast-status")).toHaveText("");
+  await expect(page.getByTestId("forecast-toggle")).toBeEnabled();
+  await expect(page.getByTestId("forecast-toggle")).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByTestId("fwi-legend").locator("li")).toHaveCount(5);
   await expect(page.locator(".fresh")).toContainText(copy.vi.updated);
   await expect(page.locator(".slider-label")).toContainText(copy.vi.until);
@@ -279,6 +284,7 @@ test("empty api is an empty state, not sample data", async ({ page }) => {
     route.fulfill({ json: { last_updated: "2026-10-18T03:00:00Z", provinces: [] } }),
   );
   await page.route("**/api/meta", (route) => route.fulfill({ json: { sources: [] } }));
+  await page.route("**/api/fwi**", (route) => route.fulfill({ json: fwiFixture }));
   await page.goto("/");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
   await expect(page.getByTestId("empty")).toBeVisible();
@@ -290,6 +296,36 @@ test("failed api does not fall back to demo data", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
   await expect(page.getByTestId("status")).toHaveText(copy.vi.error);
+  await expect(page.getByTestId("forecast-status")).toHaveText(copy.vi.forecastError);
+});
+
+test("forecast shows a short loading line, then the missing line", async ({ page }) => {
+  await mockApi(page);
+  let release = (): void => {};
+  const gate = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await page.route("**/api/fwi**", async (route) => {
+    await gate;
+    await route.fulfill({
+      status: 503,
+      contentType: "application/json",
+      body: JSON.stringify({
+        status: "unavailable",
+        reason: "weather_grids_missing",
+        cell_cols: ["lon", "lat", "fwi", "class"],
+        days: [{ day: "2026-10-18", available: false, spin_up: false, source: null, cells: [] }],
+      }),
+    });
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("forecast-status")).toHaveText(copy.vi.forecastLoading);
+  release();
+  await expect(page.getByTestId("forecast-status")).toHaveText(copy.vi.forecastMissing);
+  await expect(page.getByTestId("forecast-toggle")).toBeDisabled();
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("forecast")).toContainText("FWI model index");
+  await expect(page.getByTestId("forecast-status")).toHaveText(copy.en.forecastMissing);
 });
 
 test("hides heat when it is missing or zero", async ({ page }) => {
@@ -318,6 +354,7 @@ test("hides heat when it is missing or zero", async ({ page }) => {
     }),
   );
   await page.route("**/api/meta", (route) => route.fulfill({ json: { sources: [] } }));
+  await page.route("**/api/fwi**", (route) => route.fulfill({ json: fwiFixture }));
   await page.goto("/");
   await expect(page.getByTestId("total-heat")).toBeHidden();
   const row = await page.getByRole("button", { name: "Tỉnh Thử" }).innerText();

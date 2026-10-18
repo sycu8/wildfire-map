@@ -80,6 +80,8 @@ export function start(root: HTMLElement): void {
   let forecastOn = false;
   let forecastDay: string | null = null;
   let forecast: FwiPayload | null = null;
+  let forecastPhase: "loading" | "missing" | "error" | "ready" = "loading";
+  let forecastRequest = 0;
 
   root.innerHTML = `
     <a class="skip" data-testid="skip" href="#map" data-i18n="skip"></a>
@@ -375,15 +377,23 @@ export function start(root: HTMLElement): void {
   }
 
   async function loadForecast(): Promise<void> {
+    const token = ++forecastRequest;
+    forecastPhase = "loading";
     try {
       const response = await fetch("/api/fwi");
-      if (!response.ok) {
-        forecast = null;
+      const parsed = parseFwi(await response.json());
+      if (token !== forecastRequest) return;
+      if (parsed && (response.ok || response.status === 503)) {
+        forecast = parsed;
+        forecastPhase = parsed.status === "ok" ? "ready" : "missing";
       } else {
-        forecast = parseFwi(await response.json());
+        forecast = null;
+        forecastPhase = "error";
       }
     } catch {
+      if (token !== forecastRequest) return;
       forecast = null;
+      forecastPhase = "error";
     }
     if (!forecastDay) forecastDay = forecast?.days.find((day) => day.available)?.day ?? forecast?.days[0]?.day ?? null;
     render();
@@ -595,11 +605,20 @@ export function start(root: HTMLElement): void {
         return item;
       }),
     );
-    if (!forecast || forecast.status !== "ok" || !ready) {
+    if (forecastPhase === "loading") {
+      ui.forecastStatus.dataset.state = "loading";
+      ui.forecastStatus.textContent = text("forecastLoading");
+    } else if (forecastPhase === "error") {
+      ui.forecastStatus.dataset.state = "error";
+      ui.forecastStatus.textContent = text("forecastError");
+    } else if (forecastPhase === "missing" || !forecast || forecast.status !== "ok" || !ready) {
+      ui.forecastStatus.dataset.state = "missing";
       ui.forecastStatus.textContent = text("forecastMissing");
     } else if (selectedDay?.spinUp) {
+      ui.forecastStatus.dataset.state = "spin";
       ui.forecastStatus.textContent = text("forecastSpin");
     } else {
+      ui.forecastStatus.dataset.state = "";
       ui.forecastStatus.textContent = "";
     }
     ui.forecastCredit.hidden = !ready;

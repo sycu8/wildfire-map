@@ -1,6 +1,6 @@
 # Vietnam wildfire data pipeline
 
-Offline backfill and a Cloudflare Worker cron that load NASA FIRMS active-fire detections, cluster them into fire events, label them with ESA WorldCover, and look up Sentinel-2 scenes for a fire. Canadian FWI uses noon weather from ECMWF open data (forecast) and ERA5 (history), decoded offline because GRIB is too heavy for a Worker. Open-Meteo stays off unless `OPEN_METEO_ENABLED` is set. The map itself is not in this directory. Licence table: [`docs/LICENSES.md`](../docs/LICENSES.md).
+Offline backfill and a Cloudflare Worker cron that load NASA FIRMS active-fire detections, cluster them into fire events, label them with ESA WorldCover, and look up Sentinel-2 scenes for a fire. Canadian FWI uses noon weather from ECMWF open data (forecast) and ERA5 (history), decoded offline because GRIB is too heavy for a Worker. The map itself is not in this directory. Licence table: [`docs/LICENSES.md`](../docs/LICENSES.md).
 
 The Cloudflare account for this project is Enterprise. This pipeline does not create databases, buckets, or Worker versions.
 
@@ -158,7 +158,7 @@ A run on 2026-10-18 used the public country CSVs only (no `EARTHDATA_TOKEN`, no 
 | Cron | UTC | Job |
 | --- | --- | --- |
 | `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1` |
-| `0 18 * * *` | 18:00 UTC = 01:00 ICT | FWI forecast from noon grids already in R2. Open-Meteo only when `OPEN_METEO_ENABLED` is true |
+| `0 18 * * *` | 18:00 UTC = 01:00 ICT | FWI forecast from ECMWF and ERA5 noon grids already in R2 |
 
 With `FIRMS_INCLUDE_NOAA` true (the default), the NRT sources are `VIIRS_SNPP_NRT`, `VIIRS_NOAA20_NRT`, `VIIRS_NOAA21_NRT`, and `MODIS_NRT`. Eight runs times four sources is 32 transactions per day. Set the var to `"false"` to pull only S-NPP and MODIS.
 
@@ -170,7 +170,7 @@ The cron writes year-level event GeoJSON, per-event GeoJSON, a daily delta, the 
 
 ## Fire Weather Index
 
-The default weather path is ECMWF open data for the 7-day forecast and ERA5 for history. Both are CC BY 4.0 and allow commercial use with attribution. GRIB decoding does not run in the Worker. An offline script, or the `fwi-open-data` GitHub Action (`workflow_dispatch` only), writes `weather/noon/{day}.json`. The Action uploads those noon files and the FWI grids to the live R2 bucket only when the dispatch input `upload_r2` is true. That input defaults to false and needs Cuong's OK. The 18:00 UTC cron reads those objects and steps FWI. If the noon files are missing it logs `fwi_weather_missing` / `weather_grids_missing` and does not call Open-Meteo. `GET /api/fwi` reads `fwi/grids` and `fwi/forecast` from R2.
+The default weather path is ECMWF open data for the 7-day forecast and ERA5 for history. Both are CC BY 4.0 and allow commercial use with attribution. GRIB decoding does not run in the Worker. An offline script, or the `fwi-open-data` GitHub Action (`workflow_dispatch` only), writes `weather/noon/{day}.json`. The Action uploads those noon files and the FWI grids to the live R2 bucket only when the dispatch input `upload_r2` is true. That input defaults to false and needs Cuong's OK. The 18:00 UTC cron reads those objects and steps FWI. If the noon files are missing it logs `fwi_weather_missing` / `weather_grids_missing`. `GET /api/fwi` reads `fwi/grids` and `fwi/forecast` from R2. A missing grid is HTTP 503 with `Cache-Control: no-store`. A stored grid is HTTP 200, cached for 600 seconds.
 
 ```bash
 # 1. Optional. Needs cfgrib/eccodes. ECMWF open data needs no key.
@@ -184,20 +184,11 @@ npm run fwi-history -- --weather data/weather --out out
 
 IFS and AIFS files live at `https://data.ecmwf.int/forecasts/{YYYYMMDD}/{HH}z/{ifs|aifs-single}/0p25/oper/{YYYYMMDD}{HH}0000-{step}h-oper-fc.grib2`. The index beside each file lists surface parameters `2t`, `2d`, `10u`, `10v`, and `tp` (confirmed on the 2026-10-17 00z IFS step). ERA5 is CDS dataset `reanalysis-era5-single-levels` (DOI 10.24381/cds.adbb2d47). Local noon is 05:00 UTC. Hourly ERA5 uses the 24 hour-ending totals from 13:00 ICT yesterday through 12:00 ICT today. IFS/AIFS steps are 3-hourly, so temperature, RH, and wind at 05:00 UTC are the interpolation of 03:00 and 06:00 UTC, and rainfall is the eight steps from 09:00 UTC yesterday through 06:00 UTC today (13:00 ICT yesterday through 13:00 ICT today).
 
-Open-Meteo is an optional adapter behind `OPEN_METEO_ENABLED`, default `"false"` in `wrangler.jsonc`. The hosted free API is non-commercial ([terms](https://open-meteo.com/en/terms)). The data licence is CC BY 4.0 and the server code is AGPL-3.0 ([licence](https://open-meteo.com/en/license)). Self-hosting is the commercial way to run that server: AGPL network use means users of the service can ask for the corresponding source, and the data attribution stays CC BY 4.0. Self-host notes: [getting started](https://github.com/open-meteo/open-meteo/blob/main/docs/getting-started.md). Set the flag only for a deployment that is allowed to use the hosted API or a self-hosted one:
-
-```bash
-OPEN_METEO_ENABLED=true npm run fwi-history -- --weather data/weather --out out
-```
-
-Noon files with `source: "open_meteo"` are skipped by `fwi-history` while the flag is off.
-
 Exported FWI grids carry the attribution of the weather that produced them:
 
 - IFS: `ECMWF IFS forecast, © European Centre for Medium-Range Weather Forecasts (ECMWF), accessed from ECMWF open data (https://data.ecmwf.int/). Licensed under CC BY 4.0.`
 - AIFS: the same sentence with `ECMWF AIFS forecast`.
 - ERA5: `ECMWF Reanalysis data (ERA5), © European Centre for Medium-Range Weather Forecasts (ECMWF), retrieved via the Copernicus Climate Data Store. Licensed under CC BY 4.0. Contains modified Copernicus Climate Change Service information. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.`
-- Open-Meteo, only when the flag is on: `Weather data by Open-Meteo.com (https://open-meteo.com/), CC BY 4.0`
 
 Equations are Van Wagner & Pickett 1985 (Forestry Technical Report 33) and Van Wagner 1987 (Report 35). The fine-fuel coefficient is **147.2**. Day length uses the Lawson & Armitage 2008 latitude bands (the cffdrs tables): most of Vietnam uses the 20°N DMC table and the equatorial DC factor 1.4. The unit test checks the published vector at 45.98°N in April (FFMC 87.69298009277445, DMC 8.5450511359999997, DC 19.013999999999999, ISI 10.853661073655068, BUI 8.490426535837184, FWI 10.096371392382368) and the same weather at 16°N, where DMC and DC differ.
 
@@ -217,9 +208,7 @@ The cuts at 1, 6, and 13 match the four ASEAN / Met Malaysia classes. Band 5 sta
 
 ### Grid
 
-0.25° cell centers. A cell is kept when its center falls in a coarse mainland polygon, plus nine explicit island cells (Phú Quốc, Côn Đảo, three Hoàng Sa, four Trường Sa). **544 cells.** The polygon is a sampling mask, not an official boundary and not a province layer. The optional Open-Meteo adapter batches 40 cells per request (14 requests per forecast run) when the flag is on.
-
-Open-Meteo, when enabled: `https://api.open-meteo.com/v1/forecast` and `https://archive-api.open-meteo.com/v1/archive`. Hourly `temperature_2m`, `relative_humidity_2m`, `wind_speed_10m`, `precipitation`, `timezone=Asia/Ho_Chi_Minh`, `wind_speed_unit=kmh`. Precipitation is the sum of the 24 hourly values from yesterday 13:00 through today 12:00 ICT. An incomplete window is skipped, not treated as a dry day.
+0.25° cell centers. A cell is kept when its center falls in a coarse mainland polygon, plus nine explicit island cells (Phú Quốc, Côn Đảo, three Hoàng Sa, four Trường Sa). **544 cells.** The polygon is a sampling mask, not an official boundary and not a province layer.
 
 Historical noon files, one JSON per local day:
 
@@ -272,9 +261,9 @@ Binding `ASSETS`, bucket name `vn-wildfire-assets`. The bucket is not created he
 | `fires/geojson/events/{event_id}.geojson` | Event bbox plus member detections. | Yes |
 | `fires/tiles/{yyyy}/{z}/{x}/{y}.json` | Compact points at z = 6, 8, 10. Backfill only. | Yes |
 | `fires/deltas/{yyyy-mm-dd}.json` | Detections inserted by one cron run. | Yes |
-| `fwi/grids/{day}.json` | Full-grid FWI for one ICT day, with the ECMWF, ERA5, or Open-Meteo attribution. | Cron, when noon grids are already in R2. Also `fwi-open-data` |
+| `fwi/grids/{day}.json` | Full-grid FWI for one ICT day, with the ECMWF or ERA5 attribution. | Cron, when noon grids are already in R2. Also `fwi-open-data` |
 | `fwi/forecast/{issued}/{valid}.json` | Forecast grid for one valid day. | Same |
-| `weather/noon/{day}.json` | Noon inputs. `source` is `ecmwf_ifs`, `ecmwf_aifs`, `era5`, or `open_meteo`. | Offline open-data step, then the cron |
+| `weather/noon/{day}.json` | Noon inputs. `source` is `ecmwf_ifs`, `ecmwf_aifs`, or `era5`. | Offline open-data step, then the cron |
 | `imagery/stac/{event_id}.json` | Before/after Sentinel-2 lookup. | Yes |
 
 Terrain and imagery basemap tiles are **not** downloaded by this pipeline. They are to be self-hosted on R2 later:
@@ -303,7 +292,6 @@ Single-linkage ST-DBSCAN with `minPts = 1`, **1.5 km** and **36 h** (midpoints o
 | --- | --- | --- | --- |
 | `FIRMS_MAP_KEY` | Worker secret, or `.dev.vars` | unset | The 3-hour FIRMS cron |
 | `FIRMS_INCLUDE_NOAA` | wrangler var | `true` | Cron sensor list. CLI: `--include-noaa` / `--no-include-noaa` |
-| `OPEN_METEO_ENABLED` | wrangler var | `false` | Optional Open-Meteo adapter. Default FWI path does not use it |
 | `EARTHDATA_TOKEN` | shell env for the backfill script only | unset | NOAA-20/21 archive download. Missing token skips that step |
 | `CDSAPI_KEY` or `CDS_API_KEY` | shell env for `decode_opendata.py` only | unset | ERA5 download. Missing key skips ERA5. ECMWF open data needs no key |
 
@@ -335,7 +323,6 @@ The table, the commercial-use column, and the exact UI strings are in [`docs/LIC
 - **NASA FIRMS** (MODIS, VIIRS S-NPP, NOAA-20, NOAA-21). CC0 unless a product is marked otherwise. Commercial use is allowed. Do not imply NASA endorsement. Acknowledge: “We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).”
 - **ECMWF IFS and AIFS** open data, CC BY 4.0, commercial use with attribution. Default forecast path.
 - **ERA5**, Copernicus CC BY 4.0, commercial use with attribution. Default history path. CDS key skips the download when unset; the licence is still CC BY 4.0.
-- **Open-Meteo** hosted API is non-commercial and default off. Data is CC BY 4.0. Server code is AGPL-3.0; self-hosting is the commercial option.
 - **ESA WorldCover 2021**, CC BY 4.0, https://esa-worldcover.org/en/data-access . AWS open data `s3://esa-worldcover`.
 - **Copernicus Sentinel-2** and **Copernicus DEM GLO-30**. Free to use, including commercially, with the notices in `docs/LICENSES.md`. The mosaic and terrain tiles are not downloaded here.
 - **Canadian FWI** equations are published Forestry Canada technical reports (Van Wagner 1985/1987; day-length tables Lawson & Armitage 2008).

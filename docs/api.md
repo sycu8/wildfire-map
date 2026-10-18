@@ -13,7 +13,8 @@ Same-origin only. A missing `Origin` sends no `Access-Control-Allow-Origin`. A p
 | Path | `Cache-Control` |
 | --- | --- |
 | `/api/detections`, `/api/fires`, `/api/heat`, `/api/stats` | `public, max-age=300` |
-| `/api/fwi` | `public, max-age=600` |
+| `/api/fwi` when a grid is stored | `public, max-age=600` |
+| `/api/fwi` when no grid is stored | `503`, `no-store` |
 | `/api/meta` | `public, max-age=120` |
 | `/api/provinces` | `public, max-age=3600` |
 | `/data/provinces.geojson`, `/data/provinces_with_fires.geojson` | `public, max-age=86400` |
@@ -152,7 +153,6 @@ The same geometries, without `in_scope`, are the public files below.
 ```json
 {
   "service": "vn-wildfire",
-  "open_meteo_enabled": false,
   "runs": [
     { "source": "FIRMS", "job": "firms", "started_at": "2026-10-18T00:00:00.000Z", "finished_at": "2026-10-18T00:05:00.000Z", "status": "ok" }
   ],
@@ -173,7 +173,7 @@ The same geometries, without `in_scope`, are the public files below.
 }
 ```
 
-`sources[].name` is the label the map prints. `attribution` repeats `sources[].attribution`. The province attribution includes the two public boundary URLs. FIRMS and the province boundary source are always present. Open-Meteo is disabled and is not a production source: its line is omitted while `open_meteo_enabled` is false, which is the deployed value. `runs` is the last 10 `pipeline_runs` rows whose `source` has no `/`, newest first, and does not include `detail` or SQL paths.
+`sources[].name` is the label the map prints. `attribution` repeats `sources[].attribution`. The province attribution includes the two public boundary URLs. FIRMS and the province boundary source are always present. `runs` is the last 10 `pipeline_runs` rows whose `source` has no `/`, newest first, and does not include `detail` or SQL paths.
 
 `freshness` is the data the map should use for "Cập nhật lúc …". `latest_detection_utc` is `MAX(detections.acq_datetime_utc)`, the newest fire time actually stored, not the time the row was ingested. `backfill.from` and `backfill.to` are the dates of the oldest and newest stored detections. `backfill.partial` is true when the area catch-up left windows out, and `backfill.missing` lists those windows as `{ "source", "date", "day_range" }`. A complete load has `"partial": false` and `"missing": []`. `backfill` is null when `detections` is empty and there is no coverage row. `crons` is the latest `pipeline_runs` row with status `ok` for each of `firms` and `fwi`. A skipped or failed cron is not in that list.
 
@@ -190,7 +190,7 @@ The same geometries, without `in_scope`, are the public files below.
 
 Fire-danger forecast for today and the next 6 days in Asia/Ho_Chi_Minh. No query is required. `day=YYYY-MM-DD` returns one day and must be inside that week, or the response is `400` `{ "error": "invalid_day", "param": "day", "horizon": [...] }`.
 
-The Worker reads `fwi/forecast/{issued}/{day}.json` and `fwi/grids/{day}.json` from R2. It does not call Open-Meteo. A grid whose `source` is `open_meteo` is ignored. When nothing is stored the status is still `200`:
+The Worker reads `fwi/forecast/{issued}/{day}.json` and `fwi/grids/{day}.json` from R2. Weather is ECMWF open data or ERA5. A grid whose `source` is anything else is ignored. When nothing is stored the response is `503` with `Cache-Control: no-store`:
 
 ```json
 {

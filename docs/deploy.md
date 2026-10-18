@@ -59,4 +59,4 @@ Progress is one `pipeline_runs` row per chunk: `job` `backfill`, `source` the SQ
 
 Do not run this workflow from a pull request. Do not pass `--remote` locally unless the remote write is intended.
 
-`OPEN_METEO_ENABLED` stays `"false"`. Open-Meteo is disabled and is not a production source. Forecast weather is the pipeline's ECMWF open-data path.
+Forecast weather is the pipeline's ECMWF open-data path, with ERA5 for history. The Worker does not call a weather API.

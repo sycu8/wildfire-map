@@ -1,0 +1,16 @@
+{
+  "schema": "vn-wildfire-fwi-api-v1",
+  "status": "ok",
+  "reason": null,
+  "title": { "vi": "Chỉ số mô hình FWI", "en": "FWI model index" },
+  "cell_cols": ["lon", "lat", "fwi", "class"],
+  "days": [
+    {
+      "day": "2026-10-18",
+      "available": true,
+      "spin_up": false,
+      "source": "ecmwf_ifs",
+      "cells": [[108.0, 16.0, 12.2, "high"]]
+    }
+  ]
+}

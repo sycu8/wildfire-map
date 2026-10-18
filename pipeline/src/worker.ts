@@ -1,6 +1,6 @@
 import { handleRequest, type ResponseCache } from "./api/http.ts";
 import { CRON_FIRMS, CRON_FWI } from "./config.ts";
-import { firmsIncludeNoaa, openMeteoEnabled } from "./flags.ts";
+import { firmsIncludeNoaa } from "./flags.ts";
 import { runFirmsIncremental } from "./jobs/firms.ts";
 import { runFwiForecast } from "./jobs/fwi.ts";
 import { log } from "./log.ts";
@@ -60,7 +60,7 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
             includeNoaa: firmsIncludeNoaa(env.FIRMS_INCLUDE_NOAA),
             now,
           })
-        : await runFwiForecast({ store, objects, fetch, now, enabled: openMeteoEnabled(env.OPEN_METEO_ENABLED) });
+        : await runFwiForecast({ store, objects, now });
     await notePipelineRun(env.DB, {
       job,
       source,
@@ -97,7 +97,6 @@ export default {
   async fetch(request: Request, env?: Env): Promise<Response> {
     return handleRequest(request, {
       api: fireRead(env?.DB),
-      openMeteo: env?.OPEN_METEO_ENABLED,
       cache: defaultCache(),
       assets: env?.WEB,
       tiles: env?.ASSETS,

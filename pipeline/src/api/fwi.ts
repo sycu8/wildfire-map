@@ -31,7 +31,7 @@ export function parseFwiGrid(body: unknown): ParsedFwiGrid | null {
     cells?: unknown;
   };
   if (typeof record.day !== "string" || !DAY.test(record.day)) return null;
-  if (record.source === "open_meteo") return null;
+  if (typeof record.source === "string" && !isWeatherSource(record.source)) return null;
   if (!Array.isArray(record.fields) || !Array.isArray(record.cells)) return null;
   const fields = record.fields.map((field) => String(field));
   const lonAt = fields.indexOf("lon");
@@ -86,7 +86,7 @@ export async function buildFwiBody(
   });
   const available = payloadDays.filter((day) => day.available);
   const attribution = available.map((day) => loaded.get(day.day)?.attribution).find((line) => line) ?? null;
-  return { status: 200, body: {
+  return { status: available.length > 0 ? 200 : 503, body: {
     schema: "vn-wildfire-fwi-api-v1",
     title: FWI_LAYER_TITLE,
     issued,
@@ -147,6 +147,10 @@ async function loadDays(
     }
   }
   return found;
+}
+
+function isWeatherSource(value: string): boolean {
+  return value === "ecmwf_ifs" || value === "ecmwf_aifs" || value === "era5";
 }
 
 function isLevel(value: unknown): value is FwiLevel {

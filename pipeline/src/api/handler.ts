@@ -1,7 +1,6 @@
 import { ARCHIPELAGOS, PROVINCE_CATALOG } from "../admin/provinces.ts";
 import { provinceCollection } from "../boundaries/bundled.ts";
 import { PROVINCE_SCOPE_YEARS } from "../config.ts";
-import { openMeteoEnabled } from "../flags.ts";
 import type { FireRead, ProvinceCount } from "../store/read.ts";
 import type { ObjectStore } from "../store/types.ts";
 import { buildFwiBody } from "./fwi.ts";
@@ -21,7 +20,6 @@ export const FIRE_COLUMNS = [
 export interface ApiDeps {
   api: FireRead;
   now?: Date;
-  openMeteo?: string;
   /** R2. The forecast route reads noon-stepped FWI grids from here. */
   objects?: ObjectStore | null;
 }
@@ -177,12 +175,10 @@ function maxFrp(left: number | null, right: number | null): number | null {
 }
 
 async function metaResponse(deps: ApiDeps): Promise<Response> {
-  const enabled = openMeteoEnabled(deps.openMeteo);
-  const sources = dataSources(enabled);
+  const sources = dataSources();
   const [runs, freshness] = await Promise.all([deps.api.lastRuns(), deps.api.freshness()]);
   return json({
     service: "vn-wildfire",
-    open_meteo_enabled: enabled,
     runs: runs
       .filter((run) => !run.source.includes("/"))
       .slice(0, 10)

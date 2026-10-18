@@ -1,6 +1,6 @@
 ## Data pipeline
 
-Commercial use is allowed for every source below, with the conditions in the table. Open-Meteo is disabled and is not a production source. `OPEN_METEO_ENABLED` stays false, and the site does not show an Open-Meteo credit.
+Commercial use is allowed for every source below, with the conditions in the table. Forecast and history weather are ECMWF open data and ERA5.
 
 GADM is not used. geoBoundaries gbOpen Vietnam ADM1 is the 2008 64-unit layer (`https://www.geoboundaries.org/api/current/gbOpen/VNM/ADM1/`), so it is not the July 2025 province layer either.
 
@@ -10,7 +10,6 @@ GADM is not used. geoBoundaries gbOpen Vietnam ADM1 is the 2008 64-unit layer (`
 | ECMWF open data, IFS | 7-day forecast noon inputs (2 m temperature, 2 m dewpoint, 10 m wind, total precipitation) at 0.25° | CC BY 4.0, plus the ECMWF open-data terms | Yes, with attribution | Yes | https://www.ecmwf.int/en/forecasts/datasets/open-data |
 | ECMWF open data, AIFS | Same forecast inputs when the IFS run is not the one decoded | CC BY 4.0 (the AIFS page writes this “CC-4.0-BY”) | Yes, with attribution | Yes | https://www.ecmwf.int/en/forecasts/dataset/aifs-machine-learning-data |
 | ERA5 single levels | Historical noon inputs for FWI | CC BY 4.0 (Copernicus Climate Data Store). Cite Hersbach et al. (2023), DOI 10.24381/cds.adbb2d47 | Yes, with attribution and the dataset citation. A free CDS account key is an access control, not a non-commercial clause | Yes | https://cds.climate.copernicus.eu/datasets/reanalysis-era5-single-levels and https://doi.org/10.24381/cds.adbb2d47 |
-| Open-Meteo hosted API | Disabled. Not a production source. `OPEN_METEO_ENABLED` stays false and this deployment does not call it | Not used | No | No | — |
 | ESA WorldCover 2021 v200 | Land-cover class, forest fraction, cropland flag | CC BY 4.0 | Yes, with attribution | Yes | https://esa-worldcover.org/en/data-access |
 | Copernicus DEM GLO-30 | Documented terrain tiles. Not downloaded by this pipeline | Free and open Copernicus WorldDEM-30 licence (not CC BY). GLO-10 is a different, restricted licence and is not used | Yes, free of charge, if the source notice, the modified-data notice, and the no-liability sentence are kept | Yes | https://dataspace.copernicus.eu/explore-data/data-collections/copernicus-contributing-missions/collections-description/COP-DEM and https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/DEM/resources/license/License-COPDEM-30.pdf |
 | Sentinel-2 L2A | Per-event STAC scene lookup. Mosaic tiles are documented and not downloaded | Copernicus Sentinel data legal notice: free, full, and open | Yes, with the Sentinel attribution. Lawful use only | Yes | https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice |
@@ -30,7 +29,7 @@ Those URLs are the ODbL §4.6 offer of the Derivative Database, free of charge, 
 
 ### Attribution strings the UI must show
 
-Show each line for data that is actually on screen. Open-Meteo is disabled and is not a production source, so do not show an Open-Meteo line.
+Show each line for data that is actually on screen.
 
 - NASA FIRMS: `We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).`
 - ECMWF IFS forecast grids: `ECMWF IFS forecast, © European Centre for Medium-Range Weather Forecasts (ECMWF), accessed from ECMWF open data (https://data.ecmwf.int/). Licensed under CC BY 4.0.`
@@ -45,7 +44,7 @@ Show each line for data that is actually on screen. Open-Meteo is disabled and i
 
 The Worker on `https://firetrace.orangecloud.vn` (`firetrace.orangecloud.vn`) does not add a data source. It serves the pipeline already described above.
 
-`GET /api/meta` returns the FIRMS acknowledgement and the province line `© OpenStreetMap contributors`, with the OpenStreetMap copyright URL, the ODbL URL, and the two boundary-file URLs, on every response. It also returns the WorldCover, Sentinel-2, Copernicus DEM, ECMWF IFS, and ERA5 lines from the list above. Open-Meteo is disabled and is not a production source, so that line is not returned.
+`GET /api/meta` returns the FIRMS acknowledgement and the province line `© OpenStreetMap contributors`, with the OpenStreetMap copyright URL, the ODbL URL, and the two boundary-file URLs, on every response. It also returns the WorldCover, Sentinel-2, Copernicus DEM, ECMWF IFS, and ERA5 lines from the list above.
 
 `GET /data/provinces.geojson` and `GET /data/provinces_with_fires.geojson` serve the Derivative Databases. Satellite and terrain images, when they exist, are objects already stored under `tiles/sentinel/` and `tiles/terrain/` in the `vn-wildfire-assets` bucket. A missing object is a 404. This Worker does not download Sentinel-2 or Copernicus DEM.
 

@@ -6,6 +6,12 @@ import { FWI_LEVELS, FWI_LEVEL_COLOR, cellRing, forecastCreditKey, parseFwi } fr
 test("forecast copy warns that this is not an official warning", () => {
   assert.equal(copy.vi.forecastTitle, "Chỉ số mô hình FWI");
   assert.equal(copy.en.forecastTitle, "FWI model index");
+  assert.equal(copy.vi.forecastLoading, "Đang tải chỉ số…");
+  assert.equal(copy.en.forecastLoading, "Loading the index…");
+  assert.equal(copy.vi.forecastError, "Chưa tải được chỉ số.");
+  assert.equal(copy.en.forecastError, "Could not load the index.");
+  assert.equal(copy.vi.forecastMissing, "Chưa có số liệu buổi trưa.");
+  assert.equal(copy.en.forecastMissing, "Midday weather is not in yet.");
   assert.match(copy.vi.forecastDisclaimer, /không phải cảnh báo chính thức/);
   assert.match(copy.en.forecastDisclaimer, /not an official warning/i);
   assert.match(copy.vi.infoFwi, /không phải dự báo cháy rừng chính thức/);

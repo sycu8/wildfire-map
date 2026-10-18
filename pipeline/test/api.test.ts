@@ -113,7 +113,6 @@ function deps(cache?: ResponseCache) {
   return {
     api: new MemoryRead(points),
     now: new Date("2026-10-18T00:00:00.000Z"),
-    openMeteo: "false",
     cache: cache ?? null,
   };
 }
@@ -173,7 +172,6 @@ describe("read API", () => {
     );
     expect(same.headers.get("Access-Control-Allow-Origin")).toBe("https://firetrace.orangecloud.vn");
     const meta = (await same.json()) as {
-      open_meteo_enabled: boolean;
       attribution: string[];
       sources: { id: string; name: string; attribution: string }[];
       freshness: {
@@ -183,13 +181,11 @@ describe("read API", () => {
       };
       runs: { source: string }[];
     };
-    expect(meta.open_meteo_enabled).toBe(false);
     expect(meta.freshness.latest_detection_utc).toBe("2024-03-01T00:00:00Z");
     expect(meta.freshness.backfill).toEqual({ from: "2024-03-01", to: "2024-03-01", partial: false, missing: [] });
     expect(meta.freshness.crons).toEqual([
       { job: "firms", finished_at: "2026-10-18T00:05:00.000Z", status: "ok" },
     ]);
-    expect(meta.sources.map((source) => source.id)).not.toContain("open-meteo");
     const firms = meta.sources.find((source) => source.id === "nasa-firms");
     const provinces = meta.sources.find((source) => source.id === "osm-provinces");
     expect(firms?.name).toBe("NASA FIRMS");

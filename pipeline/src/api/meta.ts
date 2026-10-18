@@ -1,11 +1,5 @@
 import { PROVINCE_BOUNDARY_SOURCE } from "../admin/provinces.ts";
-import {
-  DEM_ATTRIBUTION,
-  FIRMS_ATTRIBUTION,
-  OPEN_METEO_ATTRIBUTION,
-  SENTINEL_ATTRIBUTION,
-  WORLDCOVER_ATTRIBUTION,
-} from "../config.ts";
+import { DEM_ATTRIBUTION, FIRMS_ATTRIBUTION, SENTINEL_ATTRIBUTION, WORLDCOVER_ATTRIBUTION } from "../config.ts";
 import { ECMWF_IFS_ATTRIBUTION, ERA5_ATTRIBUTION } from "../weather/opendata.ts";
 
 export interface SourceCredit {
@@ -17,13 +11,9 @@ export interface SourceCredit {
   attribution: string;
 }
 
-/**
- * Strings returned by /api/meta. Wording matches docs/LICENSES.md.
- * Open-Meteo is omitted unless that adapter is on, so the page does not
- * show a credit for a source the Worker did not call.
- */
-export function dataSources(openMeteoOn: boolean): SourceCredit[] {
-  const sources: SourceCredit[] = [
+/** Strings returned by /api/meta. Wording matches docs/LICENSES.md. */
+export function dataSources(): SourceCredit[] {
+  return [
     {
       id: "nasa-firms",
       name: "NASA FIRMS",
@@ -82,14 +72,4 @@ export function dataSources(openMeteoOn: boolean): SourceCredit[] {
         "Van Wagner & Pickett 1985 (Forestry Technical Report 33), Van Wagner 1987 (Report 35), day-length tables Lawson & Armitage 2008.",
     },
   ];
-  if (openMeteoOn) {
-    sources.push({
-      id: "open-meteo",
-      name: "Open-Meteo",
-      title: "Open-Meteo forecast and ERA5 archive",
-      licence: "CC BY 4.0, non-commercial API terms",
-      attribution: OPEN_METEO_ATTRIBUTION,
-    });
-  }
-  return sources;
 }

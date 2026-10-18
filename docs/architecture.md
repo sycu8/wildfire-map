@@ -14,14 +14,14 @@ This Worker sits on the data-pipeline branch. It does not replace that pipeline'
 
 The static-assets binding is `WEB` because the R2 bucket already uses `ASSETS`. `not_found_handling` stays `single-page-application` for hashed files under `/assets/*`. `run_worker_first` is `/*`, with `!/assets/*` and `!/licenses/*` left on the asset server. That sends `/api`, `/health`, `/tiles/*`, `/data`, `/`, `/about`, `/tinh/*`, `/bai-viet/*`, `/robots.txt`, `/sitemap.xml`, and `/llms.txt` to the Worker first. The Worker writes the HTML for `/`, `/tinh/{slug}`, and `/bai-viet/{slug}`. An unknown page is HTML with status 404, not `index.html` with status 200.
 
-`FIRMS_MAP_KEY` is a Worker secret. It is not in `wrangler.jsonc`. `OPEN_METEO_ENABLED` is `"false"`. The 18:00 UTC cron steps FWI from noon grids already in R2. It calls Open-Meteo only when that flag is true.
+`FIRMS_MAP_KEY` is a Worker secret. It is not in `wrangler.jsonc`. The 18:00 UTC cron steps FWI from ECMWF and ERA5 noon grids already in R2. It does not call a weather API.
 
 ## Crons
 
 | Cron | UTC | Work |
 | --- | --- | --- |
 | `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1`, for the NRT sources |
-| `0 18 * * *` | 18:00 UTC | FWI from ECMWF/ERA5 noon objects. Open-Meteo only when the flag is true |
+| `0 18 * * *` | 18:00 UTC | FWI from ECMWF and ERA5 noon objects already in R2 |
 
 Each invocation writes one `pipeline_runs` row (`0004_pipeline_runs.sql`) when that table exists. `/api/meta` returns the last 10 rows whose source has no `/`, and `freshness`: the newest detection time, the stored detection date range (with `partial` and `missing` when the area catch-up left windows out), and the last successful FIRMS and FWI cron. The row does not contain the map key. The 2021–2025 load and the 2026 area catch-up are the manual backfill workflow, not this cron.
 
