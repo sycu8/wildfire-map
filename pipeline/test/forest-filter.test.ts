@@ -1,5 +1,5 @@
 import { readFileSync } from "node:fs";
-import { applyGuardedSql } from "../src/migrate/guard.ts";
+import { applyGuardedSql, sqlStatements } from "../src/migrate/guard.ts";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { handleRequest } from "../src/api/http.ts";
@@ -998,6 +998,48 @@ describe("guarded migrations", () => {
     expect(dailyColumns.has("public_detection_count")).toBe(true);
     expect(dailyColumns.has("public_sum_frp")).toBe(true);
     expect(dailyColumns.has("public_max_frp")).toBe(true);
+  });
+
+  it("records 0009 and 0010 only when their schema is already present", () => {
+    const deploy = readFileSync(fixturePath("../docs/deploy.md"), "utf8");
+    const section = deploy.slice(deploy.indexOf("## Forest filter"));
+    expect(section).toContain("npx wrangler d1 migrations apply vn_wildfire --remote");
+    expect(section).not.toContain("--file=migrations/0009_filter_reason.sql");
+    expect(section).not.toContain("--file=migrations/0010_public_daily_stats.sql");
+    const record9 = section.slice(section.indexOf("INSERT OR IGNORE INTO d1_migrations (name) SELECT '0009_filter_reason.sql'"), section.indexOf("INSERT OR IGNORE INTO d1_migrations (name) SELECT '0010_public_daily_stats.sql'"));
+    const record10 = section.slice(section.indexOf("INSERT OR IGNORE INTO d1_migrations (name) SELECT '0010_public_daily_stats.sql'"));
+    expect(record9).toContain("pragma_table_info('detections')");
+    expect(record10).toContain("pragma_table_info('event_daily_stats')");
+
+    const sql = readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8");
+    const indexes = sqlStatements(sql).filter((statement) => /^CREATE INDEX/i.test(statement));
+    expect(indexes).toHaveLength(2);
+    expect(indexes.every((statement) => /^CREATE INDEX IF NOT EXISTS/i.test(statement))).toBe(true);
+    const daily = readFileSync(fixturePath("migrations/0010_public_daily_stats.sql"), "utf8");
+    expect(sqlStatements(daily).filter((statement) => /^ALTER TABLE/i.test(statement))).toHaveLength(3);
+
+    const db = new DatabaseSync(":memory:");
+    db.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
+    db.exec(
+      "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)",
+    );
+    const mark9 =
+      "INSERT OR IGNORE INTO d1_migrations (name) SELECT '0009_filter_reason.sql' WHERE (SELECT COUNT(*) FROM pragma_table_info('detections') WHERE name IN ('filter_reason', 'label')) = 2 AND (SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN ('idx_detections_filter_reason', 'idx_detections_filter_reason_time')) = 2";
+    const mark10 =
+      "INSERT OR IGNORE INTO d1_migrations (name) SELECT '0010_public_daily_stats.sql' WHERE (SELECT COUNT(*) FROM pragma_table_info('event_daily_stats') WHERE name IN ('public_detection_count', 'public_sum_frp', 'public_max_frp')) = 3";
+    db.exec(mark9);
+    db.exec(mark10);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM d1_migrations").get()).toEqual({ n: 0 });
+    db.exec(sql);
+    db.exec(indexes.join(";\n"));
+    db.exec(mark9);
+    db.exec(mark9);
+    db.exec(daily);
+    db.exec(mark10);
+    db.exec(mark10);
+    expect(
+      (db.prepare("SELECT name FROM d1_migrations ORDER BY name").all() as { name: string }[]).map((row) => row.name),
+    ).toEqual(["0009_filter_reason.sql", "0010_public_daily_stats.sql"]);
   });
 });
 

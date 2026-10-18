@@ -17,10 +17,14 @@
 -- The full history pass is scripts/fill-filter-reason.ts, not the firms cron.
 -- label is heat, likely_fire, or agricultural_burning on a public row.
 --
--- Re-run after a partial failure: SQLite has no ADD COLUMN IF NOT EXISTS.
--- CREATE INDEX below is IF NOT EXISTS. scripts/apply-guarded-migration.ts
--- skips an ADD COLUMN whose name is already on the table, then creates any
--- index that is still missing. Applying this file twice that way succeeds.
+-- The two indexes use CREATE INDEX IF NOT EXISTS and can run again.
+-- SQLite has no ADD COLUMN IF NOT EXISTS, so the ALTER statements cannot.
+-- `wrangler d1 migrations apply` runs this file once and stores
+-- `0009_filter_reason.sql` in d1_migrations. `wrangler d1 execute --file`
+-- does not store that row, and a later apply would try the ALTER again.
+-- When the columns are already present, record the name instead of executing
+-- this file again. See docs/deploy.md. The local guarded script skips an
+-- ALTER whose column is already there. It does not write d1_migrations.
 -- TA applies this file after QA PASS. Do not apply it from a pull request.
 
 ALTER TABLE detections ADD COLUMN filter_reason TEXT;

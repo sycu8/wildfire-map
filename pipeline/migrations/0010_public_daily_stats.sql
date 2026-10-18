@@ -7,8 +7,13 @@
 -- whose filter_reason is null or empty. fill-filter does not update this table.
 -- A day with no public detection stores 0, not NULL. A null
 -- public_detection_count is not a fallback to the raw count.
--- Additive. No drops, no table rewrite. Re-run with
--- scripts/apply-guarded-migration.ts: SQLite has no ADD COLUMN IF NOT EXISTS.
+-- Additive. No drops, no table rewrite. These three statements are
+-- ALTER TABLE ADD COLUMN. SQLite has no ADD COLUMN IF NOT EXISTS, so there
+-- is no idempotent form of them. `wrangler d1 migrations apply` runs this
+-- file once and stores `0010_public_daily_stats.sql` in d1_migrations.
+-- `wrangler d1 execute --file` does not store that row, and a later apply
+-- would try the ALTER again. When the columns are already present, record
+-- the name instead of executing this file again. See docs/deploy.md.
 -- TA applies this file after QA PASS. Do not apply it from a pull request.
 
 ALTER TABLE event_daily_stats ADD COLUMN public_detection_count INTEGER;

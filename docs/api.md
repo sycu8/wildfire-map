@@ -215,7 +215,7 @@ The firms cron writes the columns for rows that run inserted, and recomputes onl
 
 `migrations/0010_public_daily_stats.sql` adds `public_detection_count`, `public_sum_frp`, and `public_max_frp` on `event_daily_stats`. Five-year totals sum those columns so they match the filtered map. They do not fall back to `detection_count`. The event swap and `npm run rebuild:daily-stats` write them from rows whose `filter_reason` is null or empty. `fill-filter` does not. A day with no public detection stores 0, not NULL. TA applies both migrations after QA PASS. This pull request does not apply them.
 
-SQLite has no `ADD COLUMN IF NOT EXISTS`. 0009 creates its indexes with `IF NOT EXISTS`. `scripts/apply-guarded-migration.ts` skips an `ADD COLUMN` whose name is already on the table, so either file can be re-applied after a partial failure.
+SQLite has no `ADD COLUMN IF NOT EXISTS`. 0009 creates its indexes with `IF NOT EXISTS`, so those statements can run again. The three `ADD COLUMN` statements in 0010 cannot. Remote apply is `wrangler d1 migrations apply vn_wildfire --remote`, which stores the filename in `d1_migrations` and skips a name already stored. `wrangler d1 execute --file` does not store that row. When the columns are already present, record the filename instead of executing the file again. `scripts/apply-guarded-migration.ts` skips an `ADD COLUMN` whose name is already on a local sqlite file. It does not write `d1_migrations`. See `docs/deploy.md`.
 
 ## Tiles
 

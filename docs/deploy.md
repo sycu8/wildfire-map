@@ -55,20 +55,65 @@ After the merge, from `pipeline/`, in this order:
 
    Expect `filter_reason`, `label`, `public_detection_count`, `public_sum_frp`, and `public_max_frp`.
 
-2. If that run finished green and a name from step 1 is missing, apply the missing file. Skip a file whose columns are already there. `0009_filter_reason.sql` adds `detections.filter_reason` and `label`. `0010_public_daily_stats.sql` adds the three public day columns. Five-year totals sum `public_*`. They do not fall back to `detection_count`.
+2. Confirm `0009_filter_reason.sql` and `0010_public_daily_stats.sql` are rows in `d1_migrations`, not only columns on the tables. `wrangler d1 execute --file` adds columns and does not write that table, so a later `wrangler d1 migrations apply` runs the file again and stops on `duplicate column name`.
 
-   ```bash
-   npx wrangler d1 execute vn_wildfire --remote --file=migrations/0009_filter_reason.sql
-   npx wrangler d1 execute vn_wildfire --remote --file=migrations/0010_public_daily_stats.sql
+   ```sql
+   SELECT name FROM d1_migrations WHERE name IN ('0009_filter_reason.sql', '0010_public_daily_stats.sql');
    ```
 
-   If a file stops on `duplicate column name`, SQLite has no `ADD COLUMN IF NOT EXISTS`. The indexes in 0009 use `CREATE INDEX IF NOT EXISTS`. Re-apply locally with the guarded script, which skips a column that is already there, then apply only the statements that are still missing on the remote database:
+   When a name from that query is missing and the matching columns from step 1 are missing too, apply from `pipeline/` with the migrations command. It runs every unapplied file in `migrations/` once, including these two, and inserts each filename into `d1_migrations`. A filename already stored there is skipped.
+
+   ```bash
+   npx wrangler d1 migrations apply vn_wildfire --remote
+   ```
+
+   `0009_filter_reason.sql` adds `detections.filter_reason` and `label`. Its indexes use `CREATE INDEX IF NOT EXISTS`, so those two statements can run again. `0010_public_daily_stats.sql` adds `public_detection_count`, `public_sum_frp`, and `public_max_frp`. SQLite has no `ADD COLUMN IF NOT EXISTS`, so those ALTER statements cannot run again. Five-year totals sum `public_*`. They do not fall back to `detection_count`.
+
+   When the columns from step 1 are already present and the filename is still missing from `d1_migrations`, do not execute the migration file. Record it as applied. `INSERT OR IGNORE` matches the `name TEXT UNIQUE` column Wrangler creates. Create the bookkeeping table first when a previous `d1 execute --file` left the columns and never created `d1_migrations`:
+
+   ```bash
+   set -euo pipefail
+   status=0
+   npx wrangler d1 execute vn_wildfire --remote --command "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);" || status=$?
+   if [ "$status" -ne 0 ]; then
+     echo "could not ensure d1_migrations" >&2
+     exit "$status"
+   fi
+   status=0
+   npx wrangler d1 execute vn_wildfire --remote --command "INSERT OR IGNORE INTO d1_migrations (name) SELECT '0009_filter_reason.sql' WHERE (SELECT COUNT(*) FROM pragma_table_info('detections') WHERE name IN ('filter_reason', 'label')) = 2 AND (SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN ('idx_detections_filter_reason', 'idx_detections_filter_reason_time')) = 2;" || status=$?
+   if [ "$status" -ne 0 ]; then
+     echo "could not record 0009" >&2
+     exit "$status"
+   fi
+   status=0
+   npx wrangler d1 execute vn_wildfire --remote --command "INSERT OR IGNORE INTO d1_migrations (name) SELECT '0010_public_daily_stats.sql' WHERE (SELECT COUNT(*) FROM pragma_table_info('event_daily_stats') WHERE name IN ('public_detection_count', 'public_sum_frp', 'public_max_frp')) = 3;" || status=$?
+   if [ "$status" -ne 0 ]; then
+     echo "could not record 0010" >&2
+     exit "$status"
+   fi
+   ```
+
+   Each insert writes a row only when that file's schema is already complete. A missing column or a missing 0009 index leaves the name unrecorded, so `migrations apply` can still add it. Check the `d1_migrations` query after the inserts. An empty result for a file means that file is not done.
+
+   If `filter_reason` is present and `label` is not, add the missing column, create the indexes, then run the 0009 insert above. The indexes are safe to repeat. The same rule applies to one missing `public_*` column: add that column, then run the 0010 insert. Do not re-run an ALTER for a column that is already there.
+
+   ```sql
+   ALTER TABLE detections ADD COLUMN label TEXT;
+   CREATE INDEX IF NOT EXISTS idx_detections_filter_reason ON detections (filter_reason);
+   CREATE INDEX IF NOT EXISTS idx_detections_filter_reason_time ON detections (filter_reason, acq_datetime_utc);
+   INSERT OR IGNORE INTO d1_migrations (name)
+   SELECT '0009_filter_reason.sql'
+   WHERE (SELECT COUNT(*) FROM pragma_table_info('detections') WHERE name IN ('filter_reason', 'label')) = 2
+     AND (SELECT COUNT(*) FROM sqlite_master WHERE type = 'index' AND name IN ('idx_detections_filter_reason', 'idx_detections_filter_reason_time')) = 2;
+   ```
+
+   The guarded script is for a local sqlite copy. It skips an ALTER whose column is already there. It does not write `d1_migrations` and it does not touch the remote database:
 
    ```bash
    npm run migrate:guarded -- --db path/to/vn_wildfire.sqlite migrations/0009_filter_reason.sql
    ```
 
-   That guarded command is local only. Run the same two `pragma_table_info` queries again before the fill.
+   Run the two `pragma_table_info` queries and the `d1_migrations` query again before the fill.
 
 3. Fill `filter_reason` on the remote database, then export the GeoJSON and tiles. The classifier reads a local sqlite copy of the detections (the same rows the remote database holds) and writes SQL. It does not connect to D1 and it does not modify that sqlite. `set -euo pipefail` is on, and each command records its own exit code, because a failure inside `while read` must stop the loop.
 
