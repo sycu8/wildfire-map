@@ -307,9 +307,12 @@ export function backfillSqlFiles(input: {
   const eventSql = [...stagingPreludeSql(), ...eventInsertSql(input.events, input.ingestedAt, "fire_events_load")];
   const memberSql = membershipInsertSql(input.events, "event_detections_load");
   const dailySql = dailyInsertSql(input.daily, "event_daily_stats_load");
-  files.push(...chunkFiles("sql/events", eventSql, perFile, "-- stage fire_events_load; live fire_events is not deleted here"));
-  files.push(...chunkFiles("sql/event_detections", memberSql, perFile, "-- stage event membership"));
-  files.push(...chunkFiles("sql/event_daily_stats", dailySql, perFile, "-- stage per-event UTC day stats"));
+  // CREATE lives on every chunk. A resume may skip events_0001, and the previous swap dropped the load tables.
+  files.push(
+    ...withLoadTables(chunkFiles("sql/events", eventSql, perFile, "-- stage fire_events_load; live fire_events is not deleted here")),
+  );
+  files.push(...withLoadTables(chunkFiles("sql/event_detections", memberSql, perFile, "-- stage event membership")));
+  files.push(...withLoadTables(chunkFiles("sql/event_daily_stats", dailySql, perFile, "-- stage per-event UTC day stats")));
   files.push({
     relativePath: "sql/events_swap.sql",
     contents: eventSwapSql(input.resetEvents === true),
@@ -346,7 +349,7 @@ const EVENT_COLUMNS = [
   "updated_at",
 ] as const;
 
-function stagingPreludeSql(): string[] {
+function loadTableStatements(): string[] {
   return [
     `CREATE TABLE IF NOT EXISTS fire_events_load (
   id TEXT PRIMARY KEY,
@@ -381,10 +384,17 @@ function stagingPreludeSql(): string[] {
   est_area_ha REAL NOT NULL,
   PRIMARY KEY (event_id, day)
 );`,
-    "DELETE FROM event_daily_stats_load;",
-    "DELETE FROM event_detections_load;",
-    "DELETE FROM fire_events_load;",
   ];
+}
+
+/** DELETE stays in the first events chunk only. Repeating it would wipe rows staged earlier in the same run. */
+function stagingPreludeSql(): string[] {
+  return [...loadTableStatements(), "DELETE FROM event_daily_stats_load;", "DELETE FROM event_detections_load;", "DELETE FROM fire_events_load;"];
+}
+
+function withLoadTables(files: SqlFile[]): SqlFile[] {
+  const prefix = `${loadTableStatements().join("\n")}\n`;
+  return files.map((file) => ({ ...file, contents: `${prefix}${file.contents}` }));
 }
 
 /** Move staged clusters into the live tables. Live rows whose ids are absent stay, unless resetEvents. */
@@ -407,6 +417,7 @@ DELETE FROM fire_events WHERE id NOT IN (SELECT id FROM fire_events_load);
 -- wrangler d1 execute --file already applies this file as one atomic batch.
 -- D1 rejects SQL BEGIN and COMMIT, so this file does not use them.
 -- Events that are not in this load are kept unless this file was built with resetEvents.
+${loadTableStatements().join("\n")}
 INSERT INTO fire_events (${columns})
 SELECT ${columns} FROM fire_events_load
 WHERE 1

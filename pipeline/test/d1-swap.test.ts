@@ -332,4 +332,78 @@ describe("D1 event swap", () => {
       await mf.dispose();
     }
   }, 30_000);
+
+  it("still swaps when events_0001 is skipped, because every chunk creates the load tables", async () => {
+    const names = [
+      "fixtures/firms/viirs-snpp_2024_Vietnam.csv",
+      "fixtures/firms/modis_2024_Vietnam.csv",
+      "fixtures/firms/viirs-noaa20_2024_Vietnam.csv",
+      "fixtures/firms/viirs-noaa21_2024_Vietnam.csv",
+    ];
+    const { files } = buildBackfill(
+      names.map((name) => ({ name, text: readFixture(name) })),
+      { ingestedAt: "2026-10-18T00:00:00.000Z", statementsPerFile: 1 },
+    );
+    const staging = files.filter(
+      (file) =>
+        /^sql\/events_\d+\.sql$/.test(file.relativePath) ||
+        /^sql\/event_detections_\d+\.sql$/.test(file.relativePath) ||
+        /^sql\/event_daily_stats_\d+\.sql$/.test(file.relativePath) ||
+        file.relativePath === "sql/events_swap.sql",
+    );
+    expect(staging.length).toBeGreaterThan(1);
+    for (const file of staging) {
+      expect(file.contents, file.relativePath).toContain("CREATE TABLE IF NOT EXISTS fire_events_load");
+      expect(file.contents, file.relativePath).toContain("CREATE TABLE IF NOT EXISTS event_detections_load");
+      expect(file.contents, file.relativePath).toContain("CREATE TABLE IF NOT EXISTS event_daily_stats_load");
+    }
+    const clears = files.filter((file) => file.contents.includes("DELETE FROM fire_events_load;"));
+    expect(clears).toHaveLength(1);
+    expect(clears[0]?.relativePath).toMatch(/^sql\/events_\d+\.sql$/);
+    expect(clears[0]?.relativePath).not.toBe("sql/events_swap.sql");
+    const insert = files.find(
+      (file) => file.relativePath !== "sql/events_0001.sql" && file.contents.includes("INSERT OR REPLACE INTO fire_events_load"),
+    );
+    expect(insert).toBeDefined();
+
+    const mf = new Miniflare({
+      logRequests: false,
+      workers: [
+        {
+          config: {
+            name: "swap",
+            compatibilityDate: "2026-10-18",
+            manifest: {
+              mainModule: "worker.js",
+              modulesRoot: "/tmp",
+              modules: {
+                "worker.js": {
+                  type: "esm",
+                  contents: "export default { fetch() { return new Response('ok'); } }",
+                },
+              },
+            },
+            env: { DB: { type: "d1" } },
+          },
+        },
+      ],
+    });
+    try {
+      const db = await mf.getD1Database("DB");
+      await applyFile(db, readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
+      await applyFile(db, readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
+      const order = files.find((file) => file.relativePath === "sql/order.txt");
+      const paths = order!.contents
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.endsWith(".sql") && line !== "sql/events_0001.sql");
+      for (const path of paths) {
+        await applyFile(db, files.find((file) => file.relativePath === path)!.contents);
+      }
+      expect(await count(db, "SELECT COUNT(*) AS n FROM fire_events")).toBe(4);
+      await expect(db.prepare("SELECT COUNT(*) AS n FROM fire_events_load").all()).rejects.toThrow(/no such table/i);
+    } finally {
+      await mf.dispose();
+    }
+  }, 30_000);
 });
