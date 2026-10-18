@@ -46,7 +46,10 @@ export interface ProvincePageData {
   code: string;
   kind: ProvinceUnit["kind"];
   parent_id: string | null;
-  in_resolution: boolean;
+  /** Slug of the parent province page, or null. */
+  parent_province: string | null;
+  parent_label_vi: string | null;
+  parent_label_en: string | null;
   name_vi: string;
   name_en: string;
   full_name_vi: string;
@@ -72,6 +75,24 @@ export interface ProvincePageDeps {
 }
 
 const RECENT_LIMIT = 100;
+
+/** Plain belonging copy. Both districts are part of Vietnam. */
+const BELONGING: Record<string, { parent: string; label_vi: string; label_en: string; note_vi: string; note_en: string }> = {
+  "hoang-sa": {
+    parent: "da-nang",
+    label_vi: "TP. Đà Nẵng",
+    label_en: "Da Nang City",
+    note_vi: "Đặc khu Hoàng Sa là một phần của Việt Nam. Đặc khu Hoàng Sa thuộc TP. Đà Nẵng.",
+    note_en: "Đặc khu Hoàng Sa is part of Vietnam. Đặc khu Hoàng Sa belongs to Da Nang City.",
+  },
+  "truong-sa": {
+    parent: "khanh-hoa",
+    label_vi: "tỉnh Khánh Hòa",
+    label_en: "Khanh Hoa Province",
+    note_vi: "Đặc khu Trường Sa là một phần của Việt Nam. Đặc khu Trường Sa thuộc tỉnh Khánh Hòa.",
+    note_en: "Đặc khu Trường Sa is part of Vietnam. Đặc khu Trường Sa belongs to Khanh Hoa Province.",
+  },
+};
 
 /**
  * Data for `/tinh/{slug}`. SSR imports this. The SPA reads the same object
@@ -101,24 +122,23 @@ export async function loadProvincePage(slug: string, deps: ProvincePageDeps): Pr
   ]);
   const shape = bundledProvinceIndex.provinces.find((item) => item.code === unit.code) ?? null;
   const feature = boundaryFeature(unit.code);
+  const belonging = BELONGING[unit.slug] ?? null;
   return {
     slug: unit.slug,
     code: unit.code,
     kind: unit.kind,
     parent_id: unit.parent_id,
-    in_resolution: unit.in_resolution,
+    parent_province: belonging ? belonging.parent : unit.parent_province,
+    parent_label_vi: belonging?.label_vi ?? null,
+    parent_label_en: belonging?.label_en ?? null,
     name_vi: unit.name_vi,
     name_en: unit.name_en,
     full_name_vi: unit.full_name_vi,
     full_name_en: unit.full_name_en,
     front_matter: frontMatter(unit, updated),
     disclaimer: HOTSPOT_DISCLAIMER,
-    note_vi: unit.in_resolution
-      ? null
-      : `${unit.name_vi} là quần đảo trong dữ liệu bản đồ, không phải đơn vị của Nghị quyết 202/2025/QH15.`,
-    note_en: unit.in_resolution
-      ? null
-      : `${unit.name_en} is an island group in the map data, not a unit of Resolution 202/2025/QH15.`,
+    note_vi: belonging?.note_vi ?? null,
+    note_en: belonging?.note_en ?? null,
     center: shape ? centerOf(shape) : null,
     bbox: shape && Number.isFinite(shape.west) ? [shape.west, shape.south, shape.east, shape.north] : null,
     zoom: shape && Number.isFinite(shape.west) ? zoomFor(shape) : null,

@@ -54,7 +54,7 @@ const daNangPage = {
   name_en: "Da Nang",
   full_name_vi: "Thành phố Đà Nẵng",
   full_name_en: "Da Nang City",
-  in_resolution: true,
+  parent_province: null,
   note_vi: null,
   note_en: null,
   center: [108.2, 16.05],
@@ -91,7 +91,7 @@ const daNangPage = {
     },
   ],
   notices: [],
-  coverage: { api_features: 36, resolution_units: 34, resolution: "202/2025/QH15", archipelago_slugs: ["hoang-sa", "truong-sa"] },
+  coverage: { api_features: 36, parent_province: { "hoang-sa": "da-nang", "truong-sa": "khanh-hoa" } },
 };
 
 test("province page shows hotspots, windows, and the 114 card", async ({ page }) => {
@@ -113,7 +113,7 @@ test("province page shows hotspots, windows, and the 114 card", async ({ page })
   await expect(page.getByTestId("popover-body")).toContainText("satellite saw heat");
 });
 
-test("an archipelago page says it is outside the resolution", async ({ page }) => {
+test("Hoàng Sa links to Đà Nẵng and says it is part of Vietnam", async ({ page }) => {
   await page.route("**/api/tinh/hoang-sa", (route) =>
     route.fulfill({
       json: {
@@ -121,10 +121,12 @@ test("an archipelago page says it is outside the resolution", async ({ page }) =
         slug: "hoang-sa",
         code: "hoang-sa",
         name_vi: "Hoàng Sa",
-        name_en: "Hoang Sa",
-        in_resolution: false,
-        note_vi: "Hoàng Sa là quần đảo trong dữ liệu bản đồ, không phải đơn vị của Nghị quyết 202/2025/QH15.",
-        note_en: "Hoang Sa is an island group in the map data, not a unit of Resolution 202/2025/QH15.",
+        name_en: "Hoàng Sa",
+        parent_province: "da-nang",
+        parent_label_vi: "TP. Đà Nẵng",
+        parent_label_en: "Da Nang City",
+        note_vi: "Đặc khu Hoàng Sa là một phần của Việt Nam. Đặc khu Hoàng Sa thuộc TP. Đà Nẵng.",
+        note_en: "Đặc khu Hoàng Sa is part of Vietnam. Đặc khu Hoàng Sa belongs to Da Nang City.",
         hotspots: [],
         stats: {
           days_7: { from: "2026-10-12", to: "2026-10-18", count: 0, frp_sum: 0, frp_max: null },
@@ -134,10 +136,13 @@ test("an archipelago page says it is outside the resolution", async ({ page }) =
     }),
   );
   await page.goto("/tinh/hoang-sa");
-  await expect(page.getByTestId("province-note")).toContainText("không phải đơn vị của Nghị quyết 202/2025/QH15");
+  await expect(page.getByTestId("province-note")).toHaveText("Đặc khu Hoàng Sa là một phần của Việt Nam. Đặc khu Hoàng Sa thuộc TP. Đà Nẵng.");
+  await expect(page.getByTestId("parent-province")).toHaveAttribute("href", "/tinh/da-nang");
+  await expect(page.getByTestId("parent-province")).toHaveText("TP. Đà Nẵng");
   await expect(page.getByTestId("no-hotspots")).toBeVisible();
   await page.getByTestId("lang-en").click();
-  await expect(page.getByTestId("province-note")).toContainText("not a unit of Resolution 202/2025/QH15");
+  await expect(page.getByTestId("province-note")).toHaveText("Đặc khu Hoàng Sa is part of Vietnam. Đặc khu Hoàng Sa belongs to Da Nang City.");
+  await expect(page.getByTestId("parent-province")).toHaveText("Da Nang City");
 });
 
 test("unknown province slug says the page is missing", async ({ page }) => {

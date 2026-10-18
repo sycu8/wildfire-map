@@ -9,7 +9,7 @@ const page = {
   name_en: "Da Nang",
   full_name_vi: "Thành phố Đà Nẵng",
   full_name_en: "Da Nang City",
-  in_resolution: true,
+  parent_province: null,
   note_vi: null,
   note_en: null,
   center: [108.2, 16.07],

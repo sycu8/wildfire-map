@@ -82,7 +82,7 @@ Aggregated grid for a window that is too large to draw as points. `from`, `to`, 
 
 ## `GET /api/provinces`
 
-GeoJSON `FeatureCollection` of the 34 provincial units plus two archipelago features, from `pipeline/boundaries/vietnam_provinces_34.geojson`. No query parameters. The file is the pipeline's OpenStreetMap derivative (ODbL 1.0). Coastal units are clipped to land, then each province's own offshore islands are added back, so territorial sea is not inside a province. Hoàng Sa and Trường Sa are not merged into Đà Nẵng or Khánh Hòa.
+GeoJSON `FeatureCollection` of the 34 provincial units plus Hoàng Sa and Trường Sa, from `pipeline/boundaries/vietnam_provinces_34.geojson`. No query parameters. The file is the pipeline's OpenStreetMap derivative (ODbL 1.0). Coastal units are clipped to land, then each province's own offshore islands are added back, so territorial sea is not inside a province. Hoàng Sa and Trường Sa are separate features. Đặc khu Hoàng Sa belongs to TP. Đà Nẵng. Đặc khu Trường Sa belongs to tỉnh Khánh Hòa. Both are part of Vietnam.
 
 Archipelago features:
 
@@ -154,7 +154,7 @@ Page data for `/tinh/{slug}`. The Worker function `loadProvincePage` in `pipelin
 
 `slug` is the catalog `source_dir` with the Decision 19 prefix removed (`48_da_nang` → `da-nang`). Hoàng Sa and Trường Sa use `hoang-sa` and `truong-sa`. An unknown slug is `404` `{ "error": "not_found" }`.
 
-The collection has 36 features: the 34 units in Resolution 202/2025/QH15, plus Hoàng Sa and Trường Sa. `coverage.resolution_units` is 34. `coverage.archipelago_slugs` is `hoang-sa` and `truong-sa`. Those two have `in_resolution: false` and a short note. They are not units of that resolution.
+The route covers all 36 `/api/provinces` features. `parent_province` is a page slug, or null. Hoàng Sa (`hoang-sa`) has `parent_province: "da-nang"`: Đặc khu Hoàng Sa is part of Vietnam and belongs to TP. Đà Nẵng. Trường Sa (`truong-sa`) has `parent_province: "khanh-hoa"`: Đặc khu Trường Sa is part of Vietnam and belongs to tỉnh Khánh Hòa. `note_vi` and `note_en` say that. `parent_label_vi` and `parent_label_en` are the link text for `/tinh/{parent_province}`. Other pages have `parent_province: null`.
 
 `disclaimer` is always `{ "vi": "Điểm nhiệt không phải đám cháy đã xác nhận", "en": "A hotspot is not a confirmed fire" }`.
 

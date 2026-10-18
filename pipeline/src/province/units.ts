@@ -4,8 +4,8 @@ import { ARCHIPELAGOS, PROVINCE_CATALOG } from "../admin/provinces.ts";
  * URL slug for /tinh/{slug}.
  * Catalog units use `source_dir` with the Decision 19 prefix removed:
  * `01_ha_noi` becomes `ha-noi`. That field is the catalog's stable slug.
- * Hoàng Sa and Trường Sa use their API ids. They are map features, not
- * units named by Resolution 202/2025/QH15.
+ * Hoàng Sa and Trường Sa use their API ids. Both are part of Vietnam.
+ * Đặc khu Hoàng Sa belongs to TP. Đà Nẵng. Đặc khu Trường Sa belongs to tỉnh Khánh Hòa.
  */
 export function slugFromSourceDir(sourceDir: string): string {
   const slug = sourceDir.replace(/^\d+_/, "").replaceAll("_", "-");
@@ -24,8 +24,8 @@ export interface ProvinceUnit {
   full_name_en: string;
   kind: ProvinceKind;
   parent_id: string | null;
-  /** True for the 34 units in Resolution 202/2025/QH15. */
-  in_resolution: boolean;
+  /** Parent province page slug. Null when this page is the province itself. */
+  parent_province: string | null;
 }
 
 /**
@@ -42,7 +42,7 @@ export const PROVINCE_UNITS: readonly ProvinceUnit[] = PROVINCE_CATALOG.flatMap(
     full_name_en: entry.full_name_en,
     kind: entry.kind,
     parent_id: null,
-    in_resolution: true,
+    parent_province: null,
   };
   const islands = ARCHIPELAGOS.filter((island) => island.parent_id === entry.code).map(
     (island): ProvinceUnit => ({
@@ -54,7 +54,7 @@ export const PROVINCE_UNITS: readonly ProvinceUnit[] = PROVINCE_CATALOG.flatMap(
       full_name_en: island.name_en,
       kind: "archipelago",
       parent_id: island.parent_id,
-      in_resolution: false,
+      parent_province: unit.slug,
     }),
   );
   return [unit, ...islands];
@@ -62,10 +62,10 @@ export const PROVINCE_UNITS: readonly ProvinceUnit[] = PROVINCE_CATALOG.flatMap(
 
 export const PROVINCE_PAGE_COVERAGE = {
   api_features: PROVINCE_UNITS.length,
-  resolution_units: PROVINCE_UNITS.filter((unit) => unit.in_resolution).length,
-  resolution: "202/2025/QH15",
-  archipelago_slugs: PROVINCE_UNITS.filter((unit) => !unit.in_resolution).map((unit) => unit.slug),
-} as const;
+  parent_province: Object.fromEntries(
+    PROVINCE_UNITS.flatMap((unit) => (unit.parent_province ? [[unit.slug, unit.parent_province] as const] : [])),
+  ),
+};
 
 const BY_SLUG = new Map(PROVINCE_UNITS.map((unit) => [unit.slug, unit]));
 const BY_CODE = new Map(PROVINCE_UNITS.map((unit) => [unit.code, unit]));
@@ -80,4 +80,12 @@ export function unitByCode(code: string): ProvinceUnit | null {
 
 export function slugForCode(code: string): string | null {
   return BY_CODE.get(code)?.slug ?? null;
+}
+
+const PARENT_PAGES: Record<string, string> = { "hoang-sa": "da-nang", "truong-sa": "khanh-hoa" };
+for (const [slug, parent] of Object.entries(PARENT_PAGES)) {
+  const unit = BY_SLUG.get(slug);
+  if (!unit || unit.parent_province !== parent) {
+    throw new Error(`${slug} belongs with /tinh/${parent}`);
+  }
 }

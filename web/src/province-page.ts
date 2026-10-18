@@ -42,7 +42,9 @@ export type ProvinceView = {
   nameEn: string;
   fullNameVi: string;
   fullNameEn: string;
-  inResolution: boolean;
+  parentProvince: string | null;
+  parentLabelVi: string | null;
+  parentLabelEn: string | null;
   noteVi: string | null;
   noteEn: string | null;
   center: [number, number] | null;
@@ -76,7 +78,9 @@ export function parseProvincePage(body: unknown): ProvinceView | null {
     nameEn: String(row.name_en ?? slug),
     fullNameVi: String(row.full_name_vi ?? row.name_vi ?? slug),
     fullNameEn: String(row.full_name_en ?? row.name_en ?? slug),
-    inResolution: row.in_resolution !== false,
+    parentProvince: typeof row.parent_province === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(row.parent_province) ? row.parent_province : null,
+    parentLabelVi: typeof row.parent_label_vi === "string" ? row.parent_label_vi : null,
+    parentLabelEn: typeof row.parent_label_en === "string" ? row.parent_label_en : null,
     noteVi: typeof row.note_vi === "string" ? row.note_vi : null,
     noteEn: typeof row.note_en === "string" ? row.note_en : null,
     center: pair(row.center),
@@ -124,6 +128,7 @@ export function startProvince(root: HTMLElement, slug: string): void {
       <article data-testid="province-article" hidden>
         <h1 data-testid="province-name"></h1>
         <p class="note" data-testid="province-note" hidden></p>
+        <p class="note" data-testid="parent-row" hidden><a class="text-link" data-testid="parent-province"></a></p>
         ${callCardHtml()}
         <section class="stat-grid" data-testid="stats">
           <h2><span data-i18n="stats7"></span> / <span data-i18n="stats30"></span> <button type="button" class="info" data-info="stats" data-i18n-aria="infoStatsLabel" aria-expanded="false" aria-haspopup="dialog" data-testid="info-stats"><span aria-hidden="true">ⓘ</span></button></h2>
@@ -155,6 +160,8 @@ export function startProvince(root: HTMLElement, slug: string): void {
     article: must<HTMLElement>("[data-testid='province-article']"),
     name: must<HTMLElement>("[data-testid='province-name']"),
     note: must<HTMLElement>("[data-testid='province-note']"),
+    parentRow: must<HTMLElement>("[data-testid='parent-row']"),
+    parentLink: must<HTMLAnchorElement>("[data-testid='parent-province']"),
     stat7: must<HTMLElement>("[data-testid='stat-7']"),
     stat30: must<HTMLElement>("[data-testid='stat-30']"),
     stat7Window: must<HTMLElement>("[data-testid='stat-7-window']"),
@@ -208,6 +215,15 @@ export function startProvince(root: HTMLElement, slug: string): void {
     const note = lang === "vi" ? page.noteVi : page.noteEn;
     ui.note.hidden = !note;
     ui.note.textContent = note ?? "";
+    const parentLabel = lang === "vi" ? page.parentLabelVi : page.parentLabelEn;
+    ui.parentRow.hidden = !page.parentProvince;
+    if (page.parentProvince) {
+      ui.parentLink.href = `/tinh/${page.parentProvince}`;
+      ui.parentLink.textContent = parentLabel ?? page.parentProvince;
+    } else {
+      ui.parentLink.removeAttribute("href");
+      ui.parentLink.textContent = "";
+    }
     ui.stat7.textContent = String(page.days7.count);
     ui.stat30.textContent = String(page.days30.count);
     ui.stat7Window.textContent = `${page.days7.from} – ${page.days7.to}`;

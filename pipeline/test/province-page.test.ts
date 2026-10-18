@@ -104,24 +104,24 @@ const points: FirePoint[] = [
 ];
 
 describe("province pages", () => {
-  it("keeps 36 API features and reports the two archipelagos outside the resolution", () => {
+  it("keeps 36 pages and links the two districts to their provinces", () => {
     expect(PROVINCE_UNITS).toHaveLength(36);
     expect(PROVINCE_UNITS.map((unit) => unit.slug)).toEqual(EXPECTED_SLUGS);
     expect(new Set(EXPECTED_SLUGS).size).toBe(36);
-    expect(PROVINCE_PAGE_COVERAGE).toEqual({
-      api_features: 36,
-      resolution_units: 34,
-      resolution: "202/2025/QH15",
-      archipelago_slugs: ["hoang-sa", "truong-sa"],
+    expect(PROVINCE_PAGE_COVERAGE.api_features).toBe(36);
+    expect(PROVINCE_PAGE_COVERAGE.parent_province).toEqual({
+      "hoang-sa": "da-nang",
+      "truong-sa": "khanh-hoa",
     });
-    expect(PROVINCE_UNITS.filter((unit) => unit.in_resolution)).toHaveLength(34);
+    expect(PROVINCE_UNITS.filter((unit) => unit.parent_province == null)).toHaveLength(34);
     expect(slugFromSourceDir("48_da_nang")).toBe("da-nang");
     expect(PROVINCE_UNITS.find((unit) => unit.slug === "hoang-sa")).toMatchObject({
       code: "hoang-sa",
       parent_id: "48",
-      in_resolution: false,
+      parent_province: "da-nang",
       name_vi: "Hoàng Sa",
     });
+    expect(PROVINCE_UNITS.find((unit) => unit.slug === "truong-sa")?.parent_province).toBe("khanh-hoa");
   });
 
   it("loads recent hotspots, 7- and 30-day stats, and the bilingual disclaimer", async () => {
@@ -162,20 +162,30 @@ describe("province pages", () => {
     expect(page.note_vi).toBeNull();
     expect(page.geometry).toBeTruthy();
     expect(page.center).not.toBeNull();
-    expect(page.in_resolution).toBe(true);
+    expect(page.parent_province).toBeNull();
     expect(page.coverage.api_features).toBe(36);
-    expect(page.coverage.resolution_units).toBe(34);
+    expect(page.coverage.parent_province["hoang-sa"]).toBe("da-nang");
   });
 
-  it("does not treat Hoàng Sa as a resolution unit", async () => {
-    const page = await loadProvincePage("hoang-sa", {
+  it("says Hoàng Sa and Trường Sa are part of Vietnam and belong to their provinces", async () => {
+    const hoangSa = await loadProvincePage("hoang-sa", {
       api: new PageRead([]),
       now: new Date("2026-10-18T00:00:00.000Z"),
     });
-    expect(page?.in_resolution).toBe(false);
-    expect(page?.note_vi).toContain("Nghị quyết 202/2025/QH15");
-    expect(page?.note_en).toContain("not a unit of Resolution 202/2025/QH15");
-    expect(page?.hotspots).toEqual([]);
+    expect(hoangSa?.parent_province).toBe("da-nang");
+    expect(hoangSa?.parent_label_vi).toBe("TP. Đà Nẵng");
+    expect(hoangSa?.note_vi).toBe("Đặc khu Hoàng Sa là một phần của Việt Nam. Đặc khu Hoàng Sa thuộc TP. Đà Nẵng.");
+    expect(hoangSa?.note_en).toBe("Đặc khu Hoàng Sa is part of Vietnam. Đặc khu Hoàng Sa belongs to Da Nang City.");
+    expect(hoangSa?.note_vi).not.toMatch(/không phải|tranh chấp|dữ liệu bản đồ/i);
+    expect(hoangSa?.note_en).not.toMatch(/not a unit|disputed|map data/i);
+    expect(hoangSa?.hotspots).toEqual([]);
+    const truongSa = await loadProvincePage("truong-sa", {
+      api: new PageRead([]),
+      now: new Date("2026-10-18T00:00:00.000Z"),
+    });
+    expect(truongSa?.parent_province).toBe("khanh-hoa");
+    expect(truongSa?.note_vi).toBe("Đặc khu Trường Sa là một phần của Việt Nam. Đặc khu Trường Sa thuộc tỉnh Khánh Hòa.");
+    expect(truongSa?.note_en).toBe("Đặc khu Trường Sa is part of Vietnam. Đặc khu Trường Sa belongs to Khanh Hoa Province.");
     expect(await loadProvincePage("not-a-province", { api: new PageRead([]) })).toBeNull();
   });
 
