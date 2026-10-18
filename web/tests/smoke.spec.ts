@@ -554,12 +554,11 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await page.goto("/");
   await page.getByRole("button", { name: "Sơn La" }).click();
   await expect(page.getByTestId("historical-note")).toContainText("Ghi nhận lịch sử");
-  await expect(page.getByTestId("historical-note")).toContainText("327");
-  await expect(page.getByTestId("historical-note")).toContainText("1.005,9");
-  await expect(page.getByTestId("historical-note")).toContainText("Bắc Yên 24");
-  await expect(page.getByTestId("historical-note")).toContainText("Thuận Châu 16");
-  await expect(page.getByTestId("historical-note")).toContainText("Sốp Cộp 15");
-  await expect(page.getByTestId("historical-note")).toContainText("Mường La 15");
+  await expect(page.getByTestId("historical-note")).toContainText("Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017)");
+  await expect(page.getByTestId("historical-note")).toContainText("mức dễ cháy");
+  await expect(page.getByTestId("historical-note")).not.toContainText("327");
+  await expect(page.getByTestId("historical-note")).not.toContainText("1.005,9");
+  await expect(page.getByTestId("historical-note")).not.toContainText("Bắc Yên");
   await expect(page.getByTestId("historical-note").locator("a")).toHaveAttribute("href", "https://doi.org/10.25073/2588-1094/vnuees.4088");
   await page.getByTestId("fire-link").click();
   await expect(page.getByTestId("fire-card")).toBeVisible();
@@ -585,7 +584,9 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("fire-forest")).toHaveText("tree cover");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("no data");
   await expect(page.getByTestId("historical-note")).toContainText("Historical record");
-  await expect(page.getByTestId("historical-note")).toContainText("1,005.9");
+  await expect(page.getByTestId("historical-note")).toContainText("fire susceptibility");
+  await expect(page.getByTestId("historical-note")).not.toContainText("1,005.9");
+  await expect(page.getByTestId("historical-note")).not.toContainText("327");
   await expect(page.getByTestId("historical-note")).not.toContainText("21.5");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId("sheet")).toHaveClass(/fire-open/);

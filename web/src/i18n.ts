@@ -134,7 +134,7 @@ export const copy = locales(
     fireSusceptibility: "Mức dễ cháy theo loại rừng",
     fireHistory: "Ghi nhận lịch sử",
     fireHistoryBody:
-      "Không phải điểm trên bản đồ. Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017) ghi Sơn La có 327 vụ cháy và 1.005,9 ha từ 2001 đến 2015. Bảng 5, số vụ 2011–2015: Bắc Yên 24, Thuận Châu 16, Sốp Cộp 15, Mường La 15.",
+      "Không phải điểm trên bản đồ. Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017) mô tả mức dễ cháy và ghi nhận lịch sử cháy ở Sơn La.",
     fireBefore: "Ảnh trước",
     fireAfter: "Ảnh sau",
     fireNews: "Tin và báo cáo",
@@ -311,7 +311,7 @@ export const copy = locales(
     fireSusceptibility: "Forest-type susceptibility",
     fireHistory: "Historical record",
     fireHistoryBody:
-      "Not map points. Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017) record 327 fires and 1,005.9 ha in Sơn La from 2001 to 2015. Table 5 counts for 2011–2015: Bắc Yên 24, Thuận Châu 16, Sốp Cộp 15, Mường La 15.",
+      "Not map points. Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017) describe fire susceptibility and a historical record for Sơn La.",
     fireBefore: "Before",
     fireAfter: "After",
     fireNews: "News and reports",
