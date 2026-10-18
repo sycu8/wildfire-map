@@ -448,7 +448,7 @@ export function start(root: HTMLElement): void {
       flatButton.disabled = !relief;
       flatButton.title = relief ? "" : text("reliefOff");
       flatButton.setAttribute("aria-pressed", String(raised));
-      flatButton.textContent = raised ? text("relief") : text("flat");
+      flatButton.textContent = raised ? text("flatAction") : text("reliefAction");
       flatButton.setAttribute("aria-label", raised ? text("reliefPressed") : text("flatPressed"));
     }
 

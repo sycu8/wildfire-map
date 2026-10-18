@@ -236,6 +236,13 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   /** Optional fly-in. A tap cancels it. Reduced motion keeps the pitched frame with no animation. */
   playIntro(): void {
+    const map = this.map;
+    // Closing the tour must not replay the fly-in. The map is already at the raised pitch,
+    // and jumping to 18 then back to 58 reads as a dip.
+    if (map && Math.abs(map.getPitch() - VIEW_PITCH) < 2) {
+      this.introStarted = true;
+      return;
+    }
     this.startIntro();
   }
 
