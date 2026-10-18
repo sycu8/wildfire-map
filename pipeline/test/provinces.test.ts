@@ -202,6 +202,22 @@ describe("committed province boundaries", () => {
     expect(new TextEncoder().encode(readFixture("boundaries/vietnam_provinces_34.geojson")).byteLength).toBeLessThan(1_500_000);
   });
 
+  it("assigns the offshore islands a land-mask clip would drop", () => {
+    const islands = [
+      ["Lý Sơn", 109.117, 15.383, "51"],
+      ["Bạch Long Vĩ", 107.733, 20.133, "31"],
+      ["Cồn Cỏ", 107.34, 17.16, "44"],
+      ["Thổ Chu", 103.467, 9.3, "91"],
+      ["Nam Du", 104.367, 9.683, "91"],
+      ["Hòn Khoai", 104.833, 8.433, "96"],
+      ["Cù Lao Chàm", 108.517, 15.95, "48"],
+      ["Hòn Mê", 105.917, 19.367, "38"],
+    ] as const;
+    for (const [name, lon, lat, code] of islands) {
+      expect(provinceCodeAt(index, lon, lat), name).toBe(code);
+    }
+  });
+
   it("repairs every unit to a valid multipolygon, including Đà Nẵng and Khánh Hòa", () => {
     const collection = JSON.parse(readFixture("boundaries/vietnam_provinces_34.geojson")) as {
       features: { properties: { code: string }; geometry: { type: string; coordinates: unknown } }[];
