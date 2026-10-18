@@ -1,8 +1,14 @@
 import { loadBundle, type Bundle } from "./api.ts";
-import { ARTISTIC_ATTRIBUTION, TERRAIN_ATTRIBUTION } from "./attribution.ts";
+import { TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
 import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
-import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
+import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
+import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
+import { createWildfireMap, preferFlatView, webgl2Available } from "./map/engine.ts";
+import { drawSeries } from "./scene/charts.ts";
+import { loadDem, sampleDem, type DemGrid } from "./scene/dem.ts";
+import { timeSeries, type Spot } from "./scene/events.ts";
+import { tileUrl, tileXY } from "./scene/geo.ts";
 import {
   centroid,
   filterByCursor,
@@ -27,6 +33,8 @@ const INFO = {
   fresh: { body: "infoFresh", label: "infoFreshLabel" },
   confidence: { body: "infoConfidence", label: "infoConfidenceLabel" },
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
+  layers: { body: "infoLayers", label: "infoLayersLabel" },
+  compare: { body: "infoCompare", label: "infoCompareLabel" },
 } as const;
 
 type InfoId = keyof typeof INFO;
@@ -41,6 +49,10 @@ const TOUR_STEPS: { target: string; title: CopyKey; body: CopyKey }[] = [
   { target: "[data-tour='info']", title: "tourInfoTitle", body: "tourInfoBody" },
 ];
 
+function layerBox(id: keyof LayerFlags, key: CopyKey): string {
+  return `<label class="layer"><input type="checkbox" data-layer="${id}" data-testid="layer-${id}" checked /><span data-i18n="${key}"></span></label>`;
+}
+
 function infoButton(id: InfoId, testId: boolean): string {
   const spec = INFO[id];
   const test = testId ? ` data-testid="info-${id}"` : "";
@@ -53,9 +65,27 @@ export function start(root: HTMLElement): void {
   let mode: "satellite" | "artistic" = "satellite";
   let preset: Preset = "7d";
   let cursor = 1;
-  let flat = reliefTiles() == null;
+  let flat = preferFlatView();
+  let playing = false;
+  let playTimer = 0;
+  let paradeTimer = 0;
+  let paradeStep = 0;
+  let demGrid: DemGrid | null = null;
+  let panel: FirePanel | null = null;
+  let panelMounted = false;
+  const layers: LayerFlags = {
+    imagery: true,
+    burn: true,
+    progression: true,
+    front: true,
+    contours: true,
+    labels: true,
+    hotspots: true,
+    provinces: true,
+  };
   let selected: string | null = null;
   let collapsed = false;
+  let dockOpen = !window.matchMedia("(max-width: 760px)").matches;
   let bundle: Bundle | null = null;
   let request = 0;
   let adapter: WildfireMapAdapter | null = null;
@@ -114,7 +144,47 @@ export function start(root: HTMLElement): void {
         ${infoButton("confidence", true)}
       </div>
       <div class="stage">
-        <div id="map" tabindex="-1"></div>
+        <div id="map" tabindex="-1">
+          <section class="compare" data-testid="compare">
+            <div class="compare-head">
+              <span data-i18n="compareTitle"></span>
+              ${infoButton("compare", true)}
+            </div>
+            <div class="compare-frame">
+              <img data-testid="compare-before" alt="" />
+              <img data-testid="compare-after" alt="" />
+            </div>
+            <label class="compare-slider">
+              <span data-i18n="compareBefore"></span>
+              <input data-testid="compare-slider" type="range" min="0" max="100" value="55" />
+              <span data-i18n="compareAfter"></span>
+            </label>
+          </section>
+          <section class="dock${dockOpen ? "" : " collapsed"}" data-testid="timeline-dock" data-tour="scene-time">
+            <div class="dock-bar">
+              <button type="button" class="chip" data-testid="play" data-i18n="play"></button>
+              <button type="button" class="chip" data-testid="fire-tour" data-i18n="fireTour"></button>
+              <span data-testid="playhead-label"></span>
+              ${infoButton("timeline", false)}
+              <button type="button" class="chip" data-testid="dock-toggle" data-i18n="dockToggle"></button>
+            </div>
+            <div class="dock-charts">
+              <figure>
+                <figcaption data-i18n="chartHotspots"></figcaption>
+                <svg data-testid="chart-hotspots" role="img"></svg>
+              </figure>
+              <figure>
+                <figcaption data-i18n="chartFrp"></figcaption>
+                <svg data-testid="chart-frp" role="img"></svg>
+              </figure>
+              <figure>
+                <figcaption data-i18n="chartElev"></figcaption>
+                <svg data-testid="chart-elev" role="img"></svg>
+              </figure>
+            </div>
+            <input data-testid="playhead" type="range" min="0" max="100" value="100" aria-labelledby="cursor-name" />
+          </section>
+        </div>
         <div class="map-credit" data-testid="credit">
           <button type="button" class="credit-toggle" data-testid="credit-toggle" data-i18n-aria="creditLabel" aria-expanded="false">©</button>
           <p class="credit-body" data-testid="credit-body" hidden></p>
@@ -143,6 +213,7 @@ export function start(root: HTMLElement): void {
                 <button type="button" class="chip" data-testid="detail-close" data-i18n="close"></button>
               </div>
               <p data-testid="detail-metrics"></p>
+              <div data-testid="fire-panel" hidden></div>
               <ul data-testid="detail-fires"></ul>
             </section>
             <div class="slider" data-tour="timeline">
@@ -159,6 +230,17 @@ export function start(root: HTMLElement): void {
               <span data-i18n="heat"></span>
               ${infoButton("frp", true)}
             </div>
+            <fieldset class="layers" data-testid="layers">
+              <legend><span data-i18n="layers"></span>${infoButton("layers", true)}</legend>
+              ${layerBox("imagery", "layerImagery")}
+              ${layerBox("burn", "layerBurn")}
+              ${layerBox("progression", "layerPath")}
+              ${layerBox("front", "layerFront")}
+              ${layerBox("contours", "layerContours")}
+              ${layerBox("labels", "layerLabels")}
+              ${layerBox("hotspots", "layerHotspots")}
+              ${layerBox("provinces", "layerProvinces")}
+            </fieldset>
             <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
             <div data-testid="province-list"></div>
             <section class="island-pair" data-testid="island-pair">
@@ -213,6 +295,16 @@ export function start(root: HTMLElement): void {
     cursor: must<HTMLInputElement>("[data-testid='cursor']"),
     cursorLabel: must<HTMLElement>("[data-testid='cursor-label']"),
     cursorNote: must<HTMLElement>("[data-testid='cursor-note']"),
+    playhead: must<HTMLInputElement>("[data-testid='playhead']"),
+    playheadLabel: must<HTMLElement>("[data-testid='playhead-label']"),
+    play: must<HTMLButtonElement>("[data-testid='play']"),
+    compareSlider: must<HTMLInputElement>("[data-testid='compare-slider']"),
+    compareBefore: must<HTMLImageElement>("[data-testid='compare-before']"),
+    compareAfter: must<HTMLImageElement>("[data-testid='compare-after']"),
+    chartHotspots: must<SVGSVGElement>("[data-testid='chart-hotspots']"),
+    chartFrp: must<SVGSVGElement>("[data-testid='chart-frp']"),
+    chartElev: must<SVGSVGElement>("[data-testid='chart-elev']"),
+    firePanel: must<HTMLElement>("[data-testid='fire-panel']"),
     map: must<HTMLElement>("#map"),
     popover: must<HTMLElement>("[data-testid='popover']"),
     popoverBody: must<HTMLElement>("[data-testid='popover-body']"),
@@ -236,6 +328,26 @@ export function start(root: HTMLElement): void {
     }
     cursor = Number(ui.cursor.value) / 100;
     render();
+    pushMap();
+  });
+  ui.playhead.addEventListener("input", () => {
+    if (bundle?.truncated) {
+      cursor = 1;
+      ui.playhead.value = "100";
+      return;
+    }
+    cursor = Number(ui.playhead.value) / 100;
+    ui.cursor.value = ui.playhead.value;
+    render();
+    pushMap();
+  });
+  ui.compareSlider.addEventListener("input", () => paintCompare());
+  root.addEventListener("change", (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.dataset.layer) return;
+    const key = input.dataset.layer as keyof LayerFlags;
+    if (!(key in layers)) return;
+    layers[key] = input.checked;
     pushMap();
   });
   ui.sheetToggle.addEventListener("click", () => {
@@ -264,10 +376,9 @@ export function start(root: HTMLElement): void {
   requestAnimationFrame(() => {
     bootTour();
     void (async () => {
-      const module = await import("./map/maplibre-deck-adapter.ts");
       const satellite = satelliteView();
       const relief = reliefTiles();
-      adapter = module.createMapAdapter({
+      const mounted = await createWildfireMap({
         satelliteTiles: satellite.tiles,
         satelliteAttribution: satellite.attribution,
         satelliteMaxZoom: satellite.maxZoom,
@@ -275,12 +386,23 @@ export function start(root: HTMLElement): void {
         terrainTiles: relief?.tiles ?? null,
         terrainMaxZoom: relief?.maxZoom ?? 6,
       });
+      adapter = mounted.adapter;
       adapter.mount(ui.map);
+      render();
       adapter.onSelectProvince((code) => {
         selected = code;
         moveFocus = true;
         const province = selectedProvince();
         if (province) fly(province);
+        render();
+        pushMap();
+      });
+      adapter.onSelectFire?.((fire) => {
+        selected = fire.provinceCode;
+        moveFocus = true;
+        collapsed = false;
+        ui.sheet.classList.remove("collapsed");
+        flyPoint(fire.lon, fire.lat, 9.6);
         render();
         pushMap();
       });
@@ -291,6 +413,12 @@ export function start(root: HTMLElement): void {
   });
 
   void reload();
+  void loadDem()
+    .then((grid) => {
+      demGrid = grid;
+      render();
+    })
+    .catch(() => undefined);
 
   function text(key: CopyKey): string {
     return copy[lang][key];
@@ -350,7 +478,7 @@ export function start(root: HTMLElement): void {
   function visibleFires(): FirePoint[] {
     if (!bundle) return [];
     const range = cursorRange();
-    return filterByCursor(bundle.fires, range.fromMs, range.toMs, cursor);
+    return applyForestFilter(filterByCursor(bundle.fires, range.fromMs, range.toMs, cursor));
   }
 
   function sumFrp(values: (number | null)[]): number | null {
@@ -360,10 +488,10 @@ export function start(root: HTMLElement): void {
   }
 
   function creditLine(): string {
-    if (mode !== "satellite") return ARTISTIC_ATTRIBUTION;
     const view = satelliteView();
-    if (view.kind !== "gibs") return view.attribution;
-    return `${text("gibsLead")} ${view.attribution}`;
+    const imagery = view.kind === "gibs" ? `${text("gibsLead")} ${view.attribution}` : view.attribution;
+    if (mode === "satellite") return imagery;
+    return `${text("artisticLead")} ${imagery}`;
   }
 
   function mapCredit(): string {
@@ -422,8 +550,7 @@ export function start(root: HTMLElement): void {
     const drawingHeat = Boolean(bundle?.truncated && bundle.heat?.length);
     const drawingColumns = Boolean(
       drawingHeat &&
-        bundle &&
-        bundle.heat &&
+        bundle?.heat &&
         bundle.heat.length <= FIRE_COLUMN_CAP &&
         !flat &&
         mode === "satellite" &&
@@ -440,12 +567,12 @@ export function start(root: HTMLElement): void {
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-lang]")) {
       button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
     }
-    const relief = reliefTiles();
+    const canRelief = adapter ? adapter.hasRelief() : webgl2Available();
     const flatButton = root.querySelector<HTMLButtonElement>("[data-testid='flat']");
     if (flatButton) {
-      const raised = Boolean(relief) && !flat && mode === "satellite";
-      flatButton.disabled = !relief;
-      flatButton.title = relief ? "" : text("reliefOff");
+      const raised = canRelief && !flat;
+      flatButton.disabled = !canRelief;
+      flatButton.title = canRelief ? "" : text("reliefOff");
       flatButton.setAttribute("aria-pressed", String(raised));
       flatButton.textContent = raised ? text("flatAction") : text("reliefAction");
       flatButton.setAttribute("aria-label", raised ? text("reliefPressed") : text("flatPressed"));
@@ -464,8 +591,13 @@ export function start(root: HTMLElement): void {
     ui.empty.hidden = !(bundle && ui.status.dataset.state === "" && totalCount === 0);
     const scrub = !bundle?.truncated;
     ui.cursor.disabled = !scrub;
+    ui.playhead.disabled = !scrub;
+    ui.play.disabled = !scrub;
     ui.cursorNote.hidden = scrub;
     ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
+    ui.play.textContent = playing ? text("pause") : text("play");
+    const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
+    if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
     if (drawingColumns) {
       ui.notice.hidden = false;
       ui.notice.textContent = text("showingColumns").replaceAll("{total}", String(fullCount));
@@ -483,11 +615,24 @@ export function start(root: HTMLElement): void {
     }
     ui.sheetToggle.textContent = collapsed ? text("sheetOpen") : text("sheetClose");
     ui.sheetToggle.setAttribute("aria-expanded", String(!collapsed));
+    const dock = root.querySelector<HTMLElement>("[data-testid='timeline-dock']");
+    dock?.classList.toggle("collapsed", !dockOpen);
+    const dockButton = root.querySelector<HTMLButtonElement>("[data-testid='dock-toggle']");
+    if (dockButton) {
+      dockButton.textContent = dockOpen ? text("dockHide") : text("dockToggle");
+      dockButton.setAttribute("aria-expanded", String(dockOpen));
+    }
 
     const range = cursorRange();
     const cut = new Date(range.fromMs + (range.toMs - range.fromMs) * cursor).toISOString();
     ui.cursorLabel.textContent = formatStamp(cut, lang);
+    ui.playheadLabel.textContent = ui.cursorLabel.textContent;
     ui.cursor.setAttribute("aria-valuetext", ui.cursorLabel.textContent);
+    ui.playhead.value = String(Math.round(cursor * 100));
+    ui.playhead.setAttribute("aria-valuetext", ui.cursorLabel.textContent);
+    paintCharts();
+    paintCompare();
+    syncPanel(fires);
 
     ui.list.replaceChildren(...ranked.map((province) => row(province, fires, max)));
     ui.islands.replaceChildren(...islands.map((province) => row(province, fires, max)));
@@ -580,15 +725,10 @@ export function start(root: HTMLElement): void {
       basemap: mode === "satellite" ? satellite.kind : ("artistic" as const),
       relief: showsCopernicusDem(relief) && !flat && mode === "satellite",
     };
-    const basemap =
-      mode !== "satellite"
-        ? `${text("artisticLead")} ${ARTISTIC_ATTRIBUTION}`
-        : satellite.kind === "gibs"
-          ? null
-          : `${text(satellite.kind === "sentinel" ? "sentinelLead" : "satelliteLead")} ${satellite.attribution}`;
     const terrainNote = reliefLine();
     const lines = [
-      ...(mode === "satellite" && satellite.kind === "gibs" ? [creditLine(), text("gibsNote")] : basemap ? [basemap] : []),
+      creditLine(),
+      ...(mode === "satellite" && satellite.kind === "gibs" ? [text("gibsNote")] : []),
       ...(terrainNote ? [terrainNote] : []),
       ...(bundle?.meta.sources ?? [])
         .filter((source) => sourceShown(source, usage))
@@ -614,12 +754,148 @@ export function start(root: HTMLElement): void {
 
   function fly(province: ProvinceFeature): void {
     const [lon, lat] = centroid(province.geometry);
-    const target = { center: [lon, lat] as [number, number], zoom: isIsland(province) ? 5.8 : 7.2 };
+    flyPoint(lon, lat, isIsland(province) ? 6.8 : 9.0);
+  }
+
+  function flyPoint(lon: number, lat: number, zoom: number): void {
+    const target = { center: [lon, lat] as [number, number], zoom };
     if (!adapter) {
       queuedFly = target;
       return;
     }
     adapter.flyTo(target);
+  }
+
+  function windowSpots(): Spot[] {
+    if (!bundle) return [];
+    const range = cursorRange();
+    return applyForestFilter(filterByCursor(bundle.fires, range.fromMs, range.toMs, 1)).map((fire) => ({
+      lon: fire.lon,
+      lat: fire.lat,
+      frp: fire.frp,
+      time: Date.parse(fire.time),
+      provinceCode: fire.provinceCode,
+    }));
+  }
+
+  function paintCharts(): void {
+    const range = cursorRange();
+    const sample = (lon: number, lat: number) => (demGrid ? sampleDem(demGrid, lon, lat) : 0);
+    const series = timeSeries(windowSpots(), range.fromMs, range.toMs, sample);
+    drawSeries(ui.chartHotspots, series, "hotspots", cursor, "#9a3412", "rgba(194, 65, 12, 0.18)");
+    drawSeries(ui.chartFrp, series, "frp", cursor, "#c2410c", "");
+    drawSeries(ui.chartElev, series, "elev", cursor, "#44403c", "rgba(68, 64, 60, 0.12)");
+    ui.chartHotspots.setAttribute("aria-label", text("chartHotspots"));
+    ui.chartFrp.setAttribute("aria-label", text("chartFrp"));
+    ui.chartElev.setAttribute("aria-label", text("chartElev"));
+  }
+
+  function paintCompare(): void {
+    const province = selectedProvince();
+    const [lon, lat] = province ? centroid(province.geometry) : [108.0, 14.6];
+    const zoom = 6;
+    const tile = tileXY(lon, lat, zoom);
+    const range = cursorRange();
+    const at = range.fromMs + (range.toMs - range.fromMs) * cursor;
+    const afterDay = imageDay(at);
+    const beforeDay = imageDay(at - 16 * 86_400_000);
+    const view = satelliteView();
+    const before = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${beforeDay}/GoogleMapsCompatible_Level9/${zoom}/${tile.y}/${tile.x}.jpg`;
+    const after =
+      view.kind === "sentinel"
+        ? tileUrl(view.tiles, zoom, tile.x, tile.y)
+        : `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Aqua_CorrectedReflectance_Bands721/default/${afterDay}/GoogleMapsCompatible_Level9/${zoom}/${tile.y}/${tile.x}.jpg`;
+    setPhoto(ui.compareBefore, before, text("compareBefore"));
+    setPhoto(ui.compareAfter, after, text("compareAfter"));
+    const open = Number(ui.compareSlider.value) / 100;
+    ui.compareAfter.style.clipPath = `inset(0 0 0 ${(1 - open) * 100}%)`;
+  }
+
+  function syncPanel(fires: FirePoint[]): void {
+    panel = activeFirePanel();
+    if (!panel) {
+      ui.firePanel.hidden = true;
+      return;
+    }
+    if (!panelMounted) {
+      panel.mount(ui.firePanel);
+      panelMounted = true;
+    }
+    ui.firePanel.hidden = false;
+    panel.update({
+      lang,
+      provinceCode: selected,
+      playhead: cursor,
+      fires: fires.map((fire) => ({
+        lon: fire.lon,
+        lat: fire.lat,
+        frp: fire.frp,
+        time: fire.time,
+        provinceCode: fire.provinceCode,
+      })),
+    });
+  }
+
+  function togglePlay(): void {
+    if (bundle?.truncated) return;
+    playing = !playing;
+    window.clearInterval(playTimer);
+    if (!playing) {
+      render();
+      return;
+    }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    playTimer = window.setInterval(() => {
+      cursor = cursor >= 0.999 ? 0 : Math.min(1, cursor + (reduce ? 0.2 : 0.03));
+      ui.cursor.value = String(Math.round(cursor * 100));
+      render();
+      pushMap();
+      if (cursor >= 0.999) {
+        playing = false;
+        window.clearInterval(playTimer);
+        render();
+      }
+    }, reduce ? 700 : 120);
+  }
+
+  function toggleParade(): void {
+    if (paradeTimer) {
+      window.clearInterval(paradeTimer);
+      paradeTimer = 0;
+      render();
+      return;
+    }
+    const stops = topStops();
+    if (!stops.length) return;
+    paradeStep = 0;
+    const visit = () => {
+      const stop = stops[paradeStep % stops.length];
+      paradeStep += 1;
+      selected = stop.code;
+      collapsed = false;
+      ui.sheet.classList.remove("collapsed");
+      flyPoint(stop.lon, stop.lat, 9.3);
+      render();
+      pushMap();
+      if (paradeStep >= stops.length) {
+        window.clearInterval(paradeTimer);
+        paradeTimer = 0;
+        render();
+      }
+    };
+    visit();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    paradeTimer = window.setInterval(visit, reduce ? 900 : 3200);
+  }
+
+  function topStops(): { code: string; lon: number; lat: number; frp: number }[] {
+    const best = new Map<string, { code: string; lon: number; lat: number; frp: number }>();
+    for (const fire of visibleFires()) {
+      const frp = fire.frp ?? 0;
+      const current = best.get(fire.provinceCode);
+      if (!current || frp > current.frp) best.set(fire.provinceCode, { code: fire.provinceCode, lon: fire.lon, lat: fire.lat, frp });
+    }
+    return [...best.values()].sort((a, b) => b.frp - a.frp).slice(0, 5);
   }
 
   function pushMap(): void {
@@ -646,7 +922,12 @@ export function start(root: HTMLElement): void {
             lat: fire.lat,
             frp: fire.frp,
             provinceCode: fire.provinceCode,
+            time: fire.time,
           })),
+      layers,
+      lang,
+      playhead: cursor,
+      scar: null,
       provinces: {
         type: "FeatureCollection",
         features: [...main, ...islands].map((province) => ({
@@ -732,10 +1013,17 @@ export function start(root: HTMLElement): void {
       ui.cursor.value = "100";
       void reload();
     } else if (button.dataset.testid === "flat") {
-      if (!reliefTiles()) return;
+      if (button.disabled) return;
       flat = !flat;
       render();
       pushMap();
+    } else if (button.dataset.testid === "play") {
+      togglePlay();
+    } else if (button.dataset.testid === "fire-tour") {
+      toggleParade();
+    } else if (button.dataset.testid === "dock-toggle") {
+      dockOpen = !dockOpen;
+      render();
     } else if (button.dataset.testid === "detail-close") {
       selected = null;
       render();
@@ -908,6 +1196,24 @@ export function start(root: HTMLElement): void {
     if (!node) throw new Error(selector);
     return node as T;
   }
+}
+
+function imageDay(ms: number): string {
+  const date = new Date(ms);
+  if (!Number.isFinite(date.getTime()) || date.getTime() > Date.now() - 3 * 86_400_000) return "2024-03-15";
+  return date.toISOString().slice(0, 10);
+}
+
+function setPhoto(img: HTMLImageElement, src: string, alt: string): void {
+  img.alt = alt;
+  if (img.dataset.src === src) return;
+  img.dataset.src = src;
+  img.onerror = () => {
+    img.onerror = null;
+    const fallback = src.replace(/default\/\d{4}-\d{2}-\d{2}\//, "default/2024-03-15/");
+    if (fallback !== src) img.src = fallback;
+  };
+  img.src = src;
 }
 
 function hasHeat(frp: number | null): frp is number {
