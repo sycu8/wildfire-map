@@ -15,6 +15,10 @@ declare module "node:url" {
   export function fileURLToPath(url: string | URL): string;
 }
 
+declare module "node:module" {
+  export function createRequire(path: string): (id: string) => unknown;
+}
+
 declare module "node:sqlite" {
   export class DatabaseSync {
     constructor(path: string);

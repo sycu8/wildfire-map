@@ -9,6 +9,7 @@ import {
   provincesWithFires,
   type ProvinceCatalogEntry,
 } from "../src/admin/provinces.ts";
+import { validityOf } from "../src/admin/repair.ts";
 import { buildBackfill } from "../src/backfill.ts";
 import type { Detection, FireEvent } from "../src/types.ts";
 import { MemoryFireStore } from "../src/store/memory.ts";
@@ -194,6 +195,24 @@ describe("committed province boundaries", () => {
     expect(caoBang?.old_provinces).toEqual([]);
     expect(new TextEncoder().encode(readFixture("boundaries/vietnam_provinces_34.geojson")).byteLength).toBeLessThan(2_000_000);
   });
+
+  it("repairs every unit to a valid multipolygon, including Đà Nẵng and Khánh Hòa", () => {
+    const collection = JSON.parse(readFixture("boundaries/vietnam_provinces_34.geojson")) as {
+      features: { properties: { code: string }; geometry: { type: string; coordinates: unknown } }[];
+    };
+    expect(collection.features).toHaveLength(34);
+    const invalid = collection.features.flatMap((feature) => {
+      const result = validityOf(feature.geometry);
+      return result.valid ? [] : [`${feature.properties.code} ${result.reason}`];
+    });
+    expect(invalid).toEqual([]);
+    const fires = JSON.parse(readFixture("boundaries/provinces_with_fires.geojson")) as {
+      vn_wildfire: { licence: string; attribution: string; public_fires_url: string };
+    };
+    expect(fires.vn_wildfire.licence).toBe("ODbL-1.0");
+    expect(fires.vn_wildfire.attribution).toContain("OpenStreetMap");
+    expect(fires.vn_wildfire.public_fires_url).toContain("/data/provinces_with_fires.geojson");
+  });
 });
 
 describe("backfill province SQL", () => {
@@ -224,7 +243,7 @@ describe("backfill province SQL", () => {
     const coded = db.prepare("SELECT COUNT(*) AS n FROM detections WHERE province IS NOT NULL").get() as { n: number };
     expect(coded.n).toBe(withProvince.length);
     const again = db.prepare("SELECT COUNT(*) AS n FROM detections").get() as { n: number };
-    for (const path of paths.filter((item) => item.includes("detections"))) {
+    for (const path of paths.filter((item) => item.startsWith("sql/detections"))) {
       db.exec(built.files.find((file) => file.relativePath === path)!.contents);
     }
     const after = db.prepare("SELECT COUNT(*) AS n FROM detections").get() as { n: number };

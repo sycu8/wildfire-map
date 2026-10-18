@@ -1,3 +1,4 @@
+import { log } from "../log.ts";
 import type { ObjectStore } from "./types.ts";
 
 interface BucketObject {
@@ -23,8 +24,16 @@ export class R2ObjectStore implements ObjectStore {
   }
 
   async getJson(key: string): Promise<unknown> {
-    const object = await this.bucket.get(key);
-    if (!object) return null;
-    return JSON.parse(await object.text()) as unknown;
+    try {
+      const object = await this.bucket.get(key);
+      if (!object) return null;
+      return JSON.parse(await object.text()) as unknown;
+    } catch (error) {
+      log("warn", "r2_read_failed", {
+        key,
+        message: error instanceof Error ? error.message : "read failed",
+      });
+      return null;
+    }
   }
 }

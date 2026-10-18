@@ -1,7 +1,7 @@
 import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { provinceIndexFromGeoJson, provincesWithFires } from "../src/admin/provinces.ts";
+import { BOUNDARY_SHARE_ALIKE, PROVINCE_BOUNDARY_SOURCE, provinceIndexFromGeoJson, provincesWithFires } from "../src/admin/provinces.ts";
 import { buildBackfill } from "../src/backfill.ts";
 import { r2Keys } from "../src/export/keys.ts";
 import { latE4, lonE4 } from "../src/ids.ts";
@@ -65,6 +65,13 @@ if (names.length === 0) {
     const qualifying = new Map(counts.map((row) => [row.code, row]));
     const filtered = {
       type: "FeatureCollection",
+      vn_wildfire: {
+        ...PROVINCE_BOUNDARY_SOURCE,
+        share_alike: BOUNDARY_SHARE_ALIKE,
+        derivative_database: true,
+        produced_work:
+          "A rendered map is a Produced Work under ODbL. This file is the Derivative Database and is offered at the public_fires_url.",
+      },
       features: boundaries.features
         .filter((feature) => qualifying.has(String(feature.properties.code)))
         .map((feature) => {

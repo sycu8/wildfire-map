@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import {
+  BOUNDARY_SHARE_ALIKE,
   OSM_HOANG_SA_RELATION,
   OSM_PROVINCE_RELATIONS,
   PROVINCE_BOUNDARY_SOURCE,
@@ -9,6 +10,7 @@ import {
   provinceCodeAt,
   provinceIndexFromGeoJson,
 } from "../src/admin/provinces.ts";
+import { repairMultiPolygon } from "../src/admin/repair.ts";
 
 /**
  * Builds boundaries/vietnam_provinces_34.geojson from OpenStreetMap.
@@ -47,7 +49,7 @@ for (const entry of PROVINCE_CATALOG) {
     const hoangSa = await loadHoangSa();
     coordinates = coordinates.concat(hoangSa);
   }
-  const simplified = simplifyCoordinates(coordinates, epsilon);
+  const simplified = repairMultiPolygon(simplifyCoordinates(coordinates, epsilon));
   const bbox = bboxOf(simplified);
   features.push({
     type: "Feature",
@@ -77,9 +79,8 @@ const collection = {
     hoang_sa_relation: OSM_HOANG_SA_RELATION,
     later_status:
       "Resolution 36/2026/QH16 made Quảng Ninh a centrally-run city and Resolution 39/2026/QH16 made Bắc Ninh a centrally-run city. Polygons are unchanged. Names in this file are the 1 July 2025 names. OSM already tags some of those units as Thành phố; the name properties here do not copy that tag.",
-    share_alike:
-      "This GeoJSON is a Derivative Database of OpenStreetMap. Public use must keep it available under the Open Database License 1.0. Share-alike does not extend to the application, the fire detections, or other layers kept as a separate database. A rendered map can be licensed separately; the underlying boundary file is this one.",
-    processing: `Province rings are OSM admin_level=4 relations fetched as GeoJSON. Hoàng Sa is OSM relation ${OSM_HOANG_SA_RELATION} (Quần đảo Hoàng Sa), unioned into Đà Nẵng because that province relation stops near 109°E. Trường Sa is already inside the Khánh Hòa relation (east to about 114.86°E). Douglas-Peucker at ${epsilon}° on rings whose centroid is west of 110.5°. Rings east of 110.5° are rounded to 5 decimals and kept. old_provinces comes from Resolution 202/2025/QH15 Article 1.`,
+    share_alike: BOUNDARY_SHARE_ALIKE,
+    processing: `Province rings are OSM admin_level=4 relations fetched as GeoJSON. Hoàng Sa is OSM relation ${OSM_HOANG_SA_RELATION} (Quần đảo Hoàng Sa), unioned into Đà Nẵng because that province relation stops near 109°E. Trường Sa is already inside the Khánh Hòa relation (east to about 114.86°E). Douglas-Peucker at ${epsilon}° on rings whose centroid is west of 110.5°. Rings east of 110.5° are rounded to 5 decimals and kept. Each unit is then unioned with a zero buffer so overlapping reef and island parts are one valid multipolygon. old_provinces comes from Resolution 202/2025/QH15 Article 1.`,
   },
   features,
 };

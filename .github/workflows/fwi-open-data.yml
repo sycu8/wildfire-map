@@ -4,6 +4,13 @@
 # create a bucket, run wrangler, or upload to R2.
 name: fwi-open-data
 
+permissions:
+  contents: read
+
+concurrency:
+  group: fwi-open-data
+  cancel-in-progress: false
+
 on:
   workflow_dispatch:
     inputs:
@@ -36,7 +43,7 @@ jobs:
           ECMWF_RUN_DATE: ${{ inputs.run_date }}
           CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
         run: |
-          python3 -m pip install --user cfgrib || true
+          python3 -m pip install --user "cfgrib==0.9.15.1"
           python3 scripts/decode_opendata.py
       - name: Build noon grids and FWI from decoded JSON
         working-directory: pipeline

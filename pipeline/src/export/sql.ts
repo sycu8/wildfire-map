@@ -83,9 +83,9 @@ function detectionValues(row: Detection, ingestedAt: string): (string | number |
   ];
 }
 
-export function eventInsertSql(events: readonly FireEvent[], updatedAt: string): string[] {
+export function eventInsertSql(events: readonly FireEvent[], updatedAt: string, table = "fire_events"): string[] {
   return insertBatches(
-    "fire_events",
+    table,
     [
       "id",
       "start",
@@ -128,17 +128,17 @@ export function eventInsertSql(events: readonly FireEvent[], updatedAt: string):
   );
 }
 
-export function membershipInsertSql(events: readonly FireEvent[]): string[] {
+export function membershipInsertSql(events: readonly FireEvent[], table = "event_detections"): string[] {
   const rows: (string | number | null)[][] = [];
   for (const event of events) {
     for (const detectionId of event.detection_ids) rows.push([event.id, detectionId]);
   }
-  return insertBatches("event_detections", ["event_id", "detection_id"], rows, "INSERT OR IGNORE");
+  return insertBatches(table, ["event_id", "detection_id"], rows, "INSERT OR IGNORE");
 }
 
-export function dailyInsertSql(stats: readonly EventDailyStat[]): string[] {
+export function dailyInsertSql(stats: readonly EventDailyStat[], table = "event_daily_stats"): string[] {
   return insertBatches(
-    "event_daily_stats",
+    table,
     ["event_id", "day", "detection_count", "max_frp", "sum_frp", "est_area_ha"],
     stats.map((stat) => [
       stat.event_id,
@@ -277,9 +277,11 @@ export function fwiDailyInsertSql(
 }
 
 /**
- * Full backfill SQL. Event tables are rebuilt (members and daily stats first)
- * so a re-run replaces clusters. event_detail and news_links are left in place;
- * deterministic event ids reattach details from a previous run.
+ * Full backfill SQL. Detections insert in place. Events are loaded into
+ * staging tables and swapped in the last file, so a stopped run does not
+ * empty fire_events. event_detail and news_links are left in place.
+ * `resetEvents` deletes live events that are not in this load. Leave it
+ * false for a remote run: cron rows outside this file must stay.
  */
 export function backfillSqlFiles(input: {
   detections: readonly Detection[];
@@ -288,6 +290,7 @@ export function backfillSqlFiles(input: {
   ingestedAt: string;
   rowsPerStatement?: number;
   statementsPerFile?: number;
+  resetEvents?: boolean;
 }): SqlFile[] {
   const rowsPer = input.rowsPerStatement ?? SQL_ROWS_PER_STATEMENT;
   const perFile = input.statementsPerFile ?? SQL_STATEMENTS_PER_FILE;
@@ -301,17 +304,16 @@ export function backfillSqlFiles(input: {
   files.push(
     ...chunkFiles("sql/detections", detectionSql, perFile, "-- detections, INSERT OR IGNORE on the dedup key"),
   );
-  const eventPrelude = [
-    "DELETE FROM event_daily_stats;",
-    "DELETE FROM event_detections;",
-    "DELETE FROM fire_events;",
-  ];
-  const eventSql = [...eventPrelude, ...eventInsertSql(input.events, input.ingestedAt)];
-  const memberSql = membershipInsertSql(input.events);
-  const dailySql = dailyInsertSql(input.daily);
-  files.push(...chunkFiles("sql/events", eventSql, perFile, "-- rebuild fire_events"));
-  files.push(...chunkFiles("sql/event_detections", memberSql, perFile, "-- event membership"));
-  files.push(...chunkFiles("sql/event_daily_stats", dailySql, perFile, "-- per-event UTC day stats"));
+  const eventSql = [...stagingPreludeSql(), ...eventInsertSql(input.events, input.ingestedAt, "fire_events_load")];
+  const memberSql = membershipInsertSql(input.events, "event_detections_load");
+  const dailySql = dailyInsertSql(input.daily, "event_daily_stats_load");
+  files.push(...chunkFiles("sql/events", eventSql, perFile, "-- stage fire_events_load; live fire_events is not deleted here"));
+  files.push(...chunkFiles("sql/event_detections", memberSql, perFile, "-- stage event membership"));
+  files.push(...chunkFiles("sql/event_daily_stats", dailySql, perFile, "-- stage per-event UTC day stats"));
+  files.push({
+    relativePath: "sql/events_swap.sql",
+    contents: eventSwapSql(input.resetEvents === true),
+  });
   const order = files.map((file) => file.relativePath).join("\n") + "\n";
   files.push({
     relativePath: "sql/order.txt",
@@ -322,6 +324,104 @@ export function backfillSqlFiles(input: {
       order,
   });
   return files;
+}
+
+const EVENT_COLUMNS = [
+  "id",
+  "start",
+  "end",
+  "centroid_lat",
+  "centroid_lon",
+  "bbox_west",
+  "bbox_south",
+  "bbox_east",
+  "bbox_north",
+  "detection_count",
+  "max_frp",
+  "sum_frp",
+  "est_area_ha",
+  "province",
+  "cluster_eps_km",
+  "cluster_eps_hours",
+  "updated_at",
+] as const;
+
+function stagingPreludeSql(): string[] {
+  return [
+    `CREATE TABLE IF NOT EXISTS fire_events_load (
+  id TEXT PRIMARY KEY,
+  start TEXT NOT NULL,
+  end TEXT NOT NULL,
+  centroid_lat REAL NOT NULL,
+  centroid_lon REAL NOT NULL,
+  bbox_west REAL NOT NULL,
+  bbox_south REAL NOT NULL,
+  bbox_east REAL NOT NULL,
+  bbox_north REAL NOT NULL,
+  detection_count INTEGER NOT NULL,
+  max_frp REAL,
+  sum_frp REAL NOT NULL,
+  est_area_ha REAL NOT NULL,
+  province TEXT,
+  cluster_eps_km REAL NOT NULL,
+  cluster_eps_hours REAL NOT NULL,
+  updated_at TEXT NOT NULL
+);`,
+    `CREATE TABLE IF NOT EXISTS event_detections_load (
+  event_id TEXT NOT NULL,
+  detection_id TEXT NOT NULL,
+  PRIMARY KEY (event_id, detection_id)
+);`,
+    `CREATE TABLE IF NOT EXISTS event_daily_stats_load (
+  event_id TEXT NOT NULL,
+  day TEXT NOT NULL,
+  detection_count INTEGER NOT NULL,
+  max_frp REAL,
+  sum_frp REAL NOT NULL,
+  est_area_ha REAL NOT NULL,
+  PRIMARY KEY (event_id, day)
+);`,
+    "DELETE FROM event_daily_stats_load;",
+    "DELETE FROM event_detections_load;",
+    "DELETE FROM fire_events_load;",
+  ];
+}
+
+/** Move staged clusters into the live tables. Live rows whose ids are absent stay, unless resetEvents. */
+export function eventSwapSql(resetEvents: boolean): string {
+  const columns = EVENT_COLUMNS.join(", ");
+  const updates = EVENT_COLUMNS.filter((column) => column !== "id")
+    .map((column) =>
+      column === "province"
+        ? "  province = COALESCE(fire_events.province, excluded.province)"
+        : `  ${column} = excluded.${column}`,
+    )
+    .join(",\n");
+  const wipe = resetEvents
+    ? `DELETE FROM event_daily_stats WHERE event_id NOT IN (SELECT id FROM fire_events_load);
+DELETE FROM event_detections WHERE event_id NOT IN (SELECT id FROM fire_events_load);
+DELETE FROM fire_events WHERE id NOT IN (SELECT id FROM fire_events_load);
+`
+    : "";
+  return `-- Swap staged clusters into the live tables in one transaction.
+-- Events that are not in this load are kept unless this file was built with resetEvents.
+BEGIN;
+INSERT INTO fire_events (${columns})
+SELECT ${columns} FROM fire_events_load
+WHERE 1
+ON CONFLICT(id) DO UPDATE SET
+${updates};
+DELETE FROM event_detections WHERE event_id IN (SELECT id FROM fire_events_load);
+INSERT OR IGNORE INTO event_detections (event_id, detection_id)
+SELECT event_id, detection_id FROM event_detections_load;
+DELETE FROM event_daily_stats WHERE event_id IN (SELECT id FROM fire_events_load);
+INSERT OR REPLACE INTO event_daily_stats (event_id, day, detection_count, max_frp, sum_frp, est_area_ha)
+SELECT event_id, day, detection_count, max_frp, sum_frp, est_area_ha FROM event_daily_stats_load;
+${wipe}DROP TABLE IF EXISTS event_daily_stats_load;
+DROP TABLE IF EXISTS event_detections_load;
+DROP TABLE IF EXISTS fire_events_load;
+COMMIT;
+`;
 }
 
 function rebatchDetections(rows: readonly Detection[], ingestedAt: string, rowsPer: number): string[] {

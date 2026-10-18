@@ -14,6 +14,7 @@ const { values } = parseArgs({
     download: { type: "boolean", default: false },
     "keep-non-vegetation": { type: "boolean", default: false },
     "include-noaa": { type: "boolean", default: true },
+    "reset-events": { type: "boolean", default: false },
     provinces: { type: "string", default: "boundaries/vietnam_provinces_34.geojson" },
   },
 });
@@ -96,6 +97,7 @@ if (csvNames.length === 0) {
       vegetationOnly: !values["keep-non-vegetation"],
       includeNoaa: values["include-noaa"],
       provinces,
+      resetEvents: values["reset-events"],
     });
     for (const file of files) {
       const path = join(outDir, file.relativePath);

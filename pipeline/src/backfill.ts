@@ -43,6 +43,11 @@ export function buildBackfill(
     provinces?: ProvinceIndex;
     /** "none" skips SQL and R2 text. The default writes both. */
     outputs?: "all" | "none";
+    /**
+     * When true, the final swap deletes live events that are not in this load.
+     * Default false so a remote re-run keeps cron rows outside the file.
+     */
+    resetEvents?: boolean;
   } = {},
 ): { files: OutputFile[]; summary: BackfillSummary; detections: Detection[]; events: FireEvent[] } {
   const ingestedAt = options.ingestedAt ?? new Date().toISOString();
@@ -99,6 +104,7 @@ export function buildBackfill(
     ingestedAt,
     rowsPerStatement: options.rowsPerStatement,
     statementsPerFile: options.statementsPerFile,
+    resetEvents: options.resetEvents,
   });
   const files: OutputFile[] = sql.map(toOutput);
   const eventIdByDetection = new Map<string, string>();

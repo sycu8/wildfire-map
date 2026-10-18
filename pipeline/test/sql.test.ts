@@ -46,7 +46,7 @@ describe("D1 SQL", () => {
       )
       .all();
     expect(dupes).toEqual([]);
-    for (const path of paths.filter((item) => item.includes("detections"))) {
+    for (const path of paths.filter((item) => item.startsWith("sql/detections"))) {
       const file = files.find((item) => item.relativePath === path);
       db.exec(file!.contents);
     }
@@ -58,6 +58,24 @@ describe("D1 SQL", () => {
     expect(biggest.detection_count).toBe(4);
     expect(biggest.max_frp).toBe(20);
     expect(biggest.province).toBeNull();
+    const joined = files.map((file) => file.contents).join("\n");
+    expect(joined).not.toContain("DELETE FROM fire_events;");
+    expect(joined).not.toContain("DELETE FROM event_detections;");
+    expect(files.some((file) => file.relativePath === "sql/events_swap.sql")).toBe(true);
+    db.exec(
+      `INSERT INTO fire_events (
+        id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+        detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
+      ) VALUES (
+        'cron-2026', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', 16, 108, 108, 16, 108, 16,
+        1, 1, 1, 1, '48', 1.5, 36, '2026-10-01T00:00:00Z'
+      )`,
+    );
+    for (const path of paths) db.exec(files.find((file) => file.relativePath === path)!.contents);
+    const kept = db.prepare("SELECT COUNT(*) AS n FROM fire_events WHERE id = 'cron-2026'").get() as { n: number };
+    expect(kept.n).toBe(1);
+    const eventsAfter = db.prepare("SELECT COUNT(*) AS n FROM fire_events").get() as { n: number };
+    expect(eventsAfter.n).toBe(5);
   });
 
   it("chunks a four-satellite backfill under the D1 import caps", () => {
