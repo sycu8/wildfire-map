@@ -146,8 +146,8 @@ export function provinceBody(page: ProvincePage): string {
       ? `<p>Gồm các địa bàn trước đây: ${escapeHtml(page.oldProvinces.join(", "))}. / Includes the former areas: ${escapeHtml(page.oldProvinces.join(", "))}.</p>`
       : "";
   const parent =
-    page.kind === "archipelago" && page.parentNameVi
-      ? `<p>Thuộc ${escapeHtml(page.parentNameVi)}. / Part of ${escapeHtml(page.parentNameEn ?? page.parentNameVi)}.</p>`
+    page.kind === "archipelago" && page.parentNameVi && page.parentSlug
+      ? `<p>Thuộc <a href="/tinh/${escapeHtml(page.parentSlug)}">${escapeHtml(page.parentNameVi)}</a>. / Part of <a href="/tinh/${escapeHtml(page.parentSlug)}">${escapeHtml(page.parentNameEn ?? page.parentNameVi)}</a>.</p>`
       : "";
   return shell(`
     ${crumbs([

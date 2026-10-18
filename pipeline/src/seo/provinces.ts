@@ -1,5 +1,6 @@
 import { ARCHIPELAGOS, PROVINCE_CATALOG } from "../admin/provinces.ts";
 import { bundledProvinceIndex } from "../boundaries/bundled.ts";
+import { slugForCode, slugFromSourceDir } from "../province/units.ts";
 
 export interface ProvincePage {
   code: string;
@@ -12,6 +13,8 @@ export interface ProvincePage {
   oldProvinces: readonly string[];
   parentNameVi: string | null;
   parentNameEn: string | null;
+  /** `/tinh/{slug}` of the province this page belongs to, or null. */
+  parentSlug: string | null;
 }
 
 export interface ProvinceBox {
@@ -36,7 +39,7 @@ function pages(): ProvincePage[] {
   const catalog = new Map(PROVINCE_CATALOG.map((entry) => [entry.code, entry]));
   const list: ProvincePage[] = PROVINCE_CATALOG.map((entry) => ({
     code: entry.code,
-    slug: slugify(entry.name_en),
+    slug: slugFromSourceDir(entry.source_dir),
     nameVi: entry.name_vi,
     nameEn: entry.name_en,
     fullNameVi: entry.full_name_vi,
@@ -45,6 +48,7 @@ function pages(): ProvincePage[] {
     oldProvinces: entry.old_provinces,
     parentNameVi: null,
     parentNameEn: null,
+    parentSlug: null,
   }));
   for (const island of ARCHIPELAGOS) {
     const parent = catalog.get(island.parent_id);
@@ -59,6 +63,7 @@ function pages(): ProvincePage[] {
       oldProvinces: [],
       parentNameVi: parent?.full_name_vi ?? null,
       parentNameEn: parent?.full_name_en ?? null,
+      parentSlug: slugForCode(island.parent_id),
     });
   }
   const seen = new Set<string>();

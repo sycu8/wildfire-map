@@ -10,6 +10,7 @@ import { CANONICAL_ORIGIN, DISCLAIMER, canonicalUrl } from "../src/seo/copy.ts";
 import { sitemapPaths } from "../src/seo/files.ts";
 import { extractSpaTags } from "../src/seo/html.ts";
 import { handleSite, type SiteAssets } from "../src/seo/routes.ts";
+import { PROVINCE_UNITS } from "../src/province/units.ts";
 import { PROVINCE_PAGES } from "../src/seo/provinces.ts";
 import { validateGraph } from "../src/seo/schema.ts";
 
@@ -127,6 +128,9 @@ describe("public SEO files", () => {
     expect(locs).toContain(`${CANONICAL_ORIGIN}/`);
     expect(locs).toContain(`${CANONICAL_ORIGIN}/about`);
     expect(locs.filter((loc) => loc.includes("/tinh/"))).toHaveLength(36);
+    for (const unit of PROVINCE_UNITS) {
+      expect(locs).toContain(`${CANONICAL_ORIGIN}/tinh/${unit.slug}`);
+    }
     expect(locs.some((loc) => loc.includes("/bai-viet/"))).toBe(false);
     expect(new Set(locs).size).toBe(locs.length);
     expect(body).not.toContain("chayrung");
@@ -225,6 +229,12 @@ describe("server-rendered pages", () => {
     expect(about).not.toContain("tại FireTrace");
     expect(haNoi).toContain("Điểm nhiệt tại Thành phố Hà Nội");
     expect(home).not.toContain("Điểm nhiệt tại Thành phố Hà Nội");
+    const hoangSa = await (await text("/tinh/hoang-sa")).text();
+    expect(hoangSa).toContain('href="/tinh/da-nang"');
+    expect(hoangSa).toContain("Thành phố Đà Nẵng");
+    const truongSa = await (await text("/tinh/truong-sa")).text();
+    expect(truongSa).toContain('href="/tinh/khanh-hoa"');
+    expect(truongSa).toContain("Tỉnh Khánh Hòa");
   });
 
   it("renders an article from the content directory shape", async () => {
