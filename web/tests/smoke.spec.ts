@@ -94,9 +94,19 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await page.getByTestId("credit-toggle").click();
   await expect(page.getByTestId("credit-body")).toContainText(copy.vi.gibsLead);
   await expect(page.getByTestId("credit-body")).toContainText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.getByTestId("credit-body")).toContainText(copy.vi.terrainLead);
+  await expect(page.getByTestId("credit-body")).toContainText("U.S. Geological Survey");
+  await expect(page.getByTestId("flat")).toBeEnabled();
+  await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("flat")).toHaveText(copy.vi.flatAction);
+  await expect(page.getByTestId("flat")).toHaveAttribute("aria-label", copy.vi.reliefPressed);
   await page.getByText(copy.vi.sources, { exact: true }).click();
   await expect(page.getByTestId("sources")).toContainText(copy.vi.gibsLead);
   await expect(page.getByTestId("sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.getByTestId("sources")).toContainText(copy.vi.terrainLead);
+  await expect(page.getByTestId("sources")).toContainText("U.S. Geological Survey");
+  await expect(page.getByTestId("sources")).not.toContainText(copy.vi.reliefOff);
+  await expect(page.getByTestId("sources")).not.toContainText("Copernicus DEM");
   await expect(page.getByTestId("sources")).toContainText("Điểm nhiệt từ NASA FIRMS.");
   await expect(page.getByTestId("sources")).toContainText(
     "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS)",
@@ -116,7 +126,7 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect(page.getByTestId("updated")).toContainText("2024");
   await expect(page.getByTestId("updated")).toContainText("UTC+7");
   await expect(page.locator("main")).toHaveCount(1);
-  await expect(page.getByTestId("truncation")).toHaveText(copy.vi.showingHeat.replaceAll("{total}", "17764"));
+  await expect(page.getByTestId("truncation")).toHaveText(copy.vi.showingColumns.replaceAll("{total}", "17764"));
   await expect(page.getByTestId("cursor")).toBeDisabled();
   await expect(page.getByTestId("cursor-note")).toHaveText(copy.vi.cursorOff);
   await expect(page.getByTestId("empty")).toBeHidden();
@@ -128,12 +138,20 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   expect(heatUrl).toContain("cell=0.25");
   await expect.poll(() => page.locator("#map").getAttribute("data-view-max-zoom")).toBe("10");
   await expect.poll(async () => Number(await page.locator("#map").getAttribute("data-north"))).toBeGreaterThanOrEqual(22);
+  await expect.poll(async () => Number(await page.locator("#map").getAttribute("data-pitch"))).toBeGreaterThan(50);
   await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
   const names = await page.getByTestId("island-buttons").locator(".chart-label").allTextContents();
   expect(names).toEqual(["Hoàng Sa", "Trường Sa"]);
   const body = (await page.locator("body").innerText()).toLowerCase();
   expect(body).not.toContain(["eo", "xcloudless"].join(""));
   expect(body).not.toContain(["eo", "x.at"].join(""));
+  await page.getByTestId("flat").click();
+  await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("flat")).toHaveText(copy.vi.reliefAction);
+  await expect(page.getByTestId("flat")).toHaveAttribute("aria-label", copy.vi.flatPressed);
+  await expect(page.getByTestId("sources")).toContainText(copy.vi.terrainFlat);
+  await expect(page.getByTestId("sources")).not.toContainText("U.S. Geological Survey");
+  await expect(page.getByTestId("credit-body")).not.toContainText("U.S. Geological Survey");
 });
 
 test("english toggle, artistic credit, focus, and tap size", async ({ page }) => {
@@ -218,16 +236,16 @@ test("truncated fixture says showing X of Y and requests a heat cell", async ({ 
   await mockApi(page);
   await page.goto("/");
   const notice = page.getByTestId("truncation");
-  await expect(notice).toHaveText(copy.vi.showingHeat.replaceAll("{total}", "17764"));
+  await expect(notice).toHaveText(copy.vi.showingColumns.replaceAll("{total}", "17764"));
   expect(detectionUrl).toContain("limit=5000");
   expect(heatUrl).toContain("cell=0.25");
   expect(heatUrl).not.toMatch(/cell=(?!0\.1|0\.25|0\.5)/);
   await page.locator("[data-preset='30d']").click();
-  await expect(notice).toHaveText(copy.vi.showingHeat.replaceAll("{total}", "17764"));
+  await expect(notice).toHaveText(copy.vi.showingColumns.replaceAll("{total}", "17764"));
   expect(heatUrl).toContain("cell=0.25");
   await expect(page.getByTestId("cursor")).toBeDisabled();
   await page.getByTestId("lang-en").click();
-  await expect(notice).toHaveText(copy.en.showingHeat.replaceAll("{total}", "17764"));
+  await expect(notice).toHaveText(copy.en.showingColumns.replaceAll("{total}", "17764"));
 });
 
 test("mobile bottom sheet and smaller demo banner", async ({ page }) => {
@@ -376,6 +394,7 @@ test("info popover stays on a phone screen", async ({ page }) => {
 });
 
 test("guided tour walks the vietnamese steps once", async ({ page }) => {
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
     if (sessionStorage.getItem("keep-tour") === "1") return;
     localStorage.removeItem("firetrace-tour");

@@ -40,6 +40,8 @@ jobs:
         run: npm test
       - name: Build web
         working-directory: ${{ github.workspace }}
+        env:
+          VITE_TERRAIN_TILES: "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png"
         run: |
           if [ -f web/package.json ]; then
             npm ci --prefix web

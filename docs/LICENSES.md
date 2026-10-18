@@ -43,7 +43,7 @@ Show each line for data that is actually on screen. Open-Meteo is disabled and i
 
 ## Public site
 
-The Worker on `https://firetrace.orangecloud.vn` does not add a data source. It serves the pipeline already described above.
+The Worker on `https://firetrace.orangecloud.vn` (`firetrace.orangecloud.vn`) does not add a data source. It serves the pipeline already described above.
 
 `GET /api/meta` returns the FIRMS acknowledgement and the province line `© OpenStreetMap contributors`, with the OpenStreetMap copyright URL, the ODbL URL, and the two boundary-file URLs, on every response. It also returns the WorldCover, Sentinel-2, Copernicus DEM, ECMWF IFS, and ERA5 lines from the list above. Open-Meteo is disabled and is not a production source, so that line is not returned.
 
@@ -59,7 +59,7 @@ Checked against the primary pages linked below on 18 October 2026. A non-commerc
 | Sentinel-2 mosaic (follow-up, not the live basemap) | `basemap/build_sentinel_mosaic.py` and [`.github/workflows/sentinel-mosaic.yml`](../.github/workflows/sentinel-mosaic.yml). Dry-season median of `visual` COGs from collection `sentinel-2-l2a` on https://earth-search.aws.element84.com/v1/search. Objects live in `s3://sentinel-cogs`, `RequesterPays: false`. https://registry.opendata.aws/sentinel-2-l2a-cogs/ | [Legal notice on the use of Copernicus Sentinel Data and Service Information](https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice): free, full and open access for reproduction, distribution, communication to the public, and adaptation, modification and combination, where lawful. Modified data must carry `Contains modified Copernicus Sentinel data [Year]`. The AWS registry page says access is free, full and open for the user community. | Yes, with that notice, once the tiles exist. | Shown only when `VITE_SATELLITE_TILES` points at `/tiles/sentinel/`. |
 | Artistic basemap | [OpenFreeMap](https://openfreemap.org/) Dark style (`https://tiles.openfreemap.org/styles/dark`) | OpenFreeMap: commercial use is allowed. Map data is OpenStreetMap, [ODbL](https://www.openstreetmap.org/copyright), https://opendatacommons.org/licenses/odbl/. OpenMapTiles code is BSD-3-Clause and the design is CC BY 4.0. https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md | Yes, with attribution | `© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap` |
 | Dev-only coastline mask | Simplified ring in `web/scripts/coast.json`, used only to build synthetic elevation for `npm run dev` | geoBoundaries gbOpen Viet Nam ADM0, boundary `VNM-ADM0-46766057`, `boundaryLicense` Creative Commons Attribution 4.0 International (CC BY 4.0), build date Dec 12, 2023. https://www.geoboundaries.org/api/current/gbOpen/VNM/ADM0/ | Yes, with attribution | Named in the dev sources list. Not a production layer. |
-| Production relief | Off. `npm run build` does not write elevation tiles, and `web/dist` does not contain them. `VITE_TERRAIN_TILES` can later point at a real Terrarium set. | No DEM product is shipped, so none is credited. | — | `3D relief is off. Production does not use synthetic elevation.` |
+| Production relief | [AWS Open Data Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), Terrarium PNGs at `https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png`. The mesh and the hillshade use that same template as two raster-dem sources so MapLibre can draw both. Vietnam in this mosaic is SRTM. This is not Copernicus DEM GLO-30. | The registry page points at the Tilezen/Joerd attribution: https://github.com/tilezen/joerd/blob/master/docs/attribution.md. Sources mix public-domain USGS (3DEP, GMTED2010, SRTM), ETOPO1 (NOAA), and other regional datasets (including CC BY and Open Government Licence). Commercial display is allowed when that credit is shown. | Yes, with the full credit block. | The block in `TERRAIN_ATTRIBUTION`, after the lead-in "Địa hình nổi." / "Raised terrain." |
 | Heat detections | Rows from `GET /api/detections` | The client shows the `sources` strings returned by `GET /api/meta`. It does not add a second FIRMS licence of its own. | As stated by the API | On-map note that points are heat detections, plus the API credits |
 | Provinces | `GET /api/provinces` | The client does not vendor a boundary file. The API collection on the backend branch reports `licence` `ODbL-1.0` and `attribution` `© OpenStreetMap contributors`. | As stated by the API | Named from `/api/meta` |
 | UI type | [Be Vietnam Pro](https://fontsource.org/fonts/be-vietnam-pro) via `@fontsource/be-vietnam-pro` 5.2.8 (`license: OFL-1.1`) | SIL Open Font License 1.1. Text shipped at `/licenses/BeVietnamPro-OFL.txt`. | Yes | No extra credit required by the OFL |
@@ -68,11 +68,13 @@ Checked against the primary pages linked below on 18 October 2026. A non-commerc
 
 ## What production requests
 
-Satellite mode, with `VITE_SATELLITE_TILES` unset, requests only the GIBS Blue Marble template above. The Copernicus sentence is not shown over those pixels.
+Satellite mode, with `VITE_SATELLITE_TILES` unset, requests only the GIBS Blue Marble template above. The Copernicus Sentinel sentence is not shown over those pixels. Daily VIIRS and MODIS true colour on GIBS are one zoom sharper but were cloudy on sampled dates over Vietnam. Landsat WELD (`Landsat_WELD_CorrectedReflectance_TrueColor_Global_Annual`, year 2000, matrix Level12) is sharper on the mainland and is public data via GIBS, but Hoàng Sa and Trường Sa tiles are black nodata, so it is not the basemap. Blue Marble stays, including as the fallback.
+
+Production also requests AWS Terrain Tiles (Terrarium) for the 3D mesh and the hillshade. The sources list and the map credit show the Tilezen/Joerd block. They do not credit Copernicus DEM GLO-30 for these tiles.
 
 Set `VITE_SATELLITE_TILES=/tiles/sentinel/{z}/{x}/{y}.jpg` after the mosaic workflow has uploaded `tiles/sentinel/` to R2 bucket `vn-wildfire-assets`. That switch changes the credit to `Contains modified Copernicus Sentinel data [year]` (`VITE_SENTINEL_YEAR`, default 2026) and the source max zoom to 11.
 
-`?demo=1` on a production build still uses sample detections. It does not enable synthetic elevation, because those rasters are not in the deployment. `npm run dev` builds them under `web/.terrain` and the dev server exposes `/terrain/`. That path is the only synthetic relief.
+`?demo=1` on a production build still uses sample detections, with the same AWS terrain tiles. `npm run terrain` writes synthetic rasters under `web/.terrain`, and the dev server exposes `/terrain/`. Set `VITE_TERRAIN_TILES` to a `/terrain/…` template to use them. Those rasters are not in the deployment.
 
 ## Sentinel mosaic follow-up
 
