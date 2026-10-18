@@ -29,7 +29,7 @@
     "FIRMS_INCLUDE_NOAA": "true"
   },
   // Public site. No Cloudflare Access in front of this hostname.
-  "routes": [{ "pattern": "chayrung.orangecloud.vn", "custom_domain": true }],
+  "routes": [{ "pattern": "firetrace.orangecloud.vn", "custom_domain": true }, { "pattern": "chayrung.orangecloud.vn", "custom_domain": true }],
   // Frontend build from web/. Binding is WEB because R2 already uses ASSETS.
   // /api/*, /health, and /tiles/* run the Worker first so a missing tile is a
   // 404 from R2, not the SPA shell.
