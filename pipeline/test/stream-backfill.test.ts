@@ -117,4 +117,65 @@ describe("streamed backfill", () => {
       rmSync(outDir, { recursive: true, force: true });
     }
   });
+
+  it("clusters one year at a time and keeps a fire that crosses 1 January", () => {
+    const header = "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight,type";
+    const row = (lat: number, lon: number, date: string, time: string) =>
+      `${lat.toFixed(4)},${lon.toFixed(4)},300,0.4,0.4,${date},${time},N,VIIRS,n,2.0,290,4,D,0`;
+    const lines = [header];
+    for (let i = 0; i < 40; i++) lines.push(row(10 + i * 0.2, 105, "2024-06-15", "1200"));
+    for (let i = 0; i < 40; i++) lines.push(row(10 + i * 0.2, 107, "2025-06-15", "1200"));
+    // One fire every 24 h from 20 Dec through 1 Jan. The 36 h window does not
+    // cover the whole chain, so the next year has to keep the earlier members.
+    for (let day = 20; day <= 31; day++) lines.push(row(21, 105, `2024-12-${String(day).padStart(2, "0")}`, "1200"));
+    lines.push(row(21, 105, "2025-01-01", "0400"));
+    const csv = lines.join("\n");
+    const outDir = mkdtempSync(join(tmpdir(), "vn-stream-years-"));
+    const path = join(outDir, "viirs-snpp_2024_Vietnam.csv");
+    writeFileSync(path, csv);
+    try {
+      const streamed = streamBackfill({
+        files: [{ name: "viirs-snpp_2024_Vietnam.csv", path }],
+        outDir,
+        ingestedAt: REMOTE_BACKFILL_INGESTED_AT,
+        includeNoaa: false,
+      });
+      const built = buildBackfill([{ name: "viirs-snpp_2024_Vietnam.csv", text: csv }], {
+        ingestedAt: REMOTE_BACKFILL_INGESTED_AT,
+        includeNoaa: false,
+      });
+      expect(streamed.summary.detections).toBe(93);
+      expect(streamed.summary.events).toBe(built.summary.events);
+      expect(streamed.peakLoadedDetections).toBeLessThan(streamed.summary.detections);
+      expect(streamed.peakLoadedDetections).toBeLessThanOrEqual(53);
+      const streamDb = new DatabaseSync(":memory:");
+      const memoryDb = new DatabaseSync(":memory:");
+      applySql(
+        streamDb,
+        streamed.chunks.map((chunk) => ({ path: chunk.path, contents: readFileSync(join(outDir, chunk.path), "utf8") })),
+      );
+      const order = built.files.find((file) => file.relativePath === "sql/order.txt")!.contents;
+      const builtFiles = order
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.endsWith(".sql"))
+        .map((sqlPath) => ({ path: sqlPath, contents: built.files.find((file) => file.relativePath === sqlPath)!.contents }));
+      applySql(memoryDb, builtFiles);
+      const membership = "SELECT event_id, detection_id FROM event_detections ORDER BY detection_id";
+      expect(streamDb.prepare(membership).all()).toEqual(memoryDb.prepare(membership).all());
+      const crossing = streamDb
+        .prepare(
+          `SELECT COUNT(*) AS n FROM event_detections
+           WHERE event_id = (
+             SELECT event_detections.event_id FROM event_detections
+             JOIN detections ON detections.id = event_detections.detection_id
+             WHERE detections.acq_datetime_utc = '2025-01-01T04:00:00Z'
+           )`,
+        )
+        .get() as { n: number };
+      expect(crossing.n).toBe(13);
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
 });

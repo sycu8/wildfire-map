@@ -72,6 +72,22 @@ export class MemoryFireStore implements FireStore {
       });
     }
     for (const stat of args.daily) this.daily.set(`${stat.event_id}|${stat.day}`, stat);
+    const claimed = new Set(args.events.flatMap((event) => event.detection_ids));
+    const replaced = new Set(args.events.map((event) => event.id));
+    for (const [id, event] of [...this.events.entries()]) {
+      if (replaced.has(id)) continue;
+      const keptIds = event.detection_ids.filter((detectionId) => !claimed.has(detectionId));
+      if (keptIds.length === event.detection_ids.length) continue;
+      if (keptIds.length === 0) {
+        this.events.delete(id);
+        this.imagery.delete(id);
+        for (const key of [...this.daily.keys()]) {
+          if (key.startsWith(`${id}|`)) this.daily.delete(key);
+        }
+        continue;
+      }
+      this.events.set(id, { ...event, detection_ids: keptIds, detection_count: keptIds.length });
+    }
   }
 
   async listEventsOverlappingYear(year: number): Promise<FireEvent[]> {

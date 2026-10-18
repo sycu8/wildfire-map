@@ -5,6 +5,8 @@ import { describe, expect, it } from "vitest";
 import { buildBackfill, type OutputFile } from "../src/backfill.ts";
 import {
   REMOTE_BACKFILL_INGESTED_AT,
+  ledgerGeneration,
+  ledgerMode,
   pendingChunks,
   rowsFromWranglerJson,
   type RecordedRun,
@@ -28,6 +30,7 @@ const FIXTURES = [
  * CSVs become 13 SQL files, and events_0001 is only the first staging statement.
  */
 const CHUNKING = { statementsPerFile: 1, rowsPerStatement: 3, includeNoaa: true } as const;
+const MODE = ledgerMode(true);
 
 function inputsOf(extra = false) {
   const inputs = FIXTURES.map((name) => ({ name, text: readFixture(name) }));
@@ -57,9 +60,7 @@ function chunksOf(files: readonly OutputFile[]): SqlChunk[] {
 }
 
 function generationOf(chunks: readonly SqlChunk[]): string {
-  return sha256("sha256")
-    .update(chunks.map((chunk) => `${chunk.path}:${chunk.sha256}`).join("\n"))
-    .digest("hex");
+  return ledgerGeneration(MODE, chunks);
 }
 
 /** Same shape as `wrangler d1 execute --json` (JSON.stringify with two-space indent). */
@@ -87,7 +88,7 @@ describe("WM5-RESUME-02 pretty wrangler JSON", () => {
     const generation = generationOf(chunks);
     const done = chunks.map((chunk) => ({
       source: chunk.path,
-      detail: `${generation}:${chunk.sha256}`,
+      detail: `${MODE}:${generation}:${chunk.sha256}`,
       status: "ok",
     }));
     const parsed = rowsFromWranglerJson(prettyWranglerJson(done));
@@ -97,7 +98,7 @@ describe("WM5-RESUME-02 pretty wrangler JSON", () => {
       detail: row.detail,
       status: row.status ?? "",
     }));
-    expect(pendingChunks(chunks, generation, recorded)).toEqual([]);
+    expect(pendingChunks(chunks, generation, recorded, MODE)).toEqual([]);
   });
 });
 
@@ -124,8 +125,8 @@ describe("WM5-STAGE-SKIP-01 changed-input re-run", () => {
     const generation = generationOf(chunks);
     const done = chunks
       .filter((chunk) => chunk.path === "sql/events_0001.sql" || chunk.path.startsWith("sql/detections_"))
-      .map((chunk) => ({ source: chunk.path, detail: `${generation}:${chunk.sha256}`, status: "ok" }));
-    const pending = pendingChunks(chunks, generation, done);
+      .map((chunk) => ({ source: chunk.path, detail: `${MODE}:${generation}:${chunk.sha256}`, status: "ok" }));
+    const pending = pendingChunks(chunks, generation, done, MODE);
     expect(pending.some((chunk) => chunk.path === "sql/events_0001.sql")).toBe(false);
     expect(pending.some((chunk) => chunk.path.startsWith("sql/events_"))).toBe(true);
     expect(pending.some((chunk) => chunk.path === "sql/events_swap.sql")).toBe(true);
@@ -169,8 +170,8 @@ describe("WM5-STAGE-SKIP-01 changed-input re-run", () => {
     const previousSwap = baseChunks.find((chunk) => chunk.path === "sql/events_swap.sql");
     expect(swap?.sha256).toBe(previousSwap?.sha256);
 
-    const done = baseChunks.map((chunk) => ({ source: chunk.path, detail: `${baseGeneration}:${chunk.sha256}`, status: "ok" }));
-    const pending = pendingChunks(changedChunks, changedGeneration, done);
+    const done = baseChunks.map((chunk) => ({ source: chunk.path, detail: `${MODE}:${baseGeneration}:${chunk.sha256}`, status: "ok" }));
+    const pending = pendingChunks(changedChunks, changedGeneration, done, MODE);
     expect(pending.map((chunk) => chunk.path)).toContain("sql/events_swap.sql");
     expect(pending.some((chunk) => chunk.path.startsWith("sql/events_"))).toBe(true);
     expect(pending.some((chunk) => chunk.path.startsWith("sql/event_detections_"))).toBe(true);

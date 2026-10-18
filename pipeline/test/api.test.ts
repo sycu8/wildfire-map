@@ -197,8 +197,9 @@ describe("read API", () => {
     expect(firms?.attribution).toContain("LANCE");
     expect(provinces?.attribution).toContain("OpenStreetMap");
     expect(provinces?.attribution).toContain("odbl");
-    expect(provinces?.attribution).toContain("/data/provinces.geojson");
-    expect(provinces?.attribution).toContain("/data/provinces_with_fires.geojson");
+    expect(provinces?.attribution).toBe(
+      "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://firetrace.orangecloud.vn/data/provinces.geojson https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson",
+    );
     expect(meta.attribution.some((line) => line.includes("FIRMS"))).toBe(true);
     expect(meta.runs.map((run) => run.source)).toEqual(["FIRMS"]);
     expect(meta.attribution.some((line) => line.includes("OpenStreetMap"))).toBe(true);

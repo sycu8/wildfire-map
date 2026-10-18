@@ -6,7 +6,7 @@ import { provinceCodeAt, assignProvinceCodes, type ProvinceIndex } from "../admi
 import { compareBackfillFiles, type BackfillSummary } from "../backfill.ts";
 import { CLUSTER, SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES, SQL_ROWS_PER_STATEMENT, SQL_STATEMENTS_PER_FILE } from "../config.ts";
 import { clusterDetections } from "../cluster/cluster.ts";
-import { dailyStats } from "../cluster/stats.ts";
+import { buildEvent, dailyStats, defaultEventId } from "../cluster/stats.ts";
 import { eventsToGeoJson } from "../export/geojson.ts";
 import { DETECTION_TILE_ZOOMS, r2Keys } from "../export/keys.ts";
 import { detectionTiles } from "../export/tiles.ts";
@@ -41,6 +41,11 @@ export interface StreamBackfillResult {
   from: string;
   to: string;
   peakRssBytes: number;
+  /**
+   * Most detection objects held at once. Clustering and tiles run one year
+   * at a time, plus the few events that cross the year boundary.
+   */
+  peakLoadedDetections: number;
   /** Detection tiles written under `r2/fires/tiles/`. One zoom of one year is built, written, then dropped. */
   tiles: number;
 }
@@ -49,8 +54,9 @@ export interface StreamBackfillResult {
  * Parse country CSVs one line at a time, spill rows to a local sqlite file,
  * and write D1 SQL in bounded chunks. The remote loader uses this so a
  * multi-year backfill does not hold every CSV, every statement, and the R2
- * tiles in the heap at once. Clustering still sees every kept detection,
- * from the spill file, after the CSV buffers are gone.
+ * tiles in the heap at once. Clustering and tiles then run one calendar
+ * year at a time. Events that cross 1 January stay one cluster: the next
+ * year is linked through the 36 h window and the members already spilled.
  */
 export function streamBackfill(options: {
   files: readonly StreamBackfillFile[];
@@ -102,7 +108,15 @@ export function streamBackfill(options: {
       track REAL,
       version TEXT,
       brightness_2 REAL,
-      province TEXT
+      province TEXT,
+      event_id TEXT
+    );
+    CREATE INDEX det_acq ON det (acq);
+    CREATE TABLE ev (
+      id TEXT PRIMARY KEY,
+      start TEXT NOT NULL,
+      end TEXT NOT NULL,
+      body TEXT NOT NULL
     );
   `);
   const insert = db.prepare(`INSERT OR IGNORE INTO det (
@@ -204,19 +218,6 @@ export function streamBackfill(options: {
   if (summary.detections === 0) detectionWriter.push("-- no rows");
   detectionWriter.finish();
 
-  const loaded = loadDetections(db);
-  db.close();
-  try {
-    unlinkSync(spillPath);
-  } catch {
-    // spill is only a scratch file
-  }
-  note(true);
-
-  const clustered = clusterDetections(loaded);
-  if (options.provinces) assignProvinceCodes(loaded, clustered.events, options.provinces);
-  summary.events = clustered.events.length;
-  const byId = new Map(loaded.map((detection) => [detection.id, detection]));
   const eventWriter = new ChunkWriter(
     options.outDir,
     "sql/events",
@@ -227,25 +228,65 @@ export function streamBackfill(options: {
   const memberWriter = new ChunkWriter(options.outDir, "sql/event_detections", "-- stage event membership", perFile, backfillLoadTableSql());
   const dailyWriter = new ChunkWriter(options.outDir, "sql/event_daily_stats", "-- stage per-event UTC day stats", perFile, backfillLoadTableSql());
   eventWriter.push(backfillStagingPreludeSql().trim());
-  let batch: FireEvent[] = [];
+  let batch: { event: FireEvent; members: Detection[] }[] = [];
   const flushBatch = (): void => {
     if (batch.length === 0) return;
-    for (const statement of eventInsertSql(batch, options.ingestedAt, "fire_events_load")) eventWriter.push(statement);
-    for (const statement of membershipInsertSql(batch, "event_detections_load")) memberWriter.push(statement);
-    const daily = batch.flatMap((event) => {
-      const members = event.detection_ids.map((id) => byId.get(id)).filter((row): row is Detection => row != null);
-      return dailyStats(event, members);
-    });
+    const events = batch.map((item) => item.event);
+    for (const statement of eventInsertSql(events, options.ingestedAt, "fire_events_load")) eventWriter.push(statement);
+    for (const statement of membershipInsertSql(events, "event_detections_load")) memberWriter.push(statement);
+    const daily = batch.flatMap((item) => dailyStats(item.event, item.members));
     for (const statement of dailyInsertSql(daily, "event_daily_stats_load")) dailyWriter.push(statement);
     batch = [];
     note(true);
   };
-  for (const event of clustered.events) {
-    batch.push(event);
-    if (batch.length >= rowsPer) flushBatch();
+  const assignEvent = db.prepare("UPDATE det SET event_id = ? WHERE id = ?");
+  const saveEvent = db.prepare("INSERT INTO ev (id, start, end, body) VALUES (?, ?, ?, ?)");
+  const closeEvents = (closed: { event: FireEvent; members: Detection[] }[]): void => {
+    if (closed.length === 0) return;
+    db.exec("BEGIN");
+    for (const item of closed) {
+      for (const member of item.members) assignEvent.run(item.event.id, member.id);
+      saveEvent.run(item.event.id, item.event.start, item.event.end, JSON.stringify(item.event));
+      summary.events++;
+    }
+    db.exec("COMMIT");
+    for (const item of closed) {
+      batch.push(item);
+      if (batch.length >= rowsPer) flushBatch();
+    }
+  };
+
+  const years = detectionYears(db);
+  let carried: Detection[][] = [];
+  let peakLoadedDetections = 0;
+  for (const [index, year] of years.entries()) {
+    const yearStart = `${year}-01-01T00:00:00Z`;
+    const nextStart = `${year + 1}-01-01T00:00:00Z`;
+    const bridgeStart = shiftIso(yearStart, -CLUSTER.epsHours * 3_600_000);
+    const bridgeMembers: Detection[] = [];
+    let carriedCount = 0;
+    for (const group of carried) {
+      carriedCount += group.length;
+      for (const member of group) {
+        if (member.acq_datetime_utc >= bridgeStart && member.acq_datetime_utc < yearStart) bridgeMembers.push(member);
+      }
+    }
+    const yearRows = loadDetections(db, "acq >= ? AND acq < ?", [yearStart, nextStart]);
+    const loadedNow = yearRows.length + carriedCount;
+    if (loadedNow > peakLoadedDetections) peakLoadedDetections = loadedNow;
+    const lastYear = index === years.length - 1;
+    const { closed, open } = clusterOneYear(yearRows, bridgeMembers, carried, nextStart, lastYear, options.provinces);
+    closeEvents(closed);
+    carried = open;
+    note(true);
+  }
+  if (carried.length > 0) {
+    const closed = carried.map((members) => ({ event: finishEvent(members, options.provinces), members }));
+    closeEvents(closed);
+    carried = [];
   }
   flushBatch();
-  if (clustered.events.length === 0) {
+  if (summary.events === 0) {
     memberWriter.push("-- no rows");
     dailyWriter.push("-- no rows");
   }
@@ -265,19 +306,19 @@ export function streamBackfill(options: {
     "\n";
   writeChunk(options.outDir, "sql/order.txt", order);
 
-  const eventIdByDetection = new Map<string, string>();
-  for (const event of clustered.events) {
-    for (const id of event.detection_ids) eventIdByDetection.set(id, event.id);
-  }
-  const years = new Set<number>();
-  for (const detection of loaded) years.add(Number(detection.acq_datetime_utc.slice(0, 4)));
   let tiles = 0;
-  for (const year of [...years].sort((a, b) => a - b)) {
-    const yearEvents = clustered.events.filter(
-      (event) => event.start < `${year + 1}-01-01T00:00:00Z` && event.end >= `${year}-01-01T00:00:00Z`,
-    );
+  for (const year of years) {
+    const yearStart = `${year}-01-01T00:00:00Z`;
+    const nextStart = `${year + 1}-01-01T00:00:00Z`;
+    const yearEvents = loadYearEvents(db, yearStart, nextStart);
     writeChunk(options.outDir, `r2/${r2Keys.yearEvents(year)}`, `${JSON.stringify(eventsToGeoJson(yearEvents))}\n`);
-    const yearDetections = loaded.filter((detection) => detection.acq_datetime_utc.startsWith(String(year)));
+    const yearDetections = loadDetections(db, "acq >= ? AND acq < ?", [yearStart, nextStart]);
+    if (yearDetections.length > peakLoadedDetections) peakLoadedDetections = yearDetections.length;
+    const eventIdByDetection = new Map<string, string>();
+    for (const detection of yearDetections) {
+      if (!detection.eventId) throw new Error(`detection ${detection.id} has no event after clustering`);
+      eventIdByDetection.set(detection.id, detection.eventId);
+    }
     // One zoom of one year, then those buckets are dropped before the next zoom.
     for (const zoom of DETECTION_TILE_ZOOMS) {
       const yearTiles = detectionTiles(year, yearDetections, eventIdByDetection, [zoom]);
@@ -294,6 +335,12 @@ export function streamBackfill(options: {
     `${JSON.stringify({ mode: "backfill", generated_at: options.ingestedAt, cluster: CLUSTER, ...summary })}\n`,
   );
   note(true);
+  db.close();
+  try {
+    unlinkSync(spillPath);
+  } catch {
+    // spill is only a scratch file
+  }
 
   return {
     summary,
@@ -301,12 +348,120 @@ export function streamBackfill(options: {
     from: from.slice(0, 10) || "2021-01-01",
     to: to.slice(0, 10) || from.slice(0, 10) || "2021-01-01",
     peakRssBytes,
+    peakLoadedDetections,
     tiles,
   };
 }
 
-function loadDetections(db: DatabaseSync): Detection[] {
-  const rows = db.prepare("SELECT * FROM det ORDER BY acq, id").all();
+interface SpillDetection extends Detection {
+  eventId: string | null;
+}
+
+function detectionYears(db: DatabaseSync): number[] {
+  const rows = db.prepare("SELECT DISTINCT substr(acq, 1, 4) AS y FROM det ORDER BY y").all();
+  return rows.map((row) => Number(row.y));
+}
+
+function shiftIso(iso: string, deltaMs: number): string {
+  return new Date(Date.parse(iso) + deltaMs).toISOString().replace(".000Z", "Z");
+}
+
+function finishEvent(members: readonly Detection[], provinces?: ProvinceIndex): FireEvent {
+  const event = buildEvent(members, defaultEventId(members));
+  if (provinces) assignProvinceCodes(members, [event], provinces);
+  return event;
+}
+
+/**
+ * Cluster one calendar year plus the detections already inside the 36 h
+ * bridge. Carried groups hold the rest of a chain that started earlier, so
+ * a fire that crosses 1 January keeps one member set and the same id a
+ * single clustering pass would assign.
+ */
+function clusterOneYear(
+  yearRows: readonly Detection[],
+  bridgeMembers: readonly Detection[],
+  carried: readonly (readonly Detection[])[],
+  nextStart: string,
+  lastYear: boolean,
+  provinces?: ProvinceIndex,
+): { closed: { event: FireEvent; members: Detection[] }[]; open: Detection[][] } {
+  const input = [...bridgeMembers, ...yearRows];
+  if (input.length === 0 && carried.length === 0) return { closed: [], open: [] };
+  const clustered = clusterDetections(input);
+  const byId = new Map<string, Detection>();
+  for (const group of carried) for (const member of group) byId.set(member.id, member);
+  for (const detection of input) byId.set(detection.id, detection);
+
+  const carriedByDetection = new Map<string, number>();
+  carried.forEach((group, index) => {
+    for (const member of group) carriedByDetection.set(member.id, index);
+  });
+  const partialCount = clustered.events.length;
+  const parent = new Int32Array(partialCount + carried.length);
+  for (let i = 0; i < parent.length; i++) parent[i] = i;
+  const find = (index: number): number => {
+    let root = index;
+    while (parent[root] !== root) root = parent[root];
+    while (parent[index] !== root) {
+      const next = parent[index];
+      parent[index] = root;
+      index = next;
+    }
+    return root;
+  };
+  const unite = (left: number, right: number): void => {
+    const ra = find(left);
+    const rb = find(right);
+    if (ra !== rb) parent[rb] = ra;
+  };
+  clustered.events.forEach((event, partialIndex) => {
+    for (const id of event.detection_ids) {
+      const carriedIndex = carriedByDetection.get(id);
+      if (carriedIndex != null) unite(partialIndex, partialCount + carriedIndex);
+    }
+  });
+
+  const buckets = new Map<number, Map<string, Detection>>();
+  const take = (root: number): Map<string, Detection> => {
+    let bucket = buckets.get(root);
+    if (!bucket) {
+      bucket = new Map();
+      buckets.set(root, bucket);
+    }
+    return bucket;
+  };
+  clustered.events.forEach((event, partialIndex) => {
+    const bucket = take(find(partialIndex));
+    for (const id of event.detection_ids) {
+      const detection = byId.get(id);
+      if (detection) bucket.set(id, detection);
+    }
+  });
+  carried.forEach((group, index) => {
+    const bucket = take(find(partialCount + index));
+    for (const member of group) bucket.set(member.id, member);
+  });
+
+  const bridgeCutoff = shiftIso(nextStart, -CLUSTER.epsHours * 3_600_000);
+  const closed: { event: FireEvent; members: Detection[] }[] = [];
+  const open: Detection[][] = [];
+  for (const bucket of buckets.values()) {
+    const members = [...bucket.values()];
+    const crosses = members.some((member) => member.acq_datetime_utc >= bridgeCutoff && member.acq_datetime_utc < nextStart);
+    if (!lastYear && crosses) open.push(members);
+    else closed.push({ event: finishEvent(members, provinces), members });
+  }
+  return { closed, open };
+}
+
+function loadYearEvents(db: DatabaseSync, yearStart: string, nextStart: string): FireEvent[] {
+  const rows = db.prepare("SELECT body FROM ev WHERE start < ? AND end >= ? ORDER BY start, id").all(nextStart, yearStart);
+  return rows.map((row) => JSON.parse(String(row.body)) as FireEvent);
+}
+
+function loadDetections(db: DatabaseSync, where: string, params: readonly string[]): SpillDetection[] {
+  const rows = db.prepare(`SELECT * FROM det WHERE ${where} ORDER BY acq, id`).all(...params);
   return rows.map((row) => ({
     id: String(row.id),
     satellite: String(row.satellite),
@@ -325,6 +480,7 @@ function loadDetections(db: DatabaseSync): Detection[] {
     version: row.version == null ? null : String(row.version),
     brightness_2: row.brightness_2 == null ? null : Number(row.brightness_2),
     province: row.province == null ? null : String(row.province),
+    eventId: row.event_id == null ? null : String(row.event_id),
   }));
 }
 
