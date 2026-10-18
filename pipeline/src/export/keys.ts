@@ -25,6 +25,18 @@ export const r2Keys = {
    * Element84 Earth Search. Distinct from imagery/stac/{event_id}.json.
    */
   sentinelMosaic: (z: number, x: number, y: number): string => `imagery/sentinel2/mosaic/${z}/${x}/${y}.webp`,
+  /**
+   * Object read by GET /tiles/sentinel/{z}/{x}/{y}[.ext]. Not written by the
+   * backfill. Distinct from sentinelMosaic.
+   */
+  servedSentinelTile: (z: number, x: number, y: number, extension = ""): string =>
+    `tiles/sentinel/${z}/${x}/${y}${extension}`,
+  /**
+   * Object read by GET /tiles/terrain/{z}/{x}/{y}[.ext]. Terrarium when a DEM
+   * has been built. Not written by the backfill. Distinct from terrainTile.
+   */
+  servedTerrainTile: (z: number, x: number, y: number, extension = ""): string =>
+    `tiles/terrain/${z}/${x}/${y}${extension}`,
 };
 
 /** Detection tiles are written at these zooms. z0–z5 would be country-sized. */
