@@ -20,7 +20,7 @@ Deploy does not run `wrangler secret put`. Setting `FIRMS_MAP_KEY` on every depl
 )
 ```
 
-Run that from `pipeline/`. Repeat it only when the key itself changes.
+Repeat it only when the key itself changes.
 
 Secrets already on the GitHub repository: `CLOUDFLARE_API_TOKEN`, `FIRMS_MAP_KEY`. There is no `CLOUDFLARE_ACCOUNT_ID` secret. The workflow sets `CLOUDFLARE_ACCOUNT_ID` to `4c15704ef706b9c8954cd6f9feb678d8`, and `pipeline/wrangler.jsonc` sets the same `account_id`. The account id is not a secret.
 
@@ -67,7 +67,7 @@ After the merge, from the repository root, in this order. Each block below is a 
    SELECT name FROM d1_migrations WHERE name IN ('0009_filter_reason.sql', '0010_public_daily_stats.sql');
    ```
 
-   When a name from that query is missing and the matching columns from step 1 are missing too, apply from `pipeline/` with the migrations command. It runs every unapplied file in `migrations/` once, including these two, and inserts each filename into `d1_migrations`. A filename already stored there is skipped.
+   When a name from that query is missing and the matching columns from step 1 are missing too, apply with the migrations command below. It runs every unapplied file in `migrations/` once, including these two, and inserts each filename into `d1_migrations`. A filename already stored there is skipped.
 
    ```bash
    (
@@ -141,9 +141,31 @@ SQL
 
 3. Fill `filter_reason` on the remote database, then upload the GeoJSON and tiles.
 
-   A running `wrangler d1 export` blocks other requests to that D1 database until it finishes. Cloudflare documents this as: a running export will block other database requests, and the export can take some time for a larger database, during which D1 is unavailable to serve queries. This database is about 0.8–1.0 million detections. The backfill SQL plan for that size is about 329–412 MB. Expect about 10 minutes for each export, and treat the database as busy for that whole time. Run both exports in a quiet window: the Backfill check below must pass, and the clock must not be a cron minute. The firms cron is `0 */3 * * *` (00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, and 21:00 UTC). The FWI cron is `0 18 * * *`. Start an export only after those jobs have finished. These two exports are the whole set. Do not export a third time for the tile upload.
+   A running `wrangler d1 export` blocks other requests to that D1 database until it finishes. Cloudflare documents this as: a running export will block other database requests, and the export can take some time for a larger database, during which D1 is unavailable to serve queries. The fill and rebuild `wrangler d1 execute --remote --file` loops block D1 the same way, for the whole loop, and they use this same window. These two exports are the whole set. Do not export a third time for the tile upload.
 
-   The Backfill check looks at `queued`, `in_progress`, `waiting`, `pending`, and `requested`. A successful `gh` call prints a JSON array. Zero runs is the number 0. A failed `gh` call, an empty string, or null is not zero: stop. `gh` is run from `pipeline/` and still sees this repo. Do not run either export on the skipped-Backfill path.
+   Before the first export, read the database size, then time that export with a clock. The measured duration is the number the window uses. Do not substitute a guessed duration.
+
+   ```bash
+   (
+     set -euo pipefail
+     cd pipeline
+     npx wrangler d1 info vn_wildfire
+   )
+   ```
+
+   The firms cron is `0 */3 * * *`: minute 0 of 00, 03, 06, 09, 12, 15, 18, and 21 UTC. The FWI cron is `0 18 * * *`, the same minute as the firms cron that hour. Treat 18:00 UTC the same way as the other cron hours. Start a D1 export, or a fill or rebuild `d1 execute --file` loop, only from HH:15 UTC after one of those hours, and only when the measured duration plus 15 minutes still ends before the next cron hour. The next cron is three hours after HH:00, so the late edge is that next hour minus the measured minutes and minus 15. When that sum is 25 minutes the late edge is HH+2:35, and the window is HH:15 to HH+2:35 UTC. A longer measurement moves the late edge earlier. If the measured duration plus 15 minutes does not fit, wait for the next cron hour and start at that hour's :15.
+
+   Confirm the cron that just fired has finished before HH:15. `finished_at` must be later than that cron minute. At 18:00 UTC both `firms` and `fwi` run, so both rows must be later than `18:00:00Z`. A missing row, or a `finished_at` that is still before the cron minute, means wait.
+
+   ```bash
+   (
+     set -euo pipefail
+     cd pipeline
+     npx wrangler d1 execute vn_wildfire --remote --command "SELECT job, status, finished_at FROM pipeline_runs WHERE job IN ('firms', 'fwi') AND id IN (SELECT MAX(id) FROM pipeline_runs WHERE job IN ('firms', 'fwi') GROUP BY job);"
+   )
+   ```
+
+   The Backfill check looks at `queued`, `in_progress`, `waiting`, `pending`, and `requested`. A successful `gh` call prints a JSON array. Zero runs is the number 0. A failed `gh` call, an empty string, or null is not zero: stop. The block changes into `pipeline` before `gh`, and `gh` still sees this repo. Do not run either export, or either `d1 execute --file` loop, on the skipped-Backfill path.
 
    The first export is read-only. It writes a SQL file and does not modify D1. Leave `--no-schema` and `--no-data` off: `--no-data` writes the schema only, so the file has no rows to compare, and `--no-schema` writes rows only. Import that file with `sqlite3` into `out/export/after-backfill.sqlite`. The fill reads that exact path.
 
@@ -175,7 +197,7 @@ SQL
    )
    ```
 
-   The classifier reads `out/export/after-backfill.sqlite` and writes SQL. It does not connect to D1 and it does not modify that sqlite. Repeat the Backfill check inside this apply, because the export can outlast the previous check. Each command records its own exit code, because a failure inside `while read` must stop the loop.
+   The classifier reads `out/export/after-backfill.sqlite` and writes SQL. It does not connect to D1 and it does not modify that sqlite. Repeat the Backfill check inside this apply, because the export can outlast the previous check. The `d1 execute --file` loop blocks D1 until the last file finishes, so start it only inside the quiet window above. Each command records its own exit code, because a failure inside `while read` must stop the loop.
 
    ```bash
    (
@@ -228,6 +250,7 @@ SQL
          exit 1
        fi
      done
+     mkdir -p out/export
      status=0
      npx wrangler d1 export vn_wildfire --remote --output out/export/after-fill.sql || status=$?
      if [ "$status" -ne 0 ]; then
@@ -236,6 +259,7 @@ SQL
      fi
      rm -f out/export/after-fill.sqlite
      sqlite3 out/export/after-fill.sqlite < out/export/after-fill.sql
+     rm -rf out/sql/fill-filter-check
      status=0
      npm run fill-filter -- --db out/export/after-fill.sqlite --sql-out out/sql/fill-filter-check | tee out/export/after-fill-check.log || status=$?
      if [ "$status" -ne 0 ]; then
@@ -254,14 +278,18 @@ SQL
    )
    ```
 
-   Do not change `.github/workflows/backfill.yml`. The workflow writes `out/r2` on the Actions runner and does not upload it, and that disk is gone when the job ends. Rebuild the tree locally, from `pipeline/`, only after the re-check above has printed `"updates":0`. That fresh export is the gate. `npm run backfill:remote` with no arguments is the regenerate: it builds `out/r2` from the same FIRMS load the workflow uses, then exits before any D1 execute. It takes no sqlite path. Do not pass `--remote`. Do not pass `--include-noaa`. `NODE_OPTIONS=--max-old-space-size=6144` is the same margin the workflow uses. Do not create a bucket. Keys keep the layout already in `vn-wildfire-assets` (`fires/geojson/years/{year}.geojson`, `fires/tiles/{year}/{z}/{x}/{y}.json`, `fires/manifest.json`). Wrangler 4 writes R2 locally and exits 0 unless the put passes `--remote`. Upload every object except the manifest first, then upload `fires/manifest.json`. A pull request does not run this upload.
+   Do not change `.github/workflows/backfill.yml`. The workflow writes `out/r2` on the Actions runner and does not upload it, and that disk is gone when the job ends. Rebuild the tree locally only after the re-check above has printed `"updates":0`. That fresh export is the gate. `npm run backfill:remote` with no `--remote` and no `--include-noaa` is the regenerate: it builds `out/r2` from the same FIRMS load the workflow uses, then exits before any D1 execute. It takes no sqlite path. `NODE_OPTIONS=--max-old-space-size=6144` is the same margin the workflow uses. The block requires `FIRMS_MAP_KEY` and does not print the key. It deletes `out/r2`, `data/firms`, and `data/firms-area` first, then writes the log to `out/regen.log`. If that log contains `firms_area_catchup_skipped` or `firms_area_failed`, the block stops before any `wrangler r2 object put`, so a partial tree is not published. Do not create a bucket. Keys keep the layout already in `vn-wildfire-assets` (`fires/geojson/years/{year}.geojson`, `fires/tiles/{year}/{z}/{x}/{y}.json`, `fires/manifest.json`). Wrangler 4 writes R2 locally and exits 0 unless the put passes `--remote`. Upload every object except the manifest first, then upload `fires/manifest.json`. A pull request does not run this upload.
 
    ```bash
    (
      set -euo pipefail
+     set -o pipefail
      cd pipeline
-     rm -rf out/r2
-     NODE_OPTIONS=--max-old-space-size=6144 npm run backfill:remote
+     : "${FIRMS_MAP_KEY:?set FIRMS_MAP_KEY first}"
+     rm -rf out/r2 data/firms data/firms-area
+     NODE_OPTIONS=--max-old-space-size=6144 npm run backfill:remote 2>&1 | tee out/regen.log
+     grep -q firms_area_catchup_skipped out/regen.log && { echo "regenerate stopped: firms_area_catchup_skipped" >&2; exit 1; }
+     grep -q firms_area_failed out/regen.log && { echo "regenerate stopped: firms_area_failed" >&2; exit 1; }
      find out/r2 -type f ! -name manifest.json | sort > out/r2-upload.txt
      find out/r2 -type f -name manifest.json | sort >> out/r2-upload.txt
      while IFS= read -r file; do
@@ -301,7 +329,7 @@ SQL
 
    `filtered` is lower than 364,137. An empty `filter_reason` counts as public, the same as NULL.
 
-4. Rebuild `event_daily_stats`, then apply the files. Run the same Backfill check as step 3 first, including `requested`. Stop when any run is listed, and stop when `gh` fails or the count is not 0.
+4. Rebuild `event_daily_stats`, then apply the files. Run the same Backfill check as step 3 first, including `requested`. Stop when any run is listed, and stop when `gh` fails or the count is not 0. The `d1 execute --file` loop blocks D1 until the last file finishes. Start it only inside the same quiet window as the exports: HH:15 UTC after a cron hour, and only when the measured duration plus 15 minutes still ends before the next cron, including the 18:00 UTC FWI cron.
 
    ```bash
    (
@@ -381,7 +409,9 @@ The streamed loader assigns provinces and clusters events, then writes `out/sql/
 (
   set -euo pipefail
   cd pipeline
-  npx wrangler d1 execute vn_wildfire --remote --file=<chunk>
+  for f in out/sql/*.sql; do
+    npx wrangler d1 execute vn_wildfire --remote --file="$f"
+  done
 )
 ```
 
