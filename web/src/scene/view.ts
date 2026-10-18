@@ -1,6 +1,6 @@
 import * as THREE from "three";
 import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
-import { columnHeightMeters, columnIntensity } from "../map/columns.ts";
+import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
 import { clusterSpots, growRing, type FireEvent, type Spot } from "./events.ts";
@@ -153,6 +153,8 @@ export class FireScene {
   private base: THREE.Mesh | null = null;
   private patches = new Map<string, Patch>();
   private columnMesh: THREE.InstancedMesh | null = null;
+  private heatMesh: THREE.InstancedMesh | null = null;
+  private heatSpots: ColumnSpot[] = [];
   private sea: THREE.Mesh | null = null;
   private columnSpots: ColumnSpot[] = [];
   private readonly images = new Map<string, Promise<ImageBitmap | null>>();
@@ -488,21 +490,47 @@ export class FireScene {
   private syncColumns(): void {
     const show = this.view?.layers.hotspots !== false;
     const spots = show ? columnSpots(this.view) : [];
-    this.columnSpots = spots;
-    this.columnMesh?.removeFromParent();
-    this.columnMesh?.geometry.dispose();
-    (this.columnMesh?.material as THREE.Material | undefined)?.dispose();
+    const columns = this.drawsColumns(spots);
+    this.columnSpots = columns ? spots : [];
+    this.heatSpots = columns ? [] : spots;
+    this.disposeInstances(this.columnMesh);
     this.columnMesh = null;
+    this.disposeInstances(this.heatMesh);
+    this.heatMesh = null;
     if (!spots.length) return;
     const geometry = new THREE.CylinderGeometry(1, 1, 1, this.options.detail === "low" ? 6 : 10);
-    const material = new THREE.MeshBasicMaterial({ color: displayColor(0xff7a1a), transparent: true, opacity: 0.92 });
+    const material = new THREE.MeshBasicMaterial({
+      color: displayColor(0xff7a1a),
+      transparent: true,
+      opacity: columns ? 0.92 : 0.55,
+      depthWrite: false,
+    });
     material.toneMapped = false;
+    if (!columns) material.blending = THREE.AdditiveBlending;
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
-    this.columnMesh = mesh;
     this.fireRoot.add(mesh);
-    this.placeColumns();
+    if (columns) {
+      this.columnMesh = mesh;
+      this.placeColumns();
+    } else {
+      this.heatMesh = mesh;
+      this.placeHeat();
+    }
+  }
+
+  /** Same gate as MapLibre: raised satellite terrain, and at most 1200 spots or bins. */
+  private drawsColumns(spots: ColumnSpot[]): boolean {
+    const state = this.view;
+    if (!state || state.flat || state.mode === "artistic" || !this.options.terrainTemplate) return false;
+    return withinColumnCap(spots.length);
+  }
+
+  private disposeInstances(mesh: THREE.InstancedMesh | null): void {
+    mesh?.removeFromParent();
+    mesh?.geometry.dispose();
+    (mesh?.material as THREE.Material | undefined)?.dispose();
   }
 
   private placeColumns(): void {
@@ -516,8 +544,7 @@ export class FireScene {
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count });
       const height = columnHeightMeters(intensity);
       const radius = Math.min(1_800, 420 + height * 0.028);
-      const stand = this.view?.flat ? 0.04 : 1;
-      const shown = height * stand;
+      const shown = height;
       const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + shown * 0.5);
       dummy.position.set(p.x, p.y, p.z);
       dummy.scale.set(radius, shown, radius);
@@ -525,6 +552,29 @@ export class FireScene {
       mesh.setMatrixAt(index, dummy.matrix);
       const heat = intensity ?? 0;
       color.copy(displayColor(heat / maxFrp > 0.66 ? 0xffd35a : heat / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12));
+      mesh.setColorAt(index, color);
+    });
+    mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+  }
+
+  /** Heat discs. Used whenever MapLibre would draw the heatmap instead of columns. */
+  private placeHeat(): void {
+    const mesh = this.heatMesh;
+    if (!mesh) return;
+    const dummy = new THREE.Object3D();
+    const color = new THREE.Color();
+    const maxFrp = Math.max(1, ...this.heatSpots.map((spot) => spot.frp ?? 1));
+    this.heatSpots.forEach((spot, index) => {
+      const metres = sampleDem(this.grid, spot.lon, spot.lat);
+      const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
+      const radius = Math.min(36_000, 10_000 + Math.sqrt(Math.max(intensity, 0.4)) * 4_000);
+      const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + 60);
+      dummy.position.set(p.x, p.y, p.z);
+      dummy.scale.set(radius, 80, radius);
+      dummy.updateMatrix();
+      mesh.setMatrixAt(index, dummy.matrix);
+      color.copy(displayColor(intensity / maxFrp > 0.66 ? 0xffd35a : intensity / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12));
       mesh.setColorAt(index, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
@@ -1086,6 +1136,7 @@ export class FireScene {
       }
     }
     this.placeColumns();
+    this.placeHeat();
     this.syncLabels();
     this.syncPatches(now);
     this.renderer.render(this.scene, this.camera);

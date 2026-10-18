@@ -4,8 +4,8 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { frpFill, heatRange, palette } from "../brand/palette.ts";
-import { FIRE_COLUMN_CAP, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
-import { columnHeightMeters, columnIntensity, glowRadiusMeters } from "./columns.ts";
+import { SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
+import { columnHeightMeters, columnIntensity, glowRadiusMeters, withinColumnCap } from "./columns.ts";
 import { flattenTerrariumSea } from "./sea-level.ts";
 
 const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
@@ -535,7 +535,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
           provinceCode: "",
         }))
       : this.view.fires;
-    if (this.raised() && this.Column && fires.length > 0 && fires.length <= FIRE_COLUMN_CAP) {
+    if (this.raised() && this.Column && withinColumnCap(fires.length)) {
       const glow = new this.Scatter({
         id: "fire-glow",
         data: fires,

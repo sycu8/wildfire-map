@@ -1,6 +1,6 @@
 import { loadBundle, type Bundle } from "./api.ts";
 import { TERRAIN_ATTRIBUTION } from "./attribution.ts";
-import { ARTISTIC_STYLE, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
+import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
 import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
 import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
@@ -548,7 +548,14 @@ export function start(root: HTMLElement): void {
     const shownCount = bundle?.fires.length ?? 0;
     const fullCount = bundle?.total ?? shownCount;
     const drawingHeat = Boolean(bundle?.truncated && bundle.heat?.length);
-    const drawingColumns = Boolean(drawingHeat && !flat && adapter?.hasRelief());
+    const drawingColumns = Boolean(
+      drawingHeat &&
+        bundle?.heat &&
+        bundle.heat.length <= FIRE_COLUMN_CAP &&
+        !flat &&
+        mode === "satellite" &&
+        reliefTiles(),
+    );
 
     applyStatic();
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]")) {

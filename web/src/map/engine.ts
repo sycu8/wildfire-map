@@ -1,6 +1,6 @@
 import type { MapAdapterOptions, WildfireMapAdapter } from "./adapter.ts";
 
-export type MapEngine = "three" | "static";
+export type MapEngine = "three" | "maplibre" | "static";
 export type SceneDetail = "low" | "high";
 
 /** Probe WebGL2 and release the context. WebGL1 is not enough for the terrain scene. */
@@ -38,6 +38,12 @@ export async function createWildfireMap(
       return { adapter: module.createThreeAdapter(options, sceneDetail()), engine: "three" };
     } catch (error) {
       console.warn(error);
+      try {
+        const maplibre = await import("./maplibre-deck-adapter.ts");
+        return { adapter: maplibre.createMapAdapter(options), engine: "maplibre" };
+      } catch (fallbackError) {
+        console.warn(fallbackError);
+      }
     }
   }
   const module = await import("./static-adapter.ts");

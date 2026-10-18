@@ -1,5 +1,12 @@
+import { FIRE_COLUMN_CAP } from "../config.ts";
+
 /** Tallest fire column. A few tens of kilometres, never thousands. */
 export const COLUMN_CAP_M = 30_000;
+
+/** True when a raised view should mesh one column per spot or bin. Shared with MapLibre. */
+export function withinColumnCap(count: number): boolean {
+  return count > 0 && count <= FIRE_COLUMN_CAP;
+}
 
 const COLUMN_FLOOR_M = 4_000;
 

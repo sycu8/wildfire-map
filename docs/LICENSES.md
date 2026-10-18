@@ -64,8 +64,8 @@ Checked against the primary pages linked below on 18 October 2026. A non-commerc
 | Heat detections | Rows from `GET /api/detections` | The client shows the `sources` strings returned by `GET /api/meta`. It does not add a second FIRMS licence of its own. | As stated by the API | On-map note that points are heat detections, plus the API credits |
 | Provinces | `GET /api/provinces` | The client does not vendor a boundary file. The API collection on the backend branch reports `licence` `ODbL-1.0` and `attribution` `© OpenStreetMap contributors`. | As stated by the API | Named from `/api/meta` |
 | UI type | [Be Vietnam Pro](https://fontsource.org/fonts/be-vietnam-pro) via `@fontsource/be-vietnam-pro` 5.2.8 (`license: OFL-1.1`) | SIL Open Font License 1.1. Text shipped at `/licenses/BeVietnamPro-OFL.txt`. | Yes | No extra credit required by the OFL |
-| MapLibre GL 6.14 | `maplibre-gl` package `license: BSD-3-Clause`. Not used by the live map. The page draws a static map when WebGL2 is missing. | BSD-3-Clause | Yes | — |
-| deck.gl 9.4 | `@deck.gl/core` package `license: MIT` | MIT | Yes | — |
+| MapLibre GL 6.14 | `maplibre-gl` package `license: BSD-3-Clause`. Loaded only when WebGL2 works and the three.js scene fails to mount. Without WebGL2 the page draws a static map. | BSD-3-Clause | Yes | — |
+| deck.gl 9.4 | `@deck.gl/core` package `license: MIT`. Loaded with MapLibre, only when WebGL2 works and the three.js scene fails to mount. | MIT | Yes | — |
 
 ## What production requests
 
