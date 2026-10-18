@@ -429,4 +429,54 @@ input[type="range"] {
   .map-credit { max-width: calc(100% - 16px); }
 }
 
+.forecast {
+  margin: 8px 0 12px;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: #fff;
+}
+
+.forecast h2 { margin: 0 0 6px; }
+
+.forecast-actions, .forecast-days {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.forecast-days { margin-top: 6px; }
+
+.fwi-legend {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 12px;
+}
+
+.fwi-legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 28px;
+  color: var(--label);
+  font-size: 14px;
+}
+
+.fwi-swatch {
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  border: 1px solid rgba(28, 25, 23, 0.25);
+}
+
+.forecast-credit {
+  margin: 0;
+  color: var(--muted);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
 [hidden] { display: none !important; }

@@ -32,6 +32,12 @@ export type ProvinceCollection = {
   }[];
 };
 
+export type MapForecastCell = {
+  lon: number;
+  lat: number;
+  level: "low" | "moderate" | "high" | "very_high" | "extreme";
+};
+
 export type MapViewState = {
   mode: MapMode;
   flat: boolean;
@@ -40,6 +46,8 @@ export type MapViewState = {
   heat: MapHeatBin[] | null;
   provinces: ProvinceCollection;
   labels: MapLabel[];
+  /** Null hides the fire-danger grid. */
+  forecast: MapForecastCell[] | null;
 };
 
 export type CameraTarget = {

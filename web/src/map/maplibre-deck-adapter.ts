@@ -4,6 +4,7 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { FIRE_COLUMN_CAP, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
+import { cellRing, FWI_LEVEL_FILL, type FwiLevelName } from "../forecast.ts";
 import { columnHeightMeters, columnIntensity, glowRadiusMeters } from "./columns.ts";
 import { flattenTerrariumSea } from "./sea-level.ts";
 
@@ -11,7 +12,7 @@ const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
   [102, 6.5],
   [117.5, 23.5],
 ];
-import type { CameraTarget, MapAdapterOptions, MapViewState, WildfireMapAdapter } from "./adapter.ts";
+import type { CameraTarget, MapAdapterOptions, MapForecastCell, MapViewState, WildfireMapAdapter } from "./adapter.ts";
 
 type DeckOverlay = { setProps(props: Record<string, unknown>): void };
 type LayerCtor = new (props: Record<string, unknown>) => unknown;
@@ -76,6 +77,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private Scatter: LayerCtor | null = null;
   private Heat: LayerCtor | null = null;
   private Column: LayerCtor | null = null;
+  private Polygon: LayerCtor | null = null;
   private markers = new Map<string, maplibregl.Marker>();
   private handler: (code: string) => void = () => {};
   private pendingFly: CameraTarget | null = null;
@@ -456,6 +458,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     this.Scatter = layers.ScatterplotLayer as unknown as LayerCtor;
     this.Heat = heat.HeatmapLayer as unknown as LayerCtor;
     this.Column = layers.ColumnLayer as unknown as LayerCtor;
+    this.Polygon = layers.PolygonLayer as unknown as LayerCtor;
     const overlay = new MapboxOverlay({ interleaved: false, layers: [] });
     this.overlay = overlay as unknown as DeckOverlay;
     this.overlayControl = overlay as unknown as maplibregl.IControl;
@@ -552,7 +555,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
           if (code) this.handler(code);
         },
       });
-      this.overlay.setProps({ layers: [glow, columns] });
+      const underColumns = this.forecastLayer();
+      this.overlay.setProps({ layers: underColumns ? [underColumns, glow, columns] : [glow, columns] });
       return;
     }
     const zoom = this.map.getZoom();
@@ -591,7 +595,22 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         if (code) this.handler(code);
       },
     });
-    this.overlay.setProps({ layers: [heatLayer, points] });
+    const forecast = this.forecastLayer();
+    this.overlay.setProps({ layers: forecast ? [forecast, heatLayer, points] : [heatLayer, points] });
+  }
+
+  private forecastLayer(): unknown | null {
+    const cells = this.view?.forecast;
+    if (!this.Polygon || !cells?.length) return null;
+    return new this.Polygon({
+      id: "fwi",
+      data: cells,
+      filled: true,
+      stroked: false,
+      pickable: false,
+      getPolygon: (cell: MapForecastCell) => cellRing(cell.lon, cell.lat),
+      getFillColor: (cell: MapForecastCell) => FWI_LEVEL_FILL[cell.level as FwiLevelName] ?? FWI_LEVEL_FILL.moderate,
+    });
   }
 
   private flushFly(): void {

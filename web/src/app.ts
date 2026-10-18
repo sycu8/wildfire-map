@@ -1,6 +1,14 @@
 import { loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
+import {
+  FWI_LEVELS,
+  FWI_LEVEL_COLOR,
+  FWI_LEVEL_KEY,
+  forecastCreditKey,
+  parseFwi,
+  type FwiPayload,
+} from "./forecast.ts";
 import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import {
@@ -27,6 +35,7 @@ const INFO = {
   fresh: { body: "infoFresh", label: "infoFreshLabel" },
   confidence: { body: "infoConfidence", label: "infoConfidenceLabel" },
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
+  fwi: { body: "infoFwi", label: "infoFwiLabel" },
 } as const;
 
 type InfoId = keyof typeof INFO;
@@ -39,6 +48,7 @@ const TOUR_STEPS: { target: string; title: CopyKey; body: CopyKey }[] = [
   { target: "[data-tour='lang']", title: "tourLangTitle", body: "tourLangBody" },
   { target: "[data-tour='list']", title: "tourListTitle", body: "tourListBody" },
   { target: "[data-tour='info']", title: "tourInfoTitle", body: "tourInfoBody" },
+  { target: "[data-tour='forecast']", title: "tourForecastTitle", body: "tourForecastBody" },
 ];
 
 function infoButton(id: InfoId, testId: boolean): string {
@@ -67,6 +77,9 @@ export function start(root: HTMLElement): void {
   let tourOpen = false;
   let tourStep = 0;
   let tourBooted = false;
+  let forecastOn = false;
+  let forecastDay: string | null = null;
+  let forecast: FwiPayload | null = null;
 
   root.innerHTML = `
     <a class="skip" data-testid="skip" href="#map" data-i18n="skip"></a>
@@ -160,6 +173,20 @@ export function start(root: HTMLElement): void {
               <span data-i18n="heat"></span>
               ${infoButton("frp", true)}
             </div>
+            <section class="forecast" data-testid="forecast" data-tour="forecast">
+              <h2>
+                <span data-i18n="forecastTitle"></span>
+                ${infoButton("fwi", true)}
+              </h2>
+              <p class="notice" data-testid="forecast-disclaimer" data-i18n="forecastDisclaimer"></p>
+              <div class="forecast-actions">
+                <button type="button" class="chip" data-testid="forecast-toggle"></button>
+              </div>
+              <div class="forecast-days" data-testid="forecast-days"></div>
+              <ul class="fwi-legend" data-testid="fwi-legend"></ul>
+              <p class="status" data-testid="forecast-status"></p>
+              <p class="forecast-credit" data-testid="forecast-credit" hidden></p>
+            </section>
             <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
             <div data-testid="province-list"></div>
             <section class="island-pair" data-testid="island-pair">
@@ -225,6 +252,11 @@ export function start(root: HTMLElement): void {
     tourBack: must<HTMLButtonElement>("[data-testid='tour-back']"),
     tourNext: must<HTMLButtonElement>("[data-testid='tour-next']"),
     tourRing: must<HTMLElement>("[data-testid='tour-ring']"),
+    forecastToggle: must<HTMLButtonElement>("[data-testid='forecast-toggle']"),
+    forecastDays: must<HTMLElement>("[data-testid='forecast-days']"),
+    forecastLegend: must<HTMLElement>("[data-testid='fwi-legend']"),
+    forecastStatus: must<HTMLElement>("[data-testid='forecast-status']"),
+    forecastCredit: must<HTMLElement>("[data-testid='forecast-credit']"),
   };
 
   applyStatic();
@@ -292,6 +324,7 @@ export function start(root: HTMLElement): void {
   });
 
   void reload();
+  void loadForecast();
 
   function text(key: CopyKey): string {
     return copy[lang][key];
@@ -337,6 +370,22 @@ export function start(root: HTMLElement): void {
       ui.status.dataset.state = "error";
       ui.status.textContent = text("error");
     }
+    render();
+    pushMap();
+  }
+
+  async function loadForecast(): Promise<void> {
+    try {
+      const response = await fetch("/api/fwi");
+      if (!response.ok) {
+        forecast = null;
+      } else {
+        forecast = parseFwi(await response.json());
+      }
+    } catch {
+      forecast = null;
+    }
+    if (!forecastDay) forecastDay = forecast?.days.find((day) => day.available)?.day ?? forecast?.days[0]?.day ?? null;
     render();
     pushMap();
   }
@@ -496,6 +545,7 @@ export function start(root: HTMLElement): void {
     if (islandPair) islandPair.hidden = islands.length === 0;
     renderDetail(fires);
     renderSources();
+    renderForecast();
     syncInfo();
     if (tourOpen) paintTour(false);
 
@@ -505,6 +555,55 @@ export function start(root: HTMLElement): void {
       ui.detailTitle.focus();
       moveFocus = false;
     }
+  }
+
+  function forecastCells(): { lon: number; lat: number; level: "low" | "moderate" | "high" | "very_high" | "extreme" }[] | null {
+    if (!forecastOn || !forecast) return null;
+    const day = forecast.days.find((item) => item.day === forecastDay) ?? forecast.days.find((item) => item.available);
+    if (!day?.available) return null;
+    return day.cells.map((cell) => ({ lon: cell.lon, lat: cell.lat, level: cell.level }));
+  }
+
+  function renderForecast(): void {
+    const days = forecast?.days ?? [];
+    const selectedDay = days.find((day) => day.day === forecastDay) ?? days.find((day) => day.available) ?? null;
+    const ready = days.some((day) => day.available);
+    ui.forecastToggle.disabled = !ready;
+    ui.forecastToggle.setAttribute("aria-pressed", String(forecastOn && ready));
+    ui.forecastToggle.textContent = forecastOn ? text("forecastHide") : text("forecastShow");
+    ui.forecastDays.replaceChildren(
+      ...days.map((day) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "chip";
+        button.dataset.forecastDay = day.day;
+        button.disabled = !day.available;
+        button.setAttribute("aria-pressed", String(forecastOn && day.day === selectedDay?.day));
+        button.textContent = formatForecastDay(day.day, lang);
+        return button;
+      }),
+    );
+    ui.forecastLegend.replaceChildren(
+      ...FWI_LEVELS.map((level) => {
+        const item = document.createElement("li");
+        const swatch = document.createElement("span");
+        swatch.className = "fwi-swatch";
+        swatch.style.background = FWI_LEVEL_COLOR[level];
+        const label = document.createElement("span");
+        label.textContent = text(FWI_LEVEL_KEY[level]);
+        item.append(swatch, label);
+        return item;
+      }),
+    );
+    if (!forecast || forecast.status !== "ok" || !ready) {
+      ui.forecastStatus.textContent = text("forecastMissing");
+    } else if (selectedDay?.spinUp) {
+      ui.forecastStatus.textContent = text("forecastSpin");
+    } else {
+      ui.forecastStatus.textContent = "";
+    }
+    ui.forecastCredit.hidden = !ready;
+    ui.forecastCredit.textContent = ready ? text(forecastCreditKey(selectedDay?.source ?? null)) : "";
   }
 
   function pointsLabel(count: number): string {
@@ -666,6 +765,7 @@ export function start(root: HTMLElement): void {
           text: lang === "vi" ? province.nameVi : province.nameEn,
         };
       }),
+      forecast: forecastCells(),
     };
     adapter?.setViewState(view);
   }
@@ -739,6 +839,16 @@ export function start(root: HTMLElement): void {
       pushMap();
     } else if (button.dataset.testid === "detail-close") {
       selected = null;
+      render();
+      pushMap();
+    } else if (button.dataset.testid === "forecast-toggle") {
+      if (button.disabled) return;
+      forecastOn = !forecastOn;
+      render();
+      pushMap();
+    } else if (button.dataset.forecastDay) {
+      forecastDay = button.dataset.forecastDay;
+      forecastOn = true;
       render();
       pushMap();
     }
@@ -957,4 +1067,15 @@ function formatStamp(iso: string | null, lang: Lang): string {
     timeStyle: "short",
     timeZone: "Asia/Ho_Chi_Minh",
   }).format(date)} ${zone}`;
+}
+
+function formatForecastDay(day: string, lang: Lang): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return day;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return new Intl.DateTimeFormat(lang === "vi" ? "vi-VN" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(date);
 }

@@ -13,6 +13,7 @@ Same-origin only. A missing `Origin` sends no `Access-Control-Allow-Origin`. A p
 | Path | `Cache-Control` |
 | --- | --- |
 | `/api/detections`, `/api/fires`, `/api/heat`, `/api/stats` | `public, max-age=300` |
+| `/api/fwi` | `public, max-age=600` |
 | `/api/meta` | `public, max-age=120` |
 | `/api/provinces` | `public, max-age=3600` |
 | `/data/provinces.geojson`, `/data/provinces_with_fires.geojson` | `public, max-age=86400` |
@@ -184,6 +185,24 @@ The same geometries, without `in_scope`, are the public files below.
   "missing": [{ "source": "VIIRS_NOAA21_NRT", "date": "2026-10-16", "day_range": 3 }]
 }
 ```
+
+## `GET /api/fwi`
+
+Fire-danger forecast for today and the next 6 days in Asia/Ho_Chi_Minh. No query is required. `day=YYYY-MM-DD` returns one day and must be inside that week, or the response is `400` `{ "error": "invalid_day", "param": "day", "horizon": [...] }`.
+
+The Worker reads `fwi/forecast/{issued}/{day}.json` and `fwi/grids/{day}.json` from R2. It does not call Open-Meteo. A grid whose `source` is `open_meteo` is ignored. When nothing is stored the status is still `200`:
+
+```json
+{
+  "schema": "vn-wildfire-fwi-api-v1",
+  "status": "unavailable",
+  "reason": "weather_grids_missing",
+  "disclaimer": { "vi": "Đây không phải cảnh báo chính thức. …", "en": "This is not an official warning. …" },
+  "days": [{ "day": "2026-10-18", "available": false, "spin_up": false, "source": null, "cells": [] }]
+}
+```
+
+`days` has 7 entries unless `day` is set. `cell_cols` is `["lon", "lat", "fwi", "class"]`. `class` is one of `low`, `moderate`, `high`, `very_high`, `extreme`. `levels` carries the bilingual names, the inclusive upper bounds, and the legend colours. `calibration.extreme_cut` is 27 and `extreme_cut_status` is `calibrated` on a 10-cell VIIRS S-NPP sample joined to NASA POWER noon, 2023-04-02 through 2025-12-31. That cut is not a national ECMWF fit. `spin_up` is true when the grid is still on the Canadian startup codes. `disclaimer` is the "not an official warning" note in both languages.
 
 ## Tiles
 

@@ -3,6 +3,8 @@ import { provinceCollection } from "../boundaries/bundled.ts";
 import { PROVINCE_SCOPE_YEARS } from "../config.ts";
 import { openMeteoEnabled } from "../flags.ts";
 import type { FireRead, ProvinceCount } from "../store/read.ts";
+import type { ObjectStore } from "../store/types.ts";
+import { buildFwiBody } from "./fwi.ts";
 import { dataSources } from "./meta.ts";
 import { parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
 
@@ -20,6 +22,8 @@ export interface ApiDeps {
   api: FireRead;
   now?: Date;
   openMeteo?: string;
+  /** R2. The forecast route reads noon-stepped FWI grids from here. */
+  objects?: ObjectStore | null;
 }
 
 export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
@@ -28,6 +32,7 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/provinces") return provincesResponse(deps);
   if (url.pathname === "/api/stats") return statsResponse(url, deps);
   if (url.pathname === "/api/meta") return metaResponse(deps);
+  if (url.pathname === "/api/fwi") return fwiResponse(url, deps);
   return json({ error: "not_found" }, 404);
 }
 
@@ -195,6 +200,11 @@ async function metaResponse(deps: ApiDeps): Promise<Response> {
   });
 }
 
+async function fwiResponse(url: URL, deps: ApiDeps): Promise<Response> {
+  const result = await buildFwiBody(url, { now: deps.now, objects: deps.objects });
+  return json(result.body, result.status);
+}
+
 function scopeStart(now: Date): string {
   return yearsBefore(utcDay(now), PROVINCE_SCOPE_YEARS);
 }
@@ -208,6 +218,7 @@ export function json(body: unknown, status = 200, extra?: HeadersInit): Response
 export function cacheSeconds(pathname: string): number {
   if (pathname === "/api/provinces") return 3600;
   if (pathname === "/api/meta") return 120;
+  if (pathname === "/api/fwi") return 600;
   if (pathname.startsWith("/data/")) return 86_400;
   return 300;
 }

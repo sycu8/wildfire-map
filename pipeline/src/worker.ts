@@ -101,6 +101,7 @@ export default {
       cache: defaultCache(),
       assets: env?.WEB,
       tiles: env?.ASSETS,
+      objects: env?.ASSETS ? new R2ObjectStore(env.ASSETS) : null,
     });
   },
 

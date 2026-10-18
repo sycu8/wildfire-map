@@ -85,6 +85,9 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   await expect(page.getByTestId("firms")).toHaveText(copy.vi.firms);
+  await expect(page.getByTestId("forecast-disclaimer")).toHaveText(copy.vi.forecastDisclaimer);
+  await expect(page.getByTestId("forecast-toggle")).toBeDisabled();
+  await expect(page.getByTestId("fwi-legend").locator("li")).toHaveCount(5);
   await expect(page.locator(".fresh")).toContainText(copy.vi.updated);
   await expect(page.locator(".slider-label")).toContainText(copy.vi.until);
   await expect(page.locator(".fresh")).toContainText(copy.vi.updated);
@@ -406,15 +409,15 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
   await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourModeTitle);
   await expect(page.getByTestId("tour-body")).toHaveText(copy.vi.tourModeBody);
   await expect(page.getByTestId("tour-back")).toBeDisabled();
-  await expect(page.getByTestId("tour-step")).toHaveText("Bước 1/7");
-  for (let step = 1; step < 7; step += 1) {
+  await expect(page.getByTestId("tour-step")).toHaveText("Bước 1/8");
+  for (let step = 1; step < 8; step += 1) {
     await page.getByTestId("tour-next").click();
-    await expect(page.getByTestId("tour-step")).toHaveText(`Bước ${step + 1}/7`);
+    await expect(page.getByTestId("tour-step")).toHaveText(`Bước ${step + 1}/8`);
   }
-  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourInfoTitle);
+  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourForecastTitle);
   await expect(page.getByTestId("tour-next")).toHaveText(copy.vi.tourDone);
   await page.getByTestId("tour-back").click();
-  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourListTitle);
+  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourInfoTitle);
   await page.getByTestId("tour-next").click();
   await page.getByTestId("tour-next").click();
   await expect(tour).toBeHidden();
