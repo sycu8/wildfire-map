@@ -8,6 +8,8 @@ export function sentinelAttribution(year = DEFAULT_SENTINEL_YEAR): string {
 export const GIBS_ACKNOWLEDGEMENT =
   "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).";
 
+export const ARTISTIC_ATTRIBUTION = "© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap";
+
 /**
  * Required credit for the AWS Open Data Terrain Tiles (Tilezen/Joerd).
  * Wording follows https://github.com/tilezen/joerd/blob/master/docs/attribution.md
