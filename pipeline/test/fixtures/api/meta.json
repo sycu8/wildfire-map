@@ -1,0 +1,104 @@
+{
+  "service": "vn-wildfire",
+  "open_meteo_enabled": false,
+  "runs": [
+    {
+      "source": "FIRMS",
+      "job": "firms",
+      "started_at": "2026-10-18T00:00:00.000Z",
+      "finished_at": "2026-10-18T00:05:00.000Z",
+      "status": "ok"
+    }
+  ],
+  "freshness": {
+    "latest_detection_utc": "2024-02-21T07:25:00Z",
+    "backfill": {
+      "from": "2021-01-01",
+      "to": "2026-10-18",
+      "partial": true,
+      "missing": [
+        {
+          "source": "VIIRS_NOAA21_NRT",
+          "date": "2026-10-16",
+          "day_range": 3
+        }
+      ]
+    },
+    "crons": [
+      {
+        "job": "firms",
+        "finished_at": "2026-10-18T00:05:00.000Z",
+        "status": "ok"
+      }
+    ]
+  },
+  "sources": [
+    {
+      "id": "nasa-firms",
+      "name": "NASA FIRMS",
+      "title": "NASA FIRMS (MODIS, VIIRS S-NPP, NOAA-20, NOAA-21)",
+      "licence": "NASA Earthdata open data",
+      "attribution": "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS)."
+    },
+    {
+      "id": "osm-provinces",
+      "name": "Vietnam provincial boundaries",
+      "title": "Vietnam provincial boundaries (34 units, Resolution 202/2025/QH15)",
+      "licence": "ODbL-1.0",
+      "attribution": "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://chayrung.orangecloud.vn/data/provinces.geojson https://chayrung.orangecloud.vn/data/provinces_with_fires.geojson"
+    },
+    {
+      "id": "esa-worldcover",
+      "name": "ESA WorldCover",
+      "title": "ESA WorldCover 10 m 2021 v200",
+      "licence": "CC BY 4.0",
+      "attribution": "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium"
+    },
+    {
+      "id": "sentinel-2",
+      "name": "Copernicus Sentinel-2",
+      "title": "Copernicus Sentinel-2 L2A",
+      "licence": "Copernicus Sentinel data legal notice",
+      "attribution": "Contains modified Copernicus Sentinel data"
+    },
+    {
+      "id": "copernicus-dem",
+      "name": "Copernicus DEM GLO-30",
+      "title": "Copernicus WorldDEM-30",
+      "licence": "Copernicus WorldDEM-30 licence",
+      "attribution": "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The Copernicus DEM is provided without warranty of any kind, either express or implied, including fitness for a particular purpose. Neither the European Union nor ESA nor the data providers are liable for any use of the Copernicus DEM."
+    },
+    {
+      "id": "ecmwf-ifs",
+      "name": "ECMWF IFS",
+      "title": "ECMWF IFS open-data forecast",
+      "licence": "CC BY 4.0",
+      "attribution": "ECMWF IFS forecast, © European Centre for Medium-Range Weather Forecasts (ECMWF), accessed from ECMWF open data (https://data.ecmwf.int/). Licensed under CC BY 4.0."
+    },
+    {
+      "id": "era5",
+      "name": "ERA5",
+      "title": "ERA5 single levels",
+      "licence": "CC BY 4.0",
+      "attribution": "Hersbach, H., Bell, B., Berrisford, P., Biavati, G., Horányi, A., Muñoz Sabater, J., Nicolas, J., Peubey, C., Radu, R., Rozum, I., Schepers, D., Simmons, A., Soci, C., Dee, D., Thépaut, J-N. (2023): ERA5 hourly data on single levels from 1940 to present. Copernicus Climate Change Service (C3S) Climate Data Store (CDS). DOI: 10.24381/cds.adbb2d47 (https://doi.org/10.24381/cds.adbb2d47). ECMWF Reanalysis data (ERA5), © European Centre for Medium-Range Weather Forecasts (ECMWF), retrieved via the Copernicus Climate Data Store. Licensed under CC BY 4.0. Contains modified Copernicus Climate Change Service information 2023. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains."
+    },
+    {
+      "id": "fwi",
+      "name": "Canadian Fire Weather Index",
+      "title": "Canadian Fire Weather Index",
+      "licence": "Published Forestry Canada technical reports",
+      "attribution": "Van Wagner & Pickett 1985 (Forestry Technical Report 33), Van Wagner 1987 (Report 35), day-length tables Lawson & Armitage 2008."
+    }
+  ],
+  "attribution": [
+    "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).",
+    "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://chayrung.orangecloud.vn/data/provinces.geojson https://chayrung.orangecloud.vn/data/provinces_with_fires.geojson",
+    "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
+    "Contains modified Copernicus Sentinel data",
+    "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The Copernicus DEM is provided without warranty of any kind, either express or implied, including fitness for a particular purpose. Neither the European Union nor ESA nor the data providers are liable for any use of the Copernicus DEM.",
+    "ECMWF IFS forecast, © European Centre for Medium-Range Weather Forecasts (ECMWF), accessed from ECMWF open data (https://data.ecmwf.int/). Licensed under CC BY 4.0.",
+    "Hersbach, H., Bell, B., Berrisford, P., Biavati, G., Horányi, A., Muñoz Sabater, J., Nicolas, J., Peubey, C., Radu, R., Rozum, I., Schepers, D., Simmons, A., Soci, C., Dee, D., Thépaut, J-N. (2023): ERA5 hourly data on single levels from 1940 to present. Copernicus Climate Change Service (C3S) Climate Data Store (CDS). DOI: 10.24381/cds.adbb2d47 (https://doi.org/10.24381/cds.adbb2d47). ECMWF Reanalysis data (ERA5), © European Centre for Medium-Range Weather Forecasts (ECMWF), retrieved via the Copernicus Climate Data Store. Licensed under CC BY 4.0. Contains modified Copernicus Climate Change Service information 2023. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.",
+    "Van Wagner & Pickett 1985 (Forestry Technical Report 33), Van Wagner 1987 (Report 35), day-length tables Lawson & Armitage 2008."
+  ],
+  "province_scope": "A province is in_scope when it has at least one detection in the last 5 years."
+}

@@ -117,13 +117,13 @@ Resolutions 36/2026/QH16 and 39/2026/QH16 later made Quảng Ninh and Bắc Ninh
 
 Geometry is OpenStreetMap, licence ODbL 1.0 ([copyright](https://www.openstreetmap.org/copyright), [legal code](https://opendatacommons.org/licenses/odbl/1-0/)). The committed file is a Derivative Database. Share-alike applies to that GeoJSON: it stays under ODbL, which this repo does by publishing it. Share-alike does not apply to the Worker, the FIRMS tables, or the other layers, as long as they stay separate. A rendered map can use another licence; the boundary file is still this one. GADM is not used. geoBoundaries gbOpen Vietnam is the 2008 64-unit layer, so it is not this 34-unit file.
 
-The 34 polygons are the OSM `admin_level=4` relations listed in `OSM_PROVINCE_RELATIONS` (Overpass on 2026-10-18). `scripts/build-provinces.ts` downloads each relation as GeoJSON from `polygons.openstreetmap.fr`. Relation [2417005](https://www.openstreetmap.org/relation/2417005) (`name:vi` = Quần đảo Hoàng Sa) is not inside the Đà Nẵng relation (that relation stops near 109°E), so the script unions it into code 48. Trường Sa is already inside the Khánh Hòa relation, east to about 114.86°E. The point 117.34°E, 10.71°N is not inside that relation; the eastern check is 114.655°E, 8.857°N, which is. Names and `old_provinces` come from Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg, not from the OSM `name` tag. OSM already tags Quảng Ninh, Bắc Ninh, and Đồng Nai as Thành phố; the properties here keep the 1 July 2025 catalog names.
+The 34 polygons are the OSM `admin_level=4` relations listed in `OSM_PROVINCE_RELATIONS` (Overpass on 2026-10-18). `scripts/build-provinces.ts` downloads each relation as GeoJSON from `polygons.openstreetmap.fr`. Relation [2417005](https://www.openstreetmap.org/relation/2417005) (`name:vi` = Quần đảo Hoàng Sa) is not inside the Đà Nẵng relation. `scripts/clip-coasts.ts` keeps those parts, and the Trường Sa parts already inside Khánh Hòa, as their own features `hoang-sa` (parent `48`) and `truong-sa` (parent `56`). It then clips every province to Natural Earth 1:10m land so the territorial-sea outline is not part of the polygon. Names and `old_provinces` come from Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg, not from the OSM `name` tag. OSM already tags Quảng Ninh, Bắc Ninh, and Đồng Nai as Thành phố; the properties here keep the 1 July 2025 catalog names.
 
 Processing, in `scripts/build-provinces.ts`:
 
 - Read or download each province GeoJSON (cached under `data/province-source/`, gitignored).
 - Douglas-Peucker at 0.002° (about 220 m) on rings whose centroid is west of 110.5°.
-- Rings east of 110.5° (the Hoàng Sa and Trường Sa islets) are rounded to 5 decimals and kept, so a point on an islet still falls in Đà Nẵng or Khánh Hòa. Open water between islets stays null. These are land polygons, not a maritime claim line.
+- Rings east of 110.5° (the Hoàng Sa and Trường Sa islets) are rounded to 5 decimals and kept as the `hoang-sa` and `truong-sa` features. A point on an islet is that id, not Đà Nẵng or Khánh Hòa. Open water between islets stays null.
 
 ```bash
 npm run build-provinces

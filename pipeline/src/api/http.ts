@@ -1,3 +1,4 @@
+import { boundaryFileResponse, isBoundaryPath } from "../boundaries/public.ts";
 import { isTilePath, tileResponse, type TileBucket } from "../tiles/route.ts";
 import { applyCors, corsDecision } from "./cors.ts";
 import { cacheSeconds, isApiPath, json, routeApi, type ApiDeps } from "./handler.ts";
@@ -24,6 +25,7 @@ export interface HttpDeps extends ApiDeps {
 export async function handleRequest(request: Request, deps: HttpDeps): Promise<Response> {
   const url = new URL(request.url);
   if (isTilePath(url.pathname)) return handleTiles(request, deps);
+  if (isBoundaryPath(url.pathname)) return handleBoundary(request, url.pathname);
   if (!isApiPath(url.pathname) && url.pathname !== "/health") {
     if (deps.assets) return deps.assets.fetch(request);
     return json({ error: "not_found" }, 404);
@@ -49,6 +51,20 @@ export async function handleRequest(request: Request, deps: HttpDeps): Promise<R
     status === 200 ? `public, max-age=${seconds}` : "no-store",
   );
   return withCors(response, cors);
+}
+
+async function handleBoundary(request: Request, pathname: string): Promise<Response> {
+  const cors = corsDecision(request);
+  if (!cors.allow) return json({ error: "cross_origin" }, 403);
+  if (request.method === "OPTIONS") {
+    const headers = new Headers({ Allow: "GET, HEAD, OPTIONS" });
+    applyCors(headers, cors);
+    return new Response(null, { status: 204, headers });
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return withCors(json({ error: "method_not_allowed" }, 405), cors);
+  }
+  return withCors(boundaryFileResponse(pathname), cors);
 }
 
 async function handleTiles(request: Request, deps: HttpDeps): Promise<Response> {

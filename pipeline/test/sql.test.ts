@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { buildBackfill } from "../src/backfill.ts";
+import { REMOTE_BACKFILL_INGESTED_AT } from "../src/backfill/remote.ts";
 import { SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES } from "../src/config.ts";
 import { estimateBackfillImport, sqlString, utf8Size } from "../src/export/sql.ts";
 import { fixturePath, readFixture } from "./helpers.ts";
@@ -99,5 +100,19 @@ describe("D1 SQL", () => {
     for (const file of sample.files.filter((item) => item.relativePath.endsWith(".sql"))) {
       expect(utf8Size(file.contents)).toBeLessThanOrEqual(SQL_MAX_FILE_BYTES);
     }
+  });
+
+  it("keeps a stable SQL hash and prefers standard processing over an NRT copy", () => {
+    const text = readFixture("fixtures/firms/viirs-snpp_2024_Vietnam.csv");
+    const inputs = [
+      { name: "viirs-snpp-nrt_2024_Vietnam.csv", text },
+      { name: "viirs-snpp_2024_Vietnam.csv", text },
+    ];
+    const once = buildBackfill(inputs, { ingestedAt: REMOTE_BACKFILL_INGESTED_AT });
+    const twice = buildBackfill(inputs, { ingestedAt: REMOTE_BACKFILL_INGESTED_AT });
+    expect(twice.files.map((file) => file.contents)).toEqual(once.files.map((file) => file.contents));
+    expect(once.files.some((file) => file.contents.includes(REMOTE_BACKFILL_INGESTED_AT))).toBe(true);
+    expect(once.detections.every((row) => row.source === "VIIRS_SNPP_SP")).toBe(true);
+    expect(once.detections.length).toBeGreaterThan(0);
   });
 });

@@ -1,0 +1,34 @@
+{
+  "cols": [
+    "lat",
+    "lon",
+    "frp",
+    "confidence",
+    "satellite",
+    "acq_datetime_utc",
+    "province_code"
+  ],
+  "rows": [
+    [
+      16.45,
+      111.61,
+      3,
+      "h",
+      "N21",
+      "2024-02-21T07:25:00Z",
+      "hoang-sa"
+    ],
+    [
+      16.07,
+      108.22,
+      8,
+      "n",
+      "N",
+      "2024-02-01T02:28:00Z",
+      "48"
+    ]
+  ],
+  "total": 17764,
+  "truncated": true,
+  "limit": 5000
+}

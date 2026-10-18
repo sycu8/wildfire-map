@@ -4,7 +4,7 @@ import { FIRE_COLUMNS } from "../src/api/handler.ts";
 import { handleRequest, type ResponseCache } from "../src/api/http.ts";
 import { parseBBox, parseFireQuery, parseLimit } from "../src/api/validate.ts";
 import { bundledProvinceIndex } from "../src/boundaries/bundled.ts";
-import type { DataFreshness, FirePoint, FireRead, PipelineRunRow, ProvinceCount } from "../src/store/read.ts";
+import type { DataFreshness, FirePoint, FireRead, HeatBin, PipelineRunRow, ProvinceCount } from "../src/store/read.ts";
 
 class MemoryRead implements FireRead {
   constructor(private readonly points: FirePoint[]) {}
@@ -16,6 +16,14 @@ class MemoryRead implements FireRead {
       finished_at: "2026-10-18T00:05:00.000Z",
       status: "ok",
     },
+    {
+      job: "backfill",
+      source: "sql/detections_0001.sql",
+      started_at: "2026-10-18T01:00:00.000Z",
+      finished_at: "2026-10-18T01:01:00.000Z",
+      status: "ok",
+      detail: "secret-path",
+    },
   ];
 
   async queryFires(args: {
@@ -24,6 +32,27 @@ class MemoryRead implements FireRead {
     bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number } | null;
     limit: number;
   }): Promise<FirePoint[]> {
+    return this.matched(args).slice(0, args.limit);
+  }
+
+  async countFires(args: {
+    start: string;
+    end: string;
+    bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number } | null;
+  }): Promise<number> {
+    return this.matched({ ...args, limit: Number.MAX_SAFE_INTEGER }).length;
+  }
+
+  async heat(): Promise<HeatBin[]> {
+    return [{ lon: 108, lat: 16, count: 1, frp_sum: 10, frp_max: 10 }];
+  }
+
+  matched(args: {
+    start: string;
+    end: string;
+    bbox: { minLon: number; minLat: number; maxLon: number; maxLat: number } | null;
+    limit: number;
+  }): FirePoint[] {
     return this.points
       .filter((point) => point.acq_datetime_utc >= args.start && point.acq_datetime_utc < args.end)
       .filter((point) => {
@@ -35,14 +64,15 @@ class MemoryRead implements FireRead {
           point.lat <= args.bbox.maxLat
         );
       })
-      .slice(0, args.limit);
+      .sort((a, b) => (a.acq_datetime_utc < b.acq_datetime_utc ? 1 : a.acq_datetime_utc > b.acq_datetime_utc ? -1 : 0));
   }
 
   async counts(): Promise<ProvinceCount[]> {
     return [
-      { province_code: "48", count: 2 },
-      { province_code: null, count: 1 },
-      { province_code: "99", count: 4 },
+      { province_code: "48", count: 2, frp_sum: 12.5, frp_max: 8 },
+      { province_code: "hoang-sa", count: 1, frp_sum: 3, frp_max: 3 },
+      { province_code: null, count: 1, frp_sum: 1, frp_max: 1 },
+      { province_code: "99", count: 4, frp_sum: 4, frp_max: 2 },
     ];
   }
 
@@ -61,7 +91,7 @@ class MemoryRead implements FireRead {
   async freshness(): Promise<DataFreshness> {
     return {
       latest_detection_utc: "2024-03-01T00:00:00Z",
-      backfill: { from: "2024-03-01", to: "2024-03-01" },
+      backfill: { from: "2024-03-01", to: "2024-03-01", partial: false, missing: [] },
       crons: [{ job: "firms", finished_at: "2026-10-18T00:05:00.000Z", status: "ok" }],
     };
   }
@@ -101,7 +131,8 @@ describe("fire query validation", () => {
     });
     expect(parseBBox("108,16,107,17")).toMatchObject({ ok: false, error: { error: "invalid_bbox" } });
     expect(parseLimit("0")).toMatchObject({ ok: false });
-    expect(parseLimit("20001")).toMatchObject({ ok: false });
+    expect(parseLimit("10001")).toMatchObject({ ok: false });
+    expect(parseLimit("10000")).toMatchObject({ ok: true, limit: 10000 });
   });
 });
 
@@ -114,9 +145,12 @@ describe("read API", () => {
     );
     expect(first.status).toBe(200);
     expect(first.headers.get("Cache-Control")).toBe("public, max-age=300");
-    const body = (await first.json()) as { cols: string[]; rows: unknown[][] };
+    const body = (await first.json()) as { cols: string[]; rows: unknown[][]; total: number; truncated: boolean; limit: number };
     expect(body.cols).toEqual([...FIRE_COLUMNS]);
     expect(body.rows).toEqual([[16, 108, 10, "n", "N", "2024-03-01T00:00:00Z", "48"]]);
+    expect(body.total).toBe(1);
+    expect(body.truncated).toBe(false);
+    expect(body.limit).toBe(5000);
     const second = await handleRequest(
       new Request("https://chayrung.orangecloud.vn/api/fires?from=2024-01-01&to=2024-12-31&bbox=107,15,109,17"),
       deps(cache),
@@ -144,13 +178,14 @@ describe("read API", () => {
       sources: { id: string; name: string; attribution: string }[];
       freshness: {
         latest_detection_utc: string | null;
-        backfill: { from: string; to: string } | null;
+        backfill: { from: string; to: string; partial: boolean; missing: unknown[] } | null;
         crons: { job: string; finished_at: string; status: string }[];
       };
+      runs: { source: string }[];
     };
     expect(meta.open_meteo_enabled).toBe(false);
     expect(meta.freshness.latest_detection_utc).toBe("2024-03-01T00:00:00Z");
-    expect(meta.freshness.backfill).toEqual({ from: "2024-03-01", to: "2024-03-01" });
+    expect(meta.freshness.backfill).toEqual({ from: "2024-03-01", to: "2024-03-01", partial: false, missing: [] });
     expect(meta.freshness.crons).toEqual([
       { job: "firms", finished_at: "2026-10-18T00:05:00.000Z", status: "ok" },
     ]);
@@ -162,7 +197,10 @@ describe("read API", () => {
     expect(firms?.attribution).toContain("LANCE");
     expect(provinces?.attribution).toContain("OpenStreetMap");
     expect(provinces?.attribution).toContain("odbl");
+    expect(provinces?.attribution).toContain("/data/provinces.geojson");
+    expect(provinces?.attribution).toContain("/data/provinces_with_fires.geojson");
     expect(meta.attribution.some((line) => line.includes("FIRMS"))).toBe(true);
+    expect(meta.runs.map((run) => run.source)).toEqual(["FIRMS"]);
     expect(meta.attribution.some((line) => line.includes("OpenStreetMap"))).toBe(true);
   });
 
@@ -173,19 +211,39 @@ describe("read API", () => {
     );
     const body = (await response.json()) as {
       total: number;
+      total_frp: number;
       unassigned: number;
-      provinces: { province_code: string; code: string; count: number; in_scope: boolean }[];
+      provinces: {
+        id: string;
+        province_code: string;
+        code: string;
+        count: number;
+        frp_sum: number;
+        frp_max: number | null;
+        parent_id: string | null;
+        in_scope: boolean;
+      }[];
     };
-    expect(body.provinces).toHaveLength(34);
+    expect(body.provinces).toHaveLength(36);
     expect(body.unassigned).toBe(5);
-    expect(body.total).toBe(7);
-    expect(body.provinces.find((province) => province.code === "48")).toMatchObject({ count: 2, in_scope: true });
+    expect(body.total).toBe(8);
+    expect(body).toMatchObject({ total_frp: 20.5 });
+    expect(body.provinces.find((province) => province.code === "48")).toMatchObject({
+      count: 2,
+      in_scope: true,
+      frp_sum: 12.5,
+      frp_max: 8,
+      parent_id: null,
+    });
+    const hoangSa = body.provinces.find((province) => province.code === "hoang-sa");
+    expect(hoangSa).toMatchObject({ id: "hoang-sa", parent_id: "48", count: 1, frp_sum: 3, frp_max: 3 });
+    expect(body.provinces.find((province) => province.code === "truong-sa")).toMatchObject({ parent_id: "56", count: 0 });
     expect(body.provinces.find((province) => province.province_code === "01")).toMatchObject({ count: 0, in_scope: false });
   });
 
   it("serves the pipeline province GeoJSON with in_scope", async () => {
-    expect(provinceCodeAt(bundledProvinceIndex, 112.34, 16.83)).toBe("48");
-    expect(provinceCodeAt(bundledProvinceIndex, 111.92, 8.64)).toBe("56");
+    expect(provinceCodeAt(bundledProvinceIndex, 112.34, 16.83)).toBe("hoang-sa");
+    expect(provinceCodeAt(bundledProvinceIndex, 111.92, 8.64)).toBe("truong-sa");
     const response = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/provinces"), deps());
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=3600");
     const body = (await response.json()) as {
@@ -193,18 +251,42 @@ describe("read API", () => {
       attribution: string;
       licence: string;
       vn_wildfire: { hoang_sa_relation: number; licence: string };
-      features: { properties: { code: string; name_vi: string; in_scope: boolean } }[];
+      features: { properties: { code: string; name_vi: string; in_scope: boolean; id?: string; parent_id?: string; kind?: string } }[];
     };
     expect(body.type).toBe("FeatureCollection");
     expect(body.licence).toBe("ODbL-1.0");
     expect(body.attribution).toContain("OpenStreetMap");
     expect(body.vn_wildfire.hoang_sa_relation).toBe(2417005);
     expect(body.vn_wildfire.licence).toBe("ODbL-1.0");
-    expect(body.features).toHaveLength(34);
+    expect(body.features).toHaveLength(36);
+    const hoangSa = body.features.find((feature) => feature.properties.code === "hoang-sa");
+    expect(hoangSa?.properties).toMatchObject({ id: "hoang-sa", parent_id: "48", kind: "archipelago", name_vi: "Hoàng Sa" });
+    expect(body.features.find((feature) => feature.properties.code === "truong-sa")?.properties).toMatchObject({
+      id: "truong-sa",
+      parent_id: "56",
+    });
     const daNang = body.features.find((feature) => feature.properties.code === "48");
     expect(daNang?.properties.name_vi).toBe("Đà Nẵng");
     expect(daNang?.properties.in_scope).toBe(true);
     expect(body.features.find((feature) => feature.properties.code === "01")?.properties.in_scope).toBe(false);
+  });
+
+  it("returns JSON 404 for /api and serves the public boundary files", async () => {
+    const missing = await handleRequest(new Request("https://chayrung.orangecloud.vn/api"), deps());
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("content-type")).toContain("application/json");
+    expect(await missing.json()).toEqual({ error: "not_found" });
+    const file = await handleRequest(new Request("https://chayrung.orangecloud.vn/data/provinces.geojson"), deps());
+    expect(file.status).toBe(200);
+    expect(file.headers.get("content-type")).toContain("application/geo+json");
+    expect(file.headers.get("Cache-Control")).toBe("public, max-age=86400");
+    const text = await file.text();
+    expect(text).toContain("ODbL-1.0");
+    expect(text).toContain("OpenStreetMap");
+    expect(text).toContain("hoang-sa");
+    const fires = await handleRequest(new Request("https://chayrung.orangecloud.vn/data/provinces_with_fires.geojson"), deps());
+    expect(fires.status).toBe(200);
+    expect(await fires.text()).toContain("truong-sa");
   });
 });
 

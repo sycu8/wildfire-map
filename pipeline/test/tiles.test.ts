@@ -7,6 +7,12 @@ const emptyRead: FireRead = {
   async queryFires() {
     return [];
   },
+  async countFires() {
+    return 0;
+  },
+  async heat() {
+    return [];
+  },
   async counts() {
     return [];
   },

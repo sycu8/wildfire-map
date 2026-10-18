@@ -101,6 +101,18 @@ export const OSM_PROVINCE_RELATIONS: Readonly<Record<string, number>> = {
  */
 export const OSM_HOANG_SA_RELATION = 2417005;
 
+/**
+ * Hoàng Sa and Trường Sa are their own areas. They are not merged into the
+ * parent province polygon. `parent_id` is the Decision 19 code of that province.
+ * Parts of the parent whose centroid is at or east of `min_lon` are the archipelago.
+ */
+export const ARCHIPELAGOS = [
+  { id: "hoang-sa", name_vi: "Hoàng Sa", name_en: "Hoàng Sa", parent_id: "48", min_lon: 110.5 },
+  { id: "truong-sa", name_vi: "Trường Sa", name_en: "Trường Sa", parent_id: "56", min_lon: 110.5 },
+] as const;
+
+const ARCHIPELAGO_BY_ID = new Map(ARCHIPELAGOS.map((entry) => [entry.id, entry]));
+
 const province = (
   code: string,
   name_vi: string,
@@ -142,10 +154,10 @@ export const PROVINCE_CATALOG: readonly ProvinceCatalogEntry[] = [
   province("42", "Hà Tĩnh", "Ha Tinh", [], "42_ha_tinh"),
   province("44", "Quảng Trị", "Quang Tri", ["Quảng Bình", "Quảng Trị"], "44_quang_tri"),
   province("46", "Huế", "Hue", [], "46_hue", "city"),
-  province("48", "Đà Nẵng", "Da Nang", ["Đà Nẵng", "Quảng Nam"], "48_da_nang", "city", "Hoàng Sa"),
+  province("48", "Đà Nẵng", "Da Nang", ["Đà Nẵng", "Quảng Nam"], "48_da_nang", "city"),
   province("51", "Quảng Ngãi", "Quang Ngai", ["Kon Tum", "Quảng Ngãi"], "51_quang_ngai"),
   province("52", "Gia Lai", "Gia Lai", ["Bình Định", "Gia Lai"], "52_gia_lai"),
-  province("56", "Khánh Hòa", "Khanh Hoa", ["Ninh Thuận", "Khánh Hòa"], "56_khanh_hoa", "province", "Trường Sa"),
+  province("56", "Khánh Hòa", "Khanh Hoa", ["Ninh Thuận", "Khánh Hòa"], "56_khanh_hoa"),
   province("66", "Đắk Lắk", "Dak Lak", ["Phú Yên", "Đắk Lắk"], "66_dak_lak"),
   province("68", "Lâm Đồng", "Lam Dong", ["Đắk Nông", "Bình Thuận", "Lâm Đồng"], "68_lam_dong"),
   province("75", "Đồng Nai", "Dong Nai", ["Bình Phước", "Đồng Nai"], "75_dong_nai"),
@@ -168,6 +180,7 @@ export interface PreparedProvince {
   full_name_en: string;
   old_provinces: readonly string[];
   archipelago: "Hoàng Sa" | "Trường Sa" | null;
+  parent_id: string | null;
   west: number;
   south: number;
   east: number;
@@ -200,14 +213,19 @@ interface GeoJsonCollection {
 
 export function provinceIndexFromGeoJson(geojson: unknown): ProvinceIndex {
   const features = (geojson as GeoJsonCollection).features;
-  if (!features || features.length !== PROVINCE_CATALOG.length) {
-    throw new Error(`province GeoJSON must have ${PROVINCE_CATALOG.length} features`);
-  }
+  if (!features) throw new Error("province GeoJSON has no features");
   const provinces: PreparedProvince[] = [];
   const seen = new Set<string>();
   for (const feature of features) {
     const props = feature.properties ?? {};
-    const code = String(props.code ?? "");
+    const code = String(props.code ?? props.id ?? "");
+    const archipelago = ARCHIPELAGO_BY_ID.get(code as "hoang-sa" | "truong-sa");
+    if (archipelago) {
+      if (seen.has(code)) throw new Error(`duplicate province code ${code}`);
+      seen.add(code);
+      provinces.push(prepareFeature(code, archipelago.name_vi, archipelago.name_en, [], archipelago.name_vi, archipelago.parent_id, feature.geometry));
+      continue;
+    }
     const catalog = CATALOG_BY_CODE.get(code);
     if (!catalog) throw new Error(`unknown province code ${code}`);
     if (seen.has(code)) throw new Error(`duplicate province code ${code}`);
@@ -219,41 +237,68 @@ export function provinceIndexFromGeoJson(geojson: unknown): ProvinceIndex {
     if (old.join("|") !== catalog.old_provinces.join("|")) {
       throw new Error(`province ${code} old_provinces do not match Resolution 202/2025/QH15`);
     }
-    const polygons = polygonsOf(feature.geometry);
-    let west = Infinity;
-    let south = Infinity;
-    let east = -Infinity;
-    let north = -Infinity;
-    for (const polygon of polygons) {
-      for (const ring of polygon) {
-        for (const [lon, lat] of ring) {
-          if (lon < west) west = lon;
-          if (lon > east) east = lon;
-          if (lat < south) south = lat;
-          if (lat > north) north = lat;
-        }
-      }
-    }
-    provinces.push({
-      code,
-      name_vi: catalog.name_vi,
-      name_en: catalog.name_en,
-      full_name_vi: catalog.full_name_vi,
-      full_name_en: catalog.full_name_en,
-      old_provinces: catalog.old_provinces,
-      archipelago: catalog.archipelago ?? null,
-      west,
-      south,
-      east,
-      north,
-      bboxArea: (east - west) * (north - south),
-      polygons,
-    });
+    provinces.push(
+      prepareFeature(
+        code,
+        catalog.name_vi,
+        catalog.name_en,
+        catalog.old_provinces,
+        catalog.archipelago ?? null,
+        null,
+        feature.geometry,
+        catalog.full_name_vi,
+        catalog.full_name_en,
+      ),
+    );
   }
-  if (seen.size !== PROVINCE_CATALOG.length) {
-    throw new Error("province GeoJSON is missing a catalog code");
+  for (const entry of PROVINCE_CATALOG) {
+    if (!seen.has(entry.code)) throw new Error("province GeoJSON is missing a catalog code");
   }
   return { provinces };
+}
+
+function prepareFeature(
+  code: string,
+  name_vi: string,
+  name_en: string,
+  old_provinces: readonly string[],
+  archipelago: "Hoàng Sa" | "Trường Sa" | null,
+  parent_id: string | null,
+  geometry: GeoJsonGeometry | undefined,
+  full_name_vi = name_vi,
+  full_name_en = name_en,
+): PreparedProvince {
+  const polygons = polygonsOf(geometry);
+  let west = Infinity;
+  let south = Infinity;
+  let east = -Infinity;
+  let north = -Infinity;
+  for (const polygon of polygons) {
+    for (const ring of polygon) {
+      for (const [lon, lat] of ring) {
+        if (lon < west) west = lon;
+        if (lon > east) east = lon;
+        if (lat < south) south = lat;
+        if (lat > north) north = lat;
+      }
+    }
+  }
+  return {
+    code,
+    name_vi,
+    name_en,
+    full_name_vi,
+    full_name_en,
+    old_provinces,
+    archipelago,
+    parent_id,
+    west,
+    south,
+    east,
+    north,
+    bboxArea: (east - west) * (north - south),
+    polygons,
+  };
 }
 
 /** Province code containing this point, or null in open water. Ties take the smaller bbox, then the lower code. */

@@ -1,6 +1,6 @@
 import { BACKFILL_START_YEAR } from "../config.ts";
 import { looksLikeFirmsCsv } from "./archive.ts";
-import { datasetById, firmsAreaUrl } from "./catalog.ts";
+import { datasetById, firmsAreaUrl, firmsAvailabilityUrl } from "./catalog.ts";
 import { log } from "../log.ts";
 
 /** Country CSVs for this year and later returned HTTP 404 on 2026-10-18. */
@@ -12,21 +12,35 @@ export const CATCHUP_FROM = "2026-01-01";
 /** FIRMS area DAY_RANGE maximum. */
 export const CATCHUP_DAY_RANGE = 5;
 
-/** Recent windows also request NRT. Older windows use standard processing. */
-export const NRT_OVERLAP_DAYS = 60;
+/** Cap a bad Retry-After so one header cannot stall the job. */
+export const RETRY_AFTER_CAP_MS = 600_000;
 
-const SP_SOURCES = ["VIIRS_SNPP_SP", "VIIRS_NOAA20_SP", "VIIRS_NOAA21_SP", "MODIS_SP"] as const;
+const SENSORS = ["VIIRS_SNPP", "VIIRS_NOAA20", "VIIRS_NOAA21", "MODIS"] as const;
 
-const NRT_TWIN: Record<string, string> = {
-  VIIRS_SNPP_SP: "VIIRS_SNPP_NRT",
-  VIIRS_NOAA20_SP: "VIIRS_NOAA20_NRT",
-  VIIRS_NOAA21_SP: "VIIRS_NOAA21_NRT",
-  MODIS_SP: "MODIS_NRT",
-};
+/**
+ * Used only when the availability CSV cannot be read. NOAA-21 standard
+ * processing is not in this list: FIRMS has not published VIIRS_NOAA21_SP
+ * as an area source, so a failed lookup must not request it.
+ */
+export const FALLBACK_AVAILABILITY: readonly ProductSpan[] = [
+  { source: "VIIRS_SNPP_SP", from: "2012-01-20", to: "2099-12-31" },
+  { source: "VIIRS_NOAA20_SP", from: "2018-04-01", to: "2099-12-31" },
+  { source: "MODIS_SP", from: "2000-11-01", to: "2099-12-31" },
+  { source: "VIIRS_SNPP_NRT", from: "2012-01-20", to: "2099-12-31" },
+  { source: "VIIRS_NOAA20_NRT", from: "2018-04-01", to: "2099-12-31" },
+  { source: "VIIRS_NOAA21_NRT", from: "2024-01-17", to: "2099-12-31" },
+  { source: "MODIS_NRT", from: "2000-11-01", to: "2099-12-31" },
+];
 
 export interface AreaWindow {
   date: string;
   dayRange: number;
+}
+
+export interface ProductSpan {
+  source: string;
+  from: string;
+  to: string;
 }
 
 export interface CatchupRequest {
@@ -34,6 +48,12 @@ export interface CatchupRequest {
   date: string;
   dayRange: number;
   filename: string;
+}
+
+export interface MissingWindow {
+  source: string;
+  date: string;
+  day_range: number;
 }
 
 /** Years whose public country CSV is requested, and years that are left to the area API. */
@@ -68,29 +88,77 @@ export function areaWindows(from: string, to: string, maxDays = CATCHUP_DAY_RANG
   return windows;
 }
 
-export function sourcesForWindow(date: string, today: string): string[] {
-  const sources: string[] = [...SP_SOURCES];
-  if (daysBetween(date, today) <= NRT_OVERLAP_DAYS) {
-    sources.push(...SP_SOURCES.map((source) => NRT_TWIN[source]));
+/**
+ * FIRMS availability CSV. Header names vary; a column that mentions source,
+ * and columns that mention the start and end, are enough.
+ */
+export function parseAvailabilityCsv(text: string): ProductSpan[] {
+  const lines = text.split(/\r?\n/).map((line) => line.trim()).filter((line) => line !== "");
+  if (lines.length < 2) return [];
+  const header = splitCsv(lines[0]).map((cell) => cell.toLowerCase());
+  const sourceIdx = header.findIndex((cell) => cell.includes("source") || cell === "data_id" || cell === "product");
+  const fromIdx = header.findIndex((cell) => cell.includes("min") || cell.includes("start") || cell === "from");
+  const toIdx = header.findIndex((cell) => cell.includes("max") || cell.includes("end") || cell === "to");
+  if (sourceIdx < 0 || fromIdx < 0 || toIdx < 0) return [];
+  const spans: ProductSpan[] = [];
+  for (const line of lines.slice(1)) {
+    const cells = splitCsv(line);
+    const source = cells[sourceIdx]?.trim();
+    const from = cells[fromIdx]?.trim().slice(0, 10);
+    const to = cells[toIdx]?.trim().slice(0, 10);
+    if (!source || !/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to)) continue;
+    spans.push({ source, from, to: to < from ? from : to });
   }
-  return sources;
+  return spans;
 }
 
-export function catchupRequests(now: Date): CatchupRequest[] {
-  const range = catchupRange(now);
-  if (!range) return [];
-  const today = range.to;
+/** Standard processing when it covers the day, otherwise NRT, otherwise nothing. */
+export function productForDay(sensor: string, day: string, spans: readonly ProductSpan[]): string | null {
+  const sp = spans.find((span) => span.source === `${sensor}_SP`);
+  const nrt = spans.find((span) => span.source === `${sensor}_NRT`);
+  if (sp && day >= sp.from && day <= sp.to) return sp.source;
+  if (nrt && day >= nrt.from && day <= nrt.to) return nrt.source;
+  return null;
+}
+
+export function alternateProduct(source: string, day: string, spans: readonly ProductSpan[]): string | null {
+  const sensor = source.replace(/_(SP|NRT)$/, "");
+  const other = source.endsWith("_SP") ? `${sensor}_NRT` : source.endsWith("_NRT") ? `${sensor}_SP` : null;
+  if (!other) return null;
+  const span = spans.find((item) => item.source === other);
+  if (!span || day < span.from || day > span.to) return null;
+  return other;
+}
+
+/**
+ * One request per sensor per contiguous run of the same product.
+ * A window that crosses the SP/NRT boundary is split. Day range stays ≤ 5.
+ */
+export function requestsFromAvailability(from: string, to: string, spans: readonly ProductSpan[]): CatchupRequest[] {
   const requests: CatchupRequest[] = [];
-  for (const window of areaWindows(range.from, range.to)) {
-    for (const source of sourcesForWindow(window.date, today)) {
-      const dataset = datasetById(source);
-      if (!dataset) continue;
-      requests.push({
-        source,
-        date: window.date,
-        dayRange: window.dayRange,
-        filename: dataset.filename(Number(window.date.slice(0, 4))),
-      });
+  for (const sensor of SENSORS) {
+    let cursor = from;
+    while (cursor <= to) {
+      const product = productForDay(sensor, cursor, spans);
+      if (!product) {
+        cursor = addDays(cursor, 1);
+        continue;
+      }
+      let dayRange = 1;
+      while (dayRange < CATCHUP_DAY_RANGE && addDays(cursor, dayRange) <= to) {
+        if (productForDay(sensor, addDays(cursor, dayRange), spans) !== product) break;
+        dayRange++;
+      }
+      const dataset = datasetById(product);
+      if (dataset) {
+        requests.push({
+          source: product,
+          date: cursor,
+          dayRange,
+          filename: dataset.filename(Number(cursor.slice(0, 4))),
+        });
+      }
+      cursor = addDays(cursor, dayRange);
     }
   }
   return requests;
@@ -115,9 +183,16 @@ export interface AreaCache {
   write(source: string, date: string, body: string): Promise<void>;
 }
 
+export interface CatchupResult {
+  skipped: boolean;
+  files: { name: string; text: string }[];
+  missing: MissingWindow[];
+}
+
 /**
  * Download 2026-to-now area CSVs. A missing map key logs and returns no files.
- * The URL contains the key and is not logged.
+ * The URL contains the key and is not logged. Product choice comes from the
+ * FIRMS availability CSV, not a hard-coded NOAA-21 standard-processing name.
  */
 export async function downloadAreaCatchup(args: {
   mapKey: string | undefined;
@@ -125,9 +200,9 @@ export async function downloadAreaCatchup(args: {
   fetch: typeof fetch;
   cache: AreaCache;
   sleep?: (ms: number) => Promise<void>;
-}): Promise<{ skipped: boolean; files: { name: string; text: string }[] }> {
+}): Promise<CatchupResult> {
   const range = catchupRange(args.now);
-  if (!range) return { skipped: false, files: [] };
+  if (!range) return { skipped: false, files: [], missing: [] };
   const key = args.mapKey?.trim() ?? "";
   if (!key) {
     log("warn", "firms_area_catchup_skipped", {
@@ -135,47 +210,106 @@ export async function downloadAreaCatchup(args: {
       from: range.from,
       to: range.to,
     });
-    return { skipped: true, files: [] };
+    return { skipped: true, files: [], missing: [] };
   }
   const sleep = args.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  const availability = await loadAvailability(args.fetch, key, sleep);
+  const requests = requestsFromAvailability(range.from, range.to, availability.spans);
   const byFile = new Map<string, string[]>();
-  for (const request of catchupRequests(args.now)) {
-    const cached = await args.cache.read(request.source, request.date);
-    const saved = cached && looksLikeFirmsCsv(cached)
-      ? { text: cached, source: request.source }
-      : await fetchWindow(args.fetch, key, request, sleep);
-    if (!saved) continue;
-    if (!(cached && looksLikeFirmsCsv(cached))) await args.cache.write(request.source, request.date, saved.text);
-    const filename = datasetById(saved.source)?.filename(Number(request.date.slice(0, 4))) ?? request.filename;
-    const list = byFile.get(filename);
-    if (list) list.push(saved.text);
-    else byFile.set(filename, [saved.text]);
+  const missing: MissingWindow[] = [];
+  for (const request of requests) {
+    try {
+      const cached = await args.cache.read(request.source, request.date);
+      const saved = cached && looksLikeFirmsCsv(cached)
+        ? { text: cached, source: request.source }
+        : await fetchWindow(args.fetch, key, request, availability.spans, sleep);
+      if (!saved) {
+        missing.push({ source: request.source, date: request.date, day_range: request.dayRange });
+        continue;
+      }
+      if (!(cached && looksLikeFirmsCsv(cached))) await args.cache.write(saved.source, request.date, saved.text);
+      const filename = datasetById(saved.source)?.filename(Number(request.date.slice(0, 4))) ?? request.filename;
+      const list = byFile.get(filename);
+      if (list) list.push(saved.text);
+      else byFile.set(filename, [saved.text]);
+    } catch (error) {
+      missing.push({ source: request.source, date: request.date, day_range: request.dayRange });
+      log("warn", "firms_area_failed", {
+        source: request.source,
+        date: request.date,
+        day_range: request.dayRange,
+        message: error instanceof Error ? error.message : "network error",
+      });
+    }
   }
   const files = [...byFile.entries()].map(([name, parts]) => ({ name, text: mergeFirmsCsv(parts) }));
-  return { skipped: false, files };
+  return { skipped: false, files, missing };
+}
+
+/** Seconds or an HTTP-date. Null when the header is absent or not a delay. */
+export function retryAfterMs(header: string | null, now = Date.now()): number | null {
+  if (header == null) return null;
+  const trimmed = header.trim();
+  if (trimmed === "") return null;
+  if (/^\d+(\.\d+)?$/.test(trimmed)) return Math.min(RETRY_AFTER_CAP_MS, Math.max(0, Number(trimmed) * 1000));
+  const date = Date.parse(trimmed);
+  if (Number.isNaN(date)) return null;
+  return Math.min(RETRY_AFTER_CAP_MS, Math.max(0, date - now));
+}
+
+async function loadAvailability(
+  fetchImpl: typeof fetch,
+  mapKey: string,
+  sleep: (ms: number) => Promise<void>,
+): Promise<{ spans: readonly ProductSpan[]; fromApi: boolean }> {
+  try {
+    await sleep(300);
+    const response = await fetchImpl(firmsAvailabilityUrl(mapKey), { headers: { accept: "text/csv" } });
+    if (!response.ok) {
+      log("warn", "firms_availability_failed", { status: response.status, fallback: true });
+      return { spans: FALLBACK_AVAILABILITY, fromApi: false };
+    }
+    const text = await response.text();
+    const spans = parseAvailabilityCsv(text);
+    if (spans.length === 0) {
+      log("warn", "firms_availability_unparsed", { fallback: true });
+      return { spans: FALLBACK_AVAILABILITY, fromApi: false };
+    }
+    log("info", "firms_availability_loaded", { products: spans.length });
+    return { spans, fromApi: true };
+  } catch (error) {
+    log("warn", "firms_availability_failed", {
+      fallback: true,
+      message: error instanceof Error ? error.message : "network error",
+    });
+    return { spans: FALLBACK_AVAILABILITY, fromApi: false };
+  }
 }
 
 async function fetchWindow(
   fetchImpl: typeof fetch,
   mapKey: string,
   request: CatchupRequest,
+  spans: readonly ProductSpan[],
   sleep: (ms: number) => Promise<void>,
 ): Promise<{ text: string; source: string } | null> {
   const tried = new Set<string>();
   let source = request.source;
   for (let attempt = 0; attempt < 4; attempt++) {
     tried.add(source);
-    await sleep(attempt === 0 ? 300 : 2_000 * attempt);
-    const url = firmsAreaUrl(mapKey, source, request.dayRange, request.date);
-    const response = await fetchImpl(url, { headers: { accept: "text/csv" } });
+    const response = await fetchImpl(firmsAreaUrl(mapKey, source, request.dayRange, request.date), {
+      headers: { accept: "text/csv" },
+    });
     if (response.status === 429 || response.status === 503 || response.status === 504) {
-      log("warn", "firms_area_retry", { source, date: request.date, status: response.status });
+      const delay = retryAfterMs(response.headers.get("retry-after")) ?? 2_000 * (attempt + 1);
+      log("warn", "firms_area_retry", { source, date: request.date, status: response.status, delay_ms: delay });
+      await sleep(delay);
       continue;
     }
     if (!response.ok) {
-      const twin = NRT_TWIN[source];
-      if (response.status === 404 && twin && !tried.has(twin)) {
-        log("warn", "firms_area_sp_missing", { source, date: request.date, fallback: twin });
+      const twin = twinFor(source, request, spans, tried);
+      if (twin) {
+        log("warn", "firms_area_fallback", { source, date: request.date, status: response.status, fallback: twin });
         source = twin;
         attempt = -1;
         continue;
@@ -185,6 +319,13 @@ async function fetchWindow(
     }
     const text = await response.text();
     if (!looksLikeFirmsCsv(text)) {
+      const twin = twinFor(source, request, spans, tried);
+      if (twin) {
+        log("warn", "firms_area_not_csv", { source, date: request.date, fallback: twin });
+        source = twin;
+        attempt = -1;
+        continue;
+      }
       log("warn", "firms_area_not_csv", { source, date: request.date });
       return null;
     }
@@ -195,15 +336,27 @@ async function fetchWindow(
   return null;
 }
 
+function twinFor(
+  source: string,
+  request: CatchupRequest,
+  spans: readonly ProductSpan[],
+  tried: ReadonlySet<string>,
+): string | null {
+  const last = addDays(request.date, request.dayRange - 1);
+  for (let day = request.date; day <= last; day = addDays(day, 1)) {
+    const twin = alternateProduct(source, day, spans);
+    if (twin && !tried.has(twin)) return twin;
+  }
+  return null;
+}
+
+function splitCsv(line: string): string[] {
+  return line.split(",").map((cell) => cell.trim().replace(/^"|"$/g, ""));
+}
+
 function addDays(day: string, days: number): string {
   const [year, month, date] = day.split("-").map(Number);
   const next = new Date(Date.UTC(year, month - 1, date));
   next.setUTCDate(next.getUTCDate() + days);
   return next.toISOString().slice(0, 10);
-}
-
-function daysBetween(start: string, end: string): number {
-  const from = Date.parse(`${start}T00:00:00Z`);
-  const to = Date.parse(`${end}T00:00:00Z`);
-  return Math.round((to - from) / 86_400_000);
 }

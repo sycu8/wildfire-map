@@ -25,6 +25,7 @@ const jsts = require("jsts") as {
 
 interface JstsGeometry {
   buffer: (distance: number) => JstsGeometry;
+  intersection: (other: JstsGeometry) => JstsGeometry;
   getGeometryType: () => string;
 }
 
@@ -56,6 +57,17 @@ export function repairMultiPolygon(polygons: Multi): Multi {
     multi = roundMulti(toMulti(writer.write(geometry)));
   }
   return multi;
+}
+
+/** Keep the part of `subject` that lies inside `mask`. Empty when they do not meet. */
+export function clipMultiPolygon(subject: Multi, mask: Multi): Multi {
+  if (subject.length === 0 || mask.length === 0) return [];
+  const reader = new jsts.io.GeoJSONReader();
+  const writer = new jsts.io.GeoJSONWriter();
+  const hit = reader
+    .read({ type: "MultiPolygon", coordinates: subject })
+    .intersection(reader.read({ type: "MultiPolygon", coordinates: mask }));
+  return roundMulti(toMulti(writer.write(hit)));
 }
 
 export function validityOf(geometry: { type: string; coordinates: unknown }): Validity {

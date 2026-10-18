@@ -20,6 +20,10 @@ Run that from `pipeline/`. Repeat it only when the key itself changes.
 
 Secrets already on the GitHub repository: `CLOUDFLARE_API_TOKEN`, `FIRMS_MAP_KEY`. There is no `CLOUDFLARE_ACCOUNT_ID` secret. The workflow sets `CLOUDFLARE_ACCOUNT_ID` to `4c15704ef706b9c8954cd6f9feb678d8`, and `pipeline/wrangler.jsonc` sets the same `account_id`. The account id is not a secret.
 
+The Worker was renamed from `vn-wildfire-pipeline` to `vn-wildfire`. If a Worker named `vn-wildfire-pipeline` still exists in this account, remove its cron triggers so it does not keep pulling beside this one. This change does not delete that Worker.
+
+Deploy and the remote backfill share the concurrency group `vn-wildfire-remote`, so a migration and a backfill cannot overlap. Tracing is off on this Worker (`observability.traces.enabled` is false) because FIRMS puts the map key in the request path and Workers traces record that URL. Logs stay on. The pipeline logger redacts a FIRMS key path segment before it writes a line.
+
 D1 database id: `347ebc72-fd60-4ae8-b782-5ba604f5d4d3` (`vn_wildfire`). R2 binding `ASSETS` is the existing bucket `vn-wildfire-assets`. The route is exactly:
 
 ```json
@@ -41,7 +45,7 @@ From `pipeline/` the job:
 
 That script regenerates the backfill. Public country CSVs cover 2021–2025 (VIIRS S-NPP and MODIS). A year from 2026 onward is not requested as a country CSV, because those URLs return 404; the log line is `country_csv_skipped`. NOAA-20 and NOAA-21 country files are downloaded only when `EARTHDATA_TOKEN` is set, and only through 2025. A missing token logs `earthdata_archive_skipped` and the public files still load.
 
-The same run then calls the FIRMS area API for 1 January 2026 through today. Each window is at most 5 days, which is the area API day-range limit. Every window requests VIIRS S-NPP, NOAA-20, NOAA-21, and MODIS standard processing. Windows that start within 60 days of today also request the NRT products. A 404 on standard processing retries that sensor's NRT product once. The map key is a path segment and is not logged. When `FIRMS_MAP_KEY` is unset the script logs `firms_area_catchup_skipped` with reason `missing_FIRMS_MAP_KEY` and continues with the country CSVs it already has.
+The same run then calls the FIRMS area API for 1 January 2026 through today. At the start it reads `/api/data_availability/csv/<key>/ALL` and, for each sensor and day, requests standard processing when that product covers the day, otherwise NRT. NOAA-21 uses NRT when the availability CSV has no `VIIRS_NOAA21_SP` row. A window that crosses that boundary is split. Each request is at most 5 days. A non-OK or non-CSV response tries the other product only when availability says that product covers the date, not only on HTTP 404. A network error is recorded for that window and the rest of the catch-up continues. HTTP 429 waits for `Retry-After` (capped at 10 minutes) before the next try. If the availability call itself fails, the fallback list includes VIIRS S-NPP, NOAA-20, and MODIS standard processing and NRT, plus NOAA-21 NRT, and does not include `VIIRS_NOAA21_SP`. The map key is a path segment and is not logged. When `FIRMS_MAP_KEY` is unset the script logs `firms_area_catchup_skipped` with reason `missing_FIRMS_MAP_KEY` and continues with the country CSVs it already has.
 
 `buildBackfill` assigns provinces and clusters events, then writes `out/sql/`. The script loads each path in `out/sql/order.txt` with:
 
@@ -49,10 +53,10 @@ The same run then calls the FIRMS area API for 1 January 2026 through today. Eac
 npx wrangler d1 execute vn_wildfire --remote --file=<chunk>
 ```
 
-Detection SQL is `INSERT OR IGNORE` on the primary key and on `UNIQUE (satellite, acq_datetime_utc, lat_e4, lon_e4)`. Loading a chunk again does not add a second detection and does not change the province already stored. Event SQL deletes and rebuilds `fire_events`, `event_detections`, and `event_daily_stats`, which is what makes clustered events match the detections `/api/fires` and `/api/stats` read.
+Detection SQL is `INSERT OR IGNORE` on the primary key and on `UNIQUE (satellite, acq_datetime_utc, lat_e4, lon_e4)`. `ingested_at` is the fixed stamp `2021-01-01T00:00:00.000Z`, so an unchanged file keeps the same hash. Loading a chunk again does not add a second detection and does not change the province already stored. When the same detection id appears in both a standard-processing file and an NRT file, the standard-processing row is kept. Event rows are built in staging tables and swapped in one transaction. The swap does not delete live events up front, and the workflow does not pass `--reset-events`. A stopped run before the swap leaves the previous events in place.
 
-Progress is one `pipeline_runs` row per chunk: `job` `backfill`, `source` the SQL path, `status` `ok` or `failed`, `detail` `<generation>:<sha256>`. The generation is the hash of every chunk path and file hash. A chunk is skipped only when that same generation and file hash already has status `ok`, so a changed SQL set runs again and a stopped run continues at the first chunk that did not finish. After the chunks, one more row records `source` `coverage` and `detail` `<from>..<to> <generation>` from the detections that were built.
+Progress is one `pipeline_runs` row per chunk: `job` `backfill`, `source` the SQL path, `status` `ok` or `failed`, `detail` `<generation>:<sha256>`. A chunk is skipped when that file hash already has status `ok`, including when a later file changed the generation. A second identical run skips every chunk. A run that finished 5 of 12 chunks continues at chunk 6. After the chunks, one more row records `source` `coverage`. Its status is `ok` or `partial`, and `detail` is JSON `{ from, to, partial, missing, generation }`. `missing` is the list of area windows that failed. `/api/meta` `freshness.backfill` repeats `partial` and `missing`. `runs` on that route is the last 10 rows whose source has no `/`, so the SQL paths stay out of the response.
 
 Do not run this workflow from a pull request. Do not pass `--remote` locally unless the remote write is intended.
 
-`OPEN_METEO_ENABLED` stays `"false"`. The free Open-Meteo API is non-commercial. Forecast weather is the pipeline's ECMWF open-data path.
+`OPEN_METEO_ENABLED` stays `"false"`. Open-Meteo is disabled and is not a production source. Forecast weather is the pipeline's ECMWF open-data path.

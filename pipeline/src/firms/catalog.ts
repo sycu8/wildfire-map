@@ -1,4 +1,4 @@
-import { FIRMS_AREA_ENDPOINT, FIRMS_DAY_RANGE, VIETNAM_BBOX } from "../config.ts";
+import { FIRMS_AREA_ENDPOINT, FIRMS_AVAILABILITY_ENDPOINT, FIRMS_DAY_RANGE, VIETNAM_BBOX } from "../config.ts";
 
 /**
  * Archive datasets for the offline backfill.
@@ -96,6 +96,12 @@ export function yearFromFilename(filename: string): number | null {
  * Area API URL. DAY_RANGE is clamped to 1..5.
  * The MAP_KEY is a path segment. Callers must not log the returned URL.
  */
+/** Availability CSV. The key is a path segment. Do not log the returned URL. */
+export function firmsAvailabilityUrl(mapKey: string): string {
+  if (!mapKey) throw new Error("FIRMS_MAP_KEY is empty");
+  return `${FIRMS_AVAILABILITY_ENDPOINT}/${encodeURIComponent(mapKey)}/ALL`;
+}
+
 export function firmsAreaUrl(mapKey: string, source: string, dayRange = FIRMS_DAY_RANGE, date?: string): string {
   if (!mapKey) throw new Error("FIRMS_MAP_KEY is empty");
   const range = Math.min(5, Math.max(1, Math.trunc(dayRange)));
