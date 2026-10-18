@@ -5,50 +5,12 @@ title_en: "FireTrace data sources and their limits"
 description_vi: "Điểm trên bản đồ là điểm nhiệt NASA FIRMS. VNDMS là hệ giám sát thiên tai, không phải lớp cháy rừng. Chỉ số thời tiết cháy là chỉ số mô hình."
 description_en: "Dots on the map are NASA FIRMS hotspots. VNDMS is a disaster-monitoring system, not a forest-fire layer. The fire-weather figure is a model index."
 updated: 2026-10-18
-schema:
-  - Article
-  - FAQPage
-keywords:
-  - NASA FIRMS
-  - VNDMS
-  - giới hạn dữ liệu
-  - chỉ số mô hình
+schema: Article, FAQPage
+keywords: "NASA FIRMS, VNDMS, giới hạn dữ liệu, chỉ số mô hình"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
 disclaimer_en: "A hotspot is not a confirmed fire."
-sources:
-  - id: firms-faq
-    title_vi: "Hỏi đáp NASA FIRMS về điểm nhiệt đang cháy"
-    title_en: "NASA FIRMS active-fire FAQ"
-    url: https://www.earthdata.nasa.gov/data/tools/firms/faq
-    checked: 2026-10-18
-  - id: vndms
-    title_vi: "Trang chủ Hệ thống giám sát thiên tai Việt Nam"
-    title_en: "Vietnam Disaster Monitoring System home page"
-    url: https://vndms.gov.vn/
-    checked: 2026-10-18
-  - id: son-la-2017
-    title_vi: "Bài báo VNU 2017 về bản đồ nguy cơ cháy rừng Sơn La"
-    title_en: "2017 VNU paper on a Sơn La forest-fire risk map"
-    url: https://js.vnu.edu.vn/EES/article/view/4088
-    checked: 2026-10-18
-  - id: firetrace
-    title_vi: "Chữ trên bản đồ FireTrace"
-    title_en: "Labels on the FireTrace map"
-    url: https://firetrace.orangecloud.vn
-    checked: 2026-10-18
-faq:
-  - q_vi: "FireTrace có phải danh sách cháy rừng đã xác nhận không?"
-    q_en: "Is FireTrace a list of confirmed forest fires?"
-    a_vi: "Không. Điểm nhiệt không phải đám cháy đã xác nhận. FIRMS nói mỗi điểm là tâm một ô ảnh bị gắn cờ vì có lửa hoặc một nguồn nhiệt khác, và vị trí là tâm ô chứ không phải toạ độ ngọn lửa."
-    a_en: "No. A hotspot is not a confirmed fire. FIRMS says each point is the centre of a pixel flagged for a fire or another heat source, and the location is the pixel centre, not the flame."
-  - q_vi: "VNDMS có phát hiện cháy rừng không?"
-    q_en: "Does VNDMS detect forest fires?"
-    a_vi: "Trang vndms.gov.vn mở ngày 18/10/2026 tự giới thiệu là Hệ thống giám sát thiên tai Việt Nam. Trang đó hiện các nhóm về sạt lở bờ biển, neo đậu tàu, lúa và rau màu, sạt lở và thuỷ lợi. Trang đã mở không có một lớp điểm cháy rừng để trích số."
-    a_en: "The page vndms.gov.vn, opened on 18 October 2026, calls itself Vietnam's disaster monitoring system. It showed groups for coastal landslides, boat anchorages, rice and vegetables, landslides, and irrigation. The page that opened had no forest-fire detection layer to quote counts from."
-  - q_vi: "Bài báo Sơn La năm 2017 dùng được cho cả nước không?"
-    q_en: "Does the 2017 Sơn La paper cover the whole country?"
-    a_vi: "Không. Tóm tắt nói bản đồ tỉ lệ 1:100.000 làm cho quy hoạch phòng cháy của tỉnh Sơn La. Hệ số R² trong tóm tắt là 0,71. Đó là một tỉnh, một nghiên cứu năm 2017, không phải hệ thống cấp quốc gia."
-    a_en: "No. The abstract says the 1:100,000 map was made for Sơn La's fire-prevention planning. The abstract's R² is 0.71. That is one province and one 2017 study, not a national system."
+sources: [{"id":"firms-faq","title_vi":"Hỏi đáp NASA FIRMS về điểm nhiệt đang cháy","title_en":"NASA FIRMS active-fire FAQ","url":"https://www.earthdata.nasa.gov/data/tools/firms/faq","checked":"2026-10-18"},{"id":"vndms","title_vi":"Trang chủ Hệ thống giám sát thiên tai Việt Nam","title_en":"Vietnam Disaster Monitoring System home page","url":"https://vndms.gov.vn/","checked":"2026-10-18"},{"id":"son-la-2017","title_vi":"Bài báo VNU 2017 về bản đồ nguy cơ cháy rừng Sơn La","title_en":"2017 VNU paper on a Sơn La forest-fire risk map","url":"https://js.vnu.edu.vn/EES/article/view/4088","checked":"2026-10-18"},{"id":"firetrace","title_vi":"Chữ trên bản đồ FireTrace","title_en":"Labels on the FireTrace map","url":"https://firetrace.orangecloud.vn","checked":"2026-10-18"}]
+faq: [{"q_vi":"FireTrace có phải danh sách cháy rừng đã xác nhận không?","q_en":"Is FireTrace a list of confirmed forest fires?","a_vi":"Không. Điểm nhiệt không phải đám cháy đã xác nhận. FIRMS nói mỗi điểm là tâm một ô ảnh bị gắn cờ vì có lửa hoặc một nguồn nhiệt khác, và vị trí là tâm ô chứ không phải toạ độ ngọn lửa.","a_en":"No. A hotspot is not a confirmed fire. FIRMS says each point is the centre of a pixel flagged for a fire or another heat source, and the location is the pixel centre, not the flame."},{"q_vi":"VNDMS có phát hiện cháy rừng không?","q_en":"Does VNDMS detect forest fires?","a_vi":"Trang vndms.gov.vn mở ngày 18/10/2026 tự giới thiệu là Hệ thống giám sát thiên tai Việt Nam. Trang đó hiện các nhóm về sạt lở bờ biển, neo đậu tàu, lúa và rau màu, sạt lở và thuỷ lợi. Trang đã mở không có một lớp điểm cháy rừng để trích số.","a_en":"The page vndms.gov.vn, opened on 18 October 2026, calls itself Vietnam's disaster monitoring system. It showed groups for coastal landslides, boat anchorages, rice and vegetables, landslides, and irrigation. The page that opened had no forest-fire detection layer to quote counts from."},{"q_vi":"Bài báo Sơn La năm 2017 dùng được cho cả nước không?","q_en":"Does the 2017 Sơn La paper cover the whole country?","a_vi":"Không. Tóm tắt nói bản đồ tỉ lệ 1:100.000 làm cho quy hoạch phòng cháy của tỉnh Sơn La. Hệ số R² trong tóm tắt là 0,71. Đó là một tỉnh, một nghiên cứu năm 2017, không phải hệ thống cấp quốc gia.","a_en":"No. The abstract says the 1:100,000 map was made for Sơn La's fire-prevention planning. The abstract's R² is 0.71. That is one province and one 2017 study, not a national system."}]
 ---
 
 **Điểm nhiệt không phải đám cháy đã xác nhận.**

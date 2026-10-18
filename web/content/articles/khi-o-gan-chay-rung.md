@@ -5,45 +5,12 @@ title_en: "When you are near a forest fire"
 description_vi: "Luật 55/2024 nói người phát hiện cháy báo ngay cho lực lượng chữa cháy, Công an hoặc UBND cấp xã. Số điện thoại thống nhất cả nước là 114."
 description_en: "Law 55/2024 says a person who finds a fire reports at once to the fire service, the police, or the commune people's committee. The nationwide number is 114."
 updated: 2026-10-18
-schema:
-  - Article
-  - FAQPage
-keywords:
-  - 114
-  - báo cháy
-  - cháy rừng
-  - Luật 55/2024/QH15
+schema: Article, FAQPage
+keywords: "114, báo cháy, cháy rừng, Luật 55/2024/QH15"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
 disclaimer_en: "A hotspot is not a confirmed fire."
-sources:
-  - id: luat-55
-    title_vi: "Luật 55/2024/QH15 trên Cổng thông tin Chính phủ"
-    title_en: "Law 55/2024/QH15 on the Government portal"
-    url: https://vanban.chinhphu.vn/?docid=212483&pageid=27160
-    checked: 2026-10-18
-  - id: luat-55-pdf
-    title_vi: "Bản Công báo hợp nhất Luật 55/2024/QH15 đã đọc ngày 18/10/2026"
-    title_en: "Consolidated gazette PDF of Law 55/2024/QH15 read on 18 October 2026"
-    url: https://congbaocdn.chinhphu.vn/180507251028987904/2026/4/9/469188-1775627122_v1_1775697185_signed.pdf
-    checked: 2026-10-18
-  - id: nd-156
-    title_vi: "Nghị định 156/2018/NĐ-CP trên Công báo"
-    title_en: "Decree 156/2018/NĐ-CP in the official gazette"
-    url: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2018/11/27696/24514-1-20181079-1080156-2018-nd-cp.pdf
-    checked: 2026-10-18
-faq:
-  - q_vi: "Thấy cháy thì gọi số nào?"
-    q_en: "Which number do I call if I see a fire?"
-    a_vi: "Luật 55/2024/QH15 nói số điện thoại báo cháy, báo tình huống cứu nạn, cứu hộ thống nhất trong cả nước là 114. Cùng điều luật nói có thể báo cho lực lượng phòng cháy và cứu nạn, cứu hộ, cơ quan Công an, hoặc Ủy ban nhân dân cấp xã nơi gần nhất."
-    a_en: "Law 55/2024/QH15 says the nationwide telephone number for reporting a fire or a rescue situation is 114. The same article says you can report to the fire and rescue service, the police, or the nearest commune people's committee."
-  - q_vi: "Một điểm nhiệt trên bản đồ có đủ để gọi 114 không?"
-    q_en: "Is a hotspot on the map enough to call 114?"
-    a_vi: "Điểm nhiệt không phải đám cháy đã xác nhận. Luật nói về người phát hiện cháy, không nói về một ô ảnh vệ tinh. Nếu bạn thấy lửa, khói, hoặc người cần cứu, hãy báo theo Điều 6."
-    a_en: "A hotspot is not a confirmed fire. The law is about a person who finds a fire, not about a satellite pixel. If you see flame, smoke, or someone who needs rescue, report it under Article 6."
-  - q_vi: "Ngày cấp IV hoặc cấp V có được đốt nương không?"
-    q_en: "May I burn a field on a level IV or level V day?"
-    a_vi: "Công báo năm 2018 của Nghị định 156/2018, Điều 47, nói không đốt nương, rẫy, đồng ruộng hoặc thực bì vào những ngày dự báo cấp IV hoặc cấp V. Các nghị định sau có sửa nghị định này. Bài trích câu năm 2018 và không nói câu đó còn nguyên sau mọi lần sửa."
-    a_en: "The 2018 gazette text of Decree 156/2018, Article 47, says not to burn swidden, fields, or slash on days forecast at level IV or V. Later decrees amend that decree. This article quotes the 2018 sentence and does not say it survived every later amendment."
+sources: [{"id":"luat-55","title_vi":"Luật 55/2024/QH15 trên Cổng thông tin Chính phủ","title_en":"Law 55/2024/QH15 on the Government portal","url":"https://vanban.chinhphu.vn/?docid=212483&pageid=27160","checked":"2026-10-18"},{"id":"luat-55-pdf","title_vi":"Bản Công báo hợp nhất Luật 55/2024/QH15 đã đọc ngày 18/10/2026","title_en":"Consolidated gazette PDF of Law 55/2024/QH15 read on 18 October 2026","url":"https://congbaocdn.chinhphu.vn/180507251028987904/2026/4/9/469188-1775627122_v1_1775697185_signed.pdf","checked":"2026-10-18"},{"id":"nd-156","title_vi":"Nghị định 156/2018/NĐ-CP trên Công báo","title_en":"Decree 156/2018/NĐ-CP in the official gazette","url":"https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2018/11/27696/24514-1-20181079-1080156-2018-nd-cp.pdf","checked":"2026-10-18"}]
+faq: [{"q_vi":"Thấy cháy thì gọi số nào?","q_en":"Which number do I call if I see a fire?","a_vi":"Luật 55/2024/QH15 nói số điện thoại báo cháy, báo tình huống cứu nạn, cứu hộ thống nhất trong cả nước là 114. Cùng điều luật nói có thể báo cho lực lượng phòng cháy và cứu nạn, cứu hộ, cơ quan Công an, hoặc Ủy ban nhân dân cấp xã nơi gần nhất.","a_en":"Law 55/2024/QH15 says the nationwide telephone number for reporting a fire or a rescue situation is 114. The same article says you can report to the fire and rescue service, the police, or the nearest commune people's committee."},{"q_vi":"Một điểm nhiệt trên bản đồ có đủ để gọi 114 không?","q_en":"Is a hotspot on the map enough to call 114?","a_vi":"Điểm nhiệt không phải đám cháy đã xác nhận. Luật nói về người phát hiện cháy, không nói về một ô ảnh vệ tinh. Nếu bạn thấy lửa, khói, hoặc người cần cứu, hãy báo theo Điều 6.","a_en":"A hotspot is not a confirmed fire. The law is about a person who finds a fire, not about a satellite pixel. If you see flame, smoke, or someone who needs rescue, report it under Article 6."},{"q_vi":"Ngày cấp IV hoặc cấp V có được đốt nương không?","q_en":"May I burn a field on a level IV or level V day?","a_vi":"Công báo năm 2018 của Nghị định 156/2018, Điều 47, nói không đốt nương, rẫy, đồng ruộng hoặc thực bì vào những ngày dự báo cấp IV hoặc cấp V. Các nghị định sau có sửa nghị định này. Bài trích câu năm 2018 và không nói câu đó còn nguyên sau mọi lần sửa.","a_en":"The 2018 gazette text of Decree 156/2018, Article 47, says not to burn swidden, fields, or slash on days forecast at level IV or V. Later decrees amend that decree. This article quotes the 2018 sentence and does not say it survived every later amendment."}]
 ---
 
 **Điểm nhiệt không phải đám cháy đã xác nhận.**

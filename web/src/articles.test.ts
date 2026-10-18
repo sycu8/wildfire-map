@@ -19,6 +19,11 @@ test("published articles parse, cite sources, and carry both schemas", async () 
     assert.ok(article.schema.includes("Article"));
     assert.ok(article.schema.includes("FAQPage"));
     assert.equal(markdown.includes(UNVERIFIED_MARK), false);
+    const front = markdown.split("\n---\n", 2)[0];
+    for (const line of front.split("\n").slice(1)) {
+      if (!line.trim()) continue;
+      assert.equal(/^\S.+:\s+\S/.test(line), true, `${name} front matter is not one field per line`);
+    }
   }
 });
 

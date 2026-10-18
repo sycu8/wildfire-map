@@ -26,10 +26,27 @@ for (const name of names) {
   const markdown = await readFile(path.join(dir, name), "utf8");
   const article = parseArticle(markdown, slug);
   const [articleLd, faqLd] = articleJsonLd(article);
-  articles.push({ ...article, path: articlePath(slug), json_ld: [articleLd, faqLd] });
+  articles.push({
+    slug: article.slug,
+    titleVi: article.title_vi,
+    titleEn: article.title_en,
+    descriptionVi: article.description_vi,
+    descriptionEn: article.description_en,
+    updated: article.updated,
+    bodyVi: article.body_vi,
+    bodyEn: article.body_en,
+    schema: article.schema,
+    keywords: article.keywords,
+    disclaimerVi: article.disclaimer_vi,
+    disclaimerEn: article.disclaimer_en,
+    sources: article.sources,
+    faq: article.faq,
+    path: articlePath(slug),
+    jsonLd: [articleLd, faqLd],
+  });
 }
 
-const bundle = `${JSON.stringify({ updated: "2026-10-18", articles }, null, 2)}\n`;
+const bundle = `${JSON.stringify(articles, null, 2)}\n`;
 const check = process.argv.includes("--check");
 if (check) {
   const current = await readFile(out, "utf8").catch(() => "");

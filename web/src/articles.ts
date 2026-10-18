@@ -56,7 +56,9 @@ export function parseArticle(markdown: string, expectedSlug?: string): Article {
   if (!text.startsWith("---\n")) throw new Error("article must start with front matter");
   const end = text.indexOf("\n---\n", 4);
   if (end < 0) throw new Error("front matter is not closed");
-  const meta = parseFrontMatter(text.slice(4, end));
+  const block = text.slice(4, end);
+  assertFlatFrontMatter(block);
+  const meta = parseFrontMatter(block);
   const body = text.slice(end + 5);
   const parts = body.split("\n---en---\n");
   if (parts.length !== 2) throw new Error("body must contain one ---en--- divider");
@@ -162,6 +164,15 @@ function assertFwiLabel(slug: string, lang: "vi" | "en", body: string): void {
   if (FWI_MAP.test(body)) throw new Error(`${slug} maps FWI onto forecast levels`);
 }
 
+/** The route parser on fix/seo-ssr accepts only `key: value` lines. Nested lists break it. */
+function assertFlatFrontMatter(block: string): void {
+  for (const line of block.split("\n")) {
+    if (!line.trim()) continue;
+    if (/^\s/.test(line)) throw new Error("front matter must be one field per line");
+    if (!/^[^:\s][^:]*:\s*\S/.test(line)) throw new Error(`front matter line needs a key and a value: ${line}`);
+  }
+}
+
 function parseFrontMatter(block: string): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   let listKey: string | null = null;
@@ -227,10 +238,15 @@ function scalar(meta: Record<string, unknown>, key: string): string {
 
 function stringList(meta: Record<string, unknown>, key: string): string[] {
   const value = meta[key];
-  if (!Array.isArray(value) || value.some((item) => typeof item !== "string" || !item.trim())) {
+  const items = Array.isArray(value)
+    ? value
+    : typeof value === "string"
+      ? value.split(",").map((item) => item.trim()).filter(Boolean)
+      : null;
+  if (items == null || items.some((item) => typeof item !== "string" || !item.trim())) {
     throw new Error(`${key} must be a list of strings`);
   }
-  return value as string[];
+  return items;
 }
 
 function objectList<K extends string>(
@@ -238,7 +254,8 @@ function objectList<K extends string>(
   key: string,
   fields: readonly K[],
 ): Array<Record<K, string>> {
-  const value = meta[key];
+  const raw = meta[key];
+  const value = typeof raw === "string" ? JSON.parse(raw) as unknown : raw;
   if (!Array.isArray(value)) throw new Error(`${key} must be a list`);
   return value.map((item) => {
     if (item == null || typeof item !== "object" || Array.isArray(item)) throw new Error(`${key} item is not a record`);

@@ -5,40 +5,12 @@ title_en: "Forest-fire season in Vietnam, from the sources that opened"
 description_vi: "Nghị định 156/2018 giao từng tỉnh có rừng ban hành bảng tra cấp dự báo. Không có một lịch tháng chung cho cả nước trong các nguồn đã mở."
 description_en: "Decree 156/2018 tells each forested province to issue its own lookup table. No single national month-by-month calendar was in the sources that opened."
 updated: 2026-10-18
-schema:
-  - Article
-  - FAQPage
-keywords:
-  - mùa cháy rừng
-  - cấp dự báo
-  - Sơn La
-  - Kiểm lâm
+schema: Article, FAQPage
+keywords: "mùa cháy rừng, cấp dự báo, Sơn La, Kiểm lâm"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
 disclaimer_en: "A hotspot is not a confirmed fire."
-sources:
-  - id: nd-156
-    title_vi: "Nghị định 156/2018/NĐ-CP trên Công báo"
-    title_en: "Decree 156/2018/NĐ-CP in the official gazette"
-    url: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2018/11/27696/24514-1-20181079-1080156-2018-nd-cp.pdf
-    checked: 2026-10-18
-  - id: son-la-2017
-    title_vi: "Bài báo VNU 2017 về bản đồ nguy cơ cháy rừng Sơn La"
-    title_en: "2017 VNU paper on a Sơn La forest-fire risk map"
-    url: https://js.vnu.edu.vn/EES/article/view/4088
-    checked: 2026-10-18
-faq:
-  - q_vi: "Cả nước có một lịch tháng cháy rừng không?"
-    q_en: "Is there one national month-by-month fire calendar?"
-    a_vi: "Không thấy lịch đó trong các nguồn đã mở cho bài này. Nghị định 156/2018 nói Ủy ban nhân dân cấp tỉnh nơi có rừng ban hành cấp dự báo và bảng tra. Mỗi tỉnh có thể có bảng riêng."
-    a_en: "That calendar was not in the sources opened for this article. Decree 156/2018 says the provincial people's committee, where there is forest, issues the forecast levels and the lookup tables. Each province can have its own table."
-  - q_vi: "Tháng 3 và tháng 4 có phải mùa cháy cả nước không?"
-    q_en: "Are March and April the national fire season?"
-    a_vi: "Bài báo Sơn La năm 2017 nói tháng 3 và tháng 4 là cuối mùa khô, đầu mùa mưa, có gió tây khô nóng, và đó là yếu tố ảnh hưởng sản xuất nông nghiệp của tỉnh. Bài báo không nói đó là lịch cháy rừng của cả nước."
-    a_en: "The 2017 Sơn La paper says March and April are the end of the dry season and the start of the rains, with a hot dry west wind, and that this affects the province's farming. The paper does not call that the national forest-fire calendar."
-  - q_vi: "Số liệu U Minh năm 2002 khác nhau thì lấy số nào?"
-    q_en: "Which U Minh 2002 figure should we use when sources disagree?"
-    a_vi: "Các nguồn đã mở cho bộ bài này không có số diện tích U Minh năm 2002. Bài này không in số nào, nên cũng không chọn phe trong chỗ các nguồn khác nhau."
-    a_en: "The sources opened for this set of articles do not contain a 2002 U Minh area figure. This article prints none, so it does not pick a side in that disagreement."
+sources: [{"id":"nd-156","title_vi":"Nghị định 156/2018/NĐ-CP trên Công báo","title_en":"Decree 156/2018/NĐ-CP in the official gazette","url":"https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2018/11/27696/24514-1-20181079-1080156-2018-nd-cp.pdf","checked":"2026-10-18"},{"id":"son-la-2017","title_vi":"Bài báo VNU 2017 về bản đồ nguy cơ cháy rừng Sơn La","title_en":"2017 VNU paper on a Sơn La forest-fire risk map","url":"https://js.vnu.edu.vn/EES/article/view/4088","checked":"2026-10-18"}]
+faq: [{"q_vi":"Cả nước có một lịch tháng cháy rừng không?","q_en":"Is there one national month-by-month fire calendar?","a_vi":"Không thấy lịch đó trong các nguồn đã mở cho bài này. Nghị định 156/2018 nói Ủy ban nhân dân cấp tỉnh nơi có rừng ban hành cấp dự báo và bảng tra. Mỗi tỉnh có thể có bảng riêng.","a_en":"That calendar was not in the sources opened for this article. Decree 156/2018 says the provincial people's committee, where there is forest, issues the forecast levels and the lookup tables. Each province can have its own table."},{"q_vi":"Tháng 3 và tháng 4 có phải mùa cháy cả nước không?","q_en":"Are March and April the national fire season?","a_vi":"Bài báo Sơn La năm 2017 nói tháng 3 và tháng 4 là cuối mùa khô, đầu mùa mưa, có gió tây khô nóng, và đó là yếu tố ảnh hưởng sản xuất nông nghiệp của tỉnh. Bài báo không nói đó là lịch cháy rừng của cả nước.","a_en":"The 2017 Sơn La paper says March and April are the end of the dry season and the start of the rains, with a hot dry west wind, and that this affects the province's farming. The paper does not call that the national forest-fire calendar."},{"q_vi":"Số liệu U Minh năm 2002 khác nhau thì lấy số nào?","q_en":"Which U Minh 2002 figure should we use when sources disagree?","a_vi":"Các nguồn đã mở cho bộ bài này không có số diện tích U Minh năm 2002. Bài này không in số nào, nên cũng không chọn phe trong chỗ các nguồn khác nhau.","a_en":"The sources opened for this set of articles do not contain a 2002 U Minh area figure. This article prints none, so it does not pick a side in that disagreement."}]
 ---
 
 **Điểm nhiệt không phải đám cháy đã xác nhận.**
