@@ -7,7 +7,7 @@ import { GIBS_ACKNOWLEDGEMENT, sentinelAttribution } from "./attribution.ts";
 import { resolveSatellite } from "./config.ts";
 import { SATELLITE_VIEW_MAX_ZOOM } from "./config.ts";
 import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, parseDetections, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, splitProvinces, type FirePoint, type ProvinceFeature } from "./parse.ts";
-import { sourceName } from "./i18n.ts";
+import { formatSource, sourceLicence, sourceName, sourceShown } from "./i18n.ts";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "../tests/fixtures/api");
 
@@ -170,6 +170,36 @@ test("satellite and certainty codes become plain words", () => {
   assert.equal(sourceName("osm-provinces", "Vietnam provincial boundaries", "vi"), "Ranh giới tỉnh Việt Nam");
   assert.equal(sourceName("nasa-firms", "NASA FIRMS", "vi"), "NASA FIRMS");
   assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "en"), "Canadian Fire Weather Index");
+  const firms = formatSource(
+    {
+      id: "nasa-firms",
+      name: "NASA FIRMS",
+      licence: "NASA Earthdata open data",
+      attribution:
+        "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).",
+    },
+    "vi",
+  );
+  assert.match(firms, /^Điểm nhiệt từ NASA FIRMS\./);
+  assert.match(firms, /We acknowledge the use of data and\/or imagery from NASA's Fire Information for Resource Management System \(FIRMS\)/);
+  assert.match(firms, /Dữ liệu mở của NASA Earthdata/);
+  assert.equal(firms.includes("NASA Earthdata open data"), false);
+  assert.equal(
+    sourceLicence("Published Forestry Canada technical reports", "vi"),
+    "Báo cáo kỹ thuật đã công bố của Forestry Canada",
+  );
+  assert.equal(sourceLicence("ODbL-1.0", "vi"), "ODbL-1.0");
+  assert.equal(sourceLicence("CC BY 4.0", "vi"), "CC BY 4.0");
+  const gibs = { basemap: "gibs" as const, relief: false };
+  assert.equal(sourceShown({ id: "nasa-firms", name: "NASA FIRMS" }, gibs), true);
+  assert.equal(sourceShown({ id: "osm-provinces", name: "Vietnam provincial boundaries" }, gibs), true);
+  assert.equal(sourceShown({ id: "esa-worldcover", name: "ESA WorldCover" }, gibs), false);
+  assert.equal(sourceShown({ id: "sentinel-2", name: "Copernicus Sentinel-2" }, gibs), false);
+  assert.equal(sourceShown({ id: "copernicus-dem", name: "Copernicus DEM GLO-30" }, gibs), false);
+  assert.equal(sourceShown({ id: "ecmwf-ifs", name: "ECMWF IFS" }, gibs), false);
+  assert.equal(sourceShown({ id: "era5", name: "ERA5" }, gibs), false);
+  assert.equal(sourceShown({ id: "fwi", name: "Canadian Fire Weather Index" }, gibs), false);
+  assert.equal(sourceShown({ id: "copernicus-dem", name: "Copernicus DEM GLO-30" }, { basemap: "gibs", relief: true }), true);
 });
 
 test("missing islands are not replaced with boxes", () => {

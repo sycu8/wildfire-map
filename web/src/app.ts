@@ -1,7 +1,7 @@
 import { loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION } from "./attribution.ts";
 import { ARTISTIC_STYLE, isDemoMode, reliefTiles, satelliteView } from "./config.ts";
-import { copy, loadLang, saveLang, sourceName, type CopyKey, type Lang } from "./i18n.ts";
+import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import {
   centroid,
@@ -543,16 +543,22 @@ export function start(root: HTMLElement): void {
   function renderSources(): void {
     const satellite = satelliteView();
     const relief = reliefTiles();
+    const usage = {
+      basemap: mode === "satellite" ? satellite.kind : ("artistic" as const),
+      relief: Boolean(relief && !relief.synthetic),
+    };
+    const basemap =
+      mode !== "satellite"
+        ? `${text("artisticLead")} ${ARTISTIC_ATTRIBUTION}`
+        : satellite.kind === "gibs"
+          ? null
+          : `${text(satellite.kind === "sentinel" ? "sentinelLead" : "satelliteLead")} ${satellite.attribution}`;
     const lines = [
-      ...(mode === "satellite"
-        ? satellite.kind === "gibs"
-          ? [creditLine(), text("gibsNote")]
-          : [satellite.attribution]
-        : [ARTISTIC_ATTRIBUTION]),
+      ...(mode === "satellite" && satellite.kind === "gibs" ? [creditLine(), text("gibsNote")] : basemap ? [basemap] : []),
       relief?.synthetic ? text("reliefDemo") : relief ? text("reliefLive") : text("reliefOff"),
-      ...(bundle?.meta.sources ?? []).map((source) =>
-        [sourceName(source.id, source.name, lang), source.attribution, source.licence].filter(Boolean).join(" — "),
-      ),
+      ...(bundle?.meta.sources ?? [])
+        .filter((source) => sourceShown(source, usage))
+        .map((source) => formatSource(source, lang)),
     ];
     ui.sources.replaceChildren(
       ...lines.map((line) => {

@@ -66,6 +66,9 @@ export const copy = locales(
     utc: "UTC+7",
     gibsLead: "Ảnh vệ tinh của NASA.",
     gibsNote: "Ảnh vệ tinh NASA GIBS Blue Marble, tháng 1 năm 2004.",
+    artisticLead: "Bản đồ vẽ.",
+    sentinelLead: "Ảnh Sentinel-2.",
+    satelliteLead: "Ảnh vệ tinh.",
     infoFrpLabel: "Giải thích độ nóng",
     infoFrp: "Độ nóng cho biết lửa mạnh đến mức nào. Số càng cao, lửa càng nóng. Tên kỹ thuật là FRP.",
     infoDetectionLabel: "Giải thích điểm trên bản đồ",
@@ -158,6 +161,9 @@ export const copy = locales(
     utc: "UTC+7",
     gibsLead: "NASA satellite image.",
     gibsNote: "NASA GIBS Blue Marble satellite image, January 2004.",
+    artisticLead: "Drawn map.",
+    sentinelLead: "Sentinel-2 image.",
+    satelliteLead: "Satellite image.",
     infoFrpLabel: "Explain heat",
     infoFrp: "Heat shows how strong the fire is. A higher number means a hotter fire. The technical name is FRP.",
     infoDetectionLabel: "Explain a map dot",
@@ -224,7 +230,95 @@ const SOURCE_NAME_VI: Record<string, string> = {
   "Canadian Fire Weather Index": "Chỉ số thời tiết cháy của Canada",
 };
 
+/** Short lead-in before the verbatim legal sentence. */
+const SOURCE_LEAD_VI: Record<string, string> = {
+  "nasa-firms": "Điểm nhiệt từ NASA FIRMS.",
+  "NASA FIRMS": "Điểm nhiệt từ NASA FIRMS.",
+  "osm-provinces": "Ranh giới tỉnh Việt Nam.",
+  "Vietnam provincial boundaries": "Ranh giới tỉnh Việt Nam.",
+  "sentinel-2": "Ảnh Sentinel-2.",
+  "Copernicus Sentinel-2": "Ảnh Sentinel-2.",
+  "copernicus-dem": "Địa hình Copernicus DEM.",
+  "Copernicus DEM GLO-30": "Địa hình Copernicus DEM.",
+  "esa-worldcover": "Lớp phủ mặt đất ESA WorldCover.",
+  "ESA WorldCover": "Lớp phủ mặt đất ESA WorldCover.",
+  "ecmwf-ifs": "Dự báo ECMWF.",
+  "ECMWF IFS": "Dự báo ECMWF.",
+  era5: "Số liệu ERA5.",
+  ERA5: "Số liệu ERA5.",
+  fwi: "Chỉ số thời tiết cháy của Canada.",
+  "Canadian Fire Weather Index": "Chỉ số thời tiết cháy của Canada.",
+};
+
+const SOURCE_LEAD_EN: Record<string, string> = {
+  "nasa-firms": "Heat detections from NASA FIRMS.",
+  "NASA FIRMS": "Heat detections from NASA FIRMS.",
+  "osm-provinces": "Vietnam provincial boundaries.",
+  "Vietnam provincial boundaries": "Vietnam provincial boundaries.",
+  "sentinel-2": "Sentinel-2 image.",
+  "Copernicus Sentinel-2": "Sentinel-2 image.",
+  "copernicus-dem": "Copernicus DEM terrain.",
+  "Copernicus DEM GLO-30": "Copernicus DEM terrain.",
+  "esa-worldcover": "ESA WorldCover land cover.",
+  "ESA WorldCover": "ESA WorldCover land cover.",
+  "ecmwf-ifs": "ECMWF forecast.",
+  "ECMWF IFS": "ECMWF forecast.",
+  era5: "ERA5 climate data.",
+  ERA5: "ERA5 climate data.",
+  fwi: "Canadian Fire Weather Index.",
+  "Canadian Fire Weather Index": "Canadian Fire Weather Index.",
+};
+
+/** Phrases that describe a licence. Licence titles such as ODbL-1.0 and CC BY 4.0 stay exact. */
+const LICENCE_VI: Record<string, string> = {
+  "NASA Earthdata open data": "Dữ liệu mở của NASA Earthdata",
+  "NASA FIRMS data policy": "Chính sách dữ liệu NASA FIRMS",
+  "Published Forestry Canada technical reports": "Báo cáo kỹ thuật đã công bố của Forestry Canada",
+  "Copernicus Sentinel data legal notice": "Thông báo pháp lý về dữ liệu Copernicus Sentinel",
+  "Copernicus WorldDEM-30 licence": "Giấy phép Copernicus WorldDEM-30",
+};
+
+export type SourceUsage = {
+  /** Basemap actually on screen. */
+  basemap: "gibs" | "sentinel" | "artistic" | "custom";
+  /** Real elevation tiles, not the off switch and not the dev-only preview. */
+  relief: boolean;
+};
+
 export function sourceName(id: string, name: string, lang: Lang): string {
   if (lang === "en") return name;
   return SOURCE_NAME_VI[id] ?? SOURCE_NAME_VI[name] ?? name;
+}
+
+function sourceLead(id: string, name: string, lang: Lang): string {
+  const table = lang === "vi" ? SOURCE_LEAD_VI : SOURCE_LEAD_EN;
+  return table[id] ?? table[name] ?? (lang === "vi" ? sourceName(id, name, lang) : name);
+}
+
+export function sourceLicence(licence: string, lang: Lang): string {
+  if (lang === "en" || !licence) return licence;
+  return LICENCE_VI[licence] ?? licence;
+}
+
+/** Lead-in, then the API's legal sentence unchanged, then a plain licence phrase. */
+export function formatSource(
+  source: { id: string; name: string; attribution: string; licence: string },
+  lang: Lang,
+): string {
+  return [sourceLead(source.id, source.name, lang), source.attribution, sourceLicence(source.licence, lang)]
+    .filter(Boolean)
+    .join(" — ");
+}
+
+/** Sources the map is actually showing. Pipeline-only credits stay off this list. */
+export function sourceShown(
+  source: { id: string; name: string },
+  usage: SourceUsage,
+): boolean {
+  const id = source.id;
+  const name = source.name;
+  if (id === "nasa-firms" || name === "NASA FIRMS") return true;
+  if (id === "osm-provinces" || name === "Vietnam provincial boundaries") return true;
+  if (usage.relief && (id === "copernicus-dem" || name === "Copernicus DEM GLO-30")) return true;
+  return false;
 }

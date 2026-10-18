@@ -97,6 +97,15 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await page.getByText(copy.vi.sources, { exact: true }).click();
   await expect(page.getByTestId("sources")).toContainText(copy.vi.gibsLead);
   await expect(page.getByTestId("sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.getByTestId("sources")).toContainText("Điểm nhiệt từ NASA FIRMS.");
+  await expect(page.getByTestId("sources")).toContainText(
+    "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS)",
+  );
+  await expect(page.getByTestId("sources")).toContainText("Dữ liệu mở của NASA Earthdata");
+  await expect(page.getByTestId("sources")).not.toContainText("NASA Earthdata open data");
+  await expect(page.getByTestId("sources")).not.toContainText("Published Forestry Canada");
+  await expect(page.getByTestId("sources")).not.toContainText("ESA WorldCover");
+  await expect(page.getByTestId("sources")).not.toContainText("ECMWF");
   await expect(page.getByTestId("sources")).toContainText("Ranh giới tỉnh Việt Nam");
   await expect(page.getByTestId("sources")).toContainText("ODbL-1.0");
   await expect(page.getByTestId("sources")).toContainText("/data/provinces.geojson");
@@ -141,6 +150,10 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   expect(outline).not.toBe("none");
   await english.click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await page.getByText(copy.en.sources, { exact: true }).click();
+  await expect(page.getByTestId("sources")).toContainText("Heat detections from NASA FIRMS.");
+  await expect(page.getByTestId("sources")).toContainText("NASA Earthdata open data");
+  await expect(page.getByTestId("sources")).not.toContainText("Published Forestry Canada");
   await expect(page.getByTestId("firms")).toHaveText(copy.en.firms);
   await expect(page.locator("[data-code='hoang-sa']")).toContainText("1 point");
   await page.getByTestId("mode-artistic").click();
