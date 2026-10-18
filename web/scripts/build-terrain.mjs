@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 
 const VERSION = 1;
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const outDir = path.join(root, "public", "terrain");
+const outDir = path.join(root, ".terrain");
 const stampPath = path.join(outDir, "stamp.json");
 
 if (existsSync(stampPath)) {

@@ -1,13 +1,13 @@
 import { loadBundle, type Bundle } from "./api.ts";
-import { ARTISTIC_ATTRIBUTION, sentinelAttribution } from "./attribution.ts";
-import { ARTISTIC_STYLE, isDemoMode, SATELLITE_TILES, SENTINEL_YEAR } from "./config.ts";
+import { ARTISTIC_ATTRIBUTION } from "./attribution.ts";
+import { ARTISTIC_STYLE, GIBS_LAYER_NOTE, isDemoMode, reliefTiles, satelliteView } from "./config.ts";
 import { copy, loadLang, saveLang, type CopyKey, type Lang } from "./i18n.ts";
 import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import {
   centroid,
   filterByCursor,
   isIsland,
-  rangeFor,
+  rangeMillis,
   splitProvinces,
   type FirePoint,
   type Preset,
@@ -26,7 +26,7 @@ export function start(root: HTMLElement): void {
   let mode: "satellite" | "artistic" = "satellite";
   let preset: Preset = "7d";
   let cursor = 1;
-  let flat = false;
+  let flat = reliefTiles() == null;
   let selected: string | null = null;
   let collapsed = false;
   let bundle: Bundle | null = null;
@@ -158,10 +158,15 @@ export function start(root: HTMLElement): void {
   requestAnimationFrame(() => {
     void (async () => {
       const module = await import("./map/maplibre-deck-adapter.ts");
+      const satellite = satelliteView();
+      const relief = reliefTiles();
       adapter = module.createMapAdapter({
-        satelliteTiles: SATELLITE_TILES,
-        satelliteAttribution: sentinelAttribution(SENTINEL_YEAR),
+        satelliteTiles: satellite.tiles,
+        satelliteAttribution: satellite.attribution,
+        satelliteMaxZoom: satellite.maxZoom,
         artisticStyle: ARTISTIC_STYLE,
+        terrainTiles: relief?.tiles ?? null,
+        terrainMaxZoom: relief?.maxZoom ?? 6,
       });
       adapter.mount(ui.map);
       adapter.onSelectProvince((code) => {
@@ -217,8 +222,8 @@ export function start(root: HTMLElement): void {
 
   function visibleFires(): FirePoint[] {
     if (!bundle) return [];
-    const range = rangeFor(preset);
-    return filterByCursor(bundle.fires, Date.parse(range.from), Date.parse(range.to), cursor);
+    const range = rangeMillis(preset);
+    return filterByCursor(bundle.fires, range.fromMs, range.toMs, cursor);
   }
 
   function metrics(code: string, fires: FirePoint[]): { count: number; frp: number } {
@@ -261,11 +266,16 @@ export function start(root: HTMLElement): void {
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-lang]")) {
       button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
     }
+    const relief = reliefTiles();
     const flatButton = root.querySelector<HTMLButtonElement>("[data-testid='flat']");
-    flatButton?.setAttribute("aria-pressed", String(flat));
-    if (flatButton) flatButton.textContent = flat ? text("relief") : text("flat");
+    if (flatButton) {
+      flatButton.disabled = !relief;
+      flatButton.title = relief ? "" : text("reliefOff");
+      flatButton.setAttribute("aria-pressed", String(Boolean(relief) && !flat));
+      flatButton.textContent = flat ? text("relief") : text("flat");
+    }
 
-    ui.credit.textContent = mode === "satellite" ? sentinelAttribution(SENTINEL_YEAR) : ARTISTIC_ATTRIBUTION;
+    ui.credit.textContent = mode === "satellite" ? satelliteView().attribution : ARTISTIC_ATTRIBUTION;
     ui.updated.textContent = formatStamp(bundle?.stats.lastUpdated ?? null, lang);
     ui.updated.dateTime = bundle?.stats.lastUpdated ?? "";
     ui.total.textContent = String(totalCount);
@@ -275,9 +285,9 @@ export function start(root: HTMLElement): void {
     ui.sheetToggle.textContent = collapsed ? text("sheetOpen") : text("sheetClose");
     ui.sheetToggle.setAttribute("aria-expanded", String(!collapsed));
 
-    const range = rangeFor(preset);
-    const from = Date.parse(range.from);
-    const to = Date.parse(range.to);
+    const range = rangeMillis(preset);
+    const from = range.fromMs;
+    const to = range.toMs;
     const cut = new Date(from + (to - from) * cursor).toISOString();
     ui.cursorLabel.textContent = formatStamp(cut, lang);
     ui.cursor.setAttribute("aria-valuetext", ui.cursorLabel.textContent);
@@ -345,9 +355,15 @@ export function start(root: HTMLElement): void {
   }
 
   function renderSources(): void {
+    const satellite = satelliteView();
+    const relief = reliefTiles();
     const lines = [
-      mode === "satellite" ? sentinelAttribution(SENTINEL_YEAR) : ARTISTIC_ATTRIBUTION,
-      text("reliefNote"),
+      ...(mode === "satellite"
+        ? satellite.kind === "gibs"
+          ? [satellite.attribution, GIBS_LAYER_NOTE]
+          : [satellite.attribution]
+        : [ARTISTIC_ATTRIBUTION]),
+      relief?.synthetic ? text("reliefDemo") : relief ? text("reliefLive") : text("reliefOff"),
       ...(bundle?.meta.sources ?? []).map((source) =>
         [source.name, source.attribution, source.licence].filter(Boolean).join(" — "),
       ),
@@ -430,6 +446,7 @@ export function start(root: HTMLElement): void {
       ui.cursor.value = "100";
       void reload();
     } else if (button.dataset.testid === "flat") {
+      if (!reliefTiles()) return;
       flat = !flat;
       render();
       pushMap();

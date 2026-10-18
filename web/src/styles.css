@@ -103,6 +103,11 @@ h1 {
   color: #fff;
 }
 
+.chip:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
 .demo-banner {
   margin: 0;
   background: #7c2d12;

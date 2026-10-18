@@ -51,31 +51,29 @@ The Worker on `chayrung.orangecloud.vn` does not add a data source. It serves th
 
 # Licence audit
 
-Commercial use is allowed for every asset this frontend ships or requests, with the attribution below. A non-commercial cloudless mosaic (CC BY-NC-SA) is not a source, is not linked, and is not credited.
+Checked against the primary pages linked below on 18 October 2026. A non-commercial cloudless mosaic is not a source, is not linked, and is not credited.
 
-| Asset | What we use | Licence | Commercial | Attribution we show |
+| Asset | What we use | Licence, from the primary source | Commercial | Attribution we show |
 | --- | --- | --- | --- | --- |
-| Satellite basemap | Copernicus Sentinel-2-derived raster tiles from `VITE_SATELLITE_TILES` (default `/tiles/sentinel/{z}/{x}/{y}.jpg`) | Copernicus Sentinel data terms: free, including commercial use, with acknowledgement | Yes | `Contains modified Copernicus Sentinel data [year]` |
-| Artistic basemap | [OpenFreeMap](https://openfreemap.org/) Dark style | Style and tiles offered for commercial use. Map data © OpenStreetMap contributors (ODbL). Vector tiles © OpenMapTiles (BSD). | Yes, with attribution | `© OpenStreetMap © OpenMapTiles © OpenFreeMap` |
-| Map labels | Noto Sans glyphs served by OpenFreeMap | SIL Open Font License 1.1 | Yes | Covered by the OpenFreeMap credit |
-| Preview relief | Synthetic elevation masked with a simplified Vietnam coastline | Coastline: geoBoundaries, CC BY 4.0. Elevation values are generated for this preview, not a copy of a DEM product. | Yes, with attribution | geoBoundaries credit in the sources list |
-| Production relief (when the tile pipeline serves it) | Copernicus DEM GLO-30 | Copernicus DEM licence: free, including commercial use, with acknowledgement | Yes | `Contains modified Copernicus DEM data [year]` |
-| Heat detections | NASA FIRMS rows from `/api/fires` | NASA FIRMS data policy: free to use, including commercially, with acknowledgement | Yes | FIRMS credit from `/api/meta`, plus the on-map note that points are heat detections |
-| Provinces | `/api/provinces` GeoJSON, including Hoàng Sa and Trường Sa | Whatever the API publisher clears. The client does not vendor a boundary file. | Depends on the API | Named in `/api/meta` |
-| UI type | [Be Vietnam Pro](https://fontsource.org/fonts/be-vietnam-pro) via `@fontsource/be-vietnam-pro` | SIL Open Font License 1.1. The licence text is served at `/licenses/BeVietnamPro-OFL.txt`. | Yes | Font is embedded; no extra credit required by OFL |
-| Icons | Inline SVG in the page | Original, same terms as this repository | Yes | None |
-| MapLibre GL 5.24 | `maplibre-gl` | BSD-3-Clause | Yes | — |
-| deck.gl 9.4 | `@deck.gl/core`, `layers`, `mapbox`, `aggregation-layers` | MIT | Yes | — |
-| Vite, TypeScript, Playwright | Build and test only | MIT | Yes | Not shipped as content |
+| Production satellite | [NASA GIBS](https://nasa-gibs.github.io/gibs-api-docs/) Blue Marble Next Generation, January 2004, Web Mercator `GoogleMapsCompatible_Level8` (native zoom 8). Template verified with HTTP 200 JPEGs over mainland Vietnam, Hoàng Sa, and Trường Sa. Zoom 9 on that matrix returns HTTP 400. | The GIBS docs say NASA promotes full and open sharing of data and ask clients to show the acknowledgement below. https://nasa-gibs.github.io/gibs-api-docs/ | Yes, with that acknowledgement. Do not imply NASA endorsement. | `We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).` |
+| Sentinel-2 mosaic (follow-up, not the live basemap) | `basemap/build_sentinel_mosaic.py` and [`.github/workflows/sentinel-mosaic.yml`](../.github/workflows/sentinel-mosaic.yml). Dry-season median of `visual` COGs from collection `sentinel-2-l2a` on https://earth-search.aws.element84.com/v1/search. Objects live in `s3://sentinel-cogs`, `RequesterPays: false`. https://registry.opendata.aws/sentinel-2-l2a-cogs/ | [Legal notice on the use of Copernicus Sentinel Data and Service Information](https://sentinels.copernicus.eu/documents/247904/690755/Sentinel_Data_Legal_Notice): free, full and open access for reproduction, distribution, communication to the public, and adaptation, modification and combination, where lawful. Modified data must carry `Contains modified Copernicus Sentinel data [Year]`. The AWS registry page says access is free, full and open for the user community. | Yes, with that notice, once the tiles exist. | Shown only when `VITE_SATELLITE_TILES` points at `/tiles/sentinel/`. |
+| Artistic basemap | [OpenFreeMap](https://openfreemap.org/) Dark style (`https://tiles.openfreemap.org/styles/dark`) | OpenFreeMap: commercial use is allowed. Map data is OpenStreetMap, [ODbL](https://www.openstreetmap.org/copyright), https://opendatacommons.org/licenses/odbl/. OpenMapTiles code is BSD-3-Clause and the design is CC BY 4.0. https://github.com/openmaptiles/openmaptiles/blob/master/LICENSE.md | Yes, with attribution | `© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap` |
+| Dev-only coastline mask | Simplified ring in `web/scripts/coast.json`, used only to build synthetic elevation for `npm run dev` | geoBoundaries gbOpen Viet Nam ADM0, boundary `VNM-ADM0-46766057`, `boundaryLicense` Creative Commons Attribution 4.0 International (CC BY 4.0), build date Dec 12, 2023. https://www.geoboundaries.org/api/current/gbOpen/VNM/ADM0/ | Yes, with attribution | Named in the dev sources list. Not a production layer. |
+| Production relief | Off. `npm run build` does not write elevation tiles, and `web/dist` does not contain them. `VITE_TERRAIN_TILES` can later point at a real Terrarium set. | No DEM product is shipped, so none is credited. | — | `3D relief is off. Production does not use synthetic elevation.` |
+| Heat detections | Rows from `GET /api/fires` | The client shows the `sources` strings returned by `GET /api/meta`. It does not add a second FIRMS licence of its own. | As stated by the API | On-map note that points are heat detections, plus the API credits |
+| Provinces | `GET /api/provinces` | The client does not vendor a boundary file. The API collection on the backend branch reports `licence` `ODbL-1.0` and `attribution` `© OpenStreetMap contributors`. | As stated by the API | Named from `/api/meta` |
+| UI type | [Be Vietnam Pro](https://fontsource.org/fonts/be-vietnam-pro) via `@fontsource/be-vietnam-pro` 5.2.8 (`license: OFL-1.1`) | SIL Open Font License 1.1. Text shipped at `/licenses/BeVietnamPro-OFL.txt`. | Yes | No extra credit required by the OFL |
+| MapLibre GL 5.24 | `maplibre-gl` package `license: BSD-3-Clause` | BSD-3-Clause | Yes | — |
+| deck.gl 9.4 | `@deck.gl/core` package `license: MIT` | MIT | Yes | — |
 
-## Satellite tiles
+## What production requests
 
-The year in the Sentinel sentence comes from `VITE_SENTINEL_YEAR` (default `2026`). The tile URL is the only imagery request in satellite mode. Do not point it at a product whose licence forbids commercial use.
+Satellite mode, with `VITE_SATELLITE_TILES` unset, requests only the GIBS Blue Marble template above. The Copernicus sentence is not shown over those pixels.
 
-## Preview terrain
+Set `VITE_SATELLITE_TILES=/tiles/sentinel/{z}/{x}/{y}.jpg` after the mosaic workflow has uploaded `tiles/sentinel/` to R2 bucket `vn-wildfire-assets`. That switch changes the credit to `Contains modified Copernicus Sentinel data [year]` (`VITE_SENTINEL_YEAR`, default 2026) and the source max zoom to 11.
 
-`web/scripts/build-terrain.mjs` writes Terrarium PNG tiles under `web/public/terrain/` at build time. They exist so the 3D camera has relief before a Copernicus DEM tile set is deployed. They are not Copernicus pixels and are not credited as such.
+`?demo=1` on a production build still uses sample detections. It does not enable synthetic elevation, because those rasters are not in the deployment. `npm run dev` builds them under `web/.terrain` and the dev server exposes `/terrain/`. That path is the only synthetic relief.
 
-## Fonts
+## Sentinel mosaic follow-up
 
-Be Vietnam Pro is the only webfont. The UI does not request Google Fonts or Adobe Fonts.
+The workflow is `workflow_dispatch` and runs only on `main`, with `CLOUDFLARE_API_TOKEN` and account `4c15704ef706b9c8954cd6f9feb678d8`. It is not part of pull-request CI. Dispatch it after this branch is on `main`. Do not treat GIBS as the long-term basemap once those tiles exist.

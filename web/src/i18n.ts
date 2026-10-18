@@ -36,7 +36,10 @@ export const copy = {
     range: "Mốc thời gian",
     mapLabel: "Bản đồ",
     panelLabel: "Chi tiết tỉnh thành",
-    reliefNote: "Địa hình xem trước: geoBoundaries (CC BY 4.0) và độ cao tổng hợp. Bản vận hành dùng Copernicus DEM GLO-30.",
+    reliefOff: "Địa hình 3D đang tắt. Bản vận hành không dùng độ cao tổng hợp.",
+    reliefDemo:
+      "Địa hình minh hoạ, chỉ trên máy dev: đường bờ geoBoundaries Việt Nam ADM0 (VNM-ADM0-46766057, CC BY 4.0) và độ cao tổng hợp.",
+    reliefLive: "Địa hình từ các ô Terrarium đã cấu hình.",
   },
   en: {
     subtitle: "Satellite heat detections",
@@ -72,8 +75,10 @@ export const copy = {
     range: "Time cursor",
     mapLabel: "Map",
     panelLabel: "Province details",
-    reliefNote:
-      "Preview relief uses a geoBoundaries coastline (CC BY 4.0) and synthetic elevation. Production elevation is Copernicus DEM GLO-30.",
+    reliefOff: "3D relief is off. Production does not use synthetic elevation.",
+    reliefDemo:
+      "Demo relief, dev server only: geoBoundaries Viet Nam ADM0 (boundary VNM-ADM0-46766057, CC BY 4.0) with synthetic elevation.",
+    reliefLive: "Relief uses the configured Terrarium tiles.",
   },
 } as const;
 

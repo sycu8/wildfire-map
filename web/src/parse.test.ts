@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { sentinelAttribution } from "./attribution.ts";
+import { GIBS_ACKNOWLEDGEMENT, sentinelAttribution } from "./attribution.ts";
+import { resolveSatellite } from "./config.ts";
 import { centroid, filterByCursor, parseFires, parseStats, rangeFor, splitProvinces, type FirePoint, type ProvinceFeature } from "./parse.ts";
 
 test("sentinel attribution sentence", () => {
@@ -31,10 +32,24 @@ test("stats read totals and last_updated", () => {
   assert.equal(stats.provinces[0].code, "HN");
 });
 
-test("range for 24 hours is one day", () => {
-  const now = Date.parse("2026-10-18T00:00:00Z");
-  const range = rangeFor("24h", now);
-  assert.equal(Date.parse(range.to) - Date.parse(range.from), 86_400_000);
+test("ranges are calendar days the API accepts", () => {
+  const now = Date.parse("2026-10-18T12:00:00Z");
+  const day = rangeFor("24h", now);
+  assert.equal(day.from, "2026-10-17");
+  assert.equal(day.to, "2026-10-18");
+  assert.match(day.from, /^\d{4}-\d{2}-\d{2}$/);
+  const year = rangeFor("1y", now);
+  const span = (Date.parse(`${year.to}T00:00:00Z`) - Date.parse(`${year.from}T00:00:00Z`)) / 86_400_000;
+  assert.ok(span <= 366 && span >= 364);
+});
+
+test("satellite defaults to GIBS and the mosaic keeps the Copernicus sentence", () => {
+  assert.equal(resolveSatellite("").attribution, GIBS_ACKNOWLEDGEMENT);
+  assert.equal(resolveSatellite("").maxZoom, 8);
+  assert.equal(
+    resolveSatellite("/tiles/sentinel/{z}/{x}/{y}.jpg", "2026").attribution,
+    sentinelAttribution("2026"),
+  );
 });
 
 test("cursor keeps fires up to the cut", () => {

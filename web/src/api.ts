@@ -14,7 +14,7 @@ export async function fetchBundle(preset: Preset): Promise<Bundle> {
   const firesQuery = new URLSearchParams({
     from,
     to,
-    bbox: "102,7,118,24",
+    bbox: "102,6.5,117.5,23.5",
     limit: "5000",
   });
   const statsQuery = new URLSearchParams({ from, to });

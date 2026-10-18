@@ -173,19 +173,35 @@ export function parseMeta(body: unknown): { sources: SourceLine[] } {
   for (const item of raw) {
     if (!item || typeof item !== "object") continue;
     const row = item as Record<string, unknown>;
-    sources.push({
-      name: String(row.name ?? ""),
-      licence: String(row.licence ?? row.license ?? ""),
-      attribution: String(row.attribution ?? ""),
-    });
+      sources.push({
+        name: String(row.name ?? row.title ?? ""),
+        licence: String(row.licence ?? row.license ?? ""),
+        attribution: String(row.attribution ?? ""),
+      });
   }
   return { sources };
 }
 
+function presetSpan(preset: Preset): number {
+  if (preset === "24h") return 86_400_000;
+  if (preset === "7d") return 7 * 86_400_000;
+  if (preset === "30d") return 30 * 86_400_000;
+  return 365 * 86_400_000;
+}
+
+function utcDay(ms: number): string {
+  return new Date(ms).toISOString().slice(0, 10);
+}
+
+/** Calendar days for `/api/fires` and `/api/stats`. `to` is an inclusive UTC day. */
 export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: string } {
-  const span =
-    preset === "24h" ? 86_400_000 : preset === "7d" ? 7 * 86_400_000 : preset === "30d" ? 30 * 86_400_000 : 365 * 86_400_000;
-  return { from: new Date(now - span).toISOString(), to: new Date(now).toISOString() };
+  const span = presetSpan(preset);
+  return { from: utcDay(now - span), to: utcDay(now) };
+}
+
+/** Cursor window in milliseconds. `toMs` is now, so the last day is not clipped at midnight. */
+export function rangeMillis(preset: Preset, now = Date.now()): { fromMs: number; toMs: number } {
+  return { fromMs: now - presetSpan(preset), toMs: now };
 }
 
 export function filterByCursor(fires: FirePoint[], fromMs: number, toMs: number, cursor: number): FirePoint[] {

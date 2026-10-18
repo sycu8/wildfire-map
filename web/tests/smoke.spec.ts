@@ -1,5 +1,5 @@
 import { expect, test, type Page } from "@playwright/test";
-import { sentinelAttribution } from "../src/attribution.ts";
+import { GIBS_ACKNOWLEDGEMENT, ARTISTIC_ATTRIBUTION } from "../src/attribution.ts";
 import { copy } from "../src/i18n.ts";
 
 const cols = ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code"];
@@ -75,7 +75,7 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   await expect(page.getByTestId("firms")).toHaveText(copy.vi.firms);
-  await expect(page.getByTestId("credit")).toHaveText(sentinelAttribution());
+  await expect(page.getByTestId("credit")).toHaveText(GIBS_ACKNOWLEDGEMENT);
   await expect(page.getByTestId("demo-banner")).toBeHidden();
   await expect(page.getByTestId("updated")).toContainText("2026");
   await expect(page.getByRole("button", { name: "Tỉnh Thử" })).toBeVisible();
@@ -101,9 +101,9 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByTestId("firms")).toHaveText(copy.en.firms);
   await page.getByTestId("mode-artistic").click();
-  await expect(page.getByTestId("credit")).toHaveText("© OpenStreetMap © OpenMapTiles © OpenFreeMap");
+  await expect(page.getByTestId("credit")).toHaveText(ARTISTIC_ATTRIBUTION);
   await page.getByTestId("mode-satellite").click();
-  await expect(page.getByTestId("credit")).toHaveText(sentinelAttribution());
+  await expect(page.getByTestId("credit")).toHaveText(GIBS_ACKNOWLEDGEMENT);
   const province = page.getByRole("button", { name: "Test Province" });
   const provinceBox = await province.boundingBox();
   expect(provinceBox?.height).toBeGreaterThanOrEqual(44);

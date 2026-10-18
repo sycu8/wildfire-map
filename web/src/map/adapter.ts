@@ -41,7 +41,10 @@ export type CameraTarget = {
 export type MapAdapterOptions = {
   satelliteTiles: string;
   satelliteAttribution: string;
+  satelliteMaxZoom: number;
   artisticStyle: string;
+  terrainTiles: string | null;
+  terrainMaxZoom: number;
 };
 
 export interface WildfireMapAdapter {

@@ -15,13 +15,14 @@ test("source, readme, and docs do not name the removed mosaic", async () => {
     ...(await walk(path.join(root, "web/tests"))),
     ...(await walk(path.join(root, "web/public"))),
     ...(await walk(path.join(root, "docs"))),
+    ...(await walk(path.join(root, "basemap"))),
     ...(await walk(path.join(root, ".github"))),
     path.join(root, "README.md"),
     path.join(root, "web/index.html"),
   ];
   const hits: string[] = [];
   for (const file of files) {
-    if (!/\.(ts|tsx|css|html|md|yml|yaml|mjs|json|txt)$/.test(file)) continue;
+    if (!/\.(ts|tsx|css|html|md|yml|yaml|mjs|json|txt|py)$/.test(file)) continue;
     const text = await readFile(file, "utf8");
     const lower = text.toLowerCase();
     if (lower.includes(banned) || lower.includes(bannedHost)) hits.push(path.relative(root, file));

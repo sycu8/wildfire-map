@@ -1,0 +1,47 @@
+name: sentinel-mosaic
+
+# Manual follow-up for the Sentinel-2 mosaic. Not a pull-request check and not a push deploy.
+on:
+  workflow_dispatch:
+    inputs:
+      max_zoom:
+        description: Maximum XYZ zoom
+        default: "11"
+        required: false
+      per_cell:
+        description: Clearest dry-season scenes to median in each MGRS cell
+        default: "5"
+        required: false
+
+permissions:
+  contents: read
+
+jobs:
+  mosaic:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: "4c15704ef706b9c8954cd6f9feb678d8"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install mosaic libraries
+        run: pip install "rasterio==1.4.3" "pillow==11.2.1" "numpy==2.2.5"
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+      - name: Install wrangler
+        working-directory: pipeline
+        run: npm ci
+      - name: Build the mosaic and upload tiles/sentinel
+        run: >-
+          python basemap/build_sentinel_mosaic.py
+          --max-zoom "${{ inputs.max_zoom }}"
+          --per-cell "${{ inputs.per_cell }}"
+          --upload
+          --wrangler pipeline/node_modules/.bin/wrangler

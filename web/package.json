@@ -5,7 +5,6 @@
   "scripts": {
     "dev": "node scripts/build-terrain.mjs && vite",
     "terrain": "node scripts/build-terrain.mjs",
-    "prebuild": "node scripts/build-terrain.mjs",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",

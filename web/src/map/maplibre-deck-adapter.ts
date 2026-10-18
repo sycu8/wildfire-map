@@ -32,7 +32,7 @@ function satelliteStyle(options: MapAdapterOptions): maplibregl.StyleSpecificati
         type: "raster",
         tiles: [options.satelliteTiles],
         tileSize: 256,
-        maxzoom: 13,
+        maxzoom: options.satelliteMaxZoom,
         attribution: options.satelliteAttribution,
       },
     },
@@ -72,7 +72,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       style: satelliteStyle(this.options),
       center: [108.6, 15.4],
       zoom: 4.7,
-      pitch: 52,
+      pitch: this.options.terrainTiles ? 52 : 0,
       bearing: -14,
       maxPitch: 68,
       minZoom: 3.4,
@@ -87,7 +87,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     this.map.setPadding(padding());
     this.map.on("error", (event) => {
       const message = event.error?.message ?? "";
-      if (/tile|ajax|terrain|sentinel|Failed to fetch/i.test(message)) return;
+      if (/tile|ajax|terrain|sentinel|gibs|Failed to fetch/i.test(message)) return;
       console.warn(message);
     });
     this.map.on("load", () => this.decorate());
@@ -166,13 +166,14 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   private addTerrain(): void {
     const map = this.map;
-    if (!map || (this.view?.mode ?? "satellite") === "artistic" || map.getSource("terrain")) return;
+    const tiles = this.options.terrainTiles;
+    if (!tiles || !map || (this.view?.mode ?? "satellite") === "artistic" || map.getSource("terrain")) return;
     const terrain = {
       type: "raster-dem" as const,
-      tiles: ["/terrain/{z}/{x}/{y}.png"],
+      tiles: [tiles],
       tileSize: 256,
       encoding: "terrarium" as const,
-      maxzoom: 6,
+      maxzoom: this.options.terrainMaxZoom,
     };
     map.addSource("terrain", terrain);
     map.addSource("hillshade-dem", terrain);
