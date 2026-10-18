@@ -169,6 +169,21 @@ test("type is self-hosted Be Vietnam Pro with Vietnamese ranges", async () => {
   assert.match(html, /href="\/site\.webmanifest"/);
   assert.match(html, /og:image" content="https:\/\/firetrace\.orangecloud\.vn\/og\/home\.png"/);
   assert.equal(html.match(/name="twitter:card"/g)?.length, 1);
+  assert.match(html, /name="twitter:card" content="summary_large_image"/);
+});
+
+test("credit ink on the card meets WCAG AA in light and dark", async () => {
+  const css = await readFile(path.join(webRoot, "src/styles.css"), "utf8");
+  for (const selector of [".credit-toggle", ".credit-body"]) {
+    const rule = block(css, selector);
+    assert.match(rule, /background:\s*var\(--ft-card\)/);
+    assert.match(rule, /color:\s*var\(--ink\)/);
+    assert.equal(rule.includes("255, 252, 247"), false);
+  }
+  const light = contrastRatio(palette.ink, palette.card);
+  const dark = contrastRatio(darkPalette.ink, darkPalette.card);
+  assert.ok(light >= 4.5, `${palette.ink} on ${palette.card} is ${light}`);
+  assert.ok(dark >= 4.5, `${darkPalette.ink} on ${darkPalette.card} is ${dark}`);
 });
 
 test("favicon, manifest icons, and OG templates are the expected sizes", async () => {

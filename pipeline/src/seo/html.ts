@@ -33,7 +33,7 @@ body.seo-page, body.seo-page #app { height: auto; min-height: 100%; }
 body.seo-page a { color: #9a3412; }
 body.seo-page .seo { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 body.seo-page .seo header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
-body.seo-page .seo header a.brand { display: inline-flex; align-items: center; gap: 0.5rem; }
+body.seo-page .seo header a.brand { display: inline-flex; flex-direction: row; align-items: center; gap: 0.5rem; }
 body.seo-page .logo { width: 32px; height: 32px; display: block; }
 body.seo-page .seo nav { display: flex; gap: 1rem; }
 body.seo-page .seo h1 { font-size: 2rem; line-height: 1.2; margin: 1rem 0 0.5rem; }
@@ -292,7 +292,7 @@ ${canonicalTags}
 <meta property="og:title" content="${escapeHtml(doc.title)}" />
 <meta property="og:description" content="${escapeHtml(doc.description)}" />
 <meta property="og:locale" content="vi_VN" />
-<meta name="twitter:card" content="summary" />
+<meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${escapeHtml(doc.title)}" />
 <meta name="twitter:description" content="${escapeHtml(doc.description)}" />
 ${image}

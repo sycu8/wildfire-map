@@ -156,8 +156,9 @@ describe("server-rendered pages", () => {
     expect(html).not.toMatch(/hreflang="en"/);
     expect(html).toContain('property="og:title"');
     expect(html).toContain('property="og:url" content="https://firetrace.orangecloud.vn/"');
-    expect(html).toContain('name="twitter:card" content="summary"');
+    expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html.match(/name="twitter:card"/g)).toHaveLength(1);
+    expect(html).toContain("a.brand { display: inline-flex; flex-direction: row;");
     expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/home.png"');
     expect(html).toContain('name="twitter:image" content="https://firetrace.orangecloud.vn/og/home.png"');
     expect(html).toContain('href="/favicon.svg"');
@@ -230,6 +231,7 @@ describe("server-rendered pages", () => {
     expect(html).toContain('data-hydrate="page"');
     expect(html).toContain('property="og:type" content="article"');
     expect(html.match(/name="twitter:card"/g)).toHaveLength(1);
+    expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/article.png"');
     expect(html).toContain('name="twitter:image" content="https://firetrace.orangecloud.vn/og/article.png"');
     expect(html).toContain(`"image":"${CANONICAL_ORIGIN}/og/article.png"`);
@@ -323,6 +325,13 @@ describe("server-rendered pages", () => {
     const oldHost = await handleRequest(new Request("https://chayrung.orangecloud.vn/index.html"), { ...emptyRead, assets });
     expect(oldHost.status).toBe(301);
     expect(oldHost.headers.get("Location")).toBe("https://chayrung.orangecloud.vn/");
+
+    const legacyOg = await text("/og.png");
+    expect(legacyOg.status).toBe(301);
+    expect(legacyOg.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/og/home.png`);
+    const legacyOgSlash = await text("/og.png/");
+    expect(legacyOgSlash.status).toBe(301);
+    expect(legacyOgSlash.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/og/home.png`);
   });
 
   it("rejects a dataset graph that omits the licence", () => {
@@ -395,7 +404,7 @@ Paragraph one.
     expect(html).toContain('hreflang="vi"');
     expect(html).not.toMatch(/hreflang="en"/);
     expect(html).toContain('property="og:title"');
-    expect(html).toContain('name="twitter:card"');
+    expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).toContain(DISCLAIMER);
     expect(html).toContain('data-hydrate="map"');
     expect(html).not.toContain("<div id=\"app\"></div>");

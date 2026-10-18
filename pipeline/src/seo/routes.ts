@@ -81,6 +81,7 @@ export function matchSitePath(pathname: string, articles: readonly Article[] = b
     return { type: "not_found" };
   }
   const stripped = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
+  if (stripped === "/og.png") return { type: "redirect", pathname: "/og/home.png" };
   const candidate = stripped === "/index.html" ? "/" : stripped;
   const page = pageFor(candidate, articles);
   if (page) {

@@ -164,7 +164,7 @@ h1 {
   min-height: 44px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: rgba(255, 252, 247, 0.96);
+  background: var(--ft-card);
   color: var(--ink);
   font-weight: 700;
 }
@@ -175,7 +175,7 @@ h1 {
   max-width: min(260px, calc(100vw - 24px));
   max-height: 7.5rem;
   overflow: auto;
-  background: rgba(255, 252, 247, 0.96);
+  background: var(--ft-card);
   color: var(--ink);
   font-size: 12px;
   line-height: 1.35;
