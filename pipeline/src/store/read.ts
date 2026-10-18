@@ -207,16 +207,15 @@ export class D1FireRead implements FireRead {
   }
 
   async lastUpdated(): Promise<string | null> {
-    const detections = await this.db
-      .prepare("SELECT MAX(ingested_at) AS last_updated FROM detections")
-      .all<{ last_updated: string | null }>();
-    const fromRows = detections.results?.[0]?.last_updated ?? null;
     const runs = await this.db
-      .prepare("SELECT MAX(finished_at) AS last_updated FROM pipeline_runs")
+      .prepare(
+        `SELECT finished_at AS last_updated FROM pipeline_runs
+         WHERE status = 'ok'
+         ORDER BY finished_at DESC, id DESC
+         LIMIT 1`,
+      )
       .all<{ last_updated: string | null }>();
-    const fromRuns = runs.results?.[0]?.last_updated ?? null;
-    if (fromRows && fromRuns) return fromRows > fromRuns ? fromRows : fromRuns;
-    return fromRows ?? fromRuns;
+    return runs.results?.[0]?.last_updated ?? null;
   }
 
   async provincesSince(start: string): Promise<string[]> {

@@ -64,6 +64,15 @@ describe("D1 reads", () => {
       partial: true,
       missing: [{ source: "VIIRS_NOAA21_NRT", date: "2026-01-01", day_range: 5 }],
     });
+    expect(await read.lastUpdated()).toBe("2026-01-02T00:05:00Z");
+    db.exec(
+      `INSERT INTO pipeline_runs (job, source, started_at, finished_at, status, detail) VALUES
+        ('backfill', 'sql/detections_0002.sql', '2026-10-18T00:00:00Z', '2026-10-18T03:00:00Z', 'failed', 'busy'),
+        ('backfill', 'coverage', '2026-10-18T00:00:00Z', '2026-10-18T04:00:00Z', 'partial', '{}')`,
+    );
+    expect(await read.lastUpdated()).toBe("2026-01-02T00:05:00Z");
+    db.exec("DELETE FROM pipeline_runs WHERE status = 'ok'");
+    expect(await read.lastUpdated()).toBeNull();
   });
 
   it("attributes a long window to the detection province, using the day index", async () => {

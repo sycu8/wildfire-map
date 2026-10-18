@@ -479,18 +479,27 @@ test("preview about shows the map shell", async ({ page }) => {
   await expect(page.getByTestId("about-link")).toBeVisible();
 });
 
-test("a stats failure does not show an error", async ({ page }) => {
+test("a stats or meta failure shows updating, not an error", async ({ page }) => {
   let statsHits = 0;
+  let metaHits = 0;
   await mockApi(page);
   await page.route("**/api/stats**", (route) => {
     statsHits += 1;
-    return route.fulfill({ status: 500, body: "busy" });
+    return route.fulfill({ status: 503, headers: { "Retry-After": "30" }, body: "busy" });
+  });
+  await page.route("**/api/meta**", (route) => {
+    metaHits += 1;
+    return route.fulfill({ status: 503, headers: { "Retry-After": "30" }, body: "busy" });
   });
   await page.goto("/");
-  await expect(page.getByTestId("status")).toHaveText("");
+  await expect(page.getByTestId("status")).toHaveText(copy.vi.updating);
+  await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
   await expect(page.getByTestId("demo-banner")).toBeHidden();
   await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
   expect(statsHits).toBeGreaterThanOrEqual(3);
+  expect(metaHits).toBeGreaterThanOrEqual(3);
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("status")).toHaveText(copy.en.updating);
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {

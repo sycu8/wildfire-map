@@ -81,7 +81,7 @@ done < out/sql/rebuild-daily-stats/order.txt
 
 Run that loop a second time. The second run replaces the same rows. Detection counts for 2026-10-16 through 2026-10-18 must match the first run, and `detections` must be unchanged.
 
-While a file is loading, `/api/stats` may answer `503` with `{ "error": "stats_unavailable" }` instead of `500`. The map retries that request and still draws detections. A 503 during this rebuild is not a failed deploy.
+While a file is loading, `/api/stats` may answer `503` with `{ "error": "stats_unavailable" }` and `/api/meta` may answer `503` with `{ "error": "meta_unavailable" }`, each with `Retry-After: 30` and `Cache-Control: no-store`, instead of `500`. The map retries both and still draws detections, with the status line `Đang cập nhật dữ liệu`. A 503 during this rebuild is not a failed deploy.
 
 ### Check the rebuild
 

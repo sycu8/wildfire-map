@@ -34,18 +34,38 @@ async function readJson(url: string): Promise<unknown> {
   return response.json() as Promise<unknown>;
 }
 
-/** Stats can 500 while a remote SQL file is loading. Retry, then continue without totals. */
-async function readStats(url: string): Promise<unknown | null> {
+/**
+ * Stats and meta can 500 while a remote SQL file is loading.
+ * Retry with a short backoff, then continue without that body.
+ * A long Retry-After does not stall the map past the backoff step.
+ */
+async function readSoft(url: string): Promise<unknown | null> {
   for (let attempt = 0; attempt < 3; attempt += 1) {
+    let response: Response | null = null;
     try {
-      const response = await fetch(url);
+      response = await fetch(url);
       if (response.ok) return response.json() as Promise<unknown>;
       if (response.status !== 500 && response.status !== 503) throw new ApiError(response.status, url);
     } catch (error) {
       if (error instanceof ApiError) throw error;
+      response = null;
     }
+    if (attempt < 2) await wait(backoffMs(attempt, response));
   }
   return null;
+}
+
+function backoffMs(attempt: number, response: Response | null): number {
+  const step = 250 * 2 ** attempt;
+  const header = response?.headers.get("retry-after")?.trim() ?? "";
+  if (/^\d+$/.test(header)) return Math.min(Number(header) * 1000, step);
+  return step;
+}
+
+function wait(ms: number): Promise<void> {
+  return new Promise((resolve) => {
+    setTimeout(resolve, ms);
+  });
 }
 
 export async function fetchBundle(preset: Preset, cursor = 1): Promise<Bundle> {
@@ -54,12 +74,11 @@ export async function fetchBundle(preset: Preset, cursor = 1): Promise<Bundle> {
   const windowQuery = new URLSearchParams({ from: points.from, to: points.to, bbox: QUERY_BBOX, cell: HEAT_CELL });
   const detectionQuery = new URLSearchParams({ from: points.from, to: points.to, bbox: QUERY_BBOX, limit: DETECT_LIMIT });
   const statsQuery = new URLSearchParams({ from: statsRange.from, to: statsRange.to });
-  const statsBody = readStats(`/api/stats?${statsQuery}`);
   const [detections, provinces, stats, meta] = await Promise.all([
     readJson(`/api/detections?${detectionQuery}`),
     readJson("/api/provinces"),
-    statsBody,
-    readJson("/api/meta"),
+    readSoft(`/api/stats?${statsQuery}`),
+    readSoft("/api/meta"),
   ]);
   const page = parseDetections(detections);
   const heat = page.truncated ? parseHeat(await readJson(`/api/heat?${windowQuery}`).catch(() => null)) : null;
@@ -71,6 +90,7 @@ export async function fetchBundle(preset: Preset, cursor = 1): Promise<Bundle> {
     provinces: parseProvinces(provinces),
     stats: parseStats(stats),
     statsLive: stats != null,
+    metaLive: meta != null,
     meta: parseMeta(meta),
     from: points.from,
     to: points.to,

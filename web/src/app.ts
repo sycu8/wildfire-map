@@ -429,7 +429,7 @@ export function start(root: HTMLElement): void {
     return copy[lang][key];
   }
 
-  function setStatus(key: "loading" | "error" | "errorRange" | null): void {
+  function setStatus(key: "loading" | "updating" | "error" | "errorRange" | null): void {
     if (key == null) {
       delete ui.status.dataset.key;
       ui.status.textContent = "";
@@ -466,8 +466,13 @@ export function start(root: HTMLElement): void {
       if (token !== request) return;
       bundle = next;
       ui.banner.hidden = !next.demo;
-      ui.status.dataset.state = "";
-      setStatus(null);
+      if (!next.demo && (!next.statsLive || !next.metaLive)) {
+        ui.status.dataset.state = "updating";
+        setStatus("updating");
+      } else {
+        ui.status.dataset.state = "";
+        setStatus(null);
+      }
       if (next.truncated && preset !== "5y") {
         cursor = 1;
         ui.cursor.value = "100";
@@ -586,7 +591,7 @@ export function start(root: HTMLElement): void {
 
     applyStatic();
     const statusKey = ui.status.dataset.key;
-    if (statusKey === "loading" || statusKey === "error" || statusKey === "errorRange") {
+    if (statusKey === "loading" || statusKey === "updating" || statusKey === "error" || statusKey === "errorRange") {
       ui.status.textContent = text(statusKey);
     }
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]")) {

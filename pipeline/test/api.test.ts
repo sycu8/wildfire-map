@@ -132,6 +132,20 @@ class BusyStats extends MemoryRead {
   }
 }
 
+class BusyMeta extends MemoryRead {
+  seen = 0;
+
+  constructor(private readonly failures: number) {
+    super([]);
+  }
+
+  override async freshness(): Promise<DataFreshness> {
+    this.seen += 1;
+    if (this.seen <= this.failures) throw new Error("d1 busy");
+    return super.freshness();
+  }
+}
+
 describe("fire query validation", () => {
   it("rejects a bad date, an inverted range, a span over a year, and a bad bbox", () => {
     expect(parseFireQuery(new URLSearchParams("from=2024-13-01&to=2024-01-02")).ok).toBe(false);
@@ -189,7 +203,37 @@ describe("fire query validation", () => {
     expect(failed.status).toBe(503);
     expect(down.seen).toBe(2);
     expect(failed.headers.get("Cache-Control")).toBe("no-store");
+    expect(failed.headers.get("Retry-After")).toBe("30");
     expect(await failed.json()).toEqual({ error: "stats_unavailable" });
+    const cache = new MapCache();
+    const again = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      deps(cache, down),
+    );
+    expect(again.status).toBe(503);
+    expect(cache.puts).toBe(0);
+    expect(down.seen).toBe(4);
+  });
+
+  it("retries a meta read once, then returns 503 with Retry-After and does not cache it", async () => {
+    const once = new BusyMeta(1);
+    const recovered = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(undefined, once));
+    expect(recovered.status).toBe(200);
+    expect(once.seen).toBe(2);
+    expect(recovered.headers.get("Cache-Control")).toBe("public, max-age=120");
+
+    const down = new BusyMeta(10);
+    const cache = new MapCache();
+    const failed = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(cache, down));
+    expect(failed.status).toBe(503);
+    expect(down.seen).toBe(2);
+    expect(failed.headers.get("Cache-Control")).toBe("no-store");
+    expect(failed.headers.get("Retry-After")).toBe("30");
+    expect(await failed.json()).toEqual({ error: "meta_unavailable" });
+    const again = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(cache, down));
+    expect(again.status).toBe(503);
+    expect(cache.puts).toBe(0);
+    expect(down.seen).toBe(4);
   });
 });
 

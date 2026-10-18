@@ -8,6 +8,7 @@ export type Bundle = {
   provinces: ReturnType<typeof parseProvinces>;
   stats: ReturnType<typeof parseStats>;
   statsLive: boolean;
+  metaLive: boolean;
   meta: ReturnType<typeof parseMeta>;
   from: string;
   to: string;
@@ -124,6 +125,7 @@ export function demoBundle(now = Date.now()): Bundle {
     provinces: parseProvinces(api.provinces),
     stats: parseStats(api.stats),
     statsLive: true,
+    metaLive: true,
     meta: parseMeta(api.meta),
     from: range.from,
     to: range.to,
