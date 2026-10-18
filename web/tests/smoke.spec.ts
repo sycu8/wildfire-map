@@ -571,6 +571,8 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await page.getByTestId("fire-fields").getByRole("button", { name: copy.vi.infoSusceptibilityLabel }).click();
   await expect(page.getByTestId("popover-body")).toContainText("IIIa");
   await expect(page.getByTestId("popover-body")).toContainText("nương rẫy");
+  await expect(page.getByTestId("popover-body")).not.toContainText("1 là thấp nhất");
+  await expect(page.getByTestId("popover-body")).not.toContainText("5 là cao nhất");
   await page.getByTestId("popover-close").click();
   await expect(page.getByTestId("fire-weather")).toContainText("29°C");
   await expect(page.getByTestId("fire-area")).toHaveText(copy.vi.noData);
@@ -583,6 +585,12 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("fire-area")).toHaveText("no data");
   await expect(page.getByTestId("fire-forest")).toHaveText("tree cover");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("no data");
+  await page.getByTestId("fire-fields").getByRole("button", { name: copy.en.infoSusceptibilityLabel }).click();
+  await expect(page.getByTestId("popover-body")).toContainText("IIIa");
+  await expect(page.getByTestId("popover-body")).toContainText("swidden field");
+  await expect(page.getByTestId("popover-body")).not.toContainText("1 is lowest");
+  await expect(page.getByTestId("popover-body")).not.toContainText("5 is highest");
+  await page.getByTestId("popover-close").click();
   await expect(page.getByTestId("historical-note")).toContainText("Historical record");
   await expect(page.getByTestId("historical-note")).toContainText("fire susceptibility");
   await expect(page.getByTestId("historical-note")).not.toContainText("1,005.9");
@@ -629,7 +637,6 @@ test("Sơn La cropland is agricultural burning, not a forest fire", async ({ pag
         forest_type_vi: "đất trồng",
         forest_type_en: "cropland",
         forest_susceptibility: {
-          score: 3,
           type_vi: "nương rẫy",
           type_en: "swidden field",
           doi: "https://doi.org/10.25073/2588-1094/vnuees.4088",
@@ -642,11 +649,11 @@ test("Sơn La cropland is agricultural burning, not a forest fire", async ({ pag
   await page.getByRole("button", { name: "Sơn La" }).click();
   await page.getByTestId("fire-link").click();
   await expect(page.getByTestId("fire-label")).toHaveText("Đốt nương rẫy");
-  await expect(page.getByTestId("fire-susceptibility")).toHaveText("3 · nương rẫy");
+  await expect(page.getByTestId("fire-susceptibility")).toHaveText("nương rẫy");
   await expect(page.getByTestId("fire-label")).not.toHaveText("khả năng cao là cháy rừng");
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("fire-label")).toHaveText("Agricultural burning");
-  await expect(page.getByTestId("fire-susceptibility")).toHaveText("3 · swidden field");
+  await expect(page.getByTestId("fire-susceptibility")).toHaveText("swidden field");
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {

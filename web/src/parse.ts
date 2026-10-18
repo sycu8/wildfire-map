@@ -32,7 +32,6 @@ export type FireNews = {
 };
 
 export type ForestSusceptibility = {
-  score: number | null;
   typeVi: string | null;
   typeEn: string | null;
   doi: string | null;
@@ -204,7 +203,6 @@ function susceptibilityFrom(value: unknown): ForestSusceptibility | null {
   if (!value || typeof value !== "object") return null;
   const row = value as Record<string, unknown>;
   return {
-    score: optionalNumber(row.score),
     typeVi: typeof row.type_vi === "string" && row.type_vi ? row.type_vi : null,
     typeEn: typeof row.type_en === "string" && row.type_en ? row.type_en : null,
     doi: httpsUrl(row.doi),

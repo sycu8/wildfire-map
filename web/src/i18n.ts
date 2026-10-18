@@ -117,7 +117,7 @@ export const copy = locales(
     infoArea: "Diện tích cháy chỉ hiện khi có số đã kiểm. Vệt pixel của vệ tinh không phải diện tích cháy.",
     infoSusceptibilityLabel: "Giải thích mức dễ cháy theo loại rừng",
     infoSusceptibility:
-      "Thang của Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017), Bảng 2, chỉ cho Sơn La. 1 là thấp nhất: rừng lá rộng thường xanh giàu (IIIa). 3 là nương rẫy. 5 là cao nhất: tre, nứa, Loi, rừng phục hồi (NR), rừng trồng thông hoặc keo (RT). Điểm trên đất trồng ở Sơn La hiện mức 3 và nhãn đốt nương rẫy. Loại rừng khác chưa khớp thì hiện không có dữ liệu. Bài báo không được chép bản đồ.",
+      "Thang của Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017), Bảng 2, chỉ cho Sơn La. Các lớp là rừng lá rộng thường xanh giàu (IIIa), nương rẫy, và tre, nứa, Loi, rừng phục hồi (NR), rừng trồng thông hoặc keo (RT). Điểm trên đất trồng ở Sơn La hiện nhãn nương rẫy. Loại rừng khác chưa khớp thì hiện không có dữ liệu. Bài báo không được chép bản đồ.",
     infoImageryLabel: "Giải thích ảnh trước và sau",
     infoImagery: "Ảnh là Sentinel-2 nếu đã lưu. Không có thì dùng ảnh NASA GIBS. Ngày ghi dưới ảnh.",
     noData: "không có dữ liệu",
@@ -294,7 +294,7 @@ export const copy = locales(
     infoArea: "Burned area appears only when a checked number exists. A satellite pixel is not a burned area.",
     infoSusceptibilityLabel: "Explain forest-type susceptibility",
     infoSusceptibility:
-      "Scale from Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017), Table 2, for Sơn La only. 1 is lowest: rich evergreen broadleaf (IIIa). 3 is a swidden field (nương rẫy). 5 is highest: bamboo, nứa, Loi, regenerating forest (NR), and pine or acacia plantation (RT). Heat on cropland in Sơn La shows 3 and is labelled agricultural burning. Any other forest type with no match shows no data. The paper's maps are not copied.",
+      "Classes from Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017), Table 2, for Sơn La only. The classes are rich evergreen broadleaf (IIIa), a swidden field (nương rẫy), and bamboo, nứa, Loi, regenerating forest (NR), and pine or acacia plantation (RT). Heat on cropland in Sơn La is labelled swidden field. Any other forest type with no match shows no data. The paper's maps are not copied.",
     infoImageryLabel: "Explain the before and after pictures",
     infoImagery: "The picture is Sentinel-2 when one is stored. Otherwise it is a NASA GIBS picture. The date is under the picture.",
     noData: "no data",

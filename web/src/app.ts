@@ -913,10 +913,8 @@ export function start(root: HTMLElement): void {
   }
 
   function susceptibilityLine(detail: FireDetail | null): string {
-    const score = detail?.susceptibility?.score;
-    if (score == null) return text("noData");
     const type = lang === "vi" ? detail?.susceptibility?.typeVi : detail?.susceptibility?.typeEn;
-    return type ? `${score} · ${type}` : String(score);
+    return type || text("noData");
   }
 
   function weatherLine(detail: FireDetail | null): string {

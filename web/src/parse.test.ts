@@ -239,14 +239,15 @@ test("a fire record keeps stored fields and drops a guessed picture", () => {
     news: [{ url: "https://kiemlam.org.vn/muong-la", summary: "Báo cáo ngắn", source_name: "Kiểm lâm" }],
     attribution: { gibs: "NASA GIBS", power: "NASA POWER" },
     forest_susceptibility: {
-      score: null,
+      score: 3,
       type_vi: null,
       type_en: null,
       doi: "https://doi.org/10.25073/2588-1094/vnuees.4088",
     },
   });
   assert.equal(detail?.district, "Huyện Mường La");
-  assert.equal(detail?.susceptibility?.score, null);
+  assert.equal(detail?.susceptibility?.typeVi, null);
+  assert.equal(Object.hasOwn(detail?.susceptibility ?? {}, "score"), false);
   assert.equal(detail?.susceptibility?.doi, "https://doi.org/10.25073/2588-1094/vnuees.4088");
   const burning = parseFireDetail({
     id: "det-swidden",
@@ -255,8 +256,9 @@ test("a fire record keeps stored fields and drops a guessed picture", () => {
     forest_susceptibility: { score: 3, type_vi: "nương rẫy", type_en: "swidden field", doi: "http://insecure.example/doi" },
   });
   assert.equal(burning?.labelVi, "Đốt nương rẫy");
-  assert.equal(burning?.susceptibility?.score, 3);
+  assert.equal(burning?.susceptibility?.typeVi, "nương rẫy");
   assert.equal(burning?.susceptibility?.typeEn, "swidden field");
+  assert.equal(Object.hasOwn(burning?.susceptibility ?? {}, "score"), false);
   assert.equal(burning?.susceptibility?.doi, null);
   assert.equal(detail?.forestVi, "rừng cây");
   assert.equal(detail?.before?.source, "sentinel-2");
