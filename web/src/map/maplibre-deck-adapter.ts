@@ -3,7 +3,16 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
-import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
+import { FIRE_COLUMN_CAP, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
+
+const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
+  [102, 6.5],
+  [117.5, 23.5],
+];
+
+function columnHeight(frp: number | null): number {
+  return Math.max(28_000, (frp ?? 4) * 2_200);
+}
 import type { CameraTarget, MapAdapterOptions, MapViewState, WildfireMapAdapter } from "./adapter.ts";
 
 type DeckOverlay = { setProps(props: Record<string, unknown>): void };
@@ -52,13 +61,14 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private map: maplibregl.Map | null = null;
   private view: MapViewState | null = null;
   private booted = false;
-  private appliedFlat = false;
+  private introStarted = false;
   private overlay: DeckOverlay | null = null;
   private overlayControl: maplibregl.IControl | null = null;
   private overlayAttached = false;
   private deckReady: Promise<void> | null = null;
   private Scatter: LayerCtor | null = null;
   private Heat: LayerCtor | null = null;
+  private Column: LayerCtor | null = null;
   private markers = new Map<string, maplibregl.Marker>();
   private handler: (code: string) => void = () => {};
   private pendingFly: CameraTarget | null = null;
@@ -76,8 +86,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       style: satelliteStyle(this.options),
       center: [108.6, 15.4],
       zoom: 4.7,
-      pitch: this.options.terrainTiles ? 52 : 0,
-      bearing: -14,
+      pitch: this.options.terrainTiles ? VIEW_PITCH : 0,
+      bearing: -16,
       maxPitch: 68,
       minZoom: 3.4,
       maxZoom: SATELLITE_VIEW_MAX_ZOOM,
@@ -89,19 +99,20 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       fadeDuration: 0,
     });
     this.map.setPadding(padding());
-    this.map.fitBounds(
-      [
-        [102, 6.5],
-        [117.5, 23.5],
-      ],
-      { padding: padding(), animate: false, maxZoom: 5.2 },
-    );
+    this.map.fitBounds(VIETNAM_BOUNDS, {
+      padding: padding(),
+      pitch: this.options.terrainTiles ? VIEW_PITCH : 0,
+      bearing: -16,
+      animate: false,
+      maxZoom: 5.2,
+    });
     this.map.on("error", (event) => {
       const message = event.error?.message ?? "";
       if (/tile|ajax|terrain|sentinel|gibs|Failed to fetch/i.test(message)) return;
       console.warn(message);
     });
     this.map.on("load", () => this.decorate());
+    this.map.on("moveend", () => this.markFrame());
     this.map.on("idle", () => {
       if (this.restyling) return;
       this.syncData();
@@ -173,6 +184,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     this.bindPointer();
     this.syncData();
     this.flushFly();
+    this.startIntro();
     void this.ensureDeck();
     this.resolveReady();
   }
@@ -181,30 +193,54 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const map = this.map;
     const tiles = this.options.terrainTiles;
     if (!tiles || !map || (this.view?.mode ?? "satellite") === "artistic" || map.getSource("terrain")) return;
-    const terrain = {
+    const dem = {
       type: "raster-dem" as const,
       tiles: [tiles],
       tileSize: 256,
       encoding: "terrarium" as const,
       maxzoom: this.options.terrainMaxZoom,
     };
-    map.addSource("terrain", terrain);
-    map.addSource("hillshade-dem", terrain);
-    if (!map.getLayer("hillshade") && map.getLayer("satellite")) {
-      map.addLayer(
-        {
-          id: "hillshade",
-          type: "hillshade",
-          source: "hillshade-dem",
-          paint: {
-            "hillshade-exaggeration": 0.45,
-            "hillshade-shadow-color": "#3f3428",
-            "hillshade-highlight-color": "#f7f4ee",
-            "hillshade-accent-color": "#8a8175",
-          },
+    map.addSource("terrain", dem);
+    // A second source keeps the mesh and the hillshade from sharing one tile cache.
+    // The browser can still reuse the HTTP response.
+    map.addSource("hillshade-dem", dem);
+    if (!map.getLayer("hillshade")) {
+      map.addLayer({
+        id: "hillshade",
+        type: "hillshade",
+        source: "hillshade-dem",
+        paint: {
+          "hillshade-exaggeration": 0.32,
+          "hillshade-shadow-color": "#2c261f",
+          "hillshade-highlight-color": "#fffaf3",
+          "hillshade-accent-color": "#6e655c",
+          "hillshade-illumination-direction": 335,
         },
-        "satellite",
-      );
+      });
+    }
+  }
+
+  /** Optional fly-in. A tap cancels it. Reduced motion keeps the pitched frame with no animation. */
+  private startIntro(): void {
+    const map = this.map;
+    if (!map || this.introStarted || !this.options.terrainTiles || reducedMotion()) return;
+    if ((this.view?.mode ?? "satellite") === "artistic") return;
+    this.introStarted = true;
+    try {
+      const frame = map.cameraForBounds(VIETNAM_BOUNDS, { padding: padding(), maxZoom: 5.2 });
+      const center = frame?.center ?? ([108.6, 15.4] as [number, number]);
+      const zoom = frame?.zoom ?? 4.7;
+      map.jumpTo({ center, zoom: Math.max(3.5, zoom - 0.35), pitch: 18, bearing: -38 });
+      map.easeTo({
+        center,
+        zoom,
+        pitch: VIEW_PITCH,
+        bearing: -16,
+        duration: 3000,
+        essential: false,
+      });
+    } catch {
+      /* The still frame from mount is already the pitched view. */
     }
   }
 
@@ -258,6 +294,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       this.syncLabels();
       this.syncPitch();
       this.syncTerrain();
+      this.syncSky();
       this.syncDeck();
     } catch {
       /* Sources are added again once the style is ready. */
@@ -313,12 +350,17 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     }
   }
 
+  private raised(): boolean {
+    const view = this.view;
+    return Boolean(this.options.terrainTiles && view && !view.flat && view.mode !== "artistic");
+  }
+
   private syncPitch(): void {
     const map = this.map;
     const view = this.view;
-    if (!map || !view || this.appliedFlat === view.flat) return;
-    this.appliedFlat = view.flat;
-    const pitch = view.flat ? 0 : 52;
+    if (!map || !view || map.isMoving()) return;
+    const pitch = this.raised() ? VIEW_PITCH : 0;
+    if (Math.abs(map.getPitch() - pitch) < 1) return;
     if (reducedMotion()) map.jumpTo({ pitch });
     else map.easeTo({ pitch, duration: 700 });
   }
@@ -326,11 +368,38 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private syncTerrain(): void {
     const map = this.map;
     if (!map?.getSource("terrain")) return;
+    const raised = this.raised();
     try {
-      if (this.view?.flat) map.setTerrain(null);
-      else map.setTerrain({ source: "terrain", exaggeration: 1.35 });
+      if (map.getLayer("hillshade")) {
+        map.setLayoutProperty("hillshade", "visibility", raised ? "visible" : "none");
+      }
+      if (raised) map.setTerrain({ source: "terrain", exaggeration: TERRAIN_EXAGGERATION });
+      else map.setTerrain(null);
     } catch {
       /* Preview relief is optional. */
+    }
+  }
+
+  private syncSky(): void {
+    const map = this.map;
+    const view = this.view;
+    if (!map || !view || view.mode === "artistic") return;
+    try {
+      if (!this.raised()) {
+        map.setSky({ "fog-ground-blend": 0, "atmosphere-blend": 0 });
+        return;
+      }
+      map.setSky({
+        "sky-color": "#8eb6d6",
+        "horizon-color": "#f4efe4",
+        "fog-color": "#d5e2d2",
+        "fog-ground-blend": 0.42,
+        "horizon-fog-blend": 0.16,
+        "sky-horizon-blend": 0.58,
+        "atmosphere-blend": 0.5,
+      });
+    } catch {
+      /* Sky is optional. */
     }
   }
 
@@ -354,14 +423,33 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     ]);
     this.Scatter = layers.ScatterplotLayer as unknown as LayerCtor;
     this.Heat = heat.HeatmapLayer as unknown as LayerCtor;
+    this.Column = layers.ColumnLayer as unknown as LayerCtor;
     const overlay = new MapboxOverlay({ interleaved: false, layers: [] });
     this.overlay = overlay as unknown as DeckOverlay;
     this.overlayControl = overlay as unknown as maplibregl.IControl;
   }
 
   private attachOverlay(): void {
-    if (!this.map || !this.overlayControl || this.overlayAttached) return;
-    this.map.addControl(this.overlayControl);
+    const map = this.map;
+    if (!map || !this.overlayControl || this.overlayAttached) return;
+    // deck.gl 9.4 reads map.transform.elevation when terrain is on. On MapLibre 6.14
+    // that field is not visible, so the overlay throws and the columns never attach.
+    // Install a stand-in only when it is missing, and keep any later real assignment.
+    const host = map as maplibregl.Map & { transform?: { elevation?: number; height?: number } };
+    if (!host.transform) {
+      const height = map.getContainer().clientHeight || 1;
+      let real: { elevation?: number; height?: number } | null = null;
+      const standIn = { elevation: 0, height };
+      Object.defineProperty(host, "transform", {
+        configurable: true,
+        enumerable: false,
+        get: () => real ?? standIn,
+        set: (value: { elevation?: number; height?: number } | null) => {
+          real = value;
+        },
+      });
+    }
+    map.addControl(this.overlayControl);
     this.overlayAttached = true;
   }
 
@@ -372,6 +460,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const container = map.getContainer();
     container.dataset.north = bounds.getNorth().toFixed(2);
     container.dataset.south = bounds.getSouth().toFixed(2);
+    container.dataset.pitch = map.getPitch().toFixed(0);
     container.dataset.viewMaxZoom = String(map.getMaxZoom());
     const canvas = map.getCanvas();
     const label = container.getAttribute("aria-label");
@@ -394,6 +483,41 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const fires = bins?.length
       ? bins.map((bin) => ({ lon: bin.lon, lat: bin.lat, frp: bin.frp ?? bin.count, provinceCode: "" }))
       : this.view.fires;
+    if (this.raised() && this.Column && fires.length > 0 && fires.length <= FIRE_COLUMN_CAP) {
+      const glow = new this.Scatter({
+        id: "fire-glow",
+        data: fires,
+        pickable: false,
+        getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
+        getFillColor: (fire: { frp: number | null }) => {
+          const [red, green, blue] = frpColor(fire.frp);
+          return [red, green, blue, 80];
+        },
+        getRadius: (fire: { frp: number | null }) => 2200 + (fire.frp ?? 0) * 90,
+        radiusUnits: "meters",
+        radiusMinPixels: 8,
+        radiusMaxPixels: 40,
+      });
+      const columns = new this.Column({
+        id: "fire-columns",
+        data: fires,
+        pickable: true,
+        extruded: true,
+        diskResolution: 6,
+        radius: 5,
+        radiusUnits: "pixels",
+        elevationScale: 1,
+        getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
+        getElevation: (fire: { frp: number | null }) => columnHeight(fire.frp),
+        getFillColor: (fire: { frp: number | null }) => frpColor(fire.frp),
+        onClick: (info: { object?: { provinceCode?: string } }) => {
+          const code = info.object?.provinceCode;
+          if (code) this.handler(code);
+        },
+      });
+      this.overlay.setProps({ layers: [glow, columns] });
+      return;
+    }
     const zoom = this.map.getZoom();
     const heatLayer = new this.Heat({
       id: "heat",
@@ -440,7 +564,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const camera = {
       center: target.center,
       zoom: target.zoom,
-      pitch: this.view?.flat ? 0 : 52,
+      pitch: this.raised() ? VIEW_PITCH : 0,
       bearing: reducedMotion() ? 0 : -14,
     };
     try {

@@ -1,5 +1,19 @@
 import { DEFAULT_SENTINEL_YEAR, GIBS_ACKNOWLEDGEMENT, sentinelAttribution } from "./attribution.ts";
 
+/** Terrarium DEM. https://registry.opendata.aws/terrain-tiles/ */
+export const AWS_TERRAIN_TILES =
+  "https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png";
+
+export const TERRAIN_MAX_ZOOM = 12;
+
+/** Pitched enough that the northern and central highlands read as relief. */
+export const VIEW_PITCH = 58;
+
+export const TERRAIN_EXAGGERATION = 2.2;
+
+/** Above this many spots, keep the heatmap instead of meshing a column per spot. */
+export const FIRE_COLUMN_CAP = 1200;
+
 export const ARTISTIC_STYLE = "https://tiles.openfreemap.org/styles/dark";
 
 /** Blue Marble Next Generation, January 2004. Tile matrix native max zoom is 8. */
@@ -66,14 +80,29 @@ export function satelliteView(): SatelliteView {
 }
 
 /**
- * Real Terrarium tiles when configured. Synthetic tiles only on the Vite dev
- * server. A production build, including `?demo=1`, does not request them.
+ * Real Terrarium tiles in every build, including production. Set
+ * `VITE_TERRAIN_TILES=off` to force a flat map, or point it at `/terrain/…`
+ * for the dev-only synthetic rasters.
  */
+export function resolveRelief(configured: string): ReliefView | null {
+  if (configured === "off") return null;
+  if (configured.startsWith("/terrain/")) return { tiles: configured, maxZoom: 6, synthetic: true };
+  if (configured) return { tiles: configured, maxZoom: TERRAIN_MAX_ZOOM, synthetic: false };
+  return { tiles: AWS_TERRAIN_TILES, maxZoom: TERRAIN_MAX_ZOOM, synthetic: false };
+}
+
 export function reliefTiles(): ReliefView | null {
-  const configured = readEnv("VITE_TERRAIN_TILES");
-  if (configured) return { tiles: configured, maxZoom: 12, synthetic: false };
-  if (devServer()) return { tiles: "/terrain/{z}/{x}/{y}.png", maxZoom: 6, synthetic: true };
-  return null;
+  return resolveRelief(readEnv("VITE_TERRAIN_TILES"));
+}
+
+/** AWS Open Data Terrain Tiles, not Copernicus DEM GLO-30. */
+export function isAwsTerrain(relief: ReliefView | null): boolean {
+  return Boolean(relief && !relief.synthetic && relief.tiles.includes("elevation-tiles-prod"));
+}
+
+export function showsCopernicusDem(relief: ReliefView | null): boolean {
+  if (!relief || relief.synthetic) return false;
+  return /copernicus|glo-30|cop-dem/i.test(relief.tiles);
 }
 
 export function isDemoMode(): boolean {

@@ -1,6 +1,6 @@
 import { loadBundle, type Bundle } from "./api.ts";
-import { ARTISTIC_ATTRIBUTION } from "./attribution.ts";
-import { ARTISTIC_STYLE, isDemoMode, reliefTiles, satelliteView } from "./config.ts";
+import { ARTISTIC_ATTRIBUTION, TERRAIN_ATTRIBUTION } from "./attribution.ts";
+import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
 import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import {
@@ -365,6 +365,24 @@ export function start(root: HTMLElement): void {
     return `${text("gibsLead")} ${view.attribution}`;
   }
 
+  function mapCredit(): string {
+    const base = creditLine();
+    if (mode === "satellite" && !flat && isAwsTerrain(reliefTiles())) {
+      return `${base} ${text("terrainLead")} ${TERRAIN_ATTRIBUTION}`;
+    }
+    return base;
+  }
+
+  function reliefLine(): string | null {
+    const relief = reliefTiles();
+    if (!relief) return text("reliefOff");
+    if (relief.synthetic) return text("reliefDemo");
+    if (flat) return text("terrainFlat");
+    if (mode !== "satellite") return null;
+    if (isAwsTerrain(relief)) return `${text("terrainLead")} ${TERRAIN_ATTRIBUTION}`;
+    return text("reliefLive");
+  }
+
   function metrics(code: string, fires: FirePoint[]): { count: number; frp: number | null } {
     if (bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999)) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
@@ -401,6 +419,15 @@ export function start(root: HTMLElement): void {
     const shownCount = bundle?.fires.length ?? 0;
     const fullCount = bundle?.total ?? shownCount;
     const drawingHeat = Boolean(bundle?.truncated && bundle.heat?.length);
+    const drawingColumns = Boolean(
+      drawingHeat &&
+        bundle &&
+        bundle.heat &&
+        bundle.heat.length <= FIRE_COLUMN_CAP &&
+        !flat &&
+        mode === "satellite" &&
+        reliefTiles(),
+    );
 
     applyStatic();
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
@@ -421,7 +448,7 @@ export function start(root: HTMLElement): void {
       flatButton.textContent = flat ? text("relief") : text("flat");
     }
 
-    ui.creditBody.textContent = creditLine();
+    ui.creditBody.textContent = mapCredit();
     ui.creditBody.hidden = !creditOpen;
     ui.creditToggle.setAttribute("aria-expanded", String(creditOpen));
     const updatedAt = bundle?.meta.latestDetection ?? null;
@@ -436,7 +463,10 @@ export function start(root: HTMLElement): void {
     ui.cursor.disabled = !scrub;
     ui.cursorNote.hidden = scrub;
     ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
-    if (bundle?.truncated && drawingHeat) {
+    if (drawingColumns) {
+      ui.notice.hidden = false;
+      ui.notice.textContent = text("showingColumns").replaceAll("{total}", String(fullCount));
+    } else if (bundle?.truncated && drawingHeat) {
       ui.notice.hidden = false;
       ui.notice.textContent = text("showingHeat").replaceAll("{total}", String(fullCount));
     } else if (bundle?.truncated) {
@@ -545,7 +575,7 @@ export function start(root: HTMLElement): void {
     const relief = reliefTiles();
     const usage = {
       basemap: mode === "satellite" ? satellite.kind : ("artistic" as const),
-      relief: Boolean(relief && !relief.synthetic),
+      relief: showsCopernicusDem(relief) && !flat && mode === "satellite",
     };
     const basemap =
       mode !== "satellite"
@@ -553,9 +583,10 @@ export function start(root: HTMLElement): void {
         : satellite.kind === "gibs"
           ? null
           : `${text(satellite.kind === "sentinel" ? "sentinelLead" : "satelliteLead")} ${satellite.attribution}`;
+    const terrainNote = reliefLine();
     const lines = [
       ...(mode === "satellite" && satellite.kind === "gibs" ? [creditLine(), text("gibsNote")] : basemap ? [basemap] : []),
-      relief?.synthetic ? text("reliefDemo") : relief ? text("reliefLive") : text("reliefOff"),
+      ...(terrainNote ? [terrainNote] : []),
       ...(bundle?.meta.sources ?? [])
         .filter((source) => sourceShown(source, usage))
         .map((source) => formatSource(source, lang)),

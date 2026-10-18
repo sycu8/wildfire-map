@@ -3,9 +3,8 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { GIBS_ACKNOWLEDGEMENT, sentinelAttribution } from "./attribution.ts";
-import { resolveSatellite } from "./config.ts";
-import { SATELLITE_VIEW_MAX_ZOOM } from "./config.ts";
+import { GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION, sentinelAttribution } from "./attribution.ts";
+import { AWS_TERRAIN_TILES, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_MAX_ZOOM, isAwsTerrain, resolveRelief, resolveSatellite, showsCopernicusDem } from "./config.ts";
 import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, parseDetections, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, splitProvinces, type FirePoint, type ProvinceFeature } from "./parse.ts";
 import { formatSource, sourceLicence, sourceName, sourceShown } from "./i18n.ts";
 
@@ -67,6 +66,27 @@ test("ranges are calendar days the API accepts", () => {
 
 test("satellite view stops around zoom 10", () => {
   assert.equal(SATELLITE_VIEW_MAX_ZOOM, 10);
+});
+
+test("relief defaults to AWS terrain tiles", () => {
+  const relief = resolveRelief("");
+  assert.ok(relief);
+  assert.equal(relief.tiles, AWS_TERRAIN_TILES);
+  assert.equal(relief.maxZoom, TERRAIN_MAX_ZOOM);
+  assert.equal(relief.synthetic, false);
+  assert.equal(isAwsTerrain(relief), true);
+  assert.equal(showsCopernicusDem(relief), false);
+  assert.equal(resolveRelief("off"), null);
+  const synthetic = resolveRelief("/terrain/{z}/{x}/{y}.png");
+  assert.equal(synthetic?.synthetic, true);
+  assert.equal(synthetic?.maxZoom, 6);
+  assert.equal(isAwsTerrain(synthetic), false);
+  const custom = resolveRelief("https://example.com/{z}/{x}/{y}.png");
+  assert.equal(custom?.maxZoom, TERRAIN_MAX_ZOOM);
+  assert.equal(isAwsTerrain(custom), false);
+  assert.equal(showsCopernicusDem(resolveRelief("https://example.com/copernicus-dem/{z}/{x}/{y}.png")), true);
+  assert.match(TERRAIN_ATTRIBUTION, /U\.S\. Geological Survey/);
+  assert.match(TERRAIN_ATTRIBUTION, /ArcticDEM/);
 });
 
 test("detections keep a null FRP and report truncation", () => {
