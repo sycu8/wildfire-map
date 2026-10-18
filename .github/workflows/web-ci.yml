@@ -4,6 +4,7 @@ name: web
 # `edited` covers a base change, including retargeting this PR to main.
 # `push` runs this file from fix/v1-web itself, so the check is on the PR head
 # even before the workflow file exists on the default branch.
+# `push` to main runs unit and e2e tests on the merge SHA.
 on:
   pull_request:
     types: [opened, synchronize, reopened, edited]
@@ -12,6 +13,7 @@ on:
       - fix/v1-backend
   push:
     branches:
+      - main
       - fix/v1-web
 
 jobs:
