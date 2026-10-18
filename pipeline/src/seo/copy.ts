@@ -1,6 +1,9 @@
 /** Canonical public origin. The previous hostname redirects here at the zone. */
 export const CANONICAL_ORIGIN = "https://firetrace.orangecloud.vn";
 
+/** Social card at the site root. Drawn for FireTrace, not a basemap tile. */
+export const OG_IMAGE_URL = `${CANONICAL_ORIGIN}/og.png`;
+
 export const SITE_NAME = "FireTrace";
 
 /** Keep this sentence intact on every public HTML page. */

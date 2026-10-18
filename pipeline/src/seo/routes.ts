@@ -88,6 +88,11 @@ export function matchSitePath(pathname: string, articles: readonly Article[] = b
     if (pathname !== canonical) return { type: "redirect", pathname: canonical };
     return { type: "page", page };
   }
+  // /index.html already redirected to /. Any other HTML name is unknown.
+  // The asset server would answer with index.html and status 200.
+  if (decoded.toLowerCase().endsWith(".html") || stripped.toLowerCase().endsWith(".html")) {
+    return { type: "not_found" };
+  }
   if (isAssetPath(decoded) || isAssetPath(stripped)) return { type: "asset" };
   return { type: "not_found" };
 }
