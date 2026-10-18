@@ -5,6 +5,19 @@ export type MapFire = {
   lat: number;
   frp: number | null;
   provinceCode: string;
+  /** ISO time, when the detection row has one. Heat bins omit it. */
+  time?: string;
+};
+
+export type LayerFlags = {
+  imagery: boolean;
+  burn: boolean;
+  progression: boolean;
+  front: boolean;
+  contours: boolean;
+  labels: boolean;
+  hotspots: boolean;
+  provinces: boolean;
 };
 
 export type MapHeatBin = {
@@ -40,6 +53,12 @@ export type MapViewState = {
   heat: MapHeatBin[] | null;
   provinces: ProvinceCollection;
   labels: MapLabel[];
+  layers: LayerFlags;
+  lang: "vi" | "en";
+  /** 0..1, the timeline playhead. The scene draws fires it is given. */
+  playhead: number;
+  /** Burn ring from `GET /api/fire/:id` when that route exists. */
+  scar: { code: string; ring: [number, number][] } | null;
 };
 
 export type CameraTarget = {
@@ -63,7 +82,11 @@ export interface WildfireMapAdapter {
   setViewState(state: MapViewState): void;
   flyTo(target: CameraTarget): void;
   onSelectProvince(handler: (code: string) => void): void;
+  /** Optional. The three.js scene reports a clicked hotspot so the camera can fly to that point. */
+  onSelectFire?(handler: (fire: { lon: number; lat: number; provinceCode: string }) => void): void;
   whenReady(): Promise<void>;
   /** One-time flyover. A second call does nothing. The app waits until the tour closes. */
   playIntro(): void;
+  /** True when this engine can raise and flatten the land. */
+  hasRelief(): boolean;
 }

@@ -61,7 +61,10 @@ export type HeatBin = {
   frpMax: number | null;
 };
 
-export type Preset = "24h" | "7d" | "30d" | "1y";
+export type Preset = "24h" | "7d" | "30d" | "1y" | "5y";
+
+/** First day of the public FIRMS history this map offers. */
+export const HISTORY_FROM = "2021-01-01";
 
 /** `/api/heat` cell sizes, in degrees. `0.25` is the API default. */
 export const HEAT_CELLS = ["0.1", "0.25", "0.5"] as const;
@@ -248,7 +251,7 @@ export function parseMeta(body: unknown): Meta {
   return { sources, latestDetection: typeof latest === "string" ? latest : null };
 }
 
-function presetSpan(preset: Preset): number {
+function presetSpan(preset: Exclude<Preset, "5y">): number {
   if (preset === "24h") return 86_400_000;
   if (preset === "7d") return 7 * 86_400_000;
   if (preset === "30d") return 30 * 86_400_000;
@@ -259,14 +262,35 @@ function utcDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** Calendar days for the detection and stats queries. `to` is an inclusive UTC day. */
+/** Calendar days for the stats query. `to` is an inclusive UTC day. Five years starts in 2021. */
 export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: string } {
-  const span = presetSpan(preset);
-  return { from: utcDay(now - span), to: utcDay(now) };
+  if (preset === "5y") return { from: HISTORY_FROM, to: utcDay(now) };
+  return { from: utcDay(now - presetSpan(preset)), to: utcDay(now) };
+}
+
+/**
+ * Window drawn on the map. Every preset except five years uses `rangeFor`.
+ * Five years never asks for the whole span: the scrubber picks one calendar year.
+ */
+export function mapWindow(preset: Preset, cursor = 1, now = Date.now()): { from: string; to: string } {
+  if (preset !== "5y") return rangeFor(preset, now);
+  const span = rangeMillis("5y", now);
+  const clamped = Math.min(1, Math.max(0, cursor));
+  const at = span.fromMs + (span.toMs - span.fromMs) * clamped;
+  const day = new Date(at).toISOString().slice(0, 10);
+  const year = day.slice(0, 4);
+  const today = utcDay(now);
+  let from = `${year}-01-01`;
+  if (from < HISTORY_FROM) from = HISTORY_FROM;
+  let to = `${year}-12-31`;
+  if (to > today) to = today;
+  if (to < from) to = from;
+  return { from, to };
 }
 
 /** Cursor window in milliseconds. `toMs` is now, so the last day is not clipped at midnight. */
 export function rangeMillis(preset: Preset, now = Date.now()): { fromMs: number; toMs: number } {
+  if (preset === "5y") return { fromMs: Date.parse(`${HISTORY_FROM}T00:00:00Z`), toMs: now };
   return { fromMs: now - presetSpan(preset), toMs: now };
 }
 
@@ -352,6 +376,43 @@ export function plainConfidence(raw: string, lang: "vi" | "en"): string {
   if (value in words) return words[value as keyof typeof words];
   if (/^\d+(\.\d+)?$/.test(value)) return `${value}%`;
   return raw;
+}
+
+function ringFrom(value: unknown): [number, number][] | null {
+  if (!Array.isArray(value) || value.length < 3) return null;
+  const ring: [number, number][] = [];
+  for (const pair of value) {
+    if (!Array.isArray(pair) || pair.length < 2) return null;
+    const lon = Number(pair[0]);
+    const lat = Number(pair[1]);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+    ring.push([lon, lat]);
+  }
+  return ring;
+}
+
+/**
+ * Tolerant reader for `GET /api/fire/:id` once that route exists.
+ * Accepts a GeoJSON polygon, a feature, or `{ ring }` / `{ polygon }`.
+ */
+export function parseFireScar(body: unknown): [number, number][] | null {
+  if (!body || typeof body !== "object") return null;
+  const record = body as { ring?: unknown; polygon?: unknown; geometry?: unknown; coordinates?: unknown; type?: unknown };
+  const direct = ringFrom(record.ring) ?? ringFrom(record.polygon);
+  if (direct) return direct;
+  const geometry =
+    record.type === "Polygon" || record.type === "MultiPolygon"
+      ? record
+      : record.geometry && typeof record.geometry === "object"
+        ? (record.geometry as { type?: unknown; coordinates?: unknown })
+        : null;
+  if (!geometry) return null;
+  const coordinates = geometry.coordinates;
+  if (geometry.type === "Polygon" && Array.isArray(coordinates)) return ringFrom(coordinates[0]);
+  if (geometry.type === "MultiPolygon" && Array.isArray(coordinates) && Array.isArray(coordinates[0])) {
+    return ringFrom((coordinates[0] as unknown[])[0]);
+  }
+  return null;
 }
 
 export function isIsland(item: { code: string; nameVi: string }): boolean {

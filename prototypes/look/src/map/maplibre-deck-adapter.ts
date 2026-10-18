@@ -190,10 +190,10 @@ export class MapLibreDeckAdapter implements WildfireMapAdapter {
           satellite: {
             type: "raster",
             tiles: [
-              "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/g/{z}/{y}/{x}.jpg",
+              "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/2004-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg",
             ],
             tileSize: 256,
-            maxzoom: 14,
+            maxzoom: 8,
           },
           terrain: {
             type: "raster-dem",

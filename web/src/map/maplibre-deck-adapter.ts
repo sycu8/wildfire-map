@@ -3,8 +3,9 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
-import { FIRE_COLUMN_CAP, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
-import { columnHeightMeters, columnIntensity, glowRadiusMeters } from "./columns.ts";
+import { frpFill, heatRange, palette } from "../brand/palette.ts";
+import { SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
+import { columnHeightMeters, columnIntensity, glowRadiusMeters, withinColumnCap } from "./columns.ts";
 import { flattenTerrariumSea } from "./sea-level.ts";
 
 const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
@@ -33,17 +34,27 @@ function padding(): maplibregl.PaddingOptions {
 }
 
 function frpColor(frp: number | null): [number, number, number, number] {
-  const value = frp ?? 0;
-  if (value >= 50) return [122, 36, 12, 235];
-  if (value >= 20) return [194, 65, 12, 225];
-  if (value >= 8) return [234, 88, 12, 215];
-  return [251, 146, 60, 205];
+  return frpFill(frp);
+}
+
+/** Off-white drape. The three.js scene is the command-center view; this is only the fallback. */
+function paperStyle(options: MapAdapterOptions): maplibregl.StyleSpecification {
+  const style = satelliteStyle(options);
+  style.layers = [
+    { id: "background", type: "background", paint: { "background-color": "#efeae2" } },
+    {
+      id: "satellite",
+      type: "raster",
+      source: "satellite",
+      paint: { "raster-saturation": -0.85, "raster-opacity": 0.55 },
+    },
+  ];
+  return style;
 }
 
 function satelliteStyle(options: MapAdapterOptions): maplibregl.StyleSpecification {
   return {
     version: 8,
-    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     sources: {
       satellite: {
         type: "raster",
@@ -153,7 +164,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     if (!this.map || !this.booted) return;
     this.map?.setMaxZoom(state.mode === "satellite" ? SATELLITE_VIEW_MAX_ZOOM : 14);
     if (previous && previous !== state.mode) {
-      this.useStyle(state.mode === "artistic" ? this.options.artisticStyle : satelliteStyle(this.options));
+      this.useStyle(state.mode === "artistic" ? paperStyle(this.options) : satelliteStyle(this.options));
       return;
     }
     this.syncData();
@@ -171,6 +182,10 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   whenReady(): Promise<void> {
     return this.ready;
+  }
+
+  hasRelief(): boolean {
+    return Boolean(this.options.terrainTiles);
   }
 
   private useStyle(style: maplibregl.StyleSpecification | string): void {
@@ -284,13 +299,13 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       id: "provinces-fill",
       type: "fill",
       source: "provinces",
-      paint: { "fill-color": "#1c1917", "fill-opacity": 0.05 },
+      paint: { "fill-color": palette.ink, "fill-opacity": 0.05 },
     });
     map.addLayer({
       id: "provinces-line",
       type: "line",
       source: "provinces",
-      paint: { "line-color": "#7c2d12", "line-width": 2, "line-opacity": 0.9 },
+      paint: { "line-color": palette.accentStrong, "line-width": 2, "line-opacity": 0.9 },
     });
   }
 
@@ -334,8 +349,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     map.setPaintProperty("provinces-fill", "fill-color", [
       "case",
       ["==", ["get", "code"], selected],
-      "#c2410c",
-      "#1c1917",
+      palette.heat[4],
+      palette.ink,
     ]);
     map.setPaintProperty("provinces-fill", "fill-opacity", [
       "case",
@@ -520,7 +535,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
           provinceCode: "",
         }))
       : this.view.fires;
-    if (this.raised() && this.Column && fires.length > 0 && fires.length <= FIRE_COLUMN_CAP) {
+    if (this.raised() && this.Column && withinColumnCap(fires.length)) {
       const glow = new this.Scatter({
         id: "fire-glow",
         data: fires,
@@ -564,14 +579,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       radiusPixels: zoom < 6 ? 28 : 18,
       intensity: zoom < 7.5 ? 1 : 0.35,
       threshold: 0.08,
-      colorRange: [
-        [255, 237, 213],
-        [254, 215, 170],
-        [251, 146, 60],
-        [234, 88, 12],
-        [154, 52, 18],
-        [122, 36, 12],
-      ],
+      colorRange: heatRange.map((rgb) => [...rgb]),
     });
     const points = new this.Scatter({
       id: "fires",

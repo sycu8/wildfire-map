@@ -7,6 +7,7 @@ import {
   catchupRange,
   countryArchiveYears,
   downloadAreaCatchup,
+  isAreaSearchFallback,
   mergeFirmsCsv,
   parseAvailabilityCsv,
   productForDay,
@@ -24,6 +25,10 @@ describe("2026 FIRMS area catch-up", () => {
     const plan = countryArchiveYears(new Date("2026-10-18T00:00:00Z"));
     expect(plan.years).toEqual([2021, 2022, 2023, 2024, 2025]);
     expect(plan.skipped).toEqual([2026]);
+    expect(isAreaSearchFallback("viirs-snpp_2026_Vietnam.csv")).toBe(true);
+    expect(isAreaSearchFallback("viirs-snpp-nrt_2026_Vietnam.csv")).toBe(true);
+    expect(isAreaSearchFallback("viirs-snpp_2025_Vietnam.csv")).toBe(false);
+    expect(isAreaSearchFallback("notes.txt")).toBe(false);
     expect(catchupRange(new Date("2025-12-31T00:00:00Z"))).toBeNull();
     expect(catchupRange(new Date("2026-10-18T12:00:00Z"))).toEqual({ from: "2026-01-01", to: "2026-10-18" });
   });

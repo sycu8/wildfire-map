@@ -5,6 +5,7 @@ import {
   DISCLAIMER,
   FIRMS_DATASET_URL,
   FIRMS_LICENSE_URL,
+  ogImageUrl,
   SITE_NAME,
   canonicalUrl,
 } from "./copy.ts";
@@ -20,20 +21,46 @@ export interface Crumb {
   path: string;
 }
 
-export const FAQS: readonly { name: string; text: string }[] = [
-  {
-    name: "Điểm nhiệt có phải đám cháy đã xác nhận không? / Is a hotspot a confirmed fire?",
-    text: `${DISCLAIMER}. Mỗi điểm là chỗ vệ tinh thấy nhiệt. Each dot is a place a satellite saw heat, not a fire someone has confirmed on the ground.`,
-  },
-  {
-    name: "Dữ liệu nhiệt lấy từ đâu? / Where do the hotspots come from?",
-    text: `Các điểm nhiệt lấy từ NASA FIRMS (MODIS và VIIRS). The hotspots come from NASA FIRMS (MODIS and VIIRS). ${FIRMS_ATTRIBUTION}`,
-  },
-  {
-    name: "Tên tỉnh theo văn bản nào? / Which text sets the province names?",
-    text: "Tên tỉnh theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Province names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Ranh giới là OpenStreetMap, giấy phép ODbL 1.0. Boundaries are OpenStreetMap under the Open Database License 1.0.",
-  },
-];
+export interface FaqEntry {
+  name: string;
+  text: string;
+}
+
+/** About page. "trên FireTrace" is the site, not a place name. */
+export function aboutFaqs(): readonly FaqEntry[] {
+  return [
+    {
+      name: "Điểm nhiệt trên FireTrace có phải đám cháy đã xác nhận không? / Is a hotspot on FireTrace a confirmed fire?",
+      text: `${DISCLAIMER}. Mỗi điểm trên FireTrace là chỗ vệ tinh thấy nhiệt. Each dot on FireTrace is a place a satellite saw heat, not a fire someone has confirmed on the ground.`,
+    },
+    {
+      name: "FireTrace lấy dữ liệu nhiệt từ đâu? / Where does FireTrace get its hotspot data?",
+      text: `FireTrace lấy điểm nhiệt từ NASA FIRMS (MODIS và VIIRS). FireTrace gets its hotspots from NASA FIRMS (MODIS and VIIRS). ${FIRMS_ATTRIBUTION}`,
+    },
+    {
+      name: "Tên tỉnh trên FireTrace theo văn bản nào? / Which text sets the province names on FireTrace?",
+      text: "Tên tỉnh trên FireTrace theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Province names on FireTrace follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Ranh giới là OpenStreetMap, giấy phép ODbL 1.0. Boundaries are OpenStreetMap under the Open Database License 1.0.",
+    },
+  ];
+}
+
+/** FAQ copy that names this place, so each URL is its own FAQPage. */
+export function pageFaqs(subjectVi: string, subjectEn: string): readonly FaqEntry[] {
+  return [
+    {
+      name: `Điểm nhiệt tại ${subjectVi} có phải đám cháy đã xác nhận không? / Is a hotspot in ${subjectEn} a confirmed fire?`,
+      text: `${DISCLAIMER}. Mỗi điểm tại ${subjectVi} là chỗ vệ tinh thấy nhiệt. Each dot in ${subjectEn} is a place a satellite saw heat, not a fire someone has confirmed on the ground.`,
+    },
+    {
+      name: `Dữ liệu nhiệt tại ${subjectVi} lấy từ đâu? / Where do the hotspots for ${subjectEn} come from?`,
+      text: `Các điểm nhiệt tại ${subjectVi} lấy từ NASA FIRMS (MODIS và VIIRS). The hotspots for ${subjectEn} come from NASA FIRMS (MODIS and VIIRS). ${FIRMS_ATTRIBUTION}`,
+    },
+    {
+      name: `Tên trên trang ${subjectVi} theo văn bản nào? / Which text sets the names on the ${subjectEn} page?`,
+      text: `Tên trên trang ${subjectVi} theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Names on the ${subjectEn} page follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Ranh giới là OpenStreetMap, giấy phép ODbL 1.0. Boundaries are OpenStreetMap under the Open Database License 1.0.`,
+    },
+  ];
+}
 
 function organization(): SchemaNode {
   return {
@@ -57,7 +84,7 @@ function website(): SchemaNode {
   };
 }
 
-function dataset(placeName: string, code: string | null): SchemaNode {
+function dataset(path: string, placeName: string, code: string | null): SchemaNode {
   const box = code ? provinceBox(code) : { south: 6.5, west: 102, north: 23.5, east: 117.5 };
   const place: SchemaNode = { "@type": "Place", name: placeName };
   if (box) {
@@ -66,12 +93,13 @@ function dataset(placeName: string, code: string | null): SchemaNode {
       box: `${box.south} ${box.west} ${box.north} ${box.east}`,
     };
   }
+  const url = canonicalUrl(path);
   return {
     "@type": "Dataset",
-    "@id": `${CANONICAL_ORIGIN}/#dataset`,
-    name: "NASA FIRMS hotspots in Vietnam",
+    "@id": `${url}#dataset`,
+    name: `NASA FIRMS hotspots in ${placeName}`,
     description: `Satellite hotspot detections from NASA FIRMS for ${placeName}. Điểm nhiệt vệ tinh NASA FIRMS tại ${placeName}. ${DISCLAIMER}`,
-    url: canonicalUrl("/"),
+    url,
     creator: {
       "@type": "Organization",
       name: "NASA FIRMS",
@@ -85,15 +113,17 @@ function dataset(placeName: string, code: string | null): SchemaNode {
   };
 }
 
-function faq(path: string): SchemaNode {
+function faq(path: string, items: readonly FaqEntry[]): SchemaNode {
+  const url = canonicalUrl(path);
   return {
     "@type": "FAQPage",
-    "@id": `${canonicalUrl(path)}#faq`,
+    "@id": `${url}#faq`,
     inLanguage: "vi",
-    mainEntity: FAQS.map((faq) => ({
+    mainEntity: items.map((item, index) => ({
       "@type": "Question",
-      name: faq.name,
-      acceptedAnswer: { "@type": "Answer", text: faq.text },
+      "@id": `${url}#faq-${index + 1}`,
+      name: item.name,
+      acceptedAnswer: { "@type": "Answer", text: item.text },
     })),
   };
 }
@@ -111,12 +141,18 @@ function breadcrumbs(path: string, crumbs: readonly Crumb[]): SchemaNode {
   };
 }
 
-function shared(path: string, crumbs: readonly Crumb[], placeName: string, code: string | null): SchemaNode[] {
-  return [website(), organization(), dataset(placeName, code), faq(path), breadcrumbs(path, crumbs)];
+function shared(
+  path: string,
+  crumbs: readonly Crumb[],
+  placeName: string,
+  code: string | null,
+  faqs: readonly FaqEntry[],
+): SchemaNode[] {
+  return [website(), organization(), dataset(path, placeName, code), faq(path, faqs), breadcrumbs(path, crumbs)];
 }
 
 export function homeGraph(): SchemaNode[] {
-  return shared("/", [{ name: "FireTrace", path: "/" }], "Việt Nam", null);
+  return shared("/", [{ name: "FireTrace", path: "/" }], "Việt Nam", null, pageFaqs("Việt Nam", "Vietnam"));
 }
 
 export function aboutGraph(): SchemaNode[] {
@@ -128,6 +164,7 @@ export function aboutGraph(): SchemaNode[] {
     ],
     "Việt Nam",
     null,
+    aboutFaqs(),
   );
 }
 
@@ -141,6 +178,7 @@ export function provinceGraph(page: ProvincePage): SchemaNode[] {
     ],
     page.fullNameEn,
     page.code,
+    pageFaqs(page.fullNameVi, page.fullNameEn),
   );
 }
 
@@ -158,6 +196,7 @@ export function articleGraph(article: Article): SchemaNode[] {
     dateModified: article.updated,
     mainEntityOfPage: url,
     articleBody: `${article.bodyVi}\n\n${article.bodyEn}`,
+    image: ogImageUrl("article"),
     author: { "@type": "Organization", name: SITE_NAME, url: canonicalUrl("/") },
     publisher: { "@id": `${CANONICAL_ORIGIN}/#organization` },
   };
@@ -170,6 +209,7 @@ export function articleGraph(article: Article): SchemaNode[] {
       ],
       "Việt Nam",
       null,
+      pageFaqs(article.titleVi, article.titleEn),
     ),
     articleNode,
   ];

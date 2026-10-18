@@ -1,6 +1,7 @@
+import { FIRMS_ATTRIBUTION } from "../config.ts";
 import type { Article } from "./articles.ts";
-import { DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml } from "./copy.ts";
-import { FAQS, aboutGraph, articleGraph, homeGraph, provinceGraph, type SchemaNode } from "./jsonld.ts";
+import { DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml, ogCardForPath, ogImageUrl } from "./copy.ts";
+import { aboutFaqs, aboutGraph, articleGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
 import { provincesByName, type ProvincePage } from "./provinces.ts";
 
 export interface SpaTags {
@@ -18,25 +19,35 @@ export interface DocumentModel {
   body: string;
   graph: SchemaNode[];
   tags: SpaTags;
-  preconnect: boolean;
 }
 
-const ICON =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23f3f0e8' width='32' height='32' rx='6'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23c2410c'/%3E%3C/svg%3E";
+const BRAND_HEAD = `<meta name="theme-color" content="#f3f0e8" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1c1917" media="(prefers-color-scheme: dark)" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/site.webmanifest" />`;
 
 const CSS = `<style>
-:root { color-scheme: light; }
-body { margin: 0; background: #f3f0e8; color: #1c1917; font: 18px/1.55 "Be Vietnam Pro", "Segoe UI", sans-serif; }
+body.seo-page { margin: 0; background: #f3f0e8; color: #1c1917; font: 18px/1.55 "Be Vietnam Pro", "Segoe UI", sans-serif; }
 body.seo-page, body.seo-page #app { height: auto; min-height: 100%; }
-a { color: #9a3412; }
-.seo { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
-.seo header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
-.seo nav { display: flex; gap: 1rem; }
-.seo h1 { font-size: 2rem; line-height: 1.2; margin: 1rem 0 0.5rem; }
-.disclaimer { background: #fff7ed; border-left: 4px solid #c2410c; padding: 0.75rem 1rem; }
-.seo-provinces { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.35rem 1rem; padding: 0; list-style: none; }
-.crumbs { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; color: #57534e; }
-.crumbs li:not(:last-child)::after { content: "/"; margin-left: 0.35rem; }
+body.seo-page a { color: #9a3412; }
+body.seo-page .seo { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+body.seo-page .seo header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+body.seo-page .seo header a.brand { display: inline-flex; flex-direction: row; align-items: center; gap: 0.5rem; }
+body.seo-page .logo { width: 32px; height: 32px; display: block; }
+body.seo-page .seo nav { display: flex; gap: 1rem; }
+body.seo-page .seo h1 { font-size: 2rem; line-height: 1.2; margin: 1rem 0 0.5rem; }
+body.seo-page .disclaimer { background: #fff7ed; border-left: 4px solid #c2410c; padding: 0.75rem 1rem; }
+body.seo-page .seo-provinces { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.35rem 1rem; padding: 0; list-style: none; }
+body.seo-page .crumbs { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; color: #57534e; }
+body.seo-page .crumbs li:not(:last-child)::after { content: "/"; margin-left: 0.35rem; }
+@media (prefers-color-scheme: dark) {
+  body.seo-page { background: #1c1917; color: #f6f3ec; }
+  body.seo-page a { color: #fe9929; }
+  body.seo-page .disclaimer { background: #3a2c24; border-left-color: #d95f0e; }
+  body.seo-page .crumbs { color: #d2c6b8; }
+}
 </style>`;
 
 export function extractSpaTags(html: string): SpaTags {
@@ -60,11 +71,11 @@ function disclaimer(): string {
   return `<p class="disclaimer"><strong>${escapeHtml(DISCLAIMER)}</strong></p>`;
 }
 
-function faqBlock(): string {
-  const items = FAQS.map(
-    (faq) => `<section><h3>${escapeHtml(faq.name)}</h3><p>${escapeHtml(faq.text)}</p></section>`,
-  ).join("");
-  return `<section><h2>Câu hỏi thường gặp / Common questions</h2>${items}</section>`;
+function faqBlock(items: readonly { name: string; text: string }[]): string {
+  const rendered = items
+    .map((faq) => `<section><h3>${escapeHtml(faq.name)}</h3><p>${escapeHtml(faq.text)}</p></section>`)
+    .join("");
+  return `<section><h2>Câu hỏi thường gặp / Common questions</h2>${rendered}</section>`;
 }
 
 function crumbs(items: readonly { name: string; path: string }[]): string {
@@ -79,7 +90,8 @@ function crumbs(items: readonly { name: string; path: string }[]): string {
 }
 
 function shell(main: string): string {
-  return `<header><a href="/">${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/about">Giới thiệu / About</a></nav></header>${main}`;
+  const mark = `<picture><source srcset="/brand/mark-dark.svg" media="(prefers-color-scheme: dark)" /><img class="logo" src="/brand/mark.svg" alt="" width="32" height="32" /></picture>`;
+  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/about">Giới thiệu / About</a></nav></header>${main}`;
 }
 
 export function homeBody(): string {
@@ -95,10 +107,15 @@ export function homeBody(): string {
     ${disclaimer()}
     <p>FireTrace là bản đồ điểm nhiệt vệ tinh tại Việt Nam. Dữ liệu lấy từ NASA FIRMS. FireTrace is a map of satellite hotspots in Vietnam. The data comes from NASA FIRMS.</p>
     <p>Tên 36 địa bàn theo Nghị quyết 202/2025/QH15, gồm Hoàng Sa và Trường Sa. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names of the 36 areas follow Resolution 202/2025/QH15, including Hoàng Sa and Trường Sa. Boundaries are OpenStreetMap under ODbL 1.0.</p>
-    ${faqBlock()}
+    ${faqBlock(pageFaqs("Việt Nam", "Vietnam"))}
     <section><h2>Tỉnh thành / Provinces</h2><ul class="seo-provinces">${links}</ul></section>
   `);
 }
+
+const GIBS_ACKNOWLEDGEMENT =
+  "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).";
+
+const ARTISTIC_ATTRIBUTION = "© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap";
 
 export function aboutBody(): string {
   return shell(`
@@ -108,11 +125,18 @@ export function aboutBody(): string {
     ])}
     <h1>Giới thiệu / About</h1>
     ${disclaimer()}
-    <p>FireTrace cho xem chỗ vệ tinh thấy nhiệt trên lãnh thổ Việt Nam. FireTrace shows where a satellite saw heat in Vietnam. Trang này không phải cảnh báo cháy đã được cơ quan chức năng xác nhận. This site is not a warning of a fire confirmed by local authorities.</p>
+    <p>Đây không phải dịch vụ cảnh báo chính thức. This is not an official warning service.</p>
+    <p>FireTrace là bản đồ chỗ vệ tinh thấy nhiệt tại Việt Nam. Mỗi điểm chưa phải đám cháy đã được kiểm tra dưới đất. FireTrace is a map of places a satellite saw heat in Vietnam. A dot is not a fire someone has checked on the ground.</p>
     <h2>Nguồn / Sources</h2>
-    <p>Điểm nhiệt: NASA FIRMS (MODIS, VIIRS). Giấy phép dữ liệu mở của NASA Earthdata. Hotspots: NASA FIRMS (MODIS, VIIRS), under the NASA Earthdata open-data licence. We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS).</p>
+    <ul>
+      <li>Ảnh vệ tinh của NASA. Satellite imagery from NASA. ${escapeHtml(GIBS_ACKNOWLEDGEMENT)}</li>
+      <li>${escapeHtml(FIRMS_ATTRIBUTION)}</li>
+      <li>Bản đồ vẽ. Drawn map. ${escapeHtml(ARTISTIC_ATTRIBUTION)}</li>
+    </ul>
+    <p>Giờ trên bản đồ là lần vệ tinh thấy nhiệt mới nhất, theo giờ Việt Nam (UTC+7). Dữ liệu được làm mới nhiều lần trong ngày. Vệ tinh không báo ngay. The time on the map is the latest heat a satellite saw, in Vietnam time (UTC+7). The feed is refreshed several times a day. Satellites do not report instantly.</p>
+    <p>Trang này không có hộp thư riêng. Khi có việc khẩn, hãy gọi 114 (cứu hỏa / fire). This page has no separate inbox. In an emergency, call 114 (cứu hỏa / fire).</p>
     <p>Ranh giới tỉnh là cơ sở dữ liệu phái sinh của OpenStreetMap, giấy phép ODbL 1.0. Province boundaries are a Derivative Database of OpenStreetMap under ODbL 1.0. Tên theo Nghị quyết 202/2025/QH15. Names follow Resolution 202/2025/QH15.</p>
-    ${faqBlock()}
+    ${faqBlock(aboutFaqs())}
   `);
 }
 
@@ -138,7 +162,7 @@ export function provinceBody(page: ProvincePage): string {
     ${parent}
     <p>Tên theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under ODbL 1.0.</p>
     <p><a href="/">Mở bản đồ / Open the map</a></p>
-    ${faqBlock()}
+    ${faqBlock(pageFaqs(page.fullNameVi, page.fullNameEn))}
   `);
 }
 
@@ -166,7 +190,7 @@ export function articleBody(article: Article): string {
       <h2 lang="en">${escapeHtml(article.titleEn)}</h2>
       ${paragraphs(article.bodyEn)}
     </article>
-    ${faqBlock()}
+    ${faqBlock(pageFaqs(article.titleVi, article.titleEn))}
   `);
 }
 
@@ -190,7 +214,6 @@ export function homeDocument(tags: SpaTags): DocumentModel {
     body: homeBody(),
     graph: homeGraph(),
     tags,
-    preconnect: true,
   };
 }
 
@@ -205,7 +228,6 @@ export function aboutDocument(tags: SpaTags): DocumentModel {
     body: aboutBody(),
     graph: aboutGraph(),
     tags,
-    preconnect: false,
   };
 }
 
@@ -220,7 +242,6 @@ export function provinceDocument(page: ProvincePage, tags: SpaTags): DocumentMod
     body: provinceBody(page),
     graph: provinceGraph(page),
     tags,
-    preconnect: false,
   };
 }
 
@@ -235,7 +256,6 @@ export function articleDocument(article: Article, tags: SpaTags): DocumentModel 
     body: articleBody(article),
     graph: articleGraph(article),
     tags,
-    preconnect: false,
   };
 }
 
@@ -250,7 +270,6 @@ export function notFoundDocument(): DocumentModel {
     body: notFoundBody(),
     graph: [],
     tags: { styles: "", scripts: "" },
-    preconnect: false,
   };
 }
 
@@ -264,13 +283,19 @@ export function renderDocument(doc: DocumentModel): string {
 <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
 <meta property="og:url" content="${escapeHtml(canonical)}" />`;
   const robots = doc.status === 404 ? `<meta name="robots" content="noindex" />` : "";
-  const preconnect = doc.preconnect ? `<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />` : "";
+  const card = doc.path == null ? null : ogImageUrl(ogCardForPath(doc.path));
+  const image =
+    card == null
+      ? ""
+      : `<meta property="og:image" content="${escapeHtml(card)}" />
+<meta property="og:image:alt" content="${escapeHtml(DISCLAIMER)}" />
+<meta name="twitter:image" content="${escapeHtml(card)}" />`;
   return `<!doctype html>
 <html lang="vi">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="theme-color" content="#f3f0e8" />
+${BRAND_HEAD}
 <title>${escapeHtml(doc.title)}</title>
 <meta name="description" content="${escapeHtml(doc.description)}" />
 ${robots}
@@ -280,11 +305,10 @@ ${canonicalTags}
 <meta property="og:title" content="${escapeHtml(doc.title)}" />
 <meta property="og:description" content="${escapeHtml(doc.description)}" />
 <meta property="og:locale" content="vi_VN" />
-<meta name="twitter:card" content="summary" />
+<meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${escapeHtml(doc.title)}" />
 <meta name="twitter:description" content="${escapeHtml(doc.description)}" />
-<link rel="icon" href="${ICON}" />
-${preconnect}
+${image}
 ${doc.tags.styles}
 ${jsonLd(doc.graph)}
 ${CSS}

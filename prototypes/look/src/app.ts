@@ -37,11 +37,11 @@ interface State {
 
 const SOURCE_NOTES: { title: string; body: { vi: string; en: string }; href: string }[] = [
   {
-    title: "EOxCloudless 2021",
-    href: "https://cloudless.eox.at/documentation/license",
+    title: "NASA GIBS Blue Marble",
+    href: "https://nasa-gibs.github.io/gibs-api-docs/",
     body: {
-      vi: "Ảnh vệ tinh Sentinel-2 cloudless, tile WMTS không cần khoá. Phi thương mại: CC BY-NC-SA 4.0. Dùng thương mại cần giấy phép EOX. Có dữ liệu Copernicus Sentinel đã xử lý, năm 2021.",
-      en: "Sentinel-2 cloudless imagery, keyless WMTS tiles. Non-commercial use: CC BY-NC-SA 4.0. Commercial use needs an EOX licence. Contains modified Copernicus Sentinel data 2021.",
+      vi: "Ảnh vệ tinh NASA GIBS Blue Marble, tháng 1 năm 2004. Dữ liệu mở. Phải ghi câu ghi công của GIBS.",
+      en: "NASA GIBS Blue Marble satellite image, January 2004. Open data. Show the GIBS acknowledgement.",
     },
   },
   {

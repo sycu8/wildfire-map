@@ -1,6 +1,19 @@
 /** Canonical public origin. The previous hostname redirects here at the zone. */
 export const CANONICAL_ORIGIN = "https://firetrace.orangecloud.vn";
 
+/** Social cards drawn for FireTrace, one file per page type. Not a basemap tile. */
+export type OgCard = "home" | "province" | "article";
+
+export function ogImageUrl(card: OgCard): string {
+  return `${CANONICAL_ORIGIN}/og/${card}.png`;
+}
+
+export function ogCardForPath(path: string): OgCard {
+  if (path.startsWith("/tinh/")) return "province";
+  if (path.startsWith("/bai-viet/")) return "article";
+  return "home";
+}
+
 export const SITE_NAME = "FireTrace";
 
 /** Keep this sentence intact on every public HTML page. */

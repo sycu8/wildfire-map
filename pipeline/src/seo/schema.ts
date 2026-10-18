@@ -37,6 +37,10 @@ function checkOrganization(node: Record<string, unknown>, problems: string[]): v
 }
 
 function checkDataset(node: Record<string, unknown>, problems: string[]): void {
+  const id = needString(node, "@id", "Dataset", problems);
+  if (id && (!id.startsWith(`${CANONICAL_ORIGIN}/`) || !id.endsWith("#dataset"))) {
+    problems.push("Dataset @id must be a canonical page fragment");
+  }
   needString(node, "name", "Dataset", problems);
   const description = needString(node, "description", "Dataset", problems);
   if (description && !description.includes(DISCLAIMER)) problems.push("Dataset description missing disclaimer");
@@ -57,6 +61,10 @@ function checkDataset(node: Record<string, unknown>, problems: string[]): void {
 }
 
 function checkFaq(node: Record<string, unknown>, problems: string[]): void {
+  const id = needString(node, "@id", "FAQPage", problems);
+  if (id && (!id.startsWith(`${CANONICAL_ORIGIN}/`) || !id.endsWith("#faq"))) {
+    problems.push("FAQPage @id must be a canonical page fragment");
+  }
   if (!Array.isArray(node.mainEntity) || node.mainEntity.length === 0) {
     problems.push("FAQPage mainEntity must be a non-empty array");
     return;
@@ -66,6 +74,10 @@ function checkFaq(node: Record<string, unknown>, problems: string[]): void {
     const question = asRecord(entry, `FAQ question ${index}`, problems);
     if (!question) continue;
     if (question["@type"] !== "Question") problems.push(`FAQ question ${index} @type must be Question`);
+    const questionId = needString(question, "@id", `FAQ question ${index}`, problems);
+    if (id && questionId && !questionId.startsWith(`${id}-`)) {
+      problems.push(`FAQ question ${index} @id must belong to this page`);
+    }
     needString(question, "name", `FAQ question ${index}`, problems);
     const answer = asRecord(question.acceptedAnswer, `FAQ answer ${index}`, problems);
     if (!answer) continue;
@@ -100,6 +112,11 @@ function checkArticle(node: Record<string, unknown>, problems: string[]): void {
   if (node.inLanguage !== "vi") problems.push("Article inLanguage must be vi");
   const page = needString(node, "mainEntityOfPage", "Article", problems);
   if (page && !page.startsWith(`${CANONICAL_ORIGIN}/bai-viet/`)) problems.push("Article mainEntityOfPage is not a canonical article URL");
+  const image = needString(node, "image", "Article", problems);
+  if (image && !image.startsWith(`${CANONICAL_ORIGIN}/`)) problems.push("Article image must be on the canonical host");
+  if (image && /eox|googleapis|gstatic|esri|bing\.com|openfreemap/i.test(image)) {
+    problems.push("Article image must be our own art");
+  }
   const author = asRecord(node.author, "Article author", problems);
   if (author) {
     if (author["@type"] !== "Organization") problems.push("Article author @type must be Organization");

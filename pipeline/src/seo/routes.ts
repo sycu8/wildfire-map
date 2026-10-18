@@ -81,12 +81,18 @@ export function matchSitePath(pathname: string, articles: readonly Article[] = b
     return { type: "not_found" };
   }
   const stripped = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
+  if (stripped === "/og.png") return { type: "redirect", pathname: "/og/home.png" };
   const candidate = stripped === "/index.html" ? "/" : stripped;
   const page = pageFor(candidate, articles);
   if (page) {
     const canonical = canonicalPath(page);
     if (pathname !== canonical) return { type: "redirect", pathname: canonical };
     return { type: "page", page };
+  }
+  // /index.html already redirected to /. Any other HTML name is unknown.
+  // The asset server would answer with index.html and status 200.
+  if (decoded.toLowerCase().endsWith(".html") || stripped.toLowerCase().endsWith(".html")) {
+    return { type: "not_found" };
   }
   if (isAssetPath(decoded) || isAssetPath(stripped)) return { type: "asset" };
   return { type: "not_found" };

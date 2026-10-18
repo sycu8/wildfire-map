@@ -1,6 +1,10 @@
 name: CI
 
+# `push` to main runs the check job on the merge SHA.
 on:
+  push:
+    branches:
+      - main
   pull_request:
     types: [opened, synchronize, reopened, edited]
     branches:

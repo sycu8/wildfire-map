@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { COLUMN_CAP_M, columnHeightMeters, columnIntensity } from "./columns.ts";
+import { FIRE_COLUMN_CAP } from "../config.ts";
+import { COLUMN_CAP_M, columnHeightMeters, columnIntensity, withinColumnCap } from "./columns.ts";
 
 const OLD_FLOOR_M = 28_000;
 const OLD_METERS_PER_MW = 2_200;
@@ -29,6 +30,14 @@ test("a year of 0.25 degree bins stays within a few tens of kilometres", () => {
   assert.ok(commonHeights.size > 8);
   const oldCommon = new Set(common.map((bin) => Math.max(OLD_FLOOR_M, (bin.frpMax ?? 0) * OLD_METERS_PER_MW)));
   assert.equal(oldCommon.size, 1);
+});
+
+test("column count uses the same 1200 cap as the MapLibre scene", () => {
+  assert.equal(FIRE_COLUMN_CAP, 1200);
+  assert.equal(withinColumnCap(1), true);
+  assert.equal(withinColumnCap(1200), true);
+  assert.equal(withinColumnCap(1201), false);
+  assert.equal(withinColumnCap(0), false);
 });
 
 test("small FRP values are not pinned to one column height", () => {
