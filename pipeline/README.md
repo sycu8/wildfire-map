@@ -4,6 +4,8 @@ Offline backfill and a Cloudflare Worker cron that load NASA FIRMS active-fire d
 
 The Cloudflare account for this project is Enterprise. This pipeline does not create databases, buckets, or Worker versions.
 
+The public Worker is `vn-wildfire` on `chayrung.orangecloud.vn`. It serves the JSON API, `web/dist`, and R2 map tiles. Province geometry is the file this pipeline already commits (`boundaries/vietnam_provinces_34.geojson`). FIRMS history stays the country-CSV backfill below. There is no second boundary file and no second backfill. API, deploy, and tile details: [`docs/api.md`](../docs/api.md), [`docs/deploy.md`](../docs/deploy.md).
+
 ## Data shapes
 
 `Detection` is one FIRMS row: `id`, `satellite`, `instrument`, `acq_datetime_utc`, `lat`, `lon`, `frp`, `confidence`, `brightness`, `daynight`, `source`, and optional `landcover_class` (ESA WorldCover code) and `province` (Decision 19/2025/QĐ-TTg code). The id is `det_{satellite}_{stamp}_{latE4}_{lonE4}` with coordinates rounded to 1e-4° (about 11 m).
@@ -67,11 +69,12 @@ npm run backfill -- --no-include-noaa --input data/firms --out out
 npx wrangler d1 execute vn_wildfire --local --file=migrations/0001_init.sql
 npx wrangler d1 execute vn_wildfire --local --file=migrations/0002_landcover.sql
 npx wrangler d1 execute vn_wildfire --local --file=migrations/0003_province.sql
+npx wrangler d1 execute vn_wildfire --local --file=migrations/0004_pipeline_runs.sql
 # then each path in out/sql/order.txt
 npx wrangler d1 execute vn_wildfire --local --file=out/sql/detections_0001.sql
 ```
 
-Do not pass `--remote` from this change. The database id in `wrangler.jsonc` is a placeholder and the database has not been created.
+Do not pass `--remote` from a pull request. The live database is `vn_wildfire` (`347ebc72-fd60-4ae8-b782-5ba604f5d4d3`). Remote migration apply is the deploy workflow on `main`, after this branch's base has merged.
 
 For all four satellites, 2021 through now, the plan's country-file measurements put detections at about **0.8–1.0 million** rows. S-NPP plus MODIS alone is about 450,000. Treating a typical event as about two detections (most fires are 1–3 pixels) gives about **0.4–0.5 million** events. The SQL planner, using the same chunk size as the backfill, then expects:
 
@@ -233,7 +236,7 @@ The clearest scene wins. Ties prefer the latest scene before the fire and the ea
 
 ## D1 schema
 
-Binding `DB`, database name `vn_wildfire`, placeholder `database_id` `00000000-0000-0000-0000-000000000000`.
+Binding `DB`, database name `vn_wildfire`, `database_id` `347ebc72-fd60-4ae8-b782-5ba604f5d4d3`. Account `4c15704ef706b9c8954cd6f9feb678d8`.
 
 `migrations/0001_init.sql`:
 
@@ -251,6 +254,8 @@ Binding `DB`, database name `vn_wildfire`, placeholder `database_id` `00000000-0
 `migrations/0002_landcover.sql` adds `detections.landcover_class`, and `fire_events.forest_fraction`, `dominant_landcover`, `cropland_burn`.
 
 `migrations/0003_province.sql` adds `detections.province` (the Decision 19 code) and indexes on `detections.province` and `fire_events.province`. `fire_events.province` already exists in `0001`.
+
+`migrations/0004_pipeline_runs.sql` records one row per FIRMS or FWI cron invocation for `GET /api/meta`. It does not store the map key.
 
 ## R2 layout
 
@@ -277,7 +282,14 @@ Terrain and imagery basemap tiles are **not** downloaded by this pipeline. They 
 | `terrain/copernicus-dem-glo30/terrarium/{z}/{x}/{y}.png` | Copernicus DEM GLO-30, Terrarium RGB |
 | `imagery/sentinel2/mosaic/{z}/{x}/{y}.webp` | Sentinel-2 L2A mosaic via Element84 Earth Search |
 
-`imagery/stac/` is the per-event lookup already produced here. The mosaic keys are a later basemap.
+`imagery/stac/` is the per-event lookup already produced here. The mosaic keys above are not what the map requests.
+
+The public Worker reads these prefixes instead. A missing object is HTTP 404. The Worker does not download the bytes.
+
+| Request | R2 key |
+| --- | --- |
+| `GET /tiles/sentinel/{z}/{x}/{y}` or `.../{y}.jpg` | `tiles/sentinel/{z}/{x}/{y}` or `tiles/sentinel/{z}/{x}/{y}.jpg` |
+| `GET /tiles/terrain/{z}/{x}/{y}` or `.../{y}.png` | `tiles/terrain/{z}/{x}/{y}` or `tiles/terrain/{z}/{x}/{y}.png` |
 
 ## Clustering
 

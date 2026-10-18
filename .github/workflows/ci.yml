@@ -1,0 +1,36 @@
+name: CI
+
+on:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+      - name: Frontend dist for the assets directory
+        run: |
+          mkdir -p web/dist
+          if [ ! -f web/dist/index.html ]; then
+            printf '%s\n' '<!doctype html><title>vn-wildfire</title>' > web/dist/index.html
+          fi
+      - name: Install
+        working-directory: pipeline
+        run: npm ci
+      - name: Typecheck
+        working-directory: pipeline
+        run: npm run typecheck
+      - name: Test
+        working-directory: pipeline
+        run: npm test
+      - name: Build
+        working-directory: pipeline
+        run: npx wrangler deploy --dry-run --outdir ../dist/worker

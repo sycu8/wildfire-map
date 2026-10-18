@@ -12,8 +12,8 @@ describe("worker surface", () => {
   it("answers /health and ignores an unknown cron", async () => {
     const health = await worker.fetch(new Request("https://pipeline.test/health"));
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true, service: "vn-wildfire-pipeline" });
-    const missing = await worker.fetch(new Request("https://pipeline.test/api/fires"));
+    expect(await health.json()).toEqual({ ok: true, service: "vn-wildfire" });
+    const missing = await worker.fetch(new Request("https://pipeline.test/no-such-page"));
     expect(missing.status).toBe(404);
     const ignored = await runScheduled("1 2 3 4 5", {} as Env);
     expect(ignored).toEqual({ ignored: true, cron: "1 2 3 4 5" });

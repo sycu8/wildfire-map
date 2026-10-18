@@ -40,3 +40,11 @@ Show each line for data that is actually on screen. Do not show the Open-Meteo l
 - Sentinel-2 scene or mosaic: `Contains modified Copernicus Sentinel data [year]`
 - Copernicus DEM GLO-30, when terrain tiles are shown: `Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The Copernicus DEM is provided without warranty of any kind, either express or implied, including fitness for a particular purpose. Neither the European Union nor ESA nor the data providers are liable for any use of the Copernicus DEM.`
 - Province boundaries: `© OpenStreetMap contributors` with links to `https://www.openstreetmap.org/copyright`, `https://opendatacommons.org/licenses/odbl/1-0/`, `https://chayrung.orangecloud.vn/data/provinces.geojson`, and `https://chayrung.orangecloud.vn/data/provinces_with_fires.geojson`
+
+## Public site
+
+The Worker on `chayrung.orangecloud.vn` does not add a data source. It serves the pipeline already described above.
+
+`GET /api/meta` returns the FIRMS acknowledgement and the province line `© OpenStreetMap contributors`, with the OpenStreetMap copyright URL, the ODbL URL, and the two boundary-file URLs, on every response. It also returns the WorldCover, Sentinel-2, Copernicus DEM, ECMWF IFS, and ERA5 lines from the list above. The Open-Meteo line is omitted while `OPEN_METEO_ENABLED` is false.
+
+`GET /data/provinces.geojson` and `GET /data/provinces_with_fires.geojson` serve the Derivative Databases. Satellite and terrain images, when they exist, are objects already stored under `tiles/sentinel/` and `tiles/terrain/` in the `vn-wildfire-assets` bucket. A missing object is a 404. This Worker does not download Sentinel-2 or Copernicus DEM.

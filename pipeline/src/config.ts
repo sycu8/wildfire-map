@@ -113,3 +113,28 @@ export const PIXEL_SIZE_M = {
   VIIRS: 375,
   MODIS: 1000,
 } as const;
+
+/** Inclusive date span allowed on /api/fires and /api/stats. */
+export const API_MAX_RANGE_DAYS = 366;
+
+export const API_DEFAULT_LIMIT = 5_000;
+
+export const API_MAX_LIMIT = 20_000;
+
+/** Provinces with at least one detection in this window are in_scope. */
+export const PROVINCE_SCOPE_YEARS = 5;
+
+/** Same sentence as docs/LICENSES.md. Do not shorten it. */
+export const FIRMS_ATTRIBUTION =
+  "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).";
+
+/** Same sentence as docs/LICENSES.md. */
+export const WORLDCOVER_ATTRIBUTION =
+  "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium";
+
+/** Same sentence as docs/LICENSES.md. The map adds the mosaic year when it knows it. */
+export const SENTINEL_ATTRIBUTION = "Contains modified Copernicus Sentinel data";
+
+/** Same sentence as docs/LICENSES.md. Shown when terrain tiles are served. */
+export const DEM_ATTRIBUTION =
+  "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved.";
