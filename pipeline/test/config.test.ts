@@ -46,7 +46,14 @@ describe("wrangler config", () => {
     expect(backfill).toContain("workflow_dispatch");
     expect(backfill).not.toContain("pull_request:");
     expect(backfill).toContain("github.ref == 'refs/heads/main'");
+    expect(backfill).toContain("contents: read");
+    expect(backfill).toContain("include_noaa:");
+    expect(backfill).toContain("type: boolean");
+    expect(backfill).toContain("default: false");
     expect(backfill).toContain("npm run backfill:remote -- --remote");
+    expect(backfill).toContain("npm run backfill:remote -- --remote --include-noaa");
+    expect(backfill).toContain("!inputs.include_noaa");
+    expect(backfill).toContain("inputs.include_noaa");
     const loader = readFixture("scripts/load-remote-backfill.ts");
     expect(loader).toContain('"d1"');
     expect(loader).toContain('"execute"');
@@ -56,6 +63,8 @@ describe("wrangler config", () => {
     expect(loader).toContain("REMOTE_BACKFILL_INGESTED_AT");
     expect(loader).toMatch(/ingestedAt:\s*REMOTE_BACKFILL_INGESTED_AT/);
     expect(loader).not.toMatch(/ingestedAt:\s*new Date\(/);
+    expect(loader).toContain('process.argv.includes("--include-noaa")');
+    expect(loader).toMatch(/includeNoaa,/);
     expect(deploy).toContain("vn-wildfire-remote");
     expect(backfill).toContain("vn-wildfire-remote");
     expect(readFileSync(join(repo, "docs/deploy.md"), "utf8")).toContain("vn-wildfire-pipeline");

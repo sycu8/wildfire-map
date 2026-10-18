@@ -71,6 +71,10 @@ if (names.length === 0) {
         derivative_database: true,
         produced_work:
           "A rendered map is a Produced Work under ODbL. This file is the Derivative Database and is offered at the public_fires_url.",
+        as_of: new Date().toISOString(),
+        counts: "snapshot",
+        counts_note:
+          "detection_count and event_count are a snapshot of the CSVs in --input. They are not a live query of D1.",
       },
       features: boundaries.features
         .filter((feature) => qualifying.has(String(feature.properties.code)))
