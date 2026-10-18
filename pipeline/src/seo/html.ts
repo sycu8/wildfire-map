@@ -1,6 +1,6 @@
 import type { Article } from "./articles.ts";
 import { DISCLAIMER, OG_IMAGE_URL, SITE_NAME, canonicalUrl, escapeHtml } from "./copy.ts";
-import { aboutGraph, articleGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
+import { aboutFaqs, aboutGraph, articleGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
 import { provincesByName, type ProvincePage } from "./provinces.ts";
 
 export interface SpaTags {
@@ -58,11 +58,11 @@ function disclaimer(): string {
   return `<p class="disclaimer"><strong>${escapeHtml(DISCLAIMER)}</strong></p>`;
 }
 
-function faqBlock(subjectVi: string, subjectEn: string): string {
-  const items = pageFaqs(subjectVi, subjectEn)
+function faqBlock(items: readonly { name: string; text: string }[]): string {
+  const rendered = items
     .map((faq) => `<section><h3>${escapeHtml(faq.name)}</h3><p>${escapeHtml(faq.text)}</p></section>`)
     .join("");
-  return `<section><h2>Câu hỏi thường gặp / Common questions</h2>${items}</section>`;
+  return `<section><h2>Câu hỏi thường gặp / Common questions</h2>${rendered}</section>`;
 }
 
 function crumbs(items: readonly { name: string; path: string }[]): string {
@@ -93,7 +93,7 @@ export function homeBody(): string {
     ${disclaimer()}
     <p>FireTrace là bản đồ điểm nhiệt vệ tinh tại Việt Nam. Dữ liệu lấy từ NASA FIRMS. FireTrace is a map of satellite hotspots in Vietnam. The data comes from NASA FIRMS.</p>
     <p>Tên 36 địa bàn theo Nghị quyết 202/2025/QH15, gồm Hoàng Sa và Trường Sa. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names of the 36 areas follow Resolution 202/2025/QH15, including Hoàng Sa and Trường Sa. Boundaries are OpenStreetMap under ODbL 1.0.</p>
-    ${faqBlock("Việt Nam", "Vietnam")}
+    ${faqBlock(pageFaqs("Việt Nam", "Vietnam"))}
     <section><h2>Tỉnh thành / Provinces</h2><ul class="seo-provinces">${links}</ul></section>
   `);
 }
@@ -110,7 +110,7 @@ export function aboutBody(): string {
     <h2>Nguồn / Sources</h2>
     <p>Điểm nhiệt: NASA FIRMS (MODIS, VIIRS). Giấy phép dữ liệu mở của NASA Earthdata. Hotspots: NASA FIRMS (MODIS, VIIRS), under the NASA Earthdata open-data licence. We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS).</p>
     <p>Ranh giới tỉnh là cơ sở dữ liệu phái sinh của OpenStreetMap, giấy phép ODbL 1.0. Province boundaries are a Derivative Database of OpenStreetMap under ODbL 1.0. Tên theo Nghị quyết 202/2025/QH15. Names follow Resolution 202/2025/QH15.</p>
-    ${faqBlock("FireTrace", "FireTrace")}
+    ${faqBlock(aboutFaqs())}
   `);
 }
 
@@ -136,7 +136,7 @@ export function provinceBody(page: ProvincePage): string {
     ${parent}
     <p>Tên theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under ODbL 1.0.</p>
     <p><a href="/">Mở bản đồ / Open the map</a></p>
-    ${faqBlock(page.fullNameVi, page.fullNameEn)}
+    ${faqBlock(pageFaqs(page.fullNameVi, page.fullNameEn))}
   `);
 }
 
@@ -164,7 +164,7 @@ export function articleBody(article: Article): string {
       <h2 lang="en">${escapeHtml(article.titleEn)}</h2>
       ${paragraphs(article.bodyEn)}
     </article>
-    ${faqBlock(article.titleVi, article.titleEn)}
+    ${faqBlock(pageFaqs(article.titleVi, article.titleEn))}
   `);
 }
 

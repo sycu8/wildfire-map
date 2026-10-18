@@ -200,7 +200,8 @@ describe("server-rendered pages", () => {
     expect(idOf(about, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/about#faq`);
     expect(idOf(haNoi, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/tinh/ha-noi#faq`);
     expect(home).toContain("Điểm nhiệt tại Việt Nam");
-    expect(about).toContain("Điểm nhiệt tại FireTrace");
+    expect(about).toContain("Điểm nhiệt trên FireTrace");
+    expect(about).not.toContain("tại FireTrace");
     expect(haNoi).toContain("Điểm nhiệt tại Thành phố Hà Nội");
     expect(home).not.toContain("Điểm nhiệt tại Thành phố Hà Nội");
   });
@@ -306,6 +307,9 @@ describe("server-rendered pages", () => {
     const index = await text("/index.html");
     expect(index.status).toBe(301);
     expect(index.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/`);
+    const oldHost = await handleRequest(new Request("https://chayrung.orangecloud.vn/index.html"), { ...emptyRead, assets });
+    expect(oldHost.status).toBe(301);
+    expect(oldHost.headers.get("Location")).toBe("https://chayrung.orangecloud.vn/");
   });
 
   it("rejects a dataset graph that omits the licence", () => {
