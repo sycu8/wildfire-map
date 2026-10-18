@@ -1,4 +1,11 @@
-import { API_DEFAULT_LIMIT, API_MAX_LIMIT, API_MAX_RANGE_DAYS, HEAT_CELLS, HEAT_DEFAULT_CELL } from "../config.ts";
+import {
+  API_DEFAULT_LIMIT,
+  API_MAX_LIMIT,
+  API_MAX_RANGE_DAYS,
+  API_MAX_STATS_RANGE_DAYS,
+  HEAT_CELLS,
+  HEAT_DEFAULT_CELL,
+} from "../config.ts";
 
 export interface BBoxQuery {
   minLon: number;
@@ -32,7 +39,7 @@ export function parseFireQuery(params: URLSearchParams): { ok: true; query: Fire
 }
 
 export function parseStatsQuery(params: URLSearchParams): { ok: true; window: DateWindow } | { ok: false; error: QueryError } {
-  return parseDateWindow(params);
+  return parseDateWindow(params, API_MAX_STATS_RANGE_DAYS);
 }
 
 export function parseHeatQuery(
@@ -56,6 +63,7 @@ export function parseCell(value: string | null): { ok: true; cell: number } | { 
 
 export function parseDateWindow(
   params: URLSearchParams,
+  maxDays = API_MAX_RANGE_DAYS,
 ): { ok: true; window: DateWindow } | { ok: false; error: QueryError } {
   const from = params.get("from");
   const to = params.get("to");
@@ -65,7 +73,7 @@ export function parseDateWindow(
   if (!isIsoDate(to)) return { ok: false, error: { error: "invalid_date", param: "to" } };
   const span = dateSpanDays(from, to);
   if (span < 0) return { ok: false, error: { error: "invalid_range", param: "from" } };
-  if (span > API_MAX_RANGE_DAYS) return { ok: false, error: { error: "invalid_range", param: "to" } };
+  if (span > maxDays) return { ok: false, error: { error: "invalid_range", param: "to" } };
   return { ok: true, window: { from, to } };
 }
 

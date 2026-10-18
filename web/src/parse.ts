@@ -262,10 +262,30 @@ function utcDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** Calendar days for the detection and stats queries. `to` is an inclusive UTC day. */
+/** Calendar days for the stats query. `to` is an inclusive UTC day. Five years starts in 2021. */
 export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: string } {
   if (preset === "5y") return { from: HISTORY_FROM, to: utcDay(now) };
   return { from: utcDay(now - presetSpan(preset)), to: utcDay(now) };
+}
+
+/**
+ * Window drawn on the map. Every preset except five years uses `rangeFor`.
+ * Five years never asks for the whole span: the scrubber picks one calendar year.
+ */
+export function mapWindow(preset: Preset, cursor = 1, now = Date.now()): { from: string; to: string } {
+  if (preset !== "5y") return rangeFor(preset, now);
+  const span = rangeMillis("5y", now);
+  const clamped = Math.min(1, Math.max(0, cursor));
+  const at = span.fromMs + (span.toMs - span.fromMs) * clamped;
+  const day = new Date(at).toISOString().slice(0, 10);
+  const year = day.slice(0, 4);
+  const today = utcDay(now);
+  let from = `${year}-01-01`;
+  if (from < HISTORY_FROM) from = HISTORY_FROM;
+  let to = `${year}-12-31`;
+  if (to > today) to = today;
+  if (to < from) to = from;
+  return { from, to };
 }
 
 /** Cursor window in milliseconds. `toMs` is now, so the last day is not clipped at midnight. */

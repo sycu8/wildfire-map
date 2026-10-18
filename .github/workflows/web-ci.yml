@@ -16,6 +16,9 @@ on:
       - main
       - fix/v1-web
 
+permissions:
+  contents: read
+
 jobs:
   web:
     runs-on: ubuntu-latest

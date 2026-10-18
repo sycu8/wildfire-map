@@ -1,4 +1,5 @@
 import type { BBoxQuery } from "../api/validate.ts";
+import { API_MAX_RANGE_DAYS } from "../config.ts";
 
 export interface FirePoint {
   lat: number;
@@ -152,6 +153,9 @@ export class D1FireRead implements FireRead {
   }
 
   async counts(start: string, end: string): Promise<ProvinceCount[]> {
+    const fromDay = start.slice(0, 10);
+    const endDay = end.slice(0, 10);
+    if (daySpan(fromDay, endDay) > API_MAX_RANGE_DAYS + 1) return this.countsFromDaily(fromDay, endDay);
     const response = await this.db
       .prepare(
         `SELECT province AS province_code,
@@ -164,12 +168,28 @@ export class D1FireRead implements FireRead {
       )
       .bind(start, end)
       .all<ProvinceCount>();
-    return (response.results ?? []).map((row) => ({
-      province_code: row.province_code,
-      count: Number(row.count),
-      frp_sum: Number(row.frp_sum),
-      frp_max: row.frp_max == null ? null : Number(row.frp_max),
-    }));
+    return mapCounts(response.results ?? []);
+  }
+
+  /**
+   * Province totals from per-event UTC days. `endDay` is exclusive.
+   * The day index keeps a five-year read off the detections table.
+   */
+  private async countsFromDaily(fromDay: string, endDay: string): Promise<ProvinceCount[]> {
+    const response = await this.db
+      .prepare(
+        `SELECT e.province AS province_code,
+                SUM(s.detection_count) AS count,
+                COALESCE(SUM(s.sum_frp), 0) AS frp_sum,
+                MAX(s.max_frp) AS frp_max
+         FROM event_daily_stats AS s INDEXED BY idx_event_daily_stats_day
+         JOIN fire_events AS e ON e.id = s.event_id
+         WHERE s.day >= ?1 AND s.day < ?2
+         GROUP BY e.province`,
+      )
+      .bind(fromDay, endDay)
+      .all<ProvinceCount>();
+    return mapCounts(response.results ?? []);
   }
 
   async lastUpdated(): Promise<string | null> {
@@ -251,6 +271,21 @@ export class D1FireRead implements FireRead {
 
 function roundCell(value: number): number {
   return Math.round(value * 1e6) / 1e6;
+}
+
+function daySpan(from: string, to: string): number {
+  const start = Date.parse(`${from}T00:00:00Z`);
+  const end = Date.parse(`${to}T00:00:00Z`);
+  return Math.round((end - start) / 86_400_000);
+}
+
+function mapCounts(rows: ProvinceCount[]): ProvinceCount[] {
+  return rows.map((row) => ({
+    province_code: row.province_code,
+    count: Number(row.count),
+    frp_sum: Number(row.frp_sum),
+    frp_max: row.frp_max == null ? null : Number(row.frp_max),
+  }));
 }
 
 function parseCoverage(

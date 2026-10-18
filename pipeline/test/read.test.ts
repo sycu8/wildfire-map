@@ -65,4 +65,40 @@ describe("D1 reads", () => {
       missing: [{ source: "VIIRS_NOAA21_NRT", date: "2026-01-01", day_range: 5 }],
     });
   });
+
+  it("sums a multi-year stats window from event_daily_stats using the day index", async () => {
+    const db = new DatabaseSync(":memory:");
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql", "0006_daily_stats_day.sql"]) {
+      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    }
+    db.exec(`INSERT INTO detections (
+      id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence, daynight, source, ingested_at, province
+    ) VALUES (
+      'raw', 'N', 'VIIRS', '2021-06-01T00:00:00Z', 16, 108, 0, 0, 99, 'n', 'D', 'VIIRS_SNPP_SP', '2021-06-01T00:00:00Z', '48'
+    )`);
+    db.exec(`INSERT INTO fire_events (
+      id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+      detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
+    ) VALUES
+      ('e1', '2021-06-01T00:00:00Z', '2024-01-01T00:00:00Z', 16, 108, 108, 16, 108, 16, 5, 6, 12, 1, '48', 1.5, 36, '2024-01-01T00:00:00Z'),
+      ('e2', '2022-02-02T00:00:00Z', '2022-02-02T00:00:00Z', 10, 106, 106, 10, 106, 10, 1, 1, 1, 1, NULL, 1.5, 36, '2022-02-02T00:00:00Z')`);
+    db.exec(`INSERT INTO event_daily_stats (event_id, day, detection_count, max_frp, sum_frp, est_area_ha) VALUES
+      ('e1', '2021-06-01', 2, 4, 5, 1),
+      ('e1', '2024-01-01', 3, 6, 7, 1),
+      ('e2', '2022-02-02', 1, 1, 1, 1)`);
+    const plan = db.prepare(
+      `EXPLAIN QUERY PLAN
+       SELECT e.province
+       FROM event_daily_stats AS s INDEXED BY idx_event_daily_stats_day
+       JOIN fire_events AS e ON e.id = s.event_id
+       WHERE s.day >= ? AND s.day < ?
+       GROUP BY e.province`,
+    ).all("2021-01-01", "2027-01-01") as { detail: string }[];
+    expect(plan.map((row) => row.detail).join("\n")).toContain("idx_event_daily_stats_day");
+    const counts = await new D1FireRead(asD1(db)).counts("2021-01-01T00:00:00Z", "2027-01-01T00:00:00Z");
+    expect(counts.sort((a, b) => String(a.province_code).localeCompare(String(b.province_code)))).toEqual([
+      { province_code: "48", count: 5, frp_sum: 12, frp_max: 6 },
+      { province_code: null, count: 1, frp_sum: 1, frp_max: 1 },
+    ]);
+  });
 });

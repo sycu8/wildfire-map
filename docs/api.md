@@ -101,7 +101,7 @@ The same geometries, without `in_scope`, are the public files below.
 
 ## `GET /api/stats`
 
-`from` and `to` follow `/api/detections`.
+`from` and `to` use the same date rules as `/api/detections`, except the inclusive span may be up to 2,200 days. A span of 366 days or less is counted from `detections`. A longer span is the sum of `event_daily_stats` (joined to `fire_events` for the province), so a five-year total does not scan every detection. `Cache-Control` stays `public, max-age=300`.
 
 ```json
 {

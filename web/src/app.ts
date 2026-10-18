@@ -1,4 +1,4 @@
-import { loadBundle, type Bundle } from "./api.ts";
+import { ApiError, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
 import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
@@ -15,6 +15,7 @@ import {
   isIsland,
   plainConfidence,
   plainSatellite,
+  mapWindow,
   rangeMillis,
   splitProvinces,
   type FirePoint,
@@ -333,7 +334,7 @@ export function start(root: HTMLElement): void {
   applyStatic();
   root.addEventListener("click", onClick);
   ui.cursor.addEventListener("input", () => {
-    if (bundle?.truncated) {
+    if (bundle?.truncated && preset !== "5y") {
       cursor = 1;
       ui.cursor.value = "100";
       return;
@@ -341,6 +342,7 @@ export function start(root: HTMLElement): void {
     cursor = Number(ui.cursor.value) / 100;
     render();
     pushMap();
+    queueYearWindow();
   });
   ui.playhead.addEventListener("input", () => {
     if (bundle?.truncated) {
@@ -459,25 +461,37 @@ export function start(root: HTMLElement): void {
     ui.status.dataset.state = "loading";
     ui.status.textContent = text("loading");
     try {
-      const next = await loadBundle(preset, isDemoMode());
+      const next = await loadBundle(preset, isDemoMode(), cursor);
       if (token !== request) return;
       bundle = next;
       ui.banner.hidden = !next.demo;
       ui.status.dataset.state = "";
       ui.status.textContent = "";
-      if (next.truncated) {
+      if (next.truncated && preset !== "5y") {
         cursor = 1;
         ui.cursor.value = "100";
       }
-    } catch {
+    } catch (error) {
       if (token !== request) return;
       bundle = null;
       ui.banner.hidden = true;
       ui.status.dataset.state = "error";
-      ui.status.textContent = text("error");
+      ui.status.textContent = text(error instanceof ApiError && error.status === 400 ? "errorRange" : "error");
     }
     render();
     pushMap();
+  }
+
+  let windowTimer = 0;
+
+  function queueYearWindow(): void {
+    if (preset !== "5y" || isDemoMode()) return;
+    window.clearTimeout(windowTimer);
+    windowTimer = window.setTimeout(() => {
+      const next = mapWindow(preset, cursor);
+      if (bundle && next.from === bundle.from && next.to === bundle.to) return;
+      void reload();
+    }, 250);
   }
 
   function cursorRange(): { fromMs: number; toMs: number } {
@@ -601,15 +615,20 @@ export function start(root: HTMLElement): void {
     ui.totalFrp.textContent = hasHeat(totalFrp) ? String(Math.round(totalFrp)) : "";
     ui.empty.textContent = text("empty");
     ui.empty.hidden = !(bundle && ui.status.dataset.state === "" && totalCount === 0);
-    const scrub = !bundle?.truncated;
+    const scrub = preset === "5y" || !bundle?.truncated;
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
     ui.play.disabled = !scrub;
-    ui.cursorNote.hidden = scrub;
-    ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
     ui.play.textContent = playing ? text("pause") : text("play");
     const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
     if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
+    if (preset === "5y" && bundle) {
+      ui.cursorNote.hidden = false;
+      ui.cursorNote.textContent = text("yearSlice").replaceAll("{year}", bundle.from.slice(0, 4));
+    } else {
+      ui.cursorNote.hidden = scrub;
+      ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
+    }
     if (drawingColumns) {
       ui.notice.hidden = false;
       ui.notice.textContent = text("showingColumns").replaceAll("{total}", String(fullCount));

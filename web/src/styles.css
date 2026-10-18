@@ -537,6 +537,30 @@ input[type="range"] {
   .pulse { animation: none; }
 }
 
+/* The map stylesheet also loads on Worker pages such as /about.
+   Keep that text scrolling instead of locked into the map shell. */
+body.seo-page,
+body.seo-page #app {
+  height: auto;
+  min-height: 100%;
+  overflow: visible;
+}
+
+body.seo-page h1 {
+  font-size: 2rem;
+  line-height: 1.2;
+  letter-spacing: normal;
+}
+
+body.seo-page .disclaimer {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  background: #fff7ed;
+  border-left: 4px solid #c2410c;
+  color: inherit;
+  font-size: inherit;
+}
+
 @media (max-width: 760px) {
   .demo-long { display: none; }
   .demo-short { display: inline; }
