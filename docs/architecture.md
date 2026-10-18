@@ -23,7 +23,7 @@ The static-assets binding is `WEB` because the R2 bucket already uses `ASSETS`. 
 | `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1`, for the NRT sources |
 | `0 18 * * *` | 18:00 UTC | FWI from ECMWF/ERA5 noon objects. Open-Meteo only when the flag is true |
 
-Each invocation writes one `pipeline_runs` row (`0004_pipeline_runs.sql`) when that table exists. `/api/meta` returns the latest row per source. The row does not contain the map key.
+Each invocation writes one `pipeline_runs` row (`0004_pipeline_runs.sql`) when that table exists. `/api/meta` returns the latest row per source, and `freshness`: the newest detection time, the stored detection date range, and the last successful FIRMS and FWI cron. The row does not contain the map key. The 2021–2025 load and the 2026 area catch-up are the manual backfill workflow, not this cron.
 
 ## Provinces and tiles
 

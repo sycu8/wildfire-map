@@ -88,12 +88,22 @@ Feature properties are the pipeline properties (`code`, `name_vi`, `name_en`, `f
     { "id": "nasa-firms", "name": "NASA FIRMS", "title": "NASA FIRMS (MODIS, VIIRS S-NPP, NOAA-20, NOAA-21)", "licence": "NASA Earthdata open data", "attribution": "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) ..." },
     { "id": "osm-provinces", "name": "Vietnam provincial boundaries", "title": "Vietnam provincial boundaries (34 units, Resolution 202/2025/QH15)", "licence": "ODbL-1.0", "attribution": "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/" }
   ],
+  "freshness": {
+    "latest_detection_utc": "2026-10-18T02:40:00Z",
+    "backfill": { "from": "2021-01-01", "to": "2026-10-18" },
+    "crons": [
+      { "job": "firms", "finished_at": "2026-10-18T03:00:00.000Z", "status": "ok" },
+      { "job": "fwi", "finished_at": "2026-10-17T18:05:00.000Z", "status": "ok" }
+    ]
+  },
   "attribution": ["..."],
   "province_scope": "A province is in_scope when it has at least one detection in the last 5 years."
 }
 ```
 
 `sources[].name` is the label the map prints. `attribution` repeats `sources[].attribution`. FIRMS and the province boundary source are always present. The Open-Meteo source is present only when `open_meteo_enabled` is true. `runs` is the latest `pipeline_runs` row per `source` and does not include `detail`.
+
+`freshness` is the data the map should use for "Cập nhật lúc …". `latest_detection_utc` is `MAX(detections.acq_datetime_utc)`, the newest fire time actually stored, not the time the row was ingested. `backfill.from` and `backfill.to` are the dates of the oldest and newest stored detections. Both are null, and `backfill` is null, when `detections` is empty, including before the remote backfill has been loaded. `crons` is the latest `pipeline_runs` row with status `ok` for each of `firms` and `fwi`. A skipped or failed cron is not in that list. `runs` can still show that latest attempt.
 
 ## Tiles
 

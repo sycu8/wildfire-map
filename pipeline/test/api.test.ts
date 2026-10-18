@@ -4,7 +4,7 @@ import { FIRE_COLUMNS } from "../src/api/handler.ts";
 import { handleRequest, type ResponseCache } from "../src/api/http.ts";
 import { parseBBox, parseFireQuery, parseLimit } from "../src/api/validate.ts";
 import { bundledProvinceIndex } from "../src/boundaries/bundled.ts";
-import type { FirePoint, FireRead, PipelineRunRow, ProvinceCount } from "../src/store/read.ts";
+import type { DataFreshness, FirePoint, FireRead, PipelineRunRow, ProvinceCount } from "../src/store/read.ts";
 
 class MemoryRead implements FireRead {
   constructor(private readonly points: FirePoint[]) {}
@@ -56,6 +56,14 @@ class MemoryRead implements FireRead {
 
   async lastRuns(): Promise<PipelineRunRow[]> {
     return this.runs;
+  }
+
+  async freshness(): Promise<DataFreshness> {
+    return {
+      latest_detection_utc: "2024-03-01T00:00:00Z",
+      backfill: { from: "2024-03-01", to: "2024-03-01" },
+      crons: [{ job: "firms", finished_at: "2026-10-18T00:05:00.000Z", status: "ok" }],
+    };
   }
 }
 
@@ -134,8 +142,18 @@ describe("read API", () => {
       open_meteo_enabled: boolean;
       attribution: string[];
       sources: { id: string; name: string; attribution: string }[];
+      freshness: {
+        latest_detection_utc: string | null;
+        backfill: { from: string; to: string } | null;
+        crons: { job: string; finished_at: string; status: string }[];
+      };
     };
     expect(meta.open_meteo_enabled).toBe(false);
+    expect(meta.freshness.latest_detection_utc).toBe("2024-03-01T00:00:00Z");
+    expect(meta.freshness.backfill).toEqual({ from: "2024-03-01", to: "2024-03-01" });
+    expect(meta.freshness.crons).toEqual([
+      { job: "firms", finished_at: "2026-10-18T00:05:00.000Z", status: "ok" },
+    ]);
     expect(meta.sources.map((source) => source.id)).not.toContain("open-meteo");
     const firms = meta.sources.find((source) => source.id === "nasa-firms");
     const provinces = meta.sources.find((source) => source.id === "osm-provinces");

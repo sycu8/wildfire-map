@@ -37,6 +37,10 @@ describe("D1 SQL", () => {
     const detections = db.prepare("SELECT COUNT(*) AS n FROM detections").get() as { n: number };
     const events = db.prepare("SELECT COUNT(*) AS n FROM fire_events").get() as { n: number };
     const members = db.prepare("SELECT COUNT(*) AS n FROM event_detections").get() as { n: number };
+    const detectionFile = files.find((item) => item.relativePath.includes("sql/detections"));
+    expect(detectionFile?.contents).toContain("INSERT OR IGNORE INTO detections");
+    expect(detectionFile?.contents).not.toContain("ON CONFLICT");
+    expect(files.some((item) => item.relativePath.startsWith("sql/events"))).toBe(true);
     expect(detections.n).toBe(7);
     expect(events.n).toBe(4);
     expect(members.n).toBe(7);

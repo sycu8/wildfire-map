@@ -43,18 +43,18 @@ const DETECTION_COLUMNS = [
   "ingested_at",
 ] as const;
 
-/** First insert wins. A later import fills province only when the stored value is still null. */
-const DETECTION_PROVINCE_CONFLICT =
-  "ON CONFLICT(id) DO UPDATE SET province = COALESCE(detections.province, excluded.province)";
-
+/**
+ * First insert wins. SQLite ignores a row that hits the primary key or
+ * UNIQUE (satellite, acq_datetime_utc, lat_e4, lon_e4). A re-run does not
+ * add a second row and does not overwrite province.
+ */
 export function detectionInsertSql(rows: readonly Detection[], ingestedAt: string): string[] {
   return insertBatches(
     "detections",
     DETECTION_COLUMNS,
     rows.map((row) => detectionValues(row, ingestedAt)),
-    "INSERT",
+    "INSERT OR IGNORE",
     SQL_ROWS_PER_STATEMENT,
-    DETECTION_PROVINCE_CONFLICT,
   );
 }
 
@@ -429,9 +429,8 @@ function rebatchDetections(rows: readonly Detection[], ingestedAt: string, rowsP
     "detections",
     DETECTION_COLUMNS,
     rows.map((row) => detectionValues(row, ingestedAt)),
-    "INSERT",
+    "INSERT OR IGNORE",
     rowsPer,
-    DETECTION_PROVINCE_CONFLICT,
   );
 }
 

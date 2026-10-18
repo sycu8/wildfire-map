@@ -102,7 +102,7 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
 async function metaResponse(deps: ApiDeps): Promise<Response> {
   const enabled = openMeteoEnabled(deps.openMeteo);
   const sources = dataSources(enabled);
-  const runs = await deps.api.lastRuns();
+  const [runs, freshness] = await Promise.all([deps.api.lastRuns(), deps.api.freshness()]);
   return json({
     service: "vn-wildfire",
     open_meteo_enabled: enabled,
@@ -113,6 +113,7 @@ async function metaResponse(deps: ApiDeps): Promise<Response> {
       finished_at: run.finished_at,
       status: run.status,
     })),
+    freshness,
     sources,
     attribution: sources.map((source) => source.attribution),
     province_scope: `A province is in_scope when it has at least one detection in the last ${PROVINCE_SCOPE_YEARS} years.`,

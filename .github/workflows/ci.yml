@@ -20,7 +20,7 @@ jobs:
         run: |
           mkdir -p web/dist
           if [ ! -f web/dist/index.html ]; then
-            printf '%s\n' '<!doctype html><title>vn-wildfire</title>' > web/dist/index.html
+            cp pipeline/public/coming-soon.html web/dist/index.html
           fi
       - name: Install
         working-directory: pipeline

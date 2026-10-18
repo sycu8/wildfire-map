@@ -9,6 +9,7 @@
     "typecheck": "wrangler types && tsc --noEmit",
     "test": "vitest run",
     "backfill": "tsx scripts/backfill.ts",
+    "backfill:remote": "tsx scripts/load-remote-backfill.ts",
     "build-provinces": "tsx scripts/build-provinces.ts",
     "provinces-with-fires": "tsx scripts/provinces-with-fires.ts",
     "fwi-history": "tsx scripts/fwi-history.ts",

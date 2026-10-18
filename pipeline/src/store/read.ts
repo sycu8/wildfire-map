@@ -24,6 +24,27 @@ export interface PipelineRunRow {
   detail?: string | null;
 }
 
+export interface CronSuccess {
+  job: string;
+  finished_at: string;
+  status: string;
+}
+
+export interface DataFreshness {
+  /** Newest detection time. This is the honest "Cập nhật lúc" value. */
+  latest_detection_utc: string | null;
+  /** First and last detection dates actually stored. Null when D1 has no rows. */
+  backfill: { from: string; to: string } | null;
+  /** Latest successful firms and fwi cron, one row per job. */
+  crons: CronSuccess[];
+}
+
+export const EMPTY_FRESHNESS: DataFreshness = {
+  latest_detection_utc: null,
+  backfill: null,
+  crons: [],
+};
+
 export interface FireRead {
   queryFires(args: {
     start: string;
@@ -35,6 +56,7 @@ export interface FireRead {
   lastUpdated(): Promise<string | null>;
   provincesSince(start: string): Promise<string[]>;
   lastRuns(): Promise<PipelineRunRow[]>;
+  freshness(): Promise<DataFreshness>;
 }
 
 interface FireSqlRow {
@@ -113,5 +135,30 @@ export class D1FireRead implements FireRead {
       )
       .all<PipelineRunRow>();
     return response.results ?? [];
+  }
+
+  async freshness(): Promise<DataFreshness> {
+    const span = await this.db
+      .prepare("SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM detections")
+      .all<{ start: string | null; latest: string | null }>();
+    const start = span.results?.[0]?.start ?? null;
+    const latest = span.results?.[0]?.latest ?? null;
+    const crons = await this.db
+      .prepare(
+        `SELECT job, finished_at, status FROM pipeline_runs
+         WHERE status = 'ok' AND job IN ('firms', 'fwi')
+           AND id IN (
+             SELECT MAX(id) FROM pipeline_runs
+             WHERE status = 'ok' AND job IN ('firms', 'fwi')
+             GROUP BY job
+           )
+         ORDER BY job`,
+      )
+      .all<CronSuccess>();
+    return {
+      latest_detection_utc: latest,
+      backfill: start && latest ? { from: start.slice(0, 10), to: latest.slice(0, 10) } : null,
+      crons: crons.results ?? [],
+    };
   }
 }

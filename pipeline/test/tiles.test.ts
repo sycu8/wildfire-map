@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handleRequest } from "../src/api/http.ts";
-import type { FireRead } from "../src/store/read.ts";
+import { EMPTY_FRESHNESS, type FireRead } from "../src/store/read.ts";
 import { TILE_HIT_CACHE, TILE_MISS_CACHE, type TileBucket, type StoredTile } from "../src/tiles/route.ts";
 
 const emptyRead: FireRead = {
@@ -18,6 +18,9 @@ const emptyRead: FireRead = {
   },
   async lastRuns() {
     return [];
+  },
+  async freshness() {
+    return EMPTY_FRESHNESS;
   },
 };
 

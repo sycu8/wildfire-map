@@ -5,7 +5,7 @@ import { runFirmsIncremental } from "./jobs/firms.ts";
 import { runFwiForecast } from "./jobs/fwi.ts";
 import { log } from "./log.ts";
 import { D1FireStore } from "./store/d1.ts";
-import { D1FireRead, type FireRead } from "./store/read.ts";
+import { D1FireRead, EMPTY_FRESHNESS, type FireRead } from "./store/read.ts";
 import { R2ObjectStore } from "./store/r2.ts";
 import { notePipelineRun } from "./store/runs.ts";
 
@@ -27,6 +27,9 @@ const emptyRead: FireRead = {
   },
   async lastRuns() {
     return [];
+  },
+  async freshness() {
+    return EMPTY_FRESHNESS;
   },
 };
 
