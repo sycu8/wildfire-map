@@ -10,7 +10,8 @@ Bilingual (Vietnamese / English) map of satellite heat detections for Vietnam.
 
 The production frontend is in [`web/`](web/). It reads same-origin data:
 
-- `GET /api/fires?from=&to=&bbox=&limit=` (`from` and `to` are `YYYY-MM-DD`)
+- `GET /api/detections?from=&to=&bbox=&limit=` (`from` and `to` are `YYYY-MM-DD`; the client asks for 5,000 rows)
+- `GET /api/heat?cell=0.25`
 - `GET /api/provinces`
 - `GET /api/stats?from=&to=`
 - `GET /api/meta`
