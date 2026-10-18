@@ -15,3 +15,5 @@ web/blob-report/
 .env
 .env.*
 !.env.example
+public/terrain/
+devtools/

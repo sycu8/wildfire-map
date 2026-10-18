@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cháy rừng Việt Nam — MapLibre + deck.gl</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body data-engine="maplibre">
+    <div id="map"></div>
+    <header class="topbar">
+      <div class="brand">
+        <span class="mark">CR</span>
+        <div>
+          <strong data-i18n="brand">CHÁY RỪNG</strong>
+          <em data-i18n="spike">Thử nghiệm engine</em>
+        </div>
+      </div>
+      <nav class="engines">
+        <a data-engine-link="cesium" href="/cesium.html">CesiumJS</a>
+        <a data-engine-link="maplibre" class="is-on" href="/maplibre.html">MapLibre + deck.gl</a>
+      </nav>
+      <div class="lang">
+        <button type="button" data-lang="vi">VI</button>
+        <button type="button" data-lang="en">EN</button>
+      </div>
+    </header>
+    <aside class="panel">
+      <h2 data-i18n="layers">Lớp dữ liệu</h2>
+      <p class="counts" id="counts"></p>
+      <div class="checks">
+        <label><span data-i18n="points">Điểm nóng</span><input id="layer-points" type="checkbox" checked /></label>
+        <label><span data-i18n="path">Đường lan</span><input id="layer-path" type="checkbox" checked /></label>
+        <label><span data-i18n="scar">Vết cháy</span><input id="layer-scar" type="checkbox" checked /></label>
+      </div>
+      <ul class="swatches">
+        <li><i class="real"></i><span data-i18n="real">VIIRS thật</span></li>
+        <li><i class="fake"></i><span data-i18n="synthetic">Điểm giả</span></li>
+      </ul>
+      <h2 data-i18n="dim">Chế độ nhìn</h2>
+      <div class="seg">
+        <button type="button" id="to3d" class="is-on" data-i18n="to3d">Địa hình 3D</button>
+        <button type="button" id="to2d" data-i18n="to2d">Làm phẳng 2D</button>
+      </div>
+      <button type="button" id="fly" class="primary" data-i18n="fly">Bay tới vết cháy</button>
+      <label class="field">
+        <span data-i18n="load">Số điểm</span>
+        <select id="count">
+          <option value="real">VIIRS</option>
+          <option value="5000" selected>5.000</option>
+          <option value="50000">50.000</option>
+        </select>
+      </label>
+      <p class="note" id="note"></p>
+      <p class="disclaimer" data-i18n="disclaimer"></p>
+    </aside>
+    <section class="timeline">
+      <button type="button" id="play" class="play" data-i18n="play">Phát</button>
+      <div class="scrub-wrap">
+        <input id="scrub" type="range" min="0" max="1000" value="1000" />
+        <span id="when"></span>
+      </div>
+      <div class="charts">
+        <figure class="chart"><figcaption id="label-count"></figcaption><canvas id="chart-count"></canvas></figure>
+        <figure class="chart"><figcaption id="label-frp"></figcaption><canvas id="chart-frp"></canvas></figure>
+        <figure class="chart"><figcaption id="label-elev"></figcaption><canvas id="chart-elev"></canvas></figure>
+      </div>
+    </section>
+    <div id="credit"></div>
+    <script type="module" src="/src/maplibre/main.js"></script>
+  </body>
+</html>

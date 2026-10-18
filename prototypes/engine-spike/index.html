@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="vi">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Cháy rừng Việt Nam — thử nghiệm engine</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+  </head>
+  <body>
+    <main class="hub">
+      <div class="hub-inner">
+        <div class="lang">
+          <button type="button" data-lang="vi">VI</button>
+          <button type="button" data-lang="en">EN</button>
+        </div>
+        <h1 data-i18n="hubTitle">Bản đồ cháy rừng Việt Nam</h1>
+        <p class="lede" data-i18n="hubLede"></p>
+        <div class="cards">
+          <article class="card">
+            <h2>CesiumJS</h2>
+            <p data-i18n="cesiumBlurb"></p>
+            <a class="primary" href="/cesium.html" data-i18n="open">Mở prototype</a>
+          </article>
+          <article class="card">
+            <h2>MapLibre GL + deck.gl</h2>
+            <p data-i18n="maplibreBlurb"></p>
+            <a class="primary" href="/maplibre.html" data-i18n="open">Mở prototype</a>
+          </article>
+        </div>
+        <section class="rec">
+          <h2 data-i18n="recommend">Đề xuất</h2>
+          <p id="recommendation">MapLibre GL + deck.gl. Lý do và số đo nằm trong SPIKE.md.</p>
+          <table>
+            <thead>
+              <tr><th></th><th>CesiumJS</th><th>MapLibre + deck.gl</th></tr>
+            </thead>
+            <tbody id="bench-rows">
+              <tr><td colspan="3">Chưa có số đo. Chạy npm run bench sau khi build.</td></tr>
+            </tbody>
+          </table>
+        </section>
+        <p class="disclaimer" data-i18n="disclaimer"></p>
+        <p class="footer-note" data-i18n="ncNote"></p>
+        <p class="footer-note" data-i18n="seeSpike"></p>
+      </div>
+    </main>
+    <script type="module" src="/src/hub.js"></script>
+  </body>
+</html>
