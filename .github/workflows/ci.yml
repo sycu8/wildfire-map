@@ -2,6 +2,10 @@ name: CI
 
 on:
   pull_request:
+    types: [opened, synchronize, reopened, edited]
+    branches:
+      - main
+      - fix/v1-backend
 
 permissions:
   contents: read
