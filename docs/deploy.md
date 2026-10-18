@@ -22,7 +22,7 @@ Secrets already on the GitHub repository: `CLOUDFLARE_API_TOKEN`, `FIRMS_MAP_KEY
 
 The Worker was renamed from `vn-wildfire-pipeline` to `vn-wildfire`. If a Worker named `vn-wildfire-pipeline` still exists in this account, remove its cron triggers so it does not keep pulling beside this one. This change does not delete that Worker.
 
-Deploy and the remote backfill share the concurrency group `vn-wildfire-remote`, so a migration and a backfill cannot overlap. Tracing is off on this Worker (`observability.traces.enabled` is false) because FIRMS puts the map key in the request path and Workers traces record that URL. Logs stay on. The pipeline logger redacts a FIRMS key path segment before it writes a line.
+Deploy uses the concurrency group `vn-wildfire-remote`. The remote backfill uses group `backfill` with `cancel-in-progress: false`, so a second backfill waits and does not cancel the one already running. Tracing is off on this Worker (`observability.traces.enabled` is false) because FIRMS puts the map key in the request path and Workers traces record that URL. Logs stay on. The pipeline logger redacts a FIRMS key path segment before it writes a line.
 
 D1 database id: `347ebc72-fd60-4ae8-b782-5ba604f5d4d3` (`vn_wildfire`). R2 binding `ASSETS` is the existing bucket `vn-wildfire-assets`. The route is exactly:
 
@@ -36,7 +36,7 @@ Pull-request CI (`.github/workflows/ci.yml`) typechecks, runs tests, and bundles
 
 ## Remote backfill
 
-`.github/workflows/backfill.yml` is `workflow_dispatch` only. The job runs when the ref is `refs/heads/main`. A dispatch from a pull-request branch does nothing. Tech Assistant runs it on `main` after this Worker is merged. It does not run on pull requests or on `cursor/**`.
+`.github/workflows/backfill.yml` runs on a push to `main` that changes this workflow or a backfill script (`pipeline/scripts/backfill.ts`, `pipeline/scripts/load-remote-backfill.ts`, `pipeline/src/backfill.ts`, `pipeline/src/backfill/**`), and on `workflow_dispatch`. The job runs when the ref is `refs/heads/main`. A push always loads with `include_noaa` false. A manual run can set that input. A dispatch from a pull-request branch does nothing. It does not run on pull requests.
 
 From `pipeline/` the job:
 

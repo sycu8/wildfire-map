@@ -1,8 +1,18 @@
 name: Backfill
 
-# Manual load of the 2021–2025 country CSVs and the 2026 area catch-up into
-# remote D1. Not a pull request and not a push. Run it on main after merge.
+# Load the 2021–2025 country CSVs and the 2026 area catch-up into remote D1.
+# A push to main runs once when this file or a backfill script changes.
+# Not a pull request. A manual run can still set include_noaa.
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/backfill.yml
+      - pipeline/scripts/backfill.ts
+      - pipeline/scripts/load-remote-backfill.ts
+      - pipeline/src/backfill.ts
+      - pipeline/src/backfill/**
   workflow_dispatch:
     inputs:
       include_noaa:
@@ -13,9 +23,9 @@ on:
 permissions:
   contents: read
 
-# Same group as deploy.yml so a backfill cannot overlap a migration.
+# One backfill at a time. A second start waits; it does not cancel the first.
 concurrency:
-  group: vn-wildfire-remote
+  group: backfill
   cancel-in-progress: false
 
 jobs:
@@ -46,8 +56,8 @@ jobs:
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply vn_wildfire --remote
       - name: Load backfill into remote D1
-        if: ${{ !inputs.include_noaa }}
+        if: ${{ github.event_name == 'push' || !inputs.include_noaa }}
         run: npm run backfill:remote -- --remote
       - name: Load backfill into remote D1 with NOAA
-        if: ${{ inputs.include_noaa }}
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_noaa }}
         run: npm run backfill:remote -- --remote --include-noaa
