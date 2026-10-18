@@ -4,7 +4,7 @@ Offline backfill and a Cloudflare Worker cron that load NASA FIRMS active-fire d
 
 The Cloudflare account for this project is Enterprise. This pipeline does not create databases, buckets, or Worker versions.
 
-The public Worker is `vn-wildfire` on `chayrung.orangecloud.vn`. It serves the JSON API, `web/dist`, and R2 map tiles. Province geometry is the file this pipeline already commits (`boundaries/vietnam_provinces_34.geojson`). FIRMS history stays the country-CSV backfill below. There is no second boundary file and no second backfill. API, deploy, and tile details: [`docs/api.md`](../docs/api.md), [`docs/deploy.md`](../docs/deploy.md).
+The public Worker is `vn-wildfire` on `https://firetrace.orangecloud.vn`. It serves the JSON API, `web/dist`, and R2 map tiles. Province geometry is the file this pipeline already commits (`boundaries/vietnam_provinces_34.geojson`). FIRMS history stays the country-CSV backfill below. There is no second boundary file and no second backfill. API, deploy, and tile details: [`docs/api.md`](../docs/api.md), [`docs/deploy.md`](../docs/deploy.md).
 
 ## Data shapes
 

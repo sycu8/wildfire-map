@@ -23,8 +23,8 @@ GADM is not used. geoBoundaries gbOpen Vietnam ADM1 is the 2008 64-unit layer (`
 
 `pipeline/boundaries/vietnam_provinces_34.geojson` and the filtered `provinces_with_fires.geojson` are Derivative Databases of OpenStreetMap under the Open Database License 1.0. This GitHub repository is private, so keeping the files here is not a public offer. Cuong approved publishing both files on the site. They are served at:
 
-- https://chayrung.orangecloud.vn/data/provinces.geojson
-- https://chayrung.orangecloud.vn/data/provinces_with_fires.geojson
+- https://firetrace.orangecloud.vn/data/provinces.geojson
+- https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson
 
 Those URLs are the ODbL §4.6 offer of the Derivative Database, free of charge, in machine-readable form. Each file carries an ODbL licence and attribution block. Share-alike does not pull the Worker, the FIRMS tables, the FWI grids, or the WorldCover samples into ODbL, as long as those stay separate databases. A rendered map is a Produced Work and can use another licence; the boundary files stay under ODbL and remain available at the URLs above. The build script (`pipeline/scripts/build-provinces.ts`) is the method that produced them.
 
@@ -39,11 +39,11 @@ Show each line for data that is actually on screen. Open-Meteo is disabled and i
 - ESA WorldCover: `© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium`
 - Sentinel-2 scene or mosaic: `Contains modified Copernicus Sentinel data [year]`
 - Copernicus DEM GLO-30, when terrain tiles are shown: `Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The Copernicus DEM is provided without warranty of any kind, either express or implied, including fitness for a particular purpose. Neither the European Union nor ESA nor the data providers are liable for any use of the Copernicus DEM.`
-- Province boundaries: `© OpenStreetMap contributors` with links to `https://www.openstreetmap.org/copyright`, `https://opendatacommons.org/licenses/odbl/1-0/`, `https://chayrung.orangecloud.vn/data/provinces.geojson`, and `https://chayrung.orangecloud.vn/data/provinces_with_fires.geojson`
+- Province boundaries: `© OpenStreetMap contributors` with links to `https://www.openstreetmap.org/copyright`, `https://opendatacommons.org/licenses/odbl/1-0/`, `https://firetrace.orangecloud.vn/data/provinces.geojson`, and `https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson`
 
 ## Public site
 
-The Worker on `chayrung.orangecloud.vn` does not add a data source. It serves the pipeline already described above.
+The Worker on `https://firetrace.orangecloud.vn` does not add a data source. It serves the pipeline already described above.
 
 `GET /api/meta` returns the FIRMS acknowledgement and the province line `© OpenStreetMap contributors`, with the OpenStreetMap copyright URL, the ODbL URL, and the two boundary-file URLs, on every response. It also returns the WorldCover, Sentinel-2, Copernicus DEM, ECMWF IFS, and ERA5 lines from the list above. Open-Meteo is disabled and is not a production source, so that line is not returned.
 

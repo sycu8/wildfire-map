@@ -18,9 +18,12 @@ describe("wrangler config", () => {
     expect(text).toContain('"custom_domain": true');
     expect(text).toContain('"directory": "../web/dist"');
     expect(text).toContain('"binding": "WEB"');
-    expect(text).toContain('"/api"');
-    expect(text).toContain('"/data", "/data/*"');
-    expect(text).toContain('"/tiles/*"');
+    expect(text).toContain('"/*"');
+    expect(text).toContain('"!/assets/*"');
+    expect(text).toContain('"!/licenses/*"');
+    expect(text).toContain("/robots.txt");
+    expect(text).toContain("/sitemap.xml");
+    expect(text).toContain("/llms.txt");
     expect(text).toContain('"traces"');
     expect(text).toMatch(/"traces"\s*:\s*\{\s*"enabled"\s*:\s*false/);
     expect(text).toContain('"binding": "ASSETS"');

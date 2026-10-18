@@ -1,6 +1,6 @@
 # Architecture
 
-One Cloudflare Worker, `vn-wildfire`, built from `pipeline/`. Account `4c15704ef706b9c8954cd6f9feb678d8` (Cloudspace). The hostname `chayrung.orangecloud.vn` is a Worker custom domain on the zone `orangecloud.vn`. The site is public: there is no Cloudflare Access application.
+One Cloudflare Worker, `vn-wildfire`, built from `pipeline/`. Account `4c15704ef706b9c8954cd6f9feb678d8` (Cloudspace). The canonical hostname is `https://firetrace.orangecloud.vn`. The site is public: there is no Cloudflare Access application. The Worker route in `wrangler.jsonc` is left as published; this repo does not change the zone or the custom domain.
 
 This Worker sits on the data-pipeline branch. It does not replace that pipeline's province file, FIRMS backfill, or ECMWF/ERA5 FWI path.
 
@@ -12,7 +12,7 @@ This Worker sits on the data-pipeline branch. It does not replace that pipeline'
 | `ASSETS` | R2 | bucket `vn-wildfire-assets` (already created) |
 | `WEB` | Workers static assets | directory `web/dist` |
 
-The static-assets binding is `WEB` because the R2 bucket already uses `ASSETS`. `not_found_handling` is `single-page-application`. Requests to `/api/*`, `/health`, and `/tiles/*` run the Worker first. Every other path is a static file, or `index.html` when no file matches.
+The static-assets binding is `WEB` because the R2 bucket already uses `ASSETS`. `not_found_handling` stays `single-page-application` for hashed files under `/assets/*`. `run_worker_first` is `/*`, with `!/assets/*` and `!/licenses/*` left on the asset server. That sends `/api`, `/health`, `/tiles/*`, `/data`, `/`, `/about`, `/tinh/*`, `/bai-viet/*`, `/robots.txt`, `/sitemap.xml`, and `/llms.txt` to the Worker first. The Worker writes the HTML for `/`, `/tinh/{slug}`, and `/bai-viet/{slug}`. An unknown page is HTML with status 404, not `index.html` with status 200.
 
 `FIRMS_MAP_KEY` is a Worker secret. It is not in `wrangler.jsonc`. `OPEN_METEO_ENABLED` is `"false"`. The 18:00 UTC cron steps FWI from noon grids already in R2. It calls Open-Meteo only when that flag is true.
 
