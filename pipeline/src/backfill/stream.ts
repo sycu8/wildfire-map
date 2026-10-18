@@ -20,6 +20,7 @@ import {
   membershipInsertSql,
   utf8Size,
 } from "../export/sql.ts";
+import { isAreaSearchFallback } from "../firms/catchup.ts";
 import { sourceFromFilename } from "../firms/catalog.ts";
 import { firmsHeader, parseFirmsDataLine } from "../firms/parse.ts";
 import type { Detection, FireEvent } from "../types.ts";
@@ -143,7 +144,8 @@ export function streamBackfill(options: {
       summary.skippedFiles.push(file.name);
       continue;
     }
-    const counts = { kept: 0, droppedNonVegetation: 0, duplicates: 0, rejected: 0 };
+    const counts = { kept: 0, droppedNonVegetation: 0, droppedOutsideVietnam: 0, duplicates: 0, rejected: 0 };
+    const clip = Boolean(options.provinces) && isAreaSearchFallback(file.name);
     db.exec("BEGIN");
     let lineNumber = 0;
     let header: ReturnType<typeof firmsHeader> = null;
@@ -170,6 +172,11 @@ export function streamBackfill(options: {
         return;
       }
       if (options.provinces) detection.province = provinceCodeAt(options.provinces, detection.lon, detection.lat);
+      // Country CSVs are already Vietnam. The 404 area fallback is a bbox, so clip it.
+      if (clip && detection.province == null) {
+        counts.droppedOutsideVietnam++;
+        return;
+      }
       insert.run(
         detection.id,
         detection.satellite,
@@ -209,6 +216,7 @@ export function streamBackfill(options: {
       source,
       kept: counts.kept,
       droppedNonVegetation: counts.droppedNonVegetation,
+      droppedOutsideVietnam: counts.droppedOutsideVietnam,
       duplicates: counts.duplicates,
       rejected: counts.rejected,
     });
@@ -234,7 +242,12 @@ export function streamBackfill(options: {
     const events = batch.map((item) => item.event);
     for (const statement of eventInsertSql(events, options.ingestedAt, "fire_events_load")) eventWriter.push(statement);
     for (const statement of membershipInsertSql(events, "event_detections_load")) memberWriter.push(statement);
-    const daily = batch.flatMap((item) => dailyStats(item.event, item.members));
+    const daily = batch.flatMap((item) =>
+      dailyStats(
+        item.event,
+        options.provinces ? item.members.filter((member) => member.province != null) : item.members,
+      ),
+    );
     for (const statement of dailyInsertSql(daily, "event_daily_stats_load")) dailyWriter.push(statement);
     batch = [];
     note(true);

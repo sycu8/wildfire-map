@@ -1,0 +1,121 @@
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+import { displacedDailyStatsSql, rebuildBatches, rebuildDailyStatsSql } from "../src/export/vietnam-stats.ts";
+import { fixturePath } from "./helpers.ts";
+
+function openDb(): DatabaseSync {
+  const db = new DatabaseSync(":memory:");
+  db.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
+  db.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
+  return db;
+}
+
+function event(db: DatabaseSync, id: string, province: string | null, updatedAt: string): void {
+  db.prepare(
+    `INSERT INTO fire_events (
+      id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+      detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
+    ) VALUES (?, '2026-10-16T00:00:00Z', '2026-10-18T00:00:00Z', 16, 108, 102, 8, 114, 21, 1, 1, 1, 1, ?, 1.5, 36, ?)`,
+  ).run(id, province, updatedAt);
+}
+
+function detection(
+  db: DatabaseSync,
+  id: string,
+  when: string,
+  frp: number,
+  province: string | null,
+  lat = 16,
+  lon = 108,
+): void {
+  db.prepare(
+    `INSERT INTO detections (
+      id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4,
+      frp, confidence, daynight, source, ingested_at, province
+    ) VALUES (?, 'N', 'VIIRS', ?, ?, ?, 0, 0, ?, 'n', 'D', 'VIIRS_SNPP_NRT', '2026-10-16T00:00:00Z', ?)`,
+  ).run(id, when, lat, lon, frp, province);
+}
+
+function stats(db: DatabaseSync): { event_id: string; day: string; detection_count: number; sum_frp: number }[] {
+  return db
+    .prepare("SELECT event_id, day, detection_count, sum_frp FROM event_daily_stats ORDER BY day, event_id")
+    .all() as { event_id: string; day: string; detection_count: number; sum_frp: number }[];
+}
+
+describe("Vietnam daily-stats rebuild", () => {
+  it("counts each Vietnam detection once, drops a null province, and is idempotent", () => {
+    const db = openDb();
+    event(db, "backfill", "48", "2021-01-01T00:00:00.000Z");
+    event(db, "cron", "48", "2026-10-18T03:00:00.000Z");
+    event(db, "island", "hoang-sa", "2026-10-18T03:00:00.000Z");
+    event(db, "foreign", null, "2026-10-18T03:00:00.000Z");
+    event(db, "old", "01", "2024-01-01T00:00:00.000Z");
+    detection(db, "moved", "2026-10-16T12:00:00Z", 4, "48");
+    detection(db, "both", "2026-10-17T12:00:00Z", 7, "48");
+    detection(db, "island-row", "2026-10-18T12:00:00Z", 3, "hoang-sa", 16.83, 112.34);
+    detection(db, "outside", "2026-10-16T08:00:00Z", 40, null, 17.97, 102.63);
+    const member = db.prepare("INSERT INTO event_detections (event_id, detection_id) VALUES (?, ?)");
+    member.run("backfill", "moved");
+    member.run("backfill", "both");
+    member.run("cron", "both");
+    member.run("island", "island-row");
+    member.run("foreign", "outside");
+    db.exec(`INSERT INTO event_daily_stats (event_id, day, detection_count, max_frp, sum_frp, est_area_ha) VALUES
+      ('cron', '2026-10-16', 1, 4, 4, 1),
+      ('backfill', '2026-10-16', 1, 4, 4, 1),
+      ('cron', '2026-10-17', 1, 7, 7, 1),
+      ('backfill', '2026-10-17', 1, 7, 7, 1),
+      ('island', '2026-10-18', 1, 3, 3, 1),
+      ('foreign', '2026-10-16', 9, 40, 40, 1),
+      ('old', '2021-06-01', 2, 1, 2, 1)`);
+
+    const sql = rebuildDailyStatsSql("2026-10-01", "2026-11-01");
+    expect(sql).not.toContain("DELETE FROM detections");
+    expect(sql).not.toContain("DELETE FROM fire_events");
+    db.exec(sql);
+    const once = stats(db);
+    expect(once).toEqual([
+      { event_id: "old", day: "2021-06-01", detection_count: 2, sum_frp: 2 },
+      { event_id: "backfill", day: "2026-10-16", detection_count: 1, sum_frp: 4 },
+      { event_id: "cron", day: "2026-10-17", detection_count: 1, sum_frp: 7 },
+      { event_id: "island", day: "2026-10-18", detection_count: 1, sum_frp: 3 },
+    ]);
+    const counted = db.prepare("SELECT SUM(detection_count) AS n FROM event_daily_stats WHERE day >= '2026-10-16' AND day <= '2026-10-18'").get() as {
+      n: number;
+    };
+    expect(counted.n).toBe(3);
+    db.exec(sql);
+    expect(stats(db)).toEqual(once);
+    expect(rebuildBatches("2021-01-01", "2021-02-15", 31).map((batch) => [batch.from, batch.to])).toEqual([
+      ["2021-01-01", "2021-02-01"],
+      ["2021-02-01", "2021-02-15"],
+    ]);
+  });
+
+  it("rewrites a cron event that still holds some of the detections the backfill took", () => {
+    const db = openDb();
+    event(db, "cron", "48", "2026-10-18T03:00:00.000Z");
+    event(db, "backfill", "48", "2021-01-01T00:00:00.000Z");
+    detection(db, "kept", "2026-10-16T01:00:00Z", 2, "48");
+    detection(db, "moved", "2026-10-16T02:00:00Z", 5, "48", 16.01, 108.01);
+    db.exec(`INSERT INTO event_detections (event_id, detection_id) VALUES
+      ('cron', 'kept'),
+      ('backfill', 'moved')`);
+    db.exec(`INSERT INTO event_daily_stats (event_id, day, detection_count, max_frp, sum_frp, est_area_ha) VALUES
+      ('cron', '2026-10-16', 2, 5, 7, 1),
+      ('backfill', '2026-10-16', 1, 5, 5, 1)`);
+    db.exec(`CREATE TABLE event_detections_displaced (event_id TEXT PRIMARY KEY);
+      INSERT INTO event_detections_displaced (event_id) VALUES ('cron');`);
+    db.exec(displacedDailyStatsSql());
+    expect(stats(db)).toEqual([
+      { event_id: "backfill", day: "2026-10-16", detection_count: 1, sum_frp: 5 },
+      { event_id: "cron", day: "2026-10-16", detection_count: 1, sum_frp: 2 },
+    ]);
+    db.exec(displacedDailyStatsSql());
+    expect(stats(db)).toEqual([
+      { event_id: "backfill", day: "2026-10-16", detection_count: 1, sum_frp: 5 },
+      { event_id: "cron", day: "2026-10-16", detection_count: 1, sum_frp: 2 },
+    ]);
+  });
+});

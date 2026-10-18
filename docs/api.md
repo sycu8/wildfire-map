@@ -103,6 +103,8 @@ The same geometries, without `in_scope`, are the public files below.
 
 `from` and `to` use the same date rules as `/api/detections`, except the inclusive span may be up to 2,200 days. A span of 366 days or less is counted from `detections`. A longer span is the sum of `event_daily_stats` (joined to `fire_events` for the province), so a five-year total does not scan every detection. `Cache-Control` stays `public, max-age=300`.
 
+A detection with `province` null is outside Vietnam and is omitted from `/api/detections`, `/api/heat`, and these totals (one year, five years, and any other window). Hoàng Sa (`hoang-sa`) and Trường Sa (`truong-sa`) have province codes and are included. The rows stay in D1. The predicate is `province IS NOT NULL`.
+
 ```json
 {
   "from": "2024-01-01",

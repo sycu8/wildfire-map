@@ -91,6 +91,13 @@ interface FireSqlRow {
   province_code: string | null;
 }
 
+/**
+ * Public map and totals. A null province is outside every Vietnam polygon
+ * (Laos, Cambodia, Thailand, open sea). Hoàng Sa and Trường Sa have codes
+ * and stay. Rows are not deleted. A later filter_reason can narrow this.
+ */
+const IN_VIETNAM = "province IS NOT NULL";
+
 export class D1FireRead implements FireRead {
   constructor(private readonly db: D1Database) {}
 
@@ -98,7 +105,7 @@ export class D1FireRead implements FireRead {
     const binds: (string | number)[] = [args.start, args.end];
     let sql = `SELECT lat, lon, frp, confidence, satellite, acq_datetime_utc, province AS province_code
       FROM detections
-      WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2`;
+      WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${IN_VIETNAM}`;
     if (args.bbox) {
       sql += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
       binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
@@ -112,7 +119,7 @@ export class D1FireRead implements FireRead {
   async countFires(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<number> {
     const binds: (string | number)[] = [args.start, args.end];
     let sql = `SELECT COUNT(*) AS total FROM detections
-      WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2`;
+      WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${IN_VIETNAM}`;
     if (args.bbox) {
       sql += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
       binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
@@ -130,7 +137,7 @@ export class D1FireRead implements FireRead {
         COALESCE(SUM(frp), 0) AS frp_sum,
         MAX(frp) AS frp_max
       FROM detections
-      WHERE acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3`;
+      WHERE acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3 AND ${IN_VIETNAM}`;
     if (args.bbox) {
       sql += " AND lon >= ?4 AND lat >= ?5 AND lon <= ?6 AND lat <= ?7";
       binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
@@ -163,7 +170,7 @@ export class D1FireRead implements FireRead {
                 COALESCE(SUM(frp), 0) AS frp_sum,
                 MAX(frp) AS frp_max
          FROM detections
-         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2
+         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${IN_VIETNAM}
          GROUP BY province`,
       )
       .bind(start, end)
@@ -184,7 +191,7 @@ export class D1FireRead implements FireRead {
                 MAX(s.max_frp) AS frp_max
          FROM event_daily_stats AS s INDEXED BY idx_event_daily_stats_day
          JOIN fire_events AS e ON e.id = s.event_id
-         WHERE s.day >= ?1 AND s.day < ?2
+         WHERE s.day >= ?1 AND s.day < ?2 AND e.province IS NOT NULL
          GROUP BY e.province`,
       )
       .bind(fromDay, endDay)

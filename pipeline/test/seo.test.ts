@@ -205,7 +205,6 @@ describe("server-rendered pages", () => {
     expect(haNoi).toContain("Ha Noi City");
     expect(haNoi).toContain("Nghị quyết 202/2025/QH15");
     const home = await (await text("/")).text();
-    const about = await (await text("/about")).text();
     const idOf = (html: string, type: string) => {
       const graph = graphs(html) as { "@type"?: string; "@id"?: string }[];
       return graph.find((node) => node["@type"] === type)?.["@id"];
