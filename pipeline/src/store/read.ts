@@ -260,6 +260,20 @@ export class D1FireRead implements FireRead {
   }
 
   async provincesSince(start: string): Promise<string[]> {
+    const cols = await this.columns();
+    if (cols.has("filter_reason")) {
+      const province = cols.has("province") ? " AND province IS NOT NULL" : "";
+      const response = await this.db
+        .prepare(
+          `SELECT DISTINCT province_code FROM (${indexedPublicReadSql(
+            "province AS province_code",
+            `acq_datetime_utc >= ?1${province}`,
+          )})`,
+        )
+        .bind(start)
+        .all<{ province_code: string }>();
+      return (response.results ?? []).map((row) => row.province_code);
+    }
     const clause = await this.publicClause("detections");
     const response = await this.db
       .prepare(
@@ -286,11 +300,15 @@ export class D1FireRead implements FireRead {
   }
 
   async freshness(): Promise<DataFreshness> {
-    const clause = await this.publicClause("detections");
+    const cols = await this.columns();
+    const spanSql = cols.has("filter_reason")
+      ? `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM (${indexedPublicReadSql(
+          "acq_datetime_utc",
+          cols.has("province") ? "province IS NOT NULL" : "1=1",
+        )})`
+      : `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM detections WHERE ${await this.publicClause("detections")}`;
     const span = await this.db
-      .prepare(
-        `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM detections WHERE ${clause}`,
-      )
+      .prepare(spanSql)
       .all<{ start: string | null; latest: string | null }>();
     const start = span.results?.[0]?.start ?? null;
     const latest = span.results?.[0]?.latest ?? null;
@@ -363,11 +381,10 @@ export class D1FireRead implements FireRead {
       const province = cols.has("province") ? " AND province IS NOT NULL" : "";
       const neighbors = await this.db
         .prepare(
-          `SELECT ${selectList(cols)}
-           FROM detections
-           WHERE filter_reason IS NULL${province}
-             AND acq_datetime_utc >= ?1 AND acq_datetime_utc <= ?2
-             AND lat >= ?3 AND lat <= ?4 AND lon >= ?5 AND lon <= ?6`,
+          `SELECT * FROM (${indexedPublicReadSql(
+            selectList(cols),
+            `acq_datetime_utc >= ?1 AND acq_datetime_utc <= ?2 AND lat >= ?3 AND lat <= ?4 AND lon >= ?5 AND lon <= ?6${province}`,
+          )})`,
         )
         .bind(start, end, row.lat - 0.02, row.lat + 0.02, row.lon - 0.02, row.lon + 0.02)
         .all<FireSqlRow>();
@@ -428,17 +445,19 @@ export class D1FireRead implements FireRead {
     limit: number;
   }): Promise<PublicPoint[]> {
     const cols = await this.columns();
-    const clause = await this.publicClause("detections");
     const binds: (string | number)[] = [args.start, args.end];
-    // INDEXED BY keeps EXPLAIN on this index even when the table is small.
-    // The predicate is the stored column, a known province, and the time range.
-    const indexed = cols.has("filter_reason") ? "INDEXED BY idx_detections_filter_reason_time " : "";
-    let sql = `SELECT ${selectList(cols)} FROM detections ${indexed}WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${clause}`;
+    let where = "acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2";
     if (args.bbox) {
-      sql += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
+      where += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
       binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
     }
-    sql += " ORDER BY acq_datetime_utc DESC, id DESC";
+    // Two equality searches. OR filter_reason = '' scans this index on a small table.
+    const sql = cols.has("filter_reason")
+      ? `SELECT * FROM (${indexedPublicReadSql(
+          selectList(cols),
+          `${where}${cols.has("province") ? " AND province IS NOT NULL" : ""}`,
+        )}) ORDER BY acq_datetime_utc DESC, id DESC`
+      : `SELECT ${selectList(cols)} FROM detections WHERE ${where} AND ${await this.publicClause("detections")} ORDER BY acq_datetime_utc DESC, id DESC`;
     const response = await this.db.prepare(sql).bind(...binds).all<FireSqlRow>();
     const results = response.results ?? [];
     // Stored filter_reason is the only persistent test. Do not walk the table here.
@@ -498,29 +517,34 @@ export class D1FireRead implements FireRead {
   }
 
   private async countSql(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<number> {
-    const clause = await this.publicClause("detections");
+    const cols = await this.columns();
     const binds: (string | number)[] = [args.start, args.end];
-    let sql = `SELECT COUNT(*) AS total FROM detections INDEXED BY idx_detections_filter_reason_time
-      WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${clause}`;
+    let where = "acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2";
     if (args.bbox) {
-      sql += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
+      where += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
       binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
     }
-    const response = await this.db.prepare(sql).bind(...binds).all<{ total: number }>();
+    if (cols.has("province")) where += " AND province IS NOT NULL";
+    const response = await this.db
+      .prepare(`SELECT COUNT(*) AS total FROM (${indexedPublicReadSql("1", where)})`)
+      .bind(...binds)
+      .all<{ total: number }>();
     return Number(response.results?.[0]?.total ?? 0);
   }
 
   private async countsSql(start: string, end: string): Promise<ProvinceCount[]> {
     const cols = await this.columns();
-    const clause = await this.publicClause("detections");
-    const indexed = cols.has("filter_reason") ? "INDEXED BY idx_detections_filter_reason_time " : "";
+    const province = cols.has("province") ? " AND province IS NOT NULL" : "";
+    const from = cols.has("filter_reason")
+      ? `(${indexedPublicReadSql("province, frp", `acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2${province}`)})`
+      : `detections WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${await this.publicClause("detections")}`;
     const response = await this.db
       .prepare(
         `SELECT province AS province_code,
                 COUNT(*) AS count,
                 COALESCE(SUM(frp), 0) AS frp_sum,
                 MAX(frp) AS frp_max
-         FROM detections ${indexed}WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${clause}
+         FROM ${from}
          GROUP BY province`,
       )
       .bind(start, end)
@@ -534,21 +558,22 @@ export class D1FireRead implements FireRead {
   }
 
   private async heatSql(args: { start: string; end: string; bbox: BBoxQuery | null; cell: number }): Promise<HeatBin[]> {
-    const clause = await this.publicClause("detections");
+    const cols = await this.columns();
     const binds: (string | number)[] = [args.cell, args.start, args.end];
-    let sql = `SELECT
+    let where = "acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3";
+    if (args.bbox) {
+      where += " AND lon >= ?4 AND lat >= ?5 AND lon <= ?6 AND lat <= ?7";
+      binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
+    }
+    if (cols.has("province")) where += " AND province IS NOT NULL";
+    const sql = `SELECT
         CAST(ROUND(lon / ?1) AS INTEGER) AS lon_bin,
         CAST(ROUND(lat / ?1) AS INTEGER) AS lat_bin,
         COUNT(*) AS count,
         COALESCE(SUM(frp), 0) AS frp_sum,
         MAX(frp) AS frp_max
-      FROM detections INDEXED BY idx_detections_filter_reason_time
-      WHERE acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3 AND ${clause}`;
-    if (args.bbox) {
-      sql += " AND lon >= ?4 AND lat >= ?5 AND lon <= ?6 AND lat <= ?7";
-      binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
-    }
-    sql += " GROUP BY lon_bin, lat_bin ORDER BY count DESC, lon_bin, lat_bin";
+      FROM (${indexedPublicReadSql("lon, lat, frp", where)})
+      GROUP BY lon_bin, lat_bin ORDER BY count DESC, lon_bin, lat_bin`;
     const response = await this.db
       .prepare(sql)
       .bind(...binds)
@@ -566,7 +591,9 @@ export class D1FireRead implements FireRead {
     const cols = await this.columns();
     if (cols.has("filter_reason")) {
       const province = cols.has("province") ? ` AND ${alias}.province IS NOT NULL` : "";
-      return `${alias}.filter_reason IS NULL${province}`;
+      // Indexed map reads use indexedPublicReadSql. This OR is only for a query
+      // that does not pin idx_detections_filter_reason_time.
+      return `(${alias}.filter_reason IS NULL OR ${alias}.filter_reason = '')${province}`;
     }
     const parts = ["1=1"];
     if (cols.has("province")) parts.push(`${alias}.province IS NOT NULL`);
@@ -574,6 +601,17 @@ export class D1FireRead implements FireRead {
     if (cols.has("landcover_class")) parts.push(landcoverSql(alias));
     return parts.join(" AND ");
   }
+}
+
+/**
+ * Two searches on idx_detections_filter_reason_time.
+ * `filter_reason IS NULL OR filter_reason = ''` scans that index on a small
+ * table. Numbered placeholders in `where` are shared by both arms.
+ */
+export function indexedPublicReadSql(select: string, where: string): string {
+  const arm = (reason: string) =>
+    `SELECT ${select} FROM detections INDEXED BY idx_detections_filter_reason_time WHERE filter_reason ${reason} AND ${where}`;
+  return `${arm("IS NULL")} UNION ALL ${arm("= ''")}`;
 }
 
 function storedLabel(value: string | null | undefined): FireLabel {

@@ -1,6 +1,6 @@
 import { SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES, SQL_ROWS_PER_STATEMENT, SQL_STATEMENTS_PER_FILE } from "../config.ts";
 import { detectionToClassified, filterAssignment, type FilterAssignment } from "../filter/public.ts";
-import { displacedDailyStatsSql } from "./vietnam-stats.ts";
+import { displacedDailyStatsSql, swapDailyStatsSql } from "./vietnam-stats.ts";
 import { latE4, lonE4 } from "../ids.ts";
 import type { Detection, EventDailyStat, FireEvent } from "../types.ts";
 
@@ -498,9 +498,7 @@ WHERE id IN (SELECT event_id FROM event_detections_displaced)
   AND id NOT IN (SELECT event_id FROM event_detections);
 ${displacedDailyStatsSql()}
 DROP TABLE IF EXISTS event_detections_displaced;
-DELETE FROM event_daily_stats WHERE event_id IN (SELECT id FROM fire_events_load);
-INSERT OR REPLACE INTO event_daily_stats (event_id, day, detection_count, max_frp, sum_frp, est_area_ha)
-SELECT event_id, day, detection_count, max_frp, sum_frp, est_area_ha FROM event_daily_stats_load;
+${swapDailyStatsSql()}
 DELETE FROM event_daily_stats WHERE event_id IN (
   SELECT id FROM fire_events
   WHERE updated_at = (SELECT updated_at FROM fire_events_load LIMIT 1)

@@ -52,7 +52,8 @@ export function rebuildDailyStatsSql(fromDay: string, endDay: string): string {
   if (to <= from) throw new Error("rebuild window must be non-empty");
   return `-- Rebuild event_daily_stats for ${from} inclusive through ${to} exclusive.
 -- Vietnam detections only (province IS NOT NULL). Hoàng Sa and Trường Sa stay.
--- public_* counts those same rows whose filter_reason is null. Requires 0008 and 0009.
+-- public_* counts those same rows whose filter_reason is null or empty. Requires 0008 and 0009.
+-- public_max_frp is 0 when that day has no public FRP, never NULL.
 -- One detection counts on one event. Detections are not deleted.
 DELETE FROM event_daily_stats WHERE day >= '${from}' AND day < '${to}';
 ${insertVietnamDailyStats(`d.acq_datetime_utc >= '${from}' AND d.acq_datetime_utc < '${to}'`, true)}
@@ -66,10 +67,42 @@ ${insertVietnamDailyStats(`d.acq_datetime_utc >= '${from}' AND d.acq_datetime_ut
  */
 export function displacedDailyStatsSql(): string {
   return `-- Stale daily stats on a cron event still count detections this load moved.
+-- public_* are rewritten from filter_reason. They are 0, not NULL, when none are public.
 DELETE FROM event_daily_stats
 WHERE event_id IN (SELECT event_id FROM event_detections_displaced);
 ${insertVietnamDailyStats(`e.id IN (SELECT event_id FROM event_detections_displaced)
-      AND e.id IN (SELECT event_id FROM event_detections)`, false)}`;
+      AND e.id IN (SELECT event_id FROM event_detections)`, true)}`;
+}
+
+/** Copy staged day rows and fill public_* from the detections this load keeps. */
+export function swapDailyStatsSql(): string {
+  return `DELETE FROM event_daily_stats WHERE event_id IN (SELECT id FROM fire_events_load);
+INSERT INTO event_daily_stats (
+  event_id, day, detection_count, max_frp, sum_frp, est_area_ha,
+  public_detection_count, public_sum_frp, public_max_frp
+)
+SELECT l.event_id,
+       l.day,
+       l.detection_count,
+       l.max_frp,
+       l.sum_frp,
+       l.est_area_ha,
+       COALESCE(p.n, 0),
+       COALESCE(p.sum_frp, 0),
+       COALESCE(p.max_frp, 0)
+FROM event_daily_stats_load l
+LEFT JOIN (
+  SELECT ed.event_id AS event_id,
+         substr(d.acq_datetime_utc, 1, 10) AS day,
+         COUNT(*) AS n,
+         COALESCE(SUM(d.frp), 0) AS sum_frp,
+         COALESCE(MAX(d.frp), 0) AS max_frp
+  FROM event_detections_load ed
+  JOIN detections d ON d.id = ed.detection_id
+  WHERE d.province IS NOT NULL
+    AND (d.filter_reason IS NULL OR d.filter_reason = '')
+  GROUP BY ed.event_id, substr(d.acq_datetime_utc, 1, 10)
+) p ON p.event_id = l.event_id AND p.day = l.day;`;
 }
 
 function insertVietnamDailyStats(extra: string, publicColumns: boolean): string {
@@ -79,9 +112,9 @@ function insertVietnamDailyStats(extra: string, publicColumns: boolean): string 
     : "event_id, day, detection_count, max_frp, sum_frp, est_area_ha";
   const publicSelect = publicColumns
     ? `,
-       SUM(public_n) AS public_detection_count,
-       SUM(public_sum) AS public_sum_frp,
-       MAX(public_max) AS public_max_frp`
+       COALESCE(SUM(public_n), 0) AS public_detection_count,
+       COALESCE(SUM(public_sum), 0) AS public_sum_frp,
+       COALESCE(MAX(public_max), 0) AS public_max_frp`
     : "";
   return `INSERT INTO event_daily_stats (
   ${columns}
@@ -109,7 +142,7 @@ sized AS (
          d.instrument AS instrument,
          d.lat AS lat,
          d.lon AS lon,
-         ${publicColumns ? "(d.filter_reason IS NULL) AS is_public," : ""}
+         ${publicColumns ? "(d.filter_reason IS NULL OR d.filter_reason = '') AS is_public," : ""}
          CASE WHEN UPPER(d.instrument) = 'MODIS' THEN 1000.0 ELSE 375.0 END AS size_m
   FROM picked p
   JOIN detections d ON d.id = p.detection_id

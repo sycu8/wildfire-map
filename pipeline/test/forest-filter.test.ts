@@ -21,7 +21,7 @@ import { parsePowerBody, powerUrl } from "../src/filter/power.ts";
 import { bundledProvinceIndex } from "../src/boundaries/bundled.ts";
 import { FILTER_RECOMPUTE_SINCE } from "../src/jobs/firms.ts";
 import { D1FireStore } from "../src/store/d1.ts";
-import { D1FireRead } from "../src/store/read.ts";
+import { D1FireRead, indexedPublicReadSql } from "../src/store/read.ts";
 import { fixturePath } from "./helpers.ts";
 
 function isoDay(start: string, offsetDays: number): string {
@@ -723,7 +723,8 @@ describe("public D1 filter", () => {
     const publicSql = sqlLog.filter((sql) => sql.includes("FROM detections") && sql.includes("acq_datetime_utc"));
     expect(publicSql.length).toBeGreaterThan(0);
     expect(publicSql.every((sql) => sql.includes("filter_reason IS NULL"))).toBe(true);
-    expect(publicSql.some((sql) => /SELECT[\s\S]+SELECT/i.test(sql))).toBe(false);
+    expect(publicSql.every((sql) => sql.includes("UNION ALL") && sql.includes("filter_reason = ''"))).toBe(true);
+    expect(publicSql.some((sql) => /filter_reason IS NULL OR/i.test(sql))).toBe(false);
     const body = (await response.json()) as { total: number; rows: unknown[]; truncated: boolean };
     expect(body.total).toBe(2);
     expect(body.rows).toHaveLength(1);
@@ -765,14 +766,15 @@ describe("public D1 filter", () => {
       ) VALUES ('one', 'N', 'VIIRS', '2024-03-02T00:00:00Z', 16.4, 107.6, ?, ?, 5, 'n', 'D', 'VIIRS_SNPP_SP', 0, '48', 10, '2026-01-01T00:00:00Z', NULL, 'heat')`,
     ).run(latE4(16.4), lonE4(107.6));
     db.exec("ANALYZE");
+    const select =
+      "id, lat, lon, frp, confidence, satellite, instrument, acq_datetime_utc, province AS province_code, landcover_class, type, label";
     const plan = db
       .prepare(
         `EXPLAIN QUERY PLAN
-         SELECT id, lat, lon, frp, confidence, satellite, instrument, acq_datetime_utc, province AS province_code, landcover_class, type, label
-         FROM detections INDEXED BY idx_detections_filter_reason_time
-         WHERE acq_datetime_utc >= '2024-03-01T00:00:00Z' AND acq_datetime_utc < '2024-04-01T00:00:00Z'
-           AND filter_reason IS NULL AND province IS NOT NULL
-         ORDER BY acq_datetime_utc DESC, id DESC`,
+         SELECT * FROM (${indexedPublicReadSql(
+           select,
+           "acq_datetime_utc >= '2024-03-01T00:00:00Z' AND acq_datetime_utc < '2024-04-01T00:00:00Z' AND province IS NOT NULL",
+         )}) ORDER BY acq_datetime_utc DESC, id DESC`,
       )
       .all() as { detail: string }[];
     const detail = plan.map((row) => row.detail).join("\n");
@@ -899,6 +901,62 @@ describe("five-year filter recompute", () => {
     };
     expect(row.filter_reason).toBeNull();
     expect(row.label).toBe("heat");
+  });
+
+  it("classifies the first and last instant of a month in that month", async () => {
+    const db = new DatabaseSync(":memory:");
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0008_filter_reason.sql"]) {
+      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    }
+    const insert = db.prepare(
+      `INSERT INTO detections (
+        id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence,
+        daynight, source, type, province, ingested_at, filter_reason, label
+      ) VALUES (?, 'N', 'VIIRS', ?, ?, ?, ?, ?, 5, 'n', 'D', 'VIIRS_SNPP_SP', 0, '48', '2026-01-01T00:00:00Z', NULL, NULL)`,
+    );
+    const put = (id: string, time: string, lat: number, lon: number) =>
+      insert.run(id, time, lat, lon, latE4(lat), lonE4(lon));
+    put("start", "2024-03-01T00:00:00Z", 16.4, 107.6);
+    put("start-ms", "2024-03-01T00:00:00.000Z", 15.2, 108.4);
+    put("end", "2024-03-31T23:59:00Z", 16.4, 107.6);
+    put("next", "2024-04-01T00:00:00Z", 21.03, 105.85);
+    put("next-ms", "2024-04-01T00:00:00.000Z", 20.2, 105.1);
+    const store = new D1FireStore(storeD1(db, [], []));
+    expect(await store.recomputePublicFilterMonth("2024-03-01T00:00:00.000Z")).toBe(3);
+    expect(await store.recomputePublicFilterMonth("2024-04-01T00:00:00.000Z")).toBe(2);
+    const rows = db.prepare("SELECT id, filter_reason, label FROM detections ORDER BY id").all() as {
+      id: string;
+      filter_reason: string | null;
+      label: string | null;
+    }[];
+    expect(rows).toEqual([
+      { id: "end", filter_reason: null, label: "heat" },
+      { id: "next", filter_reason: null, label: "heat" },
+      { id: "next-ms", filter_reason: null, label: "heat" },
+      { id: "start", filter_reason: null, label: "heat" },
+      { id: "start-ms", filter_reason: null, label: "heat" },
+    ]);
+  });
+});
+
+describe("empty filter reason", () => {
+  it("keeps a blank filter_reason on the public map", async () => {
+    const db = new DatabaseSync(":memory:");
+    for (const name of ["0001_init.sql", "0003_province.sql", "0008_filter_reason.sql"]) {
+      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    }
+    const insert = db.prepare(
+      `INSERT INTO detections (
+        id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence,
+        daynight, source, type, province, ingested_at, filter_reason, label
+      ) VALUES (?, 'N', 'VIIRS', ?, ?, ?, ?, ?, 5, 'n', 'D', 'VIIRS_SNPP_SP', 0, '48', '2026-01-01T00:00:00Z', ?, 'heat')`,
+    );
+    insert.run("blank", "2024-03-02T00:00:00Z", 16.4, 107.6, latE4(16.4), lonE4(107.6), "");
+    insert.run("crop", "2024-03-03T00:00:00Z", 16.5, 107.7, latE4(16.5), lonE4(107.7), "cropland");
+    const read = new D1FireRead(storeD1(db, [], []));
+    expect(await read.countFires({ start: "2024-03-01T00:00:00Z", end: "2024-04-01T00:00:00Z", bbox: null })).toBe(1);
+    expect((await read.getFire("blank"))?.id).toBe("blank");
+    expect(await read.getFire("crop")).toBeNull();
   });
 });
 

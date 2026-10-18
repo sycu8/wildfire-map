@@ -70,7 +70,7 @@ export class D1FireStore implements FireStore {
   }
 
   /**
-   * Full-history fill used by scripts/fill-filter-reason.ts. Not the firms cron.
+   * Full-history fill used by scripts/fill-filter.ts. Not the firms cron.
    * One calendar month is classified at a time. The year-round test uses a
    * cell-day aggregate over the whole span, so a February page still sees
    * the other months. A missing filter_reason column is a no-op. A row whose
@@ -126,7 +126,10 @@ export class D1FireStore implements FireStore {
       const loaded = response.results ?? [];
       const writeIds = new Set(
         loaded
-          .filter((row) => row.acq_datetime_utc >= page && row.acq_datetime_utc >= sinceIso && row.acq_datetime_utc < pageEnd)
+          .filter(
+            (row) =>
+              inHalfOpen(row.acq_datetime_utc, page, pageEnd) && Date.parse(row.acq_datetime_utc) >= Date.parse(sinceIso),
+          )
           .map((row) => String(row.id)),
       );
       updated += await this.assignAndWrite(loaded, marked, writeIds);
@@ -140,8 +143,18 @@ export class D1FireStore implements FireStore {
    * every year. Rows that already have the right reason and label are skipped.
    */
   async recomputePublicFilterMonth(monthStart: string): Promise<number> {
+    const writes = await this.diffPublicFilterMonth(monthStart);
+    await this.applyFilterWrites(writes);
+    return writes.length;
+  }
+
+  /**
+   * Same classification as `recomputePublicFilterMonth`, without writing.
+   * The remote fill script turns the result into SQL batches.
+   */
+  async diffPublicFilterMonth(monthStart: string): Promise<FilterWrite[]> {
     const names = await this.detectionColumns();
-    if (!names.has("filter_reason") || !names.has("label")) return 0;
+    if (!names.has("filter_reason") || !names.has("label")) return [];
     const page = utcMonthStart(monthStart);
     const pageEnd = utcNextMonth(page);
     const historyStart = utcAddMonths(page, -(FILTER_RULES.persistentWindowMonths - 1));
@@ -150,9 +163,9 @@ export class D1FireStore implements FireStore {
     const bridge = new Date(Date.parse(page) - FILTER_RULES.corroborationHours * 3_600_000).toISOString();
     const loaded = await this.filterRowsBetween(names, bridge, pageEnd);
     const writeIds = new Set(
-      loaded.filter((row) => row.acq_datetime_utc >= page && row.acq_datetime_utc < pageEnd).map((row) => String(row.id)),
+      loaded.filter((row) => inHalfOpen(row.acq_datetime_utc, page, pageEnd)).map((row) => String(row.id)),
     );
-    return this.assignAndWrite(loaded, marked, writeIds);
+    return this.planFilterWrites(loaded, marked, writeIds);
   }
 
   /**
@@ -176,7 +189,7 @@ export class D1FireStore implements FireStore {
     for (const row of ingested) {
       const parsed = /^(\d{4}-\d{2}-\d{2})/.exec(row.acq_datetime_utc);
       if (!parsed) continue;
-      if (row.acq_datetime_utc < windowStart || row.acq_datetime_utc >= windowEnd) continue;
+      if (!inHalfOpen(row.acq_datetime_utc, windowStart, windowEnd)) continue;
       const key = cellKey(row.lat, row.lon);
       const stat = dayStats.get(`${key}|${parsed[1]}`);
       if (!stat || stat.total === stat.fresh) changed.add(key);
@@ -218,11 +231,7 @@ export class D1FireStore implements FireStore {
     const writeIds = new Set<string>(ingested.map((row) => String(row.id)));
     for (const row of loaded.values()) {
       const key = cellKey(row.lat, row.lon);
-      if (
-        changed.has(key) &&
-        row.acq_datetime_utc >= windowStart &&
-        row.acq_datetime_utc < windowEnd
-      ) {
+      if (changed.has(key) && inHalfOpen(row.acq_datetime_utc, windowStart, windowEnd)) {
         writeIds.add(String(row.id));
       }
     }
@@ -365,9 +374,9 @@ export class D1FireStore implements FireStore {
               stat.max_frp,
               stat.sum_frp,
               stat.est_area_ha,
-              stat.public_detection_count ?? null,
-              stat.public_sum_frp ?? null,
-              stat.public_max_frp ?? null,
+              stat.public_detection_count ?? 0,
+              stat.public_sum_frp ?? 0,
+              stat.public_max_frp ?? 0,
             ),
         );
       } else {
@@ -560,27 +569,38 @@ export class D1FireStore implements FireStore {
     return [...found];
   }
 
-  private async assignAndWrite(loaded: FilterRow[], marked: ReadonlySet<string>, writeIds: ReadonlySet<string>): Promise<number> {
-    if (loaded.length === 0 || writeIds.size === 0) return 0;
+  private planFilterWrites(loaded: FilterRow[], marked: ReadonlySet<string>, writeIds: ReadonlySet<string>): FilterWrite[] {
+    if (loaded.length === 0 || writeIds.size === 0) return [];
     const inputs = loaded.map(filterRowToInput);
     const persistent = persistentIdsFromMarked(inputs, marked);
     const { dropped, publicPoints } = classifyDetections(inputs, false, undefined, persistent);
     const reason = new Map(dropped.map((item) => [item.id, item.reason]));
     const label = new Map(publicPoints.map((point) => [point.id, point.label]));
     const current = new Map(loaded.map((row) => [String(row.id), row]));
-    const writes = inputs.filter((row) => {
-      if (!writeIds.has(row.id)) return false;
+    const writes: FilterWrite[] = [];
+    for (const row of inputs) {
+      if (!writeIds.has(row.id)) continue;
       const prev = current.get(row.id);
       const nextReason = reason.get(row.id) ?? null;
       const nextLabel = label.get(row.id) ?? null;
-      return (prev?.filter_reason ?? null) !== nextReason || (prev?.label ?? null) !== nextLabel;
-    });
+      if ((prev?.filter_reason ?? null) === nextReason && (prev?.label ?? null) === nextLabel) continue;
+      writes.push({ id: row.id, filter_reason: nextReason, label: nextLabel });
+    }
+    return writes;
+  }
+
+  private async applyFilterWrites(writes: readonly FilterWrite[]): Promise<void> {
     const updateSql = "UPDATE detections SET filter_reason = ?1, label = ?2 WHERE id = ?3";
     for (const chunk of chunks(writes, 50)) {
       await this.db.batch(
-        chunk.map((row) => this.db.prepare(updateSql).bind(reason.get(row.id) ?? null, label.get(row.id) ?? null, row.id)),
+        chunk.map((row) => this.db.prepare(updateSql).bind(row.filter_reason, row.label, row.id)),
       );
     }
+  }
+
+  private async assignAndWrite(loaded: FilterRow[], marked: ReadonlySet<string>, writeIds: ReadonlySet<string>): Promise<number> {
+    const writes = this.planFilterWrites(loaded, marked, writeIds);
+    await this.applyFilterWrites(writes);
     return writes.length;
   }
 
@@ -903,6 +923,19 @@ function nearIngested(row: FilterRow, ingested: readonly FilterRow[]): boolean {
     if (withinCorroboration(point, filterRowToInput(other))) return true;
   }
   return false;
+}
+
+export interface FilterWrite {
+  id: string;
+  filter_reason: string | null;
+  label: string | null;
+}
+
+/** Half-open instant range. `...00Z` and `...00.000Z` are the same instant. */
+function inHalfOpen(iso: string, start: string, end: string): boolean {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return false;
+  return time >= Date.parse(start) && time < Date.parse(end);
 }
 
 function utcMonthStart(iso: string): string {

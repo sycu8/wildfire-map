@@ -1,8 +1,10 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { buildEvent, dailyStats } from "../src/cluster/stats.ts";
+import { eventSwapSql } from "../src/export/sql.ts";
 import { displacedDailyStatsSql, rebuildBatches, rebuildDailyStatsSql } from "../src/export/vietnam-stats.ts";
-import { fixturePath } from "./helpers.ts";
+import { detection, fixturePath } from "./helpers.ts";
 
 function openDb(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
@@ -22,7 +24,7 @@ function event(db: DatabaseSync, id: string, province: string | null, updatedAt:
   ).run(id, province, updatedAt);
 }
 
-function detection(
+function insertDetection(
   db: DatabaseSync,
   id: string,
   when: string,
@@ -53,11 +55,11 @@ describe("Vietnam daily-stats rebuild", () => {
     event(db, "island", "hoang-sa", "2026-10-18T03:00:00.000Z");
     event(db, "foreign", null, "2026-10-18T03:00:00.000Z");
     event(db, "old", "01", "2024-01-01T00:00:00.000Z");
-    detection(db, "moved", "2026-10-16T12:00:00Z", 4, "48");
+    insertDetection(db, "moved", "2026-10-16T12:00:00Z", 4, "48");
     db.prepare("UPDATE detections SET filter_reason = 'cropland' WHERE id = 'moved'").run();
-    detection(db, "both", "2026-10-17T12:00:00Z", 7, "48");
-    detection(db, "island-row", "2026-10-18T12:00:00Z", 3, "hoang-sa", 16.83, 112.34);
-    detection(db, "outside", "2026-10-16T08:00:00Z", 40, null, 17.97, 102.63);
+    insertDetection(db, "both", "2026-10-17T12:00:00Z", 7, "48");
+    insertDetection(db, "island-row", "2026-10-18T12:00:00Z", 3, "hoang-sa", 16.83, 112.34);
+    insertDetection(db, "outside", "2026-10-16T08:00:00Z", 40, null, 17.97, 102.63);
     const member = db.prepare("INSERT INTO event_detections (event_id, detection_id) VALUES (?, ?)");
     member.run("backfill", "moved");
     member.run("backfill", "both");
@@ -110,8 +112,8 @@ describe("Vietnam daily-stats rebuild", () => {
     const db = openDb();
     event(db, "cron", "48", "2026-10-18T03:00:00.000Z");
     event(db, "backfill", "48", "2021-01-01T00:00:00.000Z");
-    detection(db, "kept", "2026-10-16T01:00:00Z", 2, "48");
-    detection(db, "moved", "2026-10-16T02:00:00Z", 5, "48", 16.01, 108.01);
+    insertDetection(db, "kept", "2026-10-16T01:00:00Z", 2, "48");
+    insertDetection(db, "moved", "2026-10-16T02:00:00Z", 5, "48", 16.01, 108.01);
     db.exec(`INSERT INTO event_detections (event_id, detection_id) VALUES
       ('cron', 'kept'),
       ('backfill', 'moved')`);
@@ -130,5 +132,124 @@ describe("Vietnam daily-stats rebuild", () => {
       { event_id: "backfill", day: "2026-10-16", detection_count: 1, sum_frp: 5 },
       { event_id: "cron", day: "2026-10-16", detection_count: 1, sum_frp: 2 },
     ]);
+    const keptPublic = db
+      .prepare("SELECT public_detection_count AS n, public_max_frp AS max FROM event_daily_stats WHERE event_id = 'cron'")
+      .get() as { n: number; max: number };
+    expect(keptPublic).toEqual({ n: 1, max: 2 });
+  });
+
+  it("counts an empty filter_reason as public, matching the cron day stats", () => {
+    const db = openDb();
+    event(db, "e", "48", "2026-10-18T00:00:00.000Z");
+    insertDetection(db, "pub", "2026-10-16T01:00:00Z", 4, "48");
+    insertDetection(db, "blank", "2026-10-16T02:00:00Z", 6, "48", 16.02, 108.02);
+    insertDetection(db, "crop", "2026-10-16T03:00:00Z", 9, "48", 16.03, 108.03);
+    db.prepare("UPDATE detections SET filter_reason = '' WHERE id = 'blank'").run();
+    db.prepare("UPDATE detections SET filter_reason = 'cropland' WHERE id = 'crop'").run();
+    db.exec(`INSERT INTO event_detections (event_id, detection_id) VALUES ('e','pub'),('e','blank'),('e','crop')`);
+    db.exec(rebuildDailyStatsSql("2026-10-16", "2026-10-17"));
+    const row = db
+      .prepare("SELECT public_detection_count AS n, public_sum_frp AS sum, public_max_frp AS max FROM event_daily_stats")
+      .get();
+    expect(row).toEqual({ n: 2, sum: 10, max: 6 });
+    const members = [
+      detection({ id: "pub", acq_datetime_utc: "2026-10-16T01:00:00Z", lat: 16, lon: 108, frp: 4, province: "48", filter_reason: null }),
+      detection({
+        id: "blank",
+        acq_datetime_utc: "2026-10-16T02:00:00Z",
+        lat: 16.02,
+        lon: 108.02,
+        frp: 6,
+        province: "48",
+        filter_reason: "",
+      }),
+      detection({
+        id: "crop",
+        acq_datetime_utc: "2026-10-16T03:00:00Z",
+        lat: 16.03,
+        lon: 108.03,
+        frp: 9,
+        province: "48",
+        filter_reason: "cropland",
+      }),
+    ];
+    const day = dailyStats(buildEvent(members, "e"), members)[0];
+    expect(day?.public_detection_count).toBe(2);
+    expect(day?.public_sum_frp).toBe(10);
+    expect(day?.public_max_frp).toBe(6);
+  });
+
+  it("does not null public columns when a backfill swap runs after the fill", () => {
+    const db = openDb();
+    event(db, "backfill", "48", "2021-01-01T00:00:00.000Z");
+    insertDetection(db, "shown", "2026-10-16T01:00:00Z", 4, "48");
+    insertDetection(db, "hidden", "2026-10-16T02:00:00Z", 9, "48", 16.02, 108.02);
+    db.prepare("UPDATE detections SET filter_reason = 'cropland', label = NULL WHERE id = 'hidden'").run();
+    db.prepare("UPDATE detections SET filter_reason = NULL, label = 'heat' WHERE id = 'shown'").run();
+    db.exec(`INSERT INTO event_detections (event_id, detection_id) VALUES ('backfill','shown'),('backfill','hidden')`);
+    db.exec(`INSERT INTO event_daily_stats (
+      event_id, day, detection_count, max_frp, sum_frp, est_area_ha, public_detection_count, public_sum_frp, public_max_frp
+    ) VALUES ('backfill', '2026-10-16', 2, 9, 13, 1, 1, 4, 4)`);
+    db.exec(`CREATE TABLE fire_events_load (
+      id TEXT PRIMARY KEY, start TEXT NOT NULL, end TEXT NOT NULL,
+      centroid_lat REAL NOT NULL, centroid_lon REAL NOT NULL,
+      bbox_west REAL NOT NULL, bbox_south REAL NOT NULL, bbox_east REAL NOT NULL, bbox_north REAL NOT NULL,
+      detection_count INTEGER NOT NULL, max_frp REAL, sum_frp REAL NOT NULL, est_area_ha REAL NOT NULL,
+      province TEXT, cluster_eps_km REAL NOT NULL, cluster_eps_hours REAL NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE event_detections_load (
+      event_id TEXT NOT NULL, detection_id TEXT NOT NULL, PRIMARY KEY (event_id, detection_id)
+    );
+    CREATE TABLE event_daily_stats_load (
+      event_id TEXT NOT NULL, day TEXT NOT NULL, detection_count INTEGER NOT NULL,
+      max_frp REAL, sum_frp REAL NOT NULL, est_area_ha REAL NOT NULL, PRIMARY KEY (event_id, day)
+    );
+    INSERT INTO fire_events_load (
+      id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+      detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
+    ) VALUES (
+      'backfill', '2026-10-16T00:00:00Z', '2026-10-16T02:00:00Z', 16, 108, 108, 16, 108, 16,
+      2, 9, 13, 1, '48', 1.5, 36, '2021-01-01T00:00:00.000Z'
+    );
+    INSERT INTO event_detections_load (event_id, detection_id) VALUES ('backfill', 'shown'), ('backfill', 'hidden');
+    INSERT INTO event_daily_stats_load (event_id, day, detection_count, max_frp, sum_frp, est_area_ha)
+    VALUES ('backfill', '2026-10-16', 2, 9, 13, 1);`);
+    db.exec(eventSwapSql(false));
+    const after = db
+      .prepare(
+        `SELECT detection_count AS n, public_detection_count AS public_n, public_sum_frp AS public_sum, public_max_frp AS public_max
+         FROM event_daily_stats WHERE event_id = 'backfill' AND day = '2026-10-16'`,
+      )
+      .get() as { n: number; public_n: number | null; public_sum: number | null; public_max: number | null };
+    expect(after).toEqual({ n: 2, public_n: 1, public_sum: 4, public_max: 4 });
+    db.exec(`CREATE TABLE fire_events_load (
+      id TEXT PRIMARY KEY, start TEXT NOT NULL, end TEXT NOT NULL,
+      centroid_lat REAL NOT NULL, centroid_lon REAL NOT NULL,
+      bbox_west REAL NOT NULL, bbox_south REAL NOT NULL, bbox_east REAL NOT NULL, bbox_north REAL NOT NULL,
+      detection_count INTEGER NOT NULL, max_frp REAL, sum_frp REAL NOT NULL, est_area_ha REAL NOT NULL,
+      province TEXT, cluster_eps_km REAL NOT NULL, cluster_eps_hours REAL NOT NULL, updated_at TEXT NOT NULL
+    );
+    CREATE TABLE event_detections_load (
+      event_id TEXT NOT NULL, detection_id TEXT NOT NULL, PRIMARY KEY (event_id, detection_id)
+    );
+    CREATE TABLE event_daily_stats_load (
+      event_id TEXT NOT NULL, day TEXT NOT NULL, detection_count INTEGER NOT NULL,
+      max_frp REAL, sum_frp REAL NOT NULL, est_area_ha REAL NOT NULL, PRIMARY KEY (event_id, day)
+    );
+    INSERT INTO fire_events_load (
+      id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+      detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
+    ) VALUES (
+      'backfill', '2026-10-16T00:00:00Z', '2026-10-16T02:00:00Z', 16, 108, 108, 16, 108, 16,
+      2, 9, 13, 1, '48', 1.5, 36, '2021-01-01T00:00:00.000Z'
+    );
+    INSERT INTO event_detections_load (event_id, detection_id) VALUES ('backfill', 'shown'), ('backfill', 'hidden');
+    INSERT INTO event_daily_stats_load (event_id, day, detection_count, max_frp, sum_frp, est_area_ha)
+    VALUES ('backfill', '2026-10-16', 2, 9, 13, 1);`);
+    db.exec(eventSwapSql(false));
+    const again = db
+      .prepare("SELECT public_detection_count AS public_n FROM event_daily_stats WHERE event_id = 'backfill'")
+      .get() as { public_n: number | null };
+    expect(again.public_n).toBe(1);
   });
 });

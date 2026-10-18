@@ -19,7 +19,7 @@ const NAMES = [
 ];
 
 function applySql(db: DatabaseSync, files: { path: string; contents: string }[]): void {
-  for (const name of ["0001_init.sql", "0003_province.sql", "0008_filter_reason.sql"]) {
+  for (const name of ["0001_init.sql", "0003_province.sql", "0008_filter_reason.sql", "0009_public_daily_stats.sql"]) {
     db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
   }
   for (const file of files) db.exec(file.contents);

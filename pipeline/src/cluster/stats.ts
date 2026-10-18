@@ -113,7 +113,7 @@ export function dailyStats(event: FireEvent, members: readonly Detection[]): Eve
         est_area_ha: estAreaHa(group),
         public_detection_count: shown ? shown.length : null,
         public_sum_frp: shown ? publicSum : null,
-        public_max_frp: shown ? publicMax : null,
+        public_max_frp: shown ? (publicMax ?? 0) : null,
       };
     });
 }

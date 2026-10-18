@@ -103,7 +103,7 @@ describe("WM5-RESUME-02 pretty wrangler JSON", () => {
   });
 });
 
-const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql", "0008_filter_reason.sql"];
+const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql", "0008_filter_reason.sql", "0009_public_daily_stats.sql"];
 
 function openDb(): DatabaseSync {
   const db = new DatabaseSync(":memory:");

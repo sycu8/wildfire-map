@@ -2,10 +2,11 @@
 -- Numbered 0008. 0006_daily_stats_day.sql is #14 and 0007_province_notices.sql
 -- is #21. Main stops at 0005_heat_index.sql.
 -- Additive only: two nullable columns and indexes. No drops, no table rewrite.
--- Public reads are `filter_reason IS NULL` plus a known province, on the time
--- index below. A request does not scan detections to decide which cells are
+-- Public reads search the time index twice: `filter_reason IS NULL`, then
+-- `filter_reason = ''`. An OR of those two scans the index. A known province
+-- is required. A request does not scan detections to decide which cells are
 -- year-round. A null reason with no province is not public: the read hides it
--- until the fill script stores outside_vn.
+-- until the fill script stores outside_vn. An empty reason counts as public.
 -- filter_reason is outside_vn, non_vegetation, cropland, built_up, not_forest,
 -- persistent, or duplicate. A null landcover_class is unknown and stays public
 -- when the province is known (filter_reason NULL, label heat). There is no

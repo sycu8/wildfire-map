@@ -1,9 +1,8 @@
-import firesText from "../../boundaries/provinces_with_fires.geojson";
-import provincesText from "../../boundaries/vietnam_provinces_34.geojson";
+import { readBoundaryText } from "./geojson-file.ts";
 
 const FILES: Record<string, string> = {
-  "/data/provinces.geojson": provincesText,
-  "/data/provinces_with_fires.geojson": firesText,
+  "/data/provinces.geojson": "vietnam_provinces_34.geojson",
+  "/data/provinces_with_fires.geojson": "provinces_with_fires.geojson",
 };
 
 export function isBoundaryPath(pathname: string): boolean {
@@ -17,8 +16,8 @@ export function isDataPath(pathname: string): boolean {
 
 /** Public ODbL offer. No approval gate. */
 export function boundaryFileResponse(pathname: string): Response {
-  const body = FILES[pathname];
-  if (body == null) {
+  const filename = FILES[pathname];
+  if (filename == null) {
     return new Response(JSON.stringify({ error: "not_found" }), {
       status: 404,
       headers: {
@@ -28,7 +27,7 @@ export function boundaryFileResponse(pathname: string): Response {
       },
     });
   }
-  return new Response(body, {
+  return new Response(readBoundaryText(filename), {
     status: 200,
     headers: {
       "content-type": "application/geo+json; charset=utf-8",

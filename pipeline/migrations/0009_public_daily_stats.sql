@@ -3,8 +3,9 @@
 -- #21 province notices.
 -- Five-year /api/stats sums these columns. It does not sum detection_count,
 -- which still counts every member, including rows the map hides.
--- Null until npm run rebuild:daily-stats writes them from detections whose
--- filter_reason is null. fill-filter does not update this table. A null
+-- The event swap and npm run rebuild:daily-stats write them from detections
+-- whose filter_reason is null or empty. fill-filter does not update this table.
+-- A day with no public detection stores 0, not NULL. A null
 -- public_detection_count is not a fallback to the raw count.
 -- Additive. No drops, no table rewrite. Re-run with
 -- scripts/apply-guarded-migration.ts: SQLite has no ADD COLUMN IF NOT EXISTS.

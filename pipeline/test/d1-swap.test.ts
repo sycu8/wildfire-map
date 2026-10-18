@@ -295,6 +295,7 @@ describe("D1 event swap", () => {
       await applyFile(db, readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
       await applyFile(db, readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
       await applyFile(db, readFileSync(fixturePath("migrations/0008_filter_reason.sql"), "utf8"));
+      await applyFile(db, readFileSync(fixturePath("migrations/0009_public_daily_stats.sql"), "utf8"));
       const order = files.find((file) => file.relativePath === "sql/order.txt");
       const paths = order!.contents
         .split("\n")
@@ -389,6 +390,7 @@ describe("D1 event swap", () => {
       await applyFile(db, readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
       await applyFile(db, readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
       await applyFile(db, readFileSync(fixturePath("migrations/0008_filter_reason.sql"), "utf8"));
+      await applyFile(db, readFileSync(fixturePath("migrations/0009_public_daily_stats.sql"), "utf8"));
       const order = files.find((file) => file.relativePath === "sql/order.txt");
       const paths = order!.contents
         .split("\n")
