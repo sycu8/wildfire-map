@@ -41,6 +41,26 @@ describe("remote backfill resume", () => {
       { source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" },
     ]);
     expect(rowsFromWranglerJson("no json")).toEqual([]);
+    // wrangler 4.151.1 pretty-prints --json, so the array is "[\n  {" not "[{".
+    const pretty = `[
+  {
+    "results": [
+      {
+        "source": "sql/detections_0001.sql",
+        "detail": "abc:one",
+        "status": "ok"
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
+`;
+    const done = rowsFromWranglerJson(`wrangler note\n${pretty}done\n`);
+    expect(done).toEqual([{ source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" }]);
+    expect(pendingChunks(chunks, generation, done).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
     const progress = progressSql(chunks[0], generation, "2026-10-18T00:00:00.000Z", "2026-10-18T00:01:00.000Z", "ok");
     expect(progress).toContain("INSERT INTO pipeline_runs");
     expect(progress).toContain("'backfill'");

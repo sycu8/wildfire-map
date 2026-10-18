@@ -69,17 +69,13 @@ VALUES ('backfill', 'coverage', ${sqlString(started)}, ${sqlString(finished)}, $
 `;
 }
 
-/** Pull the JSON array out of wrangler d1 execute --json output. */
+/**
+ * Pull the JSON array out of wrangler d1 execute --json output.
+ * Wrangler pretty-prints that array (`[\n  {`), so a search for `[{` misses it.
+ */
 export function rowsFromWranglerJson(text: string): Record<string, string | null>[] {
-  const start = text.indexOf("[{");
-  const end = text.lastIndexOf("}]");
-  if (start < 0 || end < start) return [];
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(text.slice(start, end + 2));
-  } catch {
-    return [];
-  }
+  const parsed = parseWranglerJsonArray(text);
+  if (parsed == null) return [];
   if (!Array.isArray(parsed)) return [];
   const rows: Record<string, string | null>[] = [];
   for (const item of parsed) {
@@ -97,4 +93,51 @@ export function rowsFromWranglerJson(text: string): Record<string, string | null
     }
   }
   return rows;
+}
+
+/** First `[` whose next non-whitespace character is `{`, through the matching `]`. */
+function parseWranglerJsonArray(text: string): unknown {
+  let start = -1;
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] !== "[") continue;
+    let next = index + 1;
+    while (next < text.length && /\s/.test(text[next])) next++;
+    if (text[next] === "{") {
+      start = index;
+      break;
+    }
+  }
+  if (start < 0) return undefined;
+  const end = balancedJsonEnd(text, start);
+  if (end < 0) return undefined;
+  try {
+    return JSON.parse(text.slice(start, end));
+  } catch {
+    return undefined;
+  }
+}
+
+function balancedJsonEnd(text: string, start: number): number {
+  let depth = 0;
+  let quote = false;
+  let escape = false;
+  for (let index = start; index < text.length; index++) {
+    const char = text[index];
+    if (quote) {
+      if (escape) escape = false;
+      else if (char === "\\") escape = true;
+      else if (char === '"') quote = false;
+      continue;
+    }
+    if (char === '"') {
+      quote = true;
+      continue;
+    }
+    if (char === "[" || char === "{") depth++;
+    else if (char === "]" || char === "}") {
+      depth--;
+      if (depth === 0) return index + 1;
+    }
+  }
+  return -1;
 }
