@@ -63,6 +63,10 @@ describe("2026 FIRMS area catch-up", () => {
     ]);
     expect(requests.some((request) => request.source === "VIIRS_NOAA21_SP")).toBe(false);
     expect(requests.some((request) => request.source === "VIIRS_NOAA21_NRT")).toBe(true);
+    const withoutNoaa = requestsFromAvailability("2026-01-30", "2026-02-03", spans, false);
+    expect(withoutNoaa.some((request) => request.source.includes("NOAA"))).toBe(false);
+    expect(withoutNoaa.some((request) => request.source.startsWith("VIIRS_SNPP"))).toBe(true);
+    expect(withoutNoaa.some((request) => request.source.startsWith("MODIS"))).toBe(true);
     expect(sourceFromFilename("viirs-snpp-nrt_2026_Vietnam.csv")).toBe("VIIRS_SNPP_NRT");
     expect(sourceFromFilename("modis-nrt_2026_Vietnam.csv")).toBe("MODIS_NRT");
     expect(retryAfterMs("12")).toBe(12_000);

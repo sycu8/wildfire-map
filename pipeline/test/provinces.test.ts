@@ -229,11 +229,23 @@ describe("committed province boundaries", () => {
     });
     expect(invalid).toEqual([]);
     const fires = JSON.parse(readFixture("boundaries/provinces_with_fires.geojson")) as {
-      vn_wildfire: { licence: string; attribution: string; public_fires_url: string };
+      vn_wildfire: { licence: string; attribution: string; public_fires_url: string; as_of: string; counts: string; counts_note: string };
     };
     expect(fires.vn_wildfire.licence).toBe("ODbL-1.0");
     expect(fires.vn_wildfire.attribution).toContain("OpenStreetMap");
     expect(fires.vn_wildfire.public_fires_url).toContain("/data/provinces_with_fires.geojson");
+    expect(fires.vn_wildfire.as_of).toBe("2026-10-18T00:00:00.000Z");
+    expect(fires.vn_wildfire.counts).toBe("snapshot");
+    expect(fires.vn_wildfire.counts_note).toContain("not a live query of D1");
+    const naturalEarth = JSON.parse(readFixture("boundaries/natural-earth.json")) as {
+      datasets: { name: string; version: string; url: string; sha256: string }[];
+    };
+    expect(naturalEarth.datasets.map((dataset) => dataset.name)).toEqual(["ne_10m_land", "ne_10m_minor_islands"]);
+    for (const dataset of naturalEarth.datasets) {
+      expect(dataset.version).toMatch(/^\d+\.\d+\.\d+$/);
+      expect(dataset.url).toMatch(/^https:\/\/naciscdn\.org\/naturalearth\/10m\/physical\/.+\.zip$/);
+      expect(dataset.sha256).toMatch(/^[a-f0-9]{64}$/);
+    }
   });
 });
 

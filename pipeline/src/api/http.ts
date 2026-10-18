@@ -1,4 +1,4 @@
-import { boundaryFileResponse, isBoundaryPath } from "../boundaries/public.ts";
+import { boundaryFileResponse, isDataPath } from "../boundaries/public.ts";
 import { isTilePath, tileResponse, type TileBucket } from "../tiles/route.ts";
 import { applyCors, corsDecision } from "./cors.ts";
 import { cacheSeconds, isApiPath, json, routeApi, type ApiDeps } from "./handler.ts";
@@ -19,13 +19,14 @@ export interface HttpDeps extends ApiDeps {
 }
 
 /**
- * Public read API, map tiles from R2, and /health. Other paths go to the
- * WEB static-assets binding. /tiles/* never falls through to the SPA.
+ * Public read API, map tiles from R2, boundary files, and /health. Other
+ * paths go to the WEB static-assets binding. /tiles/* and /data/* never fall
+ * through to the SPA.
  */
 export async function handleRequest(request: Request, deps: HttpDeps): Promise<Response> {
   const url = new URL(request.url);
   if (isTilePath(url.pathname)) return handleTiles(request, deps);
-  if (isBoundaryPath(url.pathname)) return handleBoundary(request, url.pathname);
+  if (isDataPath(url.pathname)) return handleBoundary(request, url.pathname);
   if (!isApiPath(url.pathname) && url.pathname !== "/health") {
     if (deps.assets) return deps.assets.fetch(request);
     return json({ error: "not_found" }, 404);

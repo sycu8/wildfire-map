@@ -4,6 +4,11 @@ name: Backfill
 # remote D1. Not a pull request and not a push. Run it on main after merge.
 on:
   workflow_dispatch:
+    inputs:
+      include_noaa:
+        description: Also load NOAA-20 and NOAA-21 (archive CSVs and the 2026 area catch-up)
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -38,4 +43,8 @@ jobs:
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply vn_wildfire --remote
       - name: Load backfill into remote D1
+        if: ${{ !inputs.include_noaa }}
         run: npm run backfill:remote -- --remote
+      - name: Load backfill into remote D1 with NOAA
+        if: ${{ inputs.include_noaa }}
+        run: npm run backfill:remote -- --remote --include-noaa

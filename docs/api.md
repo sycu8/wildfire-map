@@ -203,10 +203,12 @@ A missing object, or a path under `/tiles/` that is not one of those patterns, i
 | Request | Body |
 | --- | --- |
 | `GET /data/provinces.geojson` | The province collection, including `hoang-sa` and `truong-sa` |
-| `GET /data/provinces_with_fires.geojson` | The same geometries, with the non-cropland fire counts |
+| `GET /data/provinces_with_fires.geojson` | The same geometries, with a snapshot of the non-cropland fire counts |
 
-Both are `application/geo+json` and carry the ODbL licence and the OpenStreetMap attribution. Cuong approved publishing them. There is no approval gate.
+Both are `application/geo+json` and carry the ODbL licence and the OpenStreetMap attribution. Cuong approved publishing them. There is no approval gate. `provinces_with_fires.geojson` has `vn_wildfire.as_of` (`2026-10-18T00:00:00.000Z`) and `vn_wildfire.counts` set to `snapshot`: those counts are the 2026-10-18 country-CSV run, not a live D1 query.
+
+Any other `/data/*` path is JSON `404` `{ "error": "not_found" }`. It is not the site HTML.
 
 ## Other paths
 
-`GET /api` and any other `/api/*` path is `404` `{ "error": "not_found" }` with `content-type: application/json`. A path that is not `/api`, `/health`, `/data`, or `/tiles` is a static file from `web/dist`, or `index.html` when no file matches.
+`GET /api` and any other `/api/*` path is `404` `{ "error": "not_found" }` with `content-type: application/json`. A path that is not `/api`, `/health`, `/data`, or `/tiles` is a static file from `web/dist`, or `index.html` when no file matches. `/data/*` is reserved for the boundary files above; a name that is not one of those files is the JSON 404, not `index.html`.

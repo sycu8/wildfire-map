@@ -286,7 +286,26 @@ describe("read API", () => {
     expect(text).toContain("hoang-sa");
     const fires = await handleRequest(new Request("https://chayrung.orangecloud.vn/data/provinces_with_fires.geojson"), deps());
     expect(fires.status).toBe(200);
-    expect(await fires.text()).toContain("truong-sa");
+    const firesText = await fires.text();
+    expect(firesText).toContain("truong-sa");
+    expect(firesText).toContain('"as_of":"2026-10-18T00:00:00.000Z"');
+    expect(firesText).toContain('"counts":"snapshot"');
+
+    let assetFetches = 0;
+    const unknown = await handleRequest(new Request("https://chayrung.orangecloud.vn/data/missing.geojson"), {
+      ...deps(),
+      assets: {
+        async fetch() {
+          assetFetches += 1;
+          return new Response("<html>spa</html>", { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+        },
+      },
+    });
+    expect(assetFetches).toBe(0);
+    expect(unknown.status).toBe(404);
+    expect(unknown.headers.get("content-type")).toContain("application/json");
+    expect(unknown.headers.get("content-type")).not.toContain("text/html");
+    expect(await unknown.json()).toEqual({ error: "not_found" });
   });
 });
 

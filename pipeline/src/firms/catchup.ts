@@ -134,9 +134,15 @@ export function alternateProduct(source: string, day: string, spans: readonly Pr
  * One request per sensor per contiguous run of the same product.
  * A window that crosses the SP/NRT boundary is split. Day range stays ≤ 5.
  */
-export function requestsFromAvailability(from: string, to: string, spans: readonly ProductSpan[]): CatchupRequest[] {
+export function requestsFromAvailability(
+  from: string,
+  to: string,
+  spans: readonly ProductSpan[],
+  includeNoaa = true,
+): CatchupRequest[] {
+  const sensors = includeNoaa ? SENSORS : SENSORS.filter((sensor) => !sensor.includes("NOAA"));
   const requests: CatchupRequest[] = [];
-  for (const sensor of SENSORS) {
+  for (const sensor of sensors) {
     let cursor = from;
     while (cursor <= to) {
       const product = productForDay(sensor, cursor, spans);
@@ -199,6 +205,8 @@ export async function downloadAreaCatchup(args: {
   now: Date;
   fetch: typeof fetch;
   cache: AreaCache;
+  /** Default true. False keeps the 2026 catch-up on S-NPP and MODIS. */
+  includeNoaa?: boolean;
   sleep?: (ms: number) => Promise<void>;
 }): Promise<CatchupResult> {
   const range = catchupRange(args.now);
@@ -214,7 +222,7 @@ export async function downloadAreaCatchup(args: {
   }
   const sleep = args.sleep ?? ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
   const availability = await loadAvailability(args.fetch, key, sleep);
-  const requests = requestsFromAvailability(range.from, range.to, availability.spans);
+  const requests = requestsFromAvailability(range.from, range.to, availability.spans, args.includeNoaa !== false);
   const byFile = new Map<string, string[]>();
   const missing: MissingWindow[] = [];
   for (const request of requests) {

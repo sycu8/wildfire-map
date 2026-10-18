@@ -21,6 +21,7 @@ import { log } from "../src/log.ts";
 
 const exec = promisify(execFile);
 const remote = process.argv.includes("--remote");
+const includeNoaa = process.argv.includes("--include-noaa");
 const inputDir = "data/firms";
 const cacheDir = "data/firms-area";
 const outDir = "out";
@@ -48,14 +49,18 @@ for (const year of years) {
   }
 }
 
-const noaa = await downloadNoaaArchive({
-  token: process.env.EARTHDATA_TOKEN,
-  yearFrom: years[0] ?? COUNTRY_CSV_LAST_YEAR,
-  yearTo: COUNTRY_CSV_LAST_YEAR,
-  fetch,
-});
-for (const file of noaa.saved) {
-  await writeFile(join(inputDir, file.filename), file.body);
+if (includeNoaa) {
+  const noaa = await downloadNoaaArchive({
+    token: process.env.EARTHDATA_TOKEN,
+    yearFrom: years[0] ?? COUNTRY_CSV_LAST_YEAR,
+    yearTo: COUNTRY_CSV_LAST_YEAR,
+    fetch,
+  });
+  for (const file of noaa.saved) {
+    await writeFile(join(inputDir, file.filename), file.body);
+  }
+} else {
+  log("info", "noaa_backfill_disabled", { reason: "pass --include-noaa to load NOAA-20 and NOAA-21" });
 }
 
 const cache: AreaCache = {
@@ -74,6 +79,7 @@ const catchup = await downloadAreaCatchup({
   now,
   fetch,
   cache,
+  includeNoaa,
 });
 for (const file of catchup.files) {
   if (!file.text) continue;
@@ -92,7 +98,7 @@ const inputs = await Promise.all(
 const provinces = provinceIndexFromGeoJson(JSON.parse(await readFile("boundaries/vietnam_provinces_34.geojson", "utf8")));
 const built = buildBackfill(inputs, {
   provinces,
-  includeNoaa: true,
+  includeNoaa,
   ingestedAt: REMOTE_BACKFILL_INGESTED_AT,
 });
 for (const file of built.files) {

@@ -1,0 +1,17 @@
+{
+  "note": "Land mask and minor-island outlines used by scripts/clip-coasts.ts. Checksums are SHA-256 of the zip archives.",
+  "datasets": [
+    {
+      "name": "ne_10m_land",
+      "version": "5.1.1",
+      "url": "https://naciscdn.org/naturalearth/10m/physical/ne_10m_land.zip",
+      "sha256": "e547d749445eaa0964aba76738090ec88f5e63c4585122170f98c67a7ea922dc"
+    },
+    {
+      "name": "ne_10m_minor_islands",
+      "version": "4.1.0",
+      "url": "https://naciscdn.org/naturalearth/10m/physical/ne_10m_minor_islands.zip",
+      "sha256": "47c0b3ce26df7b4dbabdbb251023918cb2f5c83462a426288f1f253da7284db2"
+    }
+  ]
+}
