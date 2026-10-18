@@ -1,9 +1,13 @@
 import type { CameraTarget, MapViewState, WildfireMapAdapter } from "./adapter.ts";
 
-/** Flat drawing used when WebGL2 is missing. No blank map and no thrown error. */
+/** Shown when WebGL2 is missing. One sentence, both languages. */
+export const STATIC_MAP_NOTE =
+  "Không hỗ trợ bản đồ 3D trên thiết bị này / 3D map isn't supported on this device";
+
+/** Flat notice used when WebGL2 is missing. No blank map and no thrown error. */
 class StaticAdapter implements WildfireMapAdapter {
   private container: HTMLElement | null = null;
-  private canvas: HTMLCanvasElement | null = null;
+  private note: HTMLElement | null = null;
   private list: HTMLElement | null = null;
   private view: MapViewState | null = null;
   private handler: (code: string) => void = () => {};
@@ -15,23 +19,24 @@ class StaticAdapter implements WildfireMapAdapter {
     container.dataset.north = "23.50";
     container.dataset.pitch = "0";
     container.dataset.relief = "off";
-    const canvas = document.createElement("canvas");
-    canvas.width = 640;
-    canvas.height = 800;
+    const note = document.createElement("p");
+    note.className = "static-note";
+    note.dataset.testid = "static-note";
+    note.textContent = STATIC_MAP_NOTE;
     const label = container.getAttribute("aria-label");
-    if (label) canvas.setAttribute("aria-label", label);
+    if (label) note.setAttribute("aria-label", label);
     const list = document.createElement("div");
     list.className = "static-list";
-    container.append(canvas, list);
-    this.canvas = canvas;
+    container.append(note, list);
+    this.note = note;
     this.list = list;
     this.draw();
   }
 
   destroy(): void {
-    this.canvas?.remove();
+    this.note?.remove();
     this.list?.remove();
-    this.canvas = null;
+    this.note = null;
     this.list = null;
   }
 
@@ -65,31 +70,6 @@ class StaticAdapter implements WildfireMapAdapter {
   }
 
   private draw(): void {
-    const canvas = this.canvas;
-    const ctx = canvas?.getContext("2d");
-    if (!canvas || !ctx) return;
-    ctx.fillStyle = "#e7eef2";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.fillStyle = "#d9e2cf";
-    ctx.beginPath();
-    ctx.moveTo(180, 80);
-    ctx.lineTo(430, 120);
-    ctx.lineTo(470, 620);
-    ctx.lineTo(220, 700);
-    ctx.closePath();
-    ctx.fill();
-    ctx.strokeStyle = "#f7fbff";
-    ctx.lineWidth = 3;
-    ctx.stroke();
-    const fires = this.view?.heat?.length ? this.view.heat : (this.view?.fires ?? []);
-    ctx.fillStyle = "#c2410c";
-    for (const fire of fires) {
-      const x = ((fire.lon - 102) / 15.5) * canvas.width;
-      const y = ((23.5 - fire.lat) / 17) * canvas.height;
-      ctx.beginPath();
-      ctx.arc(x, y, 4, 0, Math.PI * 2);
-      ctx.fill();
-    }
     const list = this.list;
     if (!list) return;
     list.replaceChildren();

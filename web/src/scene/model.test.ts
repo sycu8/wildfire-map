@@ -3,6 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseFireScar } from "../parse.ts";
 import { decodeDem, sampleDem, suppressSeaSpecks } from "./dem.ts";
+import { separatedHeatRadius } from "./heat.ts";
+import { STATIC_MAP_NOTE } from "../map/static-adapter.ts";
 import { clusterSpots, convexHull, timeSeries } from "./events.ts";
 import { easeInOutCubic, terrariumHeight, tileXY } from "./geo.ts";
 
@@ -81,6 +83,23 @@ test("open-sea speckle east of the mainland is dropped", () => {
   suppressSeaSpecks(grid);
   assert.equal(sampleDem(grid, 114.4, 10.75), 0);
   assert.ok(sampleDem(grid, 103.78, 22.3) > 800);
+});
+
+test("a year of quarter-degree heat cells stay separate", () => {
+  const spots = [];
+  for (let i = 0; i < 420; i += 1) {
+    spots.push({ lon: 102.125 + (i % 21) * 0.25, lat: 8.125 + Math.floor(i / 21) * 0.25 });
+  }
+  const radius = separatedHeatRadius(spots);
+  const spacing = 0.25 * 111_320;
+  assert.ok(radius * 2 < spacing * 0.92, `diameter ${radius * 2} spacing ${spacing}`);
+});
+
+test("static fallback names the missing 3D map in both languages", () => {
+  assert.equal(
+    STATIC_MAP_NOTE,
+    "Không hỗ trợ bản đồ 3D trên thiết bị này / 3D map isn't supported on this device",
+  );
 });
 
 test("fire detail accepts a polygon ring", () => {

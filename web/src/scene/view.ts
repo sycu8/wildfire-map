@@ -3,6 +3,7 @@ import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
 import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
+import { separatedHeatRadius } from "./heat.ts";
 import { clusterSpots, growRing, type FireEvent, type Spot } from "./events.ts";
 import {
   DEM_EAST,
@@ -62,20 +63,21 @@ float band(float step) {
 void main() {
   vec3 img = texture2D(uMap, vUv).rgb;
   float lum = dot(img, vec3(0.30, 0.52, 0.18));
-  vec3 paper = vec3(0.957, 0.945, 0.918);
-  vec3 art = mix(paper, vec3(lum * 0.72 + 0.16, lum * 0.7 + 0.18, lum * 0.58 + 0.16), 0.42);
-  vec3 hypo = mix(vec3(0.80, 0.86, 0.76), vec3(0.48, 0.36, 0.28), clamp(vElev / 2400.0, 0.0, 1.0));
+  vec3 paper = vec3(0.965, 0.955, 0.930);
+  vec3 art = mix(paper, vec3(lum * 0.55 + 0.28, lum * 0.58 + 0.30, lum * 0.50 + 0.28), 0.34);
+  vec3 hypo = mix(vec3(0.89, 0.92, 0.86), vec3(0.62, 0.50, 0.38), clamp(vElev / 2600.0, 0.0, 1.0));
   float topo = max(uArtistic, uTopo);
   vec3 base = mix(hypo, mix(img, art, topo), uImagery * (1.0 - topo * 0.85));
   float shade = mix(0.42, 1.18, clamp(dot(normalize(vNormalMix), normalize(vec3(-0.55, 0.62, 0.48))), 0.0, 1.0));
+  shade = mix(shade, 1.02, topo);
   base *= shade;
   vec3 sea = mix(vec3(0.11, 0.29, 0.40), vec3(0.83, 0.89, 0.91), topo);
   float wet = 1.0 - smoothstep(0.0, 6.0, vElev);
   base = mix(base, sea, wet * mix(0.72, 0.96, topo));
   float lines = 0.0;
-  if (vElev > 8.0) lines = max(band(120.0) * 0.62, band(480.0));
-  vec3 ink = mix(vec3(0.96, 0.97, 0.95), vec3(0.24, 0.18, 0.14), topo);
-  base = mix(base, ink, lines * uContours * 0.85);
+  if (vElev > 8.0) lines = max(band(120.0) * 0.55, band(480.0) * 0.85);
+  vec3 ink = mix(vec3(0.96, 0.97, 0.95), vec3(0.28, 0.22, 0.16), topo);
+  base = mix(base, ink, lines * uContours * mix(0.85, 0.4, topo));
   base = mix(sea, base, smoothstep(0.0, 0.35, vRim));
   gl_FragColor = vec4(base, 1.0);
 }
@@ -155,6 +157,9 @@ export class FireScene {
   private columnMesh: THREE.InstancedMesh | null = null;
   private heatMesh: THREE.InstancedMesh | null = null;
   private heatSpots: ColumnSpot[] = [];
+  private heatRadius = 8_000;
+  private islandRings: number[][][] = [];
+  private ribbonZoom = Number.NaN;
   private sea: THREE.Mesh | null = null;
   private columnSpots: ColumnSpot[] = [];
   private readonly images = new Map<string, Promise<ImageBitmap | null>>();
@@ -365,7 +370,7 @@ export class FireScene {
         positions[i * 3 + 2] = p.z;
         elev[i] = metres;
         const edge = Math.min(c / cols, (cols - c) / cols, r / rows, (rows - r) / rows);
-        rim[i] = Math.min(1, edge / 0.04);
+        rim[i] = Math.min(1, edge / 0.06);
         const uv = atlasUv(lon, lat, this.atlasZ);
         uvs[i * 2] = uv.u;
         uvs[i * 2 + 1] = uv.v;
@@ -493,6 +498,7 @@ export class FireScene {
     const columns = this.drawsColumns(spots);
     this.columnSpots = columns ? spots : [];
     this.heatSpots = columns ? [] : spots;
+    this.heatRadius = separatedHeatRadius(this.heatSpots);
     this.disposeInstances(this.columnMesh);
     this.columnMesh = null;
     this.disposeInstances(this.heatMesh);
@@ -506,7 +512,7 @@ export class FireScene {
       depthWrite: false,
     });
     material.toneMapped = false;
-    if (!columns) material.blending = THREE.AdditiveBlending;
+    if (!columns) material.opacity = 0.82;
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -568,7 +574,7 @@ export class FireScene {
     this.heatSpots.forEach((spot, index) => {
       const metres = sampleDem(this.grid, spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
-      const radius = Math.min(36_000, 10_000 + Math.sqrt(Math.max(intensity, 0.4)) * 4_000);
+      const radius = this.heatRadius;
       const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + 60);
       dummy.position.set(p.x, p.y, p.z);
       dummy.scale.set(radius, 80, radius);
@@ -693,12 +699,16 @@ export class FireScene {
       if (Array.isArray(material)) material.forEach((item) => item.dispose());
       else material?.dispose();
     }
-    if (this.view?.layers.provinces === false) return;
+    if (this.view?.layers.provinces === false) {
+      this.islandRings = [];
+      this.drawIslandRibbons();
+      return;
+    }
     const segments: number[] = [];
-    const satellite = this.view?.mode !== "artistic" && !this.view?.flat;
+    const offshore: number[][][] = [];
     for (const feature of this.view?.provinces.features ?? []) {
       for (const ring of outerRings(feature.geometry)) {
-        const offshore = ring.every((pair) => (pair?.[0] ?? 0) > 110);
+        if (ring.every((pair) => (pair?.[0] ?? 0) > 110)) offshore.push(ring);
         for (let i = 1; i < ring.length; i += 1) {
           const a = ring[i - 1];
           const b = ring[i];
@@ -707,10 +717,12 @@ export class FireScene {
           const pb = project(b[0], b[1], sampleDem(this.grid, b[0], b[1]) * EXAG + 30);
           segments.push(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z);
         }
-        if (offshore) this.addIslandRibbon(ring, satellite);
       }
     }
+    this.islandRings = offshore;
+    this.drawIslandRibbons();
     if (!segments.length) return;
+    const satellite = this.view?.mode !== "artistic" && !this.view?.flat;
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(segments, 3));
     const selected = this.view?.selected;
@@ -726,26 +738,62 @@ export class FireScene {
     this.terrain.add(line);
   }
 
-  private addIslandRibbon(ring: number[][], satellite: boolean): void {
-    const points = ring.map((pair) => {
-      const lon = pair?.[0] ?? 0;
-      const lat = pair?.[1] ?? 0;
-      const placed = project(lon, lat, 90);
-      return new THREE.Vector3(placed.x, placed.y, placed.z);
-    });
-    const geometry = ribbonGeometry(points, 7000);
-    if (!geometry) return;
-    const material = new THREE.MeshBasicMaterial({
-      color: displayColor(satellite ? 0xf7fbff : 0x1c1917),
-      transparent: true,
-      opacity: 0.95,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.userData.kind = "provinces";
-    mesh.renderOrder = 5;
-    this.terrain.add(mesh);
+  /** About two screen pixels, so Hoàng Sa and Trường Sa stay a hairline when the camera zooms. */
+  private islandStrokeMetres(): number {
+    const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
+    const fov = (this.camera.fov * Math.PI) / 180;
+    const height = Math.max(1, this.renderer.domElement.clientHeight || this.container.clientHeight);
+    const metresPerPixel = (2 * distance * Math.tan(fov / 2)) / height;
+    return Math.min(2_200, Math.max(90, metresPerPixel * 1.15));
+  }
+
+  private drawIslandRibbons(): void {
+    for (const child of [...this.terrain.children]) {
+      if (child.userData.ribbon !== 1) continue;
+      child.removeFromParent();
+      const mesh = child as THREE.Mesh;
+      mesh.geometry?.dispose();
+      const material = mesh.material;
+      if (Array.isArray(material)) material.forEach((item) => item.dispose());
+      else material?.dispose();
+    }
+    this.ribbonZoom = this.cam.zoom;
+    if (!this.islandRings.length) return;
+    const satellite = this.view?.mode !== "artistic" && !this.view?.flat;
+    const half = this.islandStrokeMetres();
+    for (const ring of this.islandRings) {
+      const points = ring.map((pair) => {
+        const lon = pair?.[0] ?? 0;
+        const lat = pair?.[1] ?? 0;
+        const placed = project(lon, lat, 90);
+        return new THREE.Vector3(placed.x, placed.y, placed.z);
+      });
+      const geometry = ribbonGeometry(points, half);
+      if (!geometry) continue;
+      const material = new THREE.MeshBasicMaterial({
+        color: displayColor(satellite ? 0xf7fbff : 0x1c1917),
+        transparent: true,
+        opacity: 0.95,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.kind = "provinces";
+      mesh.userData.ribbon = 1;
+      mesh.renderOrder = 5;
+      this.terrain.add(mesh);
+    }
+  }
+
+  private tileHasLand(bounds: { west: number; east: number; north: number; south: number }): boolean {
+    for (const u of [0.2, 0.5, 0.8]) {
+      for (const v of [0.2, 0.5, 0.8]) {
+        const lon = bounds.west + (bounds.east - bounds.west) * u;
+        const lat = bounds.north - (bounds.north - bounds.south) * v;
+        if (sampleDem(this.grid, lon, lat) > 2) return true;
+      }
+    }
+    return false;
   }
 
   private dropPatches(): void {
@@ -789,6 +837,8 @@ export class FireScene {
           const x = tile.x + dx;
           const y = tile.y + dy;
           if (x < 0 || y < 0) continue;
+          const bounds = tileBounds(x, y, zoom);
+          if (!this.tileHasLand(bounds)) continue;
           keys.add(`${zoom}/${x}/${y}`);
           if (keys.size >= this.maxPatches) break;
         }
@@ -932,12 +982,13 @@ export class FireScene {
       if (!spot) continue;
       const name = provinceName(this.view?.provinces, event.provinceCode, lang);
       const unit = lang === "vi" ? "độ nóng" : "heat";
-      const heat = spot.frp != null && spot.frp > 0 ? ` · ${Math.round(spot.frp)} ${unit}` : "";
+      const heatValue = Math.max(event.frpMax, spot.frp ?? 0);
+      const heat = heatValue > 0 ? ` · ${Math.round(heatValue)} ${unit}` : "";
       items.push({
         key: `f-${event.id}`,
         lon: spot.lon,
         lat: spot.lat,
-        text: `${name}${heat}`,
+        text: name ? `${name}${heat}` : heat.replace(/^ · /, ""),
         code: event.provinceCode,
         fire: true,
       });
@@ -1137,6 +1188,7 @@ export class FireScene {
     }
     this.placeColumns();
     this.placeHeat();
+    if (moving || Math.abs(this.cam.zoom - this.ribbonZoom) > 0.04) this.drawIslandRibbons();
     this.syncLabels();
     this.syncPatches(now);
     this.renderer.render(this.scene, this.camera);
@@ -1234,16 +1286,17 @@ function atlasZoom(maxZoom: number, detail: SceneDetail): number {
 function smoothLand(grid: DemGrid, gx: number, gy: number): number {
   const raw = Math.max(0, grid.meters[gy * grid.width + gx] ?? 0);
   if (raw <= 0) return 0;
+  const reach = raw < 40 ? 2 : 1;
   let sum = 0;
   let weight = 0;
-  for (let dy = -1; dy <= 1; dy += 1) {
-    for (let dx = -1; dx <= 1; dx += 1) {
+  for (let dy = -reach; dy <= reach; dy += 1) {
+    for (let dx = -reach; dx <= reach; dx += 1) {
       const yy = gy + dy;
       const xx = gx + dx;
       if (yy < 0 || xx < 0 || yy >= grid.height || xx >= grid.width) continue;
       const value = Math.max(0, grid.meters[yy * grid.width + xx] ?? 0);
       if (value <= 0) continue;
-      const sampleWeight = dx === 0 && dy === 0 ? 4 : 1;
+      const sampleWeight = dx === 0 && dy === 0 ? 6 : 1;
       sum += value * sampleWeight;
       weight += sampleWeight;
     }
