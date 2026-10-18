@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { CRON_FIRMS, CRON_FWI } from "../src/config.ts";
 import { runFirmsIncremental } from "../src/jobs/firms.ts";
 import { localDate, runFwiForecast } from "../src/jobs/fwi.ts";
+import { ECMWF_IFS_ATTRIBUTION, noonGridFile } from "../src/weather/opendata.ts";
 import { MemoryFireStore, MemoryObjectStore } from "../src/store/memory.ts";
 import { runScheduled } from "../src/worker.ts";
 import worker from "../src/worker.ts";
@@ -16,8 +17,20 @@ describe("worker surface", () => {
     expect(missing.status).toBe(404);
     const ignored = await runScheduled("1 2 3 4 5", {} as Env);
     expect(ignored).toEqual({ ignored: true, cron: "1 2 3 4 5" });
-    const fwi = await runScheduled(CRON_FWI, {} as Env);
-    expect(fwi).toEqual({ skipped: true, reason: "OPEN_METEO_ENABLED", cron: CRON_FWI });
+    const fwi = await runScheduled(CRON_FWI, {
+      ASSETS: { get: async () => null, put: async () => {} },
+      DB: {},
+    } as unknown as Env);
+    expect(fwi).toEqual({
+      skipped: true,
+      reason: "weather_grids_missing",
+      cron: CRON_FWI,
+      issued: expect.any(String),
+      cells: 0,
+      days: 0,
+      skipped_gap: 0,
+      spin_up_cells: 0,
+    });
   });
 });
 
@@ -123,7 +136,7 @@ describe("FWI forecast job", () => {
       cells: [cell],
     });
     expect(skipped.skipped).toBe(true);
-    expect(skipped.reason).toBe("OPEN_METEO_ENABLED");
+    expect(skipped.reason).toBe("weather_grids_missing");
     expect(skippedFetch).not.toHaveBeenCalled();
 
     const result = await runFwiForecast({
@@ -158,5 +171,37 @@ describe("FWI forecast job", () => {
     });
     expect(again.days).toBe(0);
     expect(store.fwiState.get(cell.id)?.day).toBe("2026-10-24");
+  });
+
+  it("steps stored ECMWF noon grids and does not call Open-Meteo", async () => {
+    const issuedAt = new Date("2026-10-17T18:00:00.000Z");
+    const cell = { cell_id: "c16.00_108.00", lat: 16, lon: 108, date: "2026-10-18", temp_c: 32, rh_pct: 55, wind_kmh: 12, precip_mm: 0 };
+    const objects = new MemoryObjectStore();
+    for (let i = 0; i < 7; i++) {
+      const date = new Date(Date.parse("2026-10-18T00:00:00Z") + i * 86_400_000).toISOString().slice(0, 10);
+      await objects.putJson(
+        `weather/noon/${date}.json`,
+        noonGridFile(date, "ecmwf_ifs", [{ ...cell, date }]),
+      );
+    }
+    const fetchImpl = vi.fn<typeof fetch>();
+    const store = new MemoryFireStore();
+    const result = await runFwiForecast({
+      store,
+      objects,
+      fetch: fetchImpl,
+      now: issuedAt,
+      cells: [{ id: cell.cell_id, lat: cell.lat, lon: cell.lon }],
+    });
+    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(result.skipped).toBe(false);
+    expect(result.days).toBe(7);
+    const grid = JSON.parse(objects.objects.get("fwi/grids/2026-10-18.json") ?? "{}") as {
+      attribution?: string;
+      source?: string;
+    };
+    expect(grid.attribution).toBe(ECMWF_IFS_ATTRIBUTION);
+    expect(grid.source).toBe("ecmwf_ifs");
+    expect(grid.attribution).not.toContain("Open-Meteo");
   });
 });

@@ -5,8 +5,9 @@
 -- fire_events: space-time clusters (1.5 km / 36 h, single-linkage, minPts 1).
 -- event_detections: membership.
 -- event_daily_stats: per-event UTC-day rollups for the timeline charts.
--- event_detail: weather, forest, admin names, Sentinel-2 keys. Province stays
---   NULL until an approved boundary dataset is attached.
+-- event_detail: weather, forest, admin names, Sentinel-2 keys. Province and
+--   district on this table stay null. The province code lives on fire_events
+--   and detections (migration 0003).
 -- news_links: URL plus a short summary only. This pipeline does not fill it.
 -- fwi_cell_state: one row per grid cell, the codes carried into the next day.
 -- fwi_daily: each computed local noon (ERA5 history or forecast). Full grids

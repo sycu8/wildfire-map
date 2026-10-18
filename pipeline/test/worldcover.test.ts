@@ -80,6 +80,7 @@ describe("WorldCover fixture labels", () => {
     const db = new DatabaseSync(":memory:");
     db.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
     db.exec(readFileSync(fixturePath("migrations/0002_landcover.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
     const order = built.files.find((file) => file.relativePath === "sql/order.txt");
     const paths = order!.contents
       .split("\n")
