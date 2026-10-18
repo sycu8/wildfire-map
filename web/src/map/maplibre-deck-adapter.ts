@@ -13,6 +13,7 @@ const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
   [117.5, 23.5],
 ];
 import type { CameraTarget, MapAdapterOptions, MapViewState, WildfireMapAdapter } from "./adapter.ts";
+import { PHONE_MEDIA } from "../phone.ts";
 
 type DeckOverlay = { setProps(props: Record<string, unknown>): void };
 type LayerCtor = new (props: Record<string, unknown>) => unknown;
@@ -28,7 +29,7 @@ function tourIsOpen(): boolean {
 }
 
 function padding(): maplibregl.PaddingOptions {
-  const mobile = window.matchMedia("(max-width: 760px)").matches;
+  const mobile = window.matchMedia(PHONE_MEDIA).matches;
   if (!mobile) return { top: 24, right: 16, bottom: 16, left: 12 };
   return { top: 12, right: 8, bottom: Math.round(window.innerHeight * 0.26), left: 8 };
 }

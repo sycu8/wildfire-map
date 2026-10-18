@@ -100,10 +100,30 @@ test("desktop screenshot keeps the side sheet", async ({ page }) => {
   await expect(page.locator("#map")).toHaveAttribute("data-engine", "three", { timeout: 20_000 });
   await expect(page.getByTestId("compare")).toBeVisible();
   await expect(page.locator("[data-testid='island-inset']")).toBeVisible();
+  await expect(page.getByTestId("view-toggle")).toBeHidden();
   const sheet = await page.getByTestId("sheet").boundingBox();
   expect(sheet!.x).toBeGreaterThan(700);
   await expectNoOverflow(page);
   await shot(page, "desktop-1280x800");
+});
+
+test("desktop checkboxes and pills stay the original size", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto("/?demo=1");
+  await expect(page.locator("#map")).toHaveAttribute("data-engine", "three", { timeout: 20_000 });
+  await expect(page.getByTestId("view-toggle")).toBeHidden();
+  const input = await page.getByTestId("layer-imagery").boundingBox();
+  expect(input).toBeTruthy();
+  expect(input!.width).toBeLessThanOrEqual(20);
+  expect(input!.height).toBeLessThanOrEqual(20);
+  await expect.poll(async () => page.locator(".pill:not([hidden])").count()).toBeGreaterThan(0);
+  const pill = page.locator(".pill:not([hidden])").first();
+  await expect.poll(async () => (await pill.boundingBox())?.height ?? 0).toBeGreaterThan(12);
+  const box = await pill.boundingBox();
+  expect(box!.height).toBeLessThan(36);
+  const font = await pill.evaluate((element) => getComputedStyle(element).fontSize);
+  expect(font).toBe("12px");
 });
 
 test("mobile tour is a compact hint and stays dismissed", async ({ page }) => {
@@ -124,7 +144,12 @@ test("mobile tour is a compact hint and stays dismissed", async ({ page }) => {
   expect(box!.width).toBeLessThan(390 * 0.85);
   const canvas = await page.locator("#map canvas").first().boundingBox();
   expect(canvas!.width).toBeGreaterThan(300);
+  await expectTourButtons(page, box!);
   await shot(page, "iphone-tour");
+  await page.getByTestId("tour-next").click();
+  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourReliefPhoneTitle);
+  await expect(page.getByTestId("tour-body")).toHaveText(copy.vi.tourReliefPhoneBody);
+  await expect(page.getByTestId("tour-body")).not.toContainText("Xem phẳng");
   await page.getByTestId("tour-skip").click();
   await expect(tour).toBeHidden();
   await page.evaluate(() => sessionStorage.setItem("keep-tour", "1"));
@@ -199,6 +224,143 @@ test("pinch keeps the camera still on the opening sample", async ({ page }) => {
   await expect.poll(async () => Number(await map.getAttribute("data-zoom"))).toBeGreaterThan(before + 0.05);
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 });
+
+test("landscape phones use the phone layout", async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto("/?demo=1");
+  await expect(page.getByTestId("view-toggle")).toBeVisible();
+  await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "peek");
+  await expect(page.getByTestId("compare")).toBeHidden();
+  await expect(page.locator("[data-testid='island-inset']")).toBeHidden();
+  await expectNoOverflow(page);
+});
+
+test("tour buttons stay inside the card on a small phone", async ({ page }) => {
+  await page.addInitScript(() => localStorage.removeItem("firetrace-tour"));
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 360, height: 740 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/?demo=1");
+    const tour = page.getByTestId("tour");
+    await expect(tour).toBeVisible();
+    const box = await tour.boundingBox();
+    expect(box).toBeTruthy();
+    await expectTourButtons(page, box!);
+    const dock = await page.getByTestId("timeline-dock").boundingBox();
+    expect(dock).toBeTruthy();
+    expect(box!.y + box!.height).toBeLessThanOrEqual(dock!.y + 1);
+  }
+});
+
+test("peek row is fully on screen", async ({ page }) => {
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 360, height: 740 },
+  ]) {
+    await page.setViewportSize(size);
+    await page.goto("/?demo=1");
+    await expect(page.getByTestId("updated")).not.toHaveText("");
+    const summary = await page.locator(".summary").boundingBox();
+    const sheet = await page.getByTestId("sheet").boundingBox();
+    const time = await page.getByTestId("updated").boundingBox();
+    expect(summary && sheet && time).toBeTruthy();
+    expect(summary!.y).toBeGreaterThanOrEqual(sheet!.y - 1);
+    expect(summary!.y + summary!.height).toBeLessThanOrEqual(sheet!.y + sheet!.height + 1);
+    expect(time!.y + time!.height).toBeLessThanOrEqual(size.height - 1);
+    expect(sheet!.y + sheet!.height).toBeGreaterThan(size.height - 8);
+  }
+});
+
+test("one-finger pan tracks the finger and a pinch does not jump", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?demo=1");
+  const map = page.locator("#map");
+  await expect(map).toHaveAttribute("data-gestures", "map", { timeout: 20_000 });
+  await expect(map).toHaveAttribute("data-pitch", "0");
+  const pill = page.locator(".pill:not([hidden])").first();
+  await expect.poll(async () => pill.boundingBox()).toBeTruthy();
+  const before = await pill.boundingBox();
+  expect(before).toBeTruthy();
+  const canvas = await page.locator("#map canvas").first().boundingBox();
+  expect(canvas).toBeTruthy();
+  const travel = 120;
+  const direction = before!.x > 180 ? -1 : 1;
+  const start = { x: canvas!.x + canvas!.width * 0.45, y: canvas!.y + canvas!.height * 0.42 };
+  const end = { x: start.x + direction * travel, y: start.y };
+  const session = await page.context().newCDPSession(page);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: start.x, y: start.y, id: 0 }],
+  });
+  for (let step = 1; step <= 6; step += 1) {
+    await session.send("Input.dispatchTouchEvent", {
+      type: "touchMove",
+      touchPoints: [{ x: start.x + (direction * travel * step) / 6, y: start.y, id: 0 }],
+    });
+  }
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+  const held = await pill.boundingBox();
+  expect(held).toBeTruthy();
+  const moved = (held!.x - before!.x) * direction;
+  expect(moved).toBeGreaterThanOrEqual(travel * 0.95);
+  const zoom = Number(await map.getAttribute("data-zoom"));
+  const bearing = Number(await map.getAttribute("data-bearing"));
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [{ x: end.x, y: end.y - 70, id: 1 }],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: end.x, y: end.y, id: 0 },
+      { x: end.x, y: end.y - 70, id: 1 },
+    ],
+  });
+  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+  const afterPinch = await pill.boundingBox();
+  expect(afterPinch).toBeTruthy();
+  expect(Math.hypot(afterPinch!.x - held!.x, afterPinch!.y - held!.y)).toBeLessThan(2);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: start.x - 40, y: start.y, id: 0 },
+      { x: start.x + 40, y: start.y, id: 1 },
+    ],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: start.x, y: start.y - 40, id: 0 },
+      { x: start.x, y: start.y + 40, id: 1 },
+    ],
+  });
+  await expect.poll(async () => map.getAttribute("data-pitch")).toBe("0");
+  const twisted = Number(await map.getAttribute("data-bearing"));
+  expect(Math.abs(twisted - bearing)).toBeLessThan(1);
+  expect(Math.abs(Number(await map.getAttribute("data-zoom")) - zoom)).toBeLessThan(0.05);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+});
+
+async function expectTourButtons(page: Page, tour: { x: number; y: number; width: number; height: number }): Promise<void> {
+  const dock = await page.getByTestId("timeline-dock").boundingBox();
+  expect(dock).toBeTruthy();
+  expect(tour.y + tour.height).toBeLessThanOrEqual(dock!.y + 1);
+  for (const id of ["tour-back", "tour-skip", "tour-next"]) {
+    const button = await page.getByTestId(id).boundingBox();
+    expect(button, id).toBeTruthy();
+    expect(button!.height, id).toBeGreaterThanOrEqual(44);
+    expect(button!.width, id).toBeGreaterThanOrEqual(44);
+    expect(button!.y, id).toBeGreaterThanOrEqual(tour.y - 1);
+    expect(button!.y + button!.height, id).toBeLessThanOrEqual(tour.y + tour.height + 1);
+    expect(button!.x, id).toBeGreaterThanOrEqual(tour.x - 1);
+    expect(button!.x + button!.width, id).toBeLessThanOrEqual(tour.x + tour.width + 1);
+  }
+}
 
 async function freeMapShare(page: Page): Promise<number> {
   return page.evaluate(() => {

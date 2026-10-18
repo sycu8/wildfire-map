@@ -85,6 +85,10 @@ h1 {
 .group, .lang { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
   min-height: 44px;
   min-width: 44px;
   padding: 0 14px;
@@ -94,6 +98,7 @@ h1 {
   color: var(--ink);
   font-weight: 600;
   font-size: 14px;
+  line-height: 1.1;
 }
 
 .chip[aria-pressed="true"] {
@@ -203,15 +208,14 @@ h1 {
   position: absolute;
   left: 0;
   top: 0;
-  pointer-events: auto;
+  /* Drags fall through to the canvas. Clicks are hit-tested in the scene. */
+  pointer-events: none;
   border: 0;
   background: #1c1917;
   color: #fff;
   border-radius: 999px;
-  min-width: 44px;
-  min-height: 44px;
-  padding: 10px 14px;
-  font: 600 13px/1.2 "Be Vietnam Pro", sans-serif;
+  padding: 4px 10px 6px;
+  font: 600 12px/1.2 "Be Vietnam Pro", sans-serif;
   white-space: nowrap;
   box-shadow: 0 6px 16px rgba(28, 25, 23, 0.28);
 }
@@ -391,13 +395,13 @@ h1 {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 44px;
+  min-height: 36px;
   font-size: 14px;
 }
 
 .layer input {
-  width: 44px;
-  height: 44px;
+  width: 18px;
+  height: 18px;
   margin: 0;
   flex: none;
 }
@@ -581,22 +585,35 @@ input[type="range"] {
 .tour { z-index: 32; width: min(300px, calc(100vw - 16px)); }
 
 .tour.tour-compact {
-  width: min(260px, calc(100vw - 24px));
-  max-height: 24vh;
+  display: flex;
+  flex-direction: column;
+  width: min(280px, calc(100vw - 24px));
+  max-height: 32vh;
   overflow: auto;
-  padding: 10px 12px;
+  padding: 10px 12px calc(10px + env(safe-area-inset-bottom, 0px));
 }
 
-.tour.tour-compact h2 { font-size: 15px; }
+.tour.tour-compact h2 { font-size: 15px; flex: none; }
+.tour.tour-compact .tour-step { flex: none; }
 .tour.tour-compact p { font-size: 13px; }
+.tour.tour-compact [data-testid="tour-body"] { min-height: 0; }
+.tour.tour-compact .tour-actions {
+  position: sticky;
+  bottom: 0;
+  flex: none;
+  margin-top: 4px;
+  padding-top: 8px;
+  background: var(--card);
+  z-index: 1;
+}
 
 .map-tools {
+  display: none;
   position: absolute;
   z-index: 5;
   right: 12px;
   top: 50%;
   transform: translateY(-50%);
-  display: flex;
   flex-direction: column;
   gap: 8px;
 }
@@ -678,14 +695,23 @@ body.seo-page .disclaimer {
   font-size: inherit;
 }
 
-@media (max-width: 767px) {
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
   .demo-long { display: none; }
   .demo-short { display: inline; }
   .demo-banner { padding: 4px 8px; font-size: 12px; }
   .stage { display: block; }
   #map { position: absolute; inset: 0; }
   .phone-only { display: inline-flex; }
+  .pill {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
+  .layer { min-height: 44px; justify-content: center; }
+  .layer input { width: 44px; height: 44px; }
   .map-tools {
+    display: flex;
     top: 8px;
     left: 60px;
     right: 8px;
@@ -760,7 +786,17 @@ body.seo-page .disclaimer {
     min-height: 0;
     overflow: hidden;
   }
-  .panel[data-sheet="peek"] { max-height: calc(76px + env(safe-area-inset-bottom, 0px)); }
+  .panel[data-sheet="peek"] {
+    height: auto;
+    max-height: none;
+  }
+  .panel[data-sheet="peek"] .panel-body {
+    overflow: hidden;
+    padding-top: 2px;
+    padding-bottom: 4px;
+  }
+  .panel[data-sheet="peek"] .totals,
+  .panel[data-sheet="peek"] .summary .info { display: none; }
   .panel[data-sheet="half"] { height: 46vh; max-height: 46vh; }
   .panel[data-sheet="full"] { height: calc(100% - 8px); max-height: calc(100% - 8px); }
   .panel.is-dragging { max-height: none; }
@@ -801,6 +837,15 @@ body.seo-page .disclaimer {
     border-color: var(--accent);
   }
   .map-credit { max-width: calc(100% - 16px); }
+}
+
+@media (pointer: coarse) {
+  .pill {
+    min-width: 44px;
+    min-height: 44px;
+    padding: 10px 14px;
+    font-size: 13px;
+  }
 }
 
 [hidden] { display: none !important; }

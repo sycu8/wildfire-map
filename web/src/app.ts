@@ -5,6 +5,7 @@ import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
 import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import { createWildfireMap, preferFlatView, webgl2Available } from "./map/engine.ts";
+import { PHONE_MEDIA } from "./phone.ts";
 import { drawSeries } from "./scene/charts.ts";
 import { loadDem, sampleDem, type DemGrid } from "./scene/dem.ts";
 import { timeSeries, type Spot } from "./scene/events.ts";
@@ -95,7 +96,7 @@ export function start(root: HTMLElement): void {
   };
   let selected: string | null = null;
   let collapsed = false;
-  const phoneQuery = window.matchMedia("(max-width: 767px)");
+  const phoneQuery = window.matchMedia(PHONE_MEDIA);
   type SheetState = "peek" | "half" | "full";
   let sheetState: SheetState = phoneQuery.matches ? "peek" : "half";
   let sheetDragged = false;
@@ -167,7 +168,7 @@ export function start(root: HTMLElement): void {
           <div class="map-tools">
             <button type="button" class="chip phone-only" data-testid="inset-toggle" data-i18n="insetShow" aria-pressed="false"></button>
             <button type="button" class="chip phone-only" data-testid="compare-toggle" data-i18n="compareShow" aria-pressed="false"></button>
-            <button type="button" class="chip view-toggle" data-testid="view-toggle" data-i18n="view2d" data-i18n-aria="viewFlatLabel"></button>
+            <button type="button" class="chip view-toggle phone-only" data-testid="view-toggle" data-i18n="view2d" data-i18n-aria="viewFlatLabel"></button>
           </div>
           <section class="compare" data-testid="compare">
             <div class="compare-head">
@@ -895,7 +896,27 @@ export function start(root: HTMLElement): void {
 
   function applySheetOffset(): void {
     const stage = root.querySelector<HTMLElement>(".stage");
-    stage?.style.setProperty("--sheet-offset", phoneQuery.matches ? "76px" : "0px");
+    if (!stage) return;
+    if (!phoneQuery.matches) {
+      ui.sheet.style.height = "";
+      stage.style.setProperty("--sheet-offset", "0px");
+      return;
+    }
+    if (ui.sheet.classList.contains("is-dragging")) return;
+    if (sheetState !== "peek") {
+      ui.sheet.style.height = "";
+      stage.style.setProperty("--sheet-offset", "76px");
+      return;
+    }
+    const summary = ui.sheet.querySelector<HTMLElement>(".summary");
+    const body = ui.sheet.querySelector<HTMLElement>(".panel-body");
+    const bodyStyle = body ? getComputedStyle(body) : null;
+    const padTop = bodyStyle ? Number.parseFloat(bodyStyle.paddingTop) || 0 : 0;
+    const padBottom = bodyStyle ? Number.parseFloat(bodyStyle.paddingBottom) || 0 : 0;
+    const sheetPad = Number.parseFloat(getComputedStyle(ui.sheet).paddingBottom) || 0;
+    const height = Math.ceil(ui.sheetToggle.offsetHeight + padTop + (summary?.offsetHeight ?? 0) + padBottom + sheetPad + 2);
+    ui.sheet.style.height = `${height}px`;
+    stage.style.setProperty("--sheet-offset", `${height}px`);
   }
 
   function choose(province: ProvinceFeature): void {
@@ -1319,8 +1340,9 @@ export function start(root: HTMLElement): void {
     if (!step) return;
     ui.tour.hidden = false;
     ui.tourStep.textContent = `${text("tourStep")} ${tourStep + 1}/${TOUR_STEPS.length}`;
-    ui.tourTitle.textContent = text(step.title);
-    ui.tourBody.textContent = text(step.body);
+    const phoneRelief = phoneQuery.matches && step.title === "tourReliefTitle";
+    ui.tourTitle.textContent = text(phoneRelief ? "tourReliefPhoneTitle" : step.title);
+    ui.tourBody.textContent = text(phoneRelief ? "tourReliefPhoneBody" : step.body);
     ui.tourBack.disabled = tourStep === 0;
     ui.tourNext.textContent = tourStep === TOUR_STEPS.length - 1 ? text("tourDone") : text("tourNext");
     placeTour(focus);
@@ -1333,14 +1355,21 @@ export function start(root: HTMLElement): void {
     ui.tour.setAttribute("aria-modal", compact ? "false" : "true");
     if (compact) {
       ui.tourRing.hidden = true;
+      const dock = root.querySelector<HTMLElement>("[data-testid='timeline-dock']");
+      const dockTop = dock ? dock.getBoundingClientRect().top : window.innerHeight - 140;
+      const gap = 8;
+      const bottom = Math.max(12, Math.round(window.innerHeight - dockTop + gap));
+      const room = Math.max(160, Math.round(dockTop - gap - 12));
       ui.tour.style.top = "auto";
       ui.tour.style.right = "auto";
       ui.tour.style.left = "12px";
-      ui.tour.style.bottom = "calc(96px + env(safe-area-inset-bottom, 0px))";
+      ui.tour.style.bottom = `${bottom}px`;
+      ui.tour.style.maxHeight = `${Math.min(room, Math.round(window.innerHeight * 0.32))}px`;
       return;
     }
     ui.tour.style.bottom = "auto";
     ui.tour.style.right = "auto";
+    ui.tour.style.maxHeight = "";
     const step = TOUR_STEPS[tourStep];
     const target = step ? root.querySelector<HTMLElement>(step.target) : null;
     if (!target) {
