@@ -38,6 +38,7 @@ const INFO = {
   cover: { body: "infoCover", label: "infoCoverLabel" },
   weather: { body: "infoWeather", label: "infoWeatherLabel" },
   area: { body: "infoArea", label: "infoAreaLabel" },
+  susceptibility: { body: "infoSusceptibility", label: "infoSusceptibilityLabel" },
   imagery: { body: "infoImagery", label: "infoImageryLabel" },
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
   layers: { body: "infoLayers", label: "infoLayersLabel" },
@@ -238,6 +239,7 @@ export function start(root: HTMLElement): void {
               </div>
               <p data-testid="detail-metrics"></p>
               <div data-testid="fire-panel" hidden></div>
+              <p class="notice" data-testid="historical-note" hidden></p>
               <ul data-testid="detail-fires"></ul>
               <section class="fire-card" data-testid="fire-card" hidden>
                 <div class="detail-head">
@@ -320,6 +322,7 @@ export function start(root: HTMLElement): void {
     detail: must<HTMLElement>("[data-testid='detail']"),
     detailTitle: must<HTMLElement>("#detail-title"),
     detailMetrics: must<HTMLElement>("[data-testid='detail-metrics']"),
+    historical: must<HTMLElement>("[data-testid='historical-note']"),
     detailFires: must<HTMLElement>("[data-testid='detail-fires']"),
     fireCard: must<HTMLElement>("[data-testid='fire-card']"),
     fireLabel: must<HTMLElement>("[data-testid='fire-label']"),
@@ -763,6 +766,7 @@ export function start(root: HTMLElement): void {
       ui.detailMetrics.textContent = "";
       ui.detailFires.replaceChildren();
       ui.fireCard.hidden = true;
+      renderHistorical(null);
       return;
     }
     const value = metrics(province.code, fires);
@@ -771,6 +775,7 @@ export function start(root: HTMLElement): void {
     ui.detailMetrics.textContent = heat
       ? `${value.count} ${pointsLabel(value.count)} · ${heat}`
       : `${value.count} ${pointsLabel(value.count)}`;
+    renderHistorical(province.code);
     const recent = fires
       .filter((fire) => fire.provinceCode === province.code)
       .slice()
@@ -793,6 +798,23 @@ export function start(root: HTMLElement): void {
       }),
     );
     renderFire(fires);
+  }
+
+  function renderHistorical(code: string | null): void {
+    if (code !== "14") {
+      ui.historical.hidden = true;
+      ui.historical.replaceChildren();
+      return;
+    }
+    ui.historical.hidden = false;
+    const title = document.createElement("strong");
+    title.textContent = text("fireHistory");
+    const link = document.createElement("a");
+    link.href = THACH_DOI;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = THACH_DOI;
+    ui.historical.replaceChildren(title, document.createTextNode(` ${text("fireHistoryBody")} `), link);
   }
 
   function clearFire(): void {
@@ -865,6 +887,9 @@ export function start(root: HTMLElement): void {
       { key: "confidence", label: "fireConfidence", value: blank(plainConfidence(detail?.confidence || fire.confidence, lang)), info: "confidence" },
       { key: "heat", label: "fireHeat", value: (detail?.frp ?? fire.frp) == null ? text("noData") : String(detail?.frp ?? fire.frp), info: "frp" },
       { key: "forest", label: "fireForest", value: blank(lang === "vi" ? detail?.forestVi : detail?.forestEn), info: "cover" },
+      ...(fire.provinceCode === "14" || detail?.susceptibility
+        ? [{ key: "susceptibility", label: "fireSusceptibility" as const, value: susceptibilityLine(detail), info: "susceptibility" as const }]
+        : []),
       { key: "weather", label: "fireWeather", value: weatherLine(detail), info: "weather" },
       { key: "area", label: "fireArea", value: detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), info: "area" },
     ];
@@ -885,6 +910,13 @@ export function start(root: HTMLElement): void {
       (line): line is string => Boolean(line),
     );
     ui.fireCredit.textContent = [...new Set(credits)].join(" ");
+  }
+
+  function susceptibilityLine(detail: FireDetail | null): string {
+    const score = detail?.susceptibility?.score;
+    if (score == null) return text("noData");
+    const type = lang === "vi" ? detail?.susceptibility?.typeVi : detail?.susceptibility?.typeEn;
+    return type ? `${score} · ${type}` : String(score);
   }
 
   function weatherLine(detail: FireDetail | null): string {
@@ -964,6 +996,7 @@ export function start(root: HTMLElement): void {
   function localLabel(label: string | undefined, language: Lang): string {
     if (label === "likely_fire") return language === "vi" ? "khả năng cao là cháy rừng" : "likely forest fire";
     if (label === "heat") return language === "vi" ? "phát hiện điểm nóng" : "heat detection";
+    if (label === "agricultural_burning") return language === "vi" ? "Đốt nương rẫy" : "Agricultural burning";
     return "";
   }
 

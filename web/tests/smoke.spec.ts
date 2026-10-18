@@ -553,6 +553,14 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   );
   await page.goto("/");
   await page.getByRole("button", { name: "Sơn La" }).click();
+  await expect(page.getByTestId("historical-note")).toContainText("Ghi nhận lịch sử");
+  await expect(page.getByTestId("historical-note")).toContainText("327");
+  await expect(page.getByTestId("historical-note")).toContainText("1.005,9");
+  await expect(page.getByTestId("historical-note")).toContainText("Bắc Yên 24");
+  await expect(page.getByTestId("historical-note")).toContainText("Thuận Châu 16");
+  await expect(page.getByTestId("historical-note")).toContainText("Sốp Cộp 15");
+  await expect(page.getByTestId("historical-note")).toContainText("Mường La 15");
+  await expect(page.getByTestId("historical-note").locator("a")).toHaveAttribute("href", "https://doi.org/10.25073/2588-1094/vnuees.4088");
   await page.getByTestId("fire-link").click();
   await expect(page.getByTestId("fire-card")).toBeVisible();
   await expect(page.getByTestId("fire-label")).toHaveText("khả năng cao là cháy rừng");
@@ -560,6 +568,11 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("fire-place")).toContainText("Huyện Mường La");
   await expect(page.getByTestId("fire-time")).toContainText(timeUtc7);
   await expect(page.getByTestId("fire-forest")).toHaveText("rừng cây");
+  await expect(page.getByTestId("fire-susceptibility")).toHaveText(copy.vi.noData);
+  await page.getByTestId("fire-fields").getByRole("button", { name: copy.vi.infoSusceptibilityLabel }).click();
+  await expect(page.getByTestId("popover-body")).toContainText("IIIa");
+  await expect(page.getByTestId("popover-body")).toContainText("nương rẫy");
+  await page.getByTestId("popover-close").click();
   await expect(page.getByTestId("fire-weather")).toContainText("29°C");
   await expect(page.getByTestId("fire-area")).toHaveText(copy.vi.noData);
   await expect(page.getByTestId("fire-photos")).toContainText("Sentinel-2");
@@ -570,10 +583,69 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("fire-label")).toHaveText("likely forest fire");
   await expect(page.getByTestId("fire-area")).toHaveText("no data");
   await expect(page.getByTestId("fire-forest")).toHaveText("tree cover");
+  await expect(page.getByTestId("fire-susceptibility")).toHaveText("no data");
+  await expect(page.getByTestId("historical-note")).toContainText("Historical record");
+  await expect(page.getByTestId("historical-note")).toContainText("1,005.9");
+  await expect(page.getByTestId("historical-note")).not.toContainText("21.5");
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId("sheet")).toHaveClass(/fire-open/);
   const sheet = await page.getByTestId("sheet").boundingBox();
   expect(sheet && sheet.y).toBeLessThan(844 * 0.4);
+});
+
+test("Sơn La cropland is agricultural burning, not a forest fire", async ({ page }) => {
+  const seen = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  const timeUtc = seen.toISOString();
+  await mockApi(page);
+  await page.route("**/api/detections**", (route) =>
+    route.fulfill({
+      json: {
+        cols: ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code", "id", "label"],
+        rows: [[21.32, 103.91, 4.2, "h", "N", timeUtc, "14", "det-swidden", "agricultural_burning"]],
+        total: 1,
+        truncated: false,
+        limit: 5000,
+      },
+    }),
+  );
+  const meta = structuredClone(loadFixture("meta.json")) as { freshness: { latest_detection_utc: string } };
+  meta.freshness.latest_detection_utc = timeUtc;
+  await page.route("**/api/meta", (route) => route.fulfill({ json: meta }));
+  await page.route("**/api/provinces", (route) =>
+    route.fulfill({
+      json: {
+        type: "FeatureCollection",
+        features: [place("14", "Sơn La", "Son La", null, "province", 21.32, 103.91, 0.4)],
+      },
+    }),
+  );
+  await page.route("**/api/fire/det-swidden", (route) =>
+    route.fulfill({
+      json: {
+        id: "det-swidden",
+        label_vi: "Đốt nương rẫy",
+        label_en: "Agricultural burning",
+        forest_type_vi: "đất trồng",
+        forest_type_en: "cropland",
+        forest_susceptibility: {
+          score: 3,
+          type_vi: "nương rẫy",
+          type_en: "swidden field",
+          doi: "https://doi.org/10.25073/2588-1094/vnuees.4088",
+        },
+        burned_area_ha: null,
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sơn La" }).click();
+  await page.getByTestId("fire-link").click();
+  await expect(page.getByTestId("fire-label")).toHaveText("Đốt nương rẫy");
+  await expect(page.getByTestId("fire-susceptibility")).toHaveText("3 · nương rẫy");
+  await expect(page.getByTestId("fire-label")).not.toHaveText("khả năng cao là cháy rừng");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("fire-label")).toHaveText("Agricultural burning");
+  await expect(page.getByTestId("fire-susceptibility")).toHaveText("3 · swidden field");
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {

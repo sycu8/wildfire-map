@@ -367,7 +367,12 @@ h1 {
 
 .summary p, .status, .empty, .notice, .detail p { margin: 0 0 8px; }
 
+<<<<<<< HEAD
 .notice { color: var(--ft-accent-strong); font-size: 14px; line-height: 1.4; }
+=======
+.notice { color: #7c2d12; font-size: 14px; line-height: 1.4; }
+.notice a, .sources a { color: var(--ink); }
+>>>>>>> 9d76fa4 (Show the Sơn La susceptibility field and historical note.)
 
 .fresh, .totals, .legend, .island-pair h2, .slider-label, .detail-head {
   display: flex;

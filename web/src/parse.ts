@@ -31,6 +31,13 @@ export type FireNews = {
   sourceName: string | null;
 };
 
+export type ForestSusceptibility = {
+  score: number | null;
+  typeVi: string | null;
+  typeEn: string | null;
+  doi: string | null;
+};
+
 export type FireDetail = {
   id: string;
   timeUtc: string;
@@ -47,6 +54,7 @@ export type FireDetail = {
   forestEn: string | null;
   labelVi: string;
   labelEn: string;
+  susceptibility: ForestSusceptibility | null;
   weather: FireWeather | null;
   before: FirePhoto | null;
   after: FirePhoto | null;
@@ -192,6 +200,17 @@ function httpsUrl(value: unknown): string | null {
   return typeof value === "string" && value.startsWith("https://") ? value : null;
 }
 
+function susceptibilityFrom(value: unknown): ForestSusceptibility | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  return {
+    score: optionalNumber(row.score),
+    typeVi: typeof row.type_vi === "string" && row.type_vi ? row.type_vi : null,
+    typeEn: typeof row.type_en === "string" && row.type_en ? row.type_en : null,
+    doi: httpsUrl(row.doi),
+  };
+}
+
 function weatherFrom(raw: Record<string, unknown> | null): FireWeather | null {
   if (!raw) return null;
   const weather: FireWeather = {
@@ -247,6 +266,7 @@ export function parseFireDetail(body: unknown): FireDetail | null {
     forestEn: typeof row.forest_type_en === "string" ? row.forest_type_en : null,
     labelVi: typeof row.label_vi === "string" ? row.label_vi : "",
     labelEn: typeof row.label_en === "string" ? row.label_en : "",
+    susceptibility: susceptibilityFrom(row.forest_susceptibility),
     weather: weatherFrom(weatherRaw),
     before: photoFrom(imagery.before),
     after: photoFrom(imagery.after),
