@@ -7,7 +7,7 @@
  * short series so D1 does not need a trig function. GADM is not used.
  */
 
-import { publicWhere } from "../store/public-sql.ts";
+import { publicWhere, vietnamScopeWhere } from "../store/public-sql.ts";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -132,6 +132,34 @@ WHERE id = 1;
 `;
 }
 
+/**
+ * UTC days a successful cron rewrites when a marker already exists.
+ * The range starts the day before the stored exclusive `end_day` and runs
+ * through today UTC and through the UTC day that contains the end of the
+ * current Vietnam day (17:00Z on that calendar date). Empty days stay in
+ * the list so a quiet day still extends. The caller writes those days and
+ * `extendCoverageEndSql` in one transaction. This does not insert a marker
+ * and does not change `start_day`.
+ */
+export function cronRefreshDays(storedEnd: string, nowMs: number): string[] {
+  const end = assertDay(storedEnd);
+  const todayUtc = new Date(nowMs).toISOString().slice(0, 10);
+  const through = todayUtc > vietnamDay(nowMs) ? todayUtc : vietnamDay(nowMs);
+  const from = addUtcDays(end, -1);
+  if (from > through) return [];
+  const days: string[] = [];
+  for (let cursor = from; cursor <= through; cursor = addUtcDays(cursor, 1)) days.push(cursor);
+  return days;
+}
+
+/**
+ * Exclusive UTC day that covers the end of the Vietnam day containing `nowMs`.
+ * That day ends at 17:00Z, so the bound is the next UTC date.
+ */
+export function utcCoverageEnd(nowMs: number): string {
+  return addUtcDays(vietnamDay(nowMs), 1);
+}
+
 /** Backfill changes detections, so the previous full-rebuild marker is no longer true. */
 export function clearProvinceCoverageSql(): string {
   return `-- Drop the completeness marker. The long read falls back to detections until the next full rebuild.
@@ -167,7 +195,7 @@ SET detection_count = (
     FROM event_detections AS ed
     JOIN fire_events AS e ON e.id = ed.event_id
     JOIN detections AS d ON d.id = ed.detection_id
-    WHERE ${publicWhere("d")}
+    WHERE ${vietnamScopeWhere("d")}
   ) AS winners
   WHERE winners.rn = 1 AND winners.event_id = fire_events.id
 );
@@ -211,7 +239,7 @@ WITH picked AS (
     FROM event_detections ed
     JOIN fire_events e ON e.id = ed.event_id
     JOIN detections d ON d.id = ed.detection_id
-    WHERE ${publicWhere("d")}
+    WHERE ${vietnamScopeWhere("d")}
       AND ${extra}
   )
   WHERE rn = 1

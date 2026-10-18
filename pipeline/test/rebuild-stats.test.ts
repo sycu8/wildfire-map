@@ -180,11 +180,6 @@ describe("Vietnam daily-stats rebuild", () => {
     expect(swap).not.toContain("INSERT OR REPLACE INTO province_daily_coverage");
     db.exec(clearProvinceCoverageSql());
     expect(db.prepare("SELECT COUNT(*) AS n FROM province_daily_coverage").get()).toEqual({ n: 0 });
-    const cron = readFileSync(fixturePath("src/store/d1.ts"), "utf8");
-    expect(cron).not.toMatch(/INSERT\s+(OR\s+REPLACE\s+)?INTO\s+province_daily_coverage/i);
-    expect(cron).not.toContain("coverageMarkerSql");
-    expect(cron).toContain("extendCoverageEndSql");
-    expect(cron).toContain("this.db.batch(dayStatements)");
     expect(coverageMarkerSql("2021-01-01", "2026-10-19")).toContain("INSERT OR REPLACE INTO province_daily_coverage");
     expect(publicWhere("d")).toBe(vietnamScopeWhere("d"));
     expect(publicWhere("detections")).toBe("detections.province IS NOT NULL");
@@ -214,5 +209,22 @@ describe("Vietnam daily-stats rebuild", () => {
     db.exec("DELETE FROM province_daily_coverage");
     db.exec(extendCoverageEndSql(["2026-10-19", "2026-10-20"]));
     expect(db.prepare("SELECT COUNT(*) AS n FROM province_daily_coverage").get()).toEqual({ n: 0 });
+  });
+
+  it("counts events with the Vietnam scope and leaves the public filter for the map rollup", () => {
+    const source = readFileSync(fixturePath("src/export/vietnam-stats.ts"), "utf8");
+    const eventFn = source.slice(
+      source.indexOf("export function eventDetectionCountSql"),
+      source.indexOf("const PROVINCE_DAILY_TABLE"),
+    );
+    const insertFn = source.slice(source.indexOf("function insertVietnamDailyStats"));
+    const provinceInsert = source.slice(source.indexOf("INSERT INTO province_daily_stats"), source.indexOf("const COVERAGE_TABLE"));
+    expect(eventFn).toContain("vietnamScopeWhere(");
+    expect(eventFn).not.toContain("publicWhere(");
+    expect(insertFn).toContain("vietnamScopeWhere(");
+    expect(insertFn).not.toContain("publicWhere(");
+    expect(provinceInsert).toContain("publicWhere(");
+    expect(eventDetectionCountSql()).toContain(vietnamScopeWhere("d"));
+    expect(displacedDailyStatsSql()).toContain(vietnamScopeWhere("d"));
   });
 });

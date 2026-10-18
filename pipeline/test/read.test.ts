@@ -121,14 +121,14 @@ describe("D1 reads", () => {
     expect(await read.counts(longStart, longEnd)).toEqual(fromDetections);
     db.exec(`INSERT INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '2021-01-01', '2022-01-01')`);
     expect(await read.counts(longStart, longEnd)).toEqual(fromDetections);
-    db.exec(`INSERT OR REPLACE INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '2021-01-01', '2027-01-01')`);
+    db.exec(`INSERT OR REPLACE INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '2020-12-31', '2027-01-01')`);
     expect(await read.totalsFrom(longStart, longEnd)).toBe("daily");
     expect(await read.counts(longStart, longEnd)).toEqual(fromRollup);
     expect(await read.counts(shortStart, shortEnd)).toEqual(fromDetections);
     db.exec("DELETE FROM province_daily_coverage");
     expect(await read.counts(longStart, longEnd)).toEqual(fromDetections);
     db.exec("DELETE FROM province_daily_stats");
-    db.exec(`INSERT INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '2021-01-01', '2027-01-01')`);
+    db.exec(`INSERT INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '2020-12-31', '2027-01-01')`);
     expect(await read.counts(longStart, longEnd)).toEqual([]);
   });
 
@@ -148,7 +148,7 @@ describe("D1 reads", () => {
     const read = new D1FireRead(asD1(db));
     const fromDetections = [{ province_code: "hoang-sa", count: 1, frp_sum: 8, frp_max: 8 }];
     const fromRollup = [{ province_code: "hoang-sa", count: 139, frp_sum: 139, frp_max: 8 }];
-    const longStart = "2021-01-01T00:00:00Z";
+    const longStart = "2021-01-02T00:00:00Z";
     const twoDaysLater = "2026-10-21T00:00:00Z";
     expect(await read.totalsFrom(longStart, twoDaysLater)).toBe("detections");
     expect(await read.counts(longStart, twoDaysLater)).toEqual(fromDetections);
@@ -167,6 +167,27 @@ describe("D1 reads", () => {
     });
     expect(await read.totalsFrom(longStart, twoDaysLater)).toBe("detections");
     expect(await read.counts(longStart, twoDaysLater)).toEqual(fromDetections);
+  });
+
+  it("does not rewrite start_day when the Vietnam window begins the UTC day before", async () => {
+    const db = new DatabaseSync(":memory:");
+    for (const name of ["0001_init.sql", "0003_province.sql", "0008_province_daily_stats.sql"]) {
+      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    }
+    db.exec(`INSERT INTO detections (
+      id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence, daynight, source, ingested_at, province
+    ) VALUES (
+      'raw', 'N', 'VIIRS', '2021-06-01T00:00:00Z', 16.83, 112.34, 168300, 1123400, 8, 'n', 'D', 'VIIRS_SNPP_SP', '2021-06-01T00:00:00Z', 'hoang-sa'
+    )`);
+    db.exec(`INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp) VALUES
+      ('hoang-sa', '2021-06-01', 139, 8, 139)`);
+    db.exec(coverageMarkerSql("2021-01-01", "2027-01-01"));
+    const read = new D1FireRead(asD1(db));
+    expect(await read.totalsFrom("2021-01-01T00:00:00Z", "2027-01-01T00:00:00Z")).toBe("detections");
+    expect(db.prepare("SELECT start_day, end_day FROM province_daily_coverage").get()).toEqual({
+      start_day: "2021-01-01",
+      end_day: "2027-01-01",
+    });
   });
 
   it("leaves a detection with no Vietnam province out of points and totals", async () => {

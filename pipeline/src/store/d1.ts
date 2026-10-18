@@ -1,7 +1,7 @@
 import { latE4, lonE4 } from "../ids.ts";
 import type { BeforeAfterImagery, Detection, FireEvent, FwiCellState, FwiDailyRow } from "../types.ts";
 import { r2Keys } from "../export/keys.ts";
-import { extendCoverageEndSql } from "../export/vietnam-stats.ts";
+import { cronRefreshDays, extendCoverageEndSql } from "../export/vietnam-stats.ts";
 import { publicWhere } from "./public-sql.ts";
 import type { ClusterLoad, FireStore, ReplaceEventsArgs } from "./types.ts";
 
@@ -172,7 +172,11 @@ export class D1FireStore implements FireStore {
       );
     }
     const dayStatements: D1PreparedStatement[] = [];
-    const refreshedDays = [...new Set(args.daily.map((stat) => stat.day))];
+    const fireDays = args.daily.map((stat) => stat.day);
+    const markerEnd = await this.coverageEndDay();
+    const refreshedDays = [
+      ...new Set(markerEnd ? [...fireDays, ...cronRefreshDays(markerEnd, Date.parse(args.updatedAt))] : fireDays),
+    ].sort();
     for (const day of refreshedDays) {
       const next = nextUtcDay(day);
       dayStatements.push(this.db.prepare("DELETE FROM province_daily_stats WHERE day = ?").bind(day));
@@ -190,13 +194,28 @@ export class D1FireStore implements FireStore {
           .bind(day, `${day}T00:00:00Z`, `${next}T00:00:00Z`),
       );
     }
-    // Contiguous days move end_day. A gap, or no marker, does not insert one.
-    // One batch so the day rows and end_day commit or roll back together.
-    // start_day is not assigned.
+    // Contiguous days, including quiet ones, move end_day. A gap does not.
+    // No marker means the UPDATE matches nothing. One batch so the day rows
+    // and end_day commit or roll back together. start_day is not assigned.
     const extend = extendCoverageEndSql(refreshedDays);
     if (extend) dayStatements.push(this.db.prepare(extend));
     await this.runBatch(statements);
     if (dayStatements.length > 0) await this.db.batch(dayStatements);
+  }
+
+  /** Stored exclusive end, or null when the rebuild has not written the marker. */
+  private async coverageEndDay(): Promise<string | null> {
+    try {
+      const response = await this.db
+        .prepare("SELECT end_day FROM province_daily_coverage WHERE id = 1")
+        .all<{ end_day: string }>();
+      const end = response.results?.[0]?.end_day;
+      return typeof end === "string" && end.length > 0 ? end : null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/no such table/i.test(message)) return null;
+      throw error;
+    }
   }
 
   async listEventsOverlappingYear(year: number): Promise<FireEvent[]> {

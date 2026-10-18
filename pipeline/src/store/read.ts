@@ -1,5 +1,6 @@
 import type { BBoxQuery } from "../api/validate.ts";
 import { API_MAX_RANGE_DAYS } from "../config.ts";
+import { addUtcDays } from "../export/vietnam-stats.ts";
 import { publicWhere } from "./public-sql.ts";
 
 export interface FirePoint {
@@ -164,19 +165,17 @@ export class D1FireRead implements FireRead {
   }
 
   async counts(start: string, end: string): Promise<ProvinceCount[]> {
-    const fromDay = start.slice(0, 10);
-    const endDay = end.slice(0, 10);
-    if (daySpan(fromDay, endDay) > API_MAX_RANGE_DAYS + 1 && (await this.coverageCovers(fromDay, endDay))) {
-      return this.countsFromDaily(fromDay, endDay);
+    const window = coverageWindow(start, end);
+    if (daySpan(window.fromDay, window.endDay) > API_MAX_RANGE_DAYS + 1 && (await this.coverageCovers(window))) {
+      return this.countsFromDaily(window.fromDay, window.endDay);
     }
     return this.countsFromDetections(start, end);
   }
 
   async totalsFrom(start: string, end: string): Promise<"daily" | "detections"> {
-    const fromDay = start.slice(0, 10);
-    const endDay = end.slice(0, 10);
-    if (daySpan(fromDay, endDay) <= API_MAX_RANGE_DAYS + 1) return "detections";
-    return (await this.coverageCovers(fromDay, endDay)) ? "daily" : "detections";
+    const window = coverageWindow(start, end);
+    if (daySpan(window.fromDay, window.endDay) <= API_MAX_RANGE_DAYS + 1) return "detections";
+    return (await this.coverageCovers(window)) ? "daily" : "detections";
   }
 
   /** One-year and shorter totals. Grouped by the province on the detection. */
@@ -216,14 +215,17 @@ export class D1FireRead implements FireRead {
     return mapCounts(response.results ?? []);
   }
 
-  /** Inclusive start, exclusive end. No row, or a row that stops short, is incomplete. */
-  private async coverageCovers(fromDay: string, endDay: string): Promise<boolean> {
+  /**
+   * The marker must cover the UTC days the Vietnam window touches.
+   * This select does not write `start_day` or `end_day`.
+   */
+  private async coverageCovers(window: { coveredFrom: string; endDay: string }): Promise<boolean> {
     const response = await this.db
       .prepare("SELECT start_day, end_day FROM province_daily_coverage WHERE id = 1")
       .all<{ start_day: string; end_day: string }>();
     const row = response.results?.[0];
     if (!row) return false;
-    return row.start_day <= fromDay && row.end_day >= endDay;
+    return row.start_day <= window.coveredFrom && row.end_day >= window.endDay;
   }
 
   async lastUpdated(): Promise<string | null> {
@@ -304,6 +306,19 @@ export class D1FireRead implements FireRead {
 
 function roundCell(value: number): number {
   return Math.round(value * 1e6) / 1e6;
+}
+
+/**
+ * `start` and `end` are the API bounds: Vietnam `from` at UTC midnight, and
+ * the UTC midnight after Vietnam `to`. The Vietnam `from` day begins at
+ * 17:00Z the previous date, so the marker has to include that UTC day.
+ * The sum still uses the API dates. A short marker is a fallback, not a
+ * reason to rewrite `start_day`.
+ */
+function coverageWindow(start: string, end: string): { fromDay: string; endDay: string; coveredFrom: string } {
+  const fromDay = start.slice(0, 10);
+  const endDay = end.slice(0, 10);
+  return { fromDay, endDay, coveredFrom: addUtcDays(fromDay, -1) };
 }
 
 function daySpan(from: string, to: string): number {
