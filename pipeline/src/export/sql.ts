@@ -404,8 +404,8 @@ DELETE FROM fire_events WHERE id NOT IN (SELECT id FROM fire_events_load);
 `
     : "";
   return `-- Swap staged clusters into the live tables.
--- wrangler d1 execute --file already applies this file atomically.
--- Do not add BEGIN, COMMIT, or SAVEPOINT: D1 rejects them.
+-- wrangler d1 execute --file already applies this file as one atomic batch.
+-- D1 rejects SQL BEGIN and COMMIT, so this file does not use them.
 -- Events that are not in this load are kept unless this file was built with resetEvents.
 INSERT INTO fire_events (${columns})
 SELECT ${columns} FROM fire_events_load

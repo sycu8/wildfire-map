@@ -235,3 +235,101 @@ UNION ALL SELECT 'staging', COUNT(*) FROM sqlite_master
     }
   }, 120_000);
 });
+
+import { readFileSync } from "node:fs";
+import { Miniflare } from "miniflare";
+import { unstable_splitSqlQuery } from "wrangler";
+import { describe, expect, it } from "vitest";
+import { buildBackfill } from "../src/backfill.ts";
+import { fixturePath, readFixture } from "./helpers.ts";
+
+async function count(db: D1Database, sql: string): Promise<number> {
+  const response = await db.prepare(sql).all<{ n: number }>();
+  return response.results?.[0]?.n ?? 0;
+}
+
+/** Same path as `wrangler d1 execute --local --file`: split, then one D1 batch. */
+async function applyFile(db: D1Database, sql: string): Promise<void> {
+  const statements = unstable_splitSqlQuery(sql);
+  await db.batch(statements.map((statement) => db.prepare(statement)));
+}
+
+describe("D1 event swap", () => {
+  it("applies the swap on miniflare D1 without BEGIN or COMMIT", async () => {
+    const names = [
+      "fixtures/firms/viirs-snpp_2024_Vietnam.csv",
+      "fixtures/firms/modis_2024_Vietnam.csv",
+      "fixtures/firms/viirs-noaa20_2024_Vietnam.csv",
+      "fixtures/firms/viirs-noaa21_2024_Vietnam.csv",
+    ];
+    const { files } = buildBackfill(
+      names.map((name) => ({ name, text: readFixture(name) })),
+      { ingestedAt: "2026-10-18T00:00:00.000Z" },
+    );
+    const swap = files.find((file) => file.relativePath === "sql/events_swap.sql");
+    expect(swap).toBeDefined();
+    expect(swap!.contents).not.toMatch(/^\s*BEGIN\b/m);
+    expect(swap!.contents).not.toMatch(/^\s*COMMIT\b/m);
+    expect(swap!.contents).not.toContain("BEGIN TRANSACTION");
+    expect(swap!.contents).not.toContain("SAVEPOINT");
+
+    const mf = new Miniflare({
+      logRequests: false,
+      workers: [
+        {
+          config: {
+            name: "swap",
+            compatibilityDate: "2026-10-18",
+            manifest: {
+              mainModule: "worker.js",
+              modulesRoot: "/tmp",
+              modules: {
+                "worker.js": {
+                  type: "esm",
+                  contents: "export default { fetch() { return new Response('ok'); } }",
+                },
+              },
+            },
+            env: { DB: { type: "d1" } },
+          },
+        },
+      ],
+    });
+    try {
+      const db = await mf.getD1Database("DB");
+      await applyFile(db, readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
+      await applyFile(db, readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
+      const order = files.find((file) => file.relativePath === "sql/order.txt");
+      const paths = order!.contents
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.endsWith(".sql"));
+      for (const path of paths) {
+        const file = files.find((item) => item.relativePath === path);
+        await applyFile(db, file!.contents);
+      }
+      expect(await count(db, "SELECT COUNT(*) AS n FROM detections")).toBe(7);
+      expect(await count(db, "SELECT COUNT(*) AS n FROM fire_events")).toBe(4);
+      expect(await count(db, "SELECT COUNT(*) AS n FROM event_detections")).toBe(7);
+      await expect(db.prepare("SELECT COUNT(*) AS n FROM fire_events_load").all()).rejects.toThrow(/no such table/i);
+
+      await applyFile(
+        db,
+        `INSERT INTO fire_events (
+          id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+          detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
+        ) VALUES (
+          'cron-2026', '2026-10-01T00:00:00Z', '2026-10-01T00:00:00Z', 16, 108, 108, 16, 108, 16,
+          1, 1, 1, 1, '48', 1.5, 36, '2026-10-01T00:00:00Z'
+        )`,
+      );
+      for (const path of paths) {
+        await applyFile(db, files.find((file) => file.relativePath === path)!.contents);
+      }
+      expect(await count(db, "SELECT COUNT(*) AS n FROM fire_events WHERE id = 'cron-2026'")).toBe(1);
+      expect(await count(db, "SELECT COUNT(*) AS n FROM fire_events")).toBe(5);
+    } finally {
+      await mf.dispose();
+    }
+  }, 30_000);
+});
