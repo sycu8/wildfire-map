@@ -1,7 +1,7 @@
 import { latE4, lonE4 } from "../ids.ts";
 import type { BeforeAfterImagery, Detection, FireEvent, FwiCellState, FwiDailyRow } from "../types.ts";
 import { r2Keys } from "../export/keys.ts";
-import { cronRefreshDays, extendCoverageEndSql } from "../export/vietnam-stats.ts";
+import { cronLeadDays, cronRefreshDays, extendCoverageEndSql } from "../export/vietnam-stats.ts";
 import { publicWhere } from "./public-sql.ts";
 import type { ClusterLoad, FireStore, ReplaceEventsArgs } from "./types.ts";
 
@@ -174,8 +174,14 @@ export class D1FireStore implements FireStore {
     const dayStatements: D1PreparedStatement[] = [];
     const fireDays = args.daily.map((stat) => stat.day);
     const markerEnd = await this.coverageEndDay();
+    const nowMs = Date.parse(args.updatedAt);
+    // Past days stay cronRefreshDays. The lead adds empty days through the
+    // Vietnam day three hours ahead so end_day reaches the next cron slot.
+    // One batch: the day rows and end_day commit or roll back together.
     const refreshedDays = [
-      ...new Set(markerEnd ? [...fireDays, ...cronRefreshDays(markerEnd, Date.parse(args.updatedAt))] : fireDays),
+      ...new Set(
+        markerEnd ? [...fireDays, ...cronRefreshDays(markerEnd, nowMs), ...cronLeadDays(markerEnd, nowMs)] : fireDays,
+      ),
     ].sort();
     for (const day of refreshedDays) {
       const next = nextUtcDay(day);

@@ -133,11 +133,12 @@ WHERE id = 1;
 }
 
 /**
- * UTC days a successful cron rewrites when a marker already exists.
+ * UTC days a successful cron rewrites for the past when a marker already exists.
  * The range starts the day before the stored exclusive `end_day` and runs
  * through today UTC and through the UTC day that contains the end of the
  * current Vietnam day (17:00Z on that calendar date). Empty days stay in
- * the list so a quiet day still extends. The caller writes those days and
+ * the list so a quiet day still extends. This range does not include the
+ * three-hour lead. The caller writes these days, `cronLeadDays`, and
  * `extendCoverageEndSql` in one transaction. This does not insert a marker
  * and does not change `start_day`.
  */
@@ -152,12 +153,41 @@ export function cronRefreshDays(storedEnd: string, nowMs: number): string[] {
   return days;
 }
 
+/** Three hours, the gap between FIRMS cron runs. Coverage has to reach the next one. */
+export const COVERAGE_LEAD_MS = 3 * 60 * 60 * 1000;
+
 /**
  * Exclusive UTC day that covers the end of the Vietnam day containing `nowMs`.
  * That day ends at 17:00Z, so the bound is the next UTC date.
  */
 export function utcCoverageEnd(nowMs: number): string {
   return addUtcDays(vietnamDay(nowMs), 1);
+}
+
+/**
+ * Exclusive `end_day` after a successful cron. The current Vietnam day stays
+ * covered, and so does the Vietnam day that contains three hours later, so
+ * the bound still holds at the next cron slot. `end_day` does not move backward.
+ */
+export function scheduledCoverageEnd(nowMs: number): string {
+  const current = utcCoverageEnd(nowMs);
+  const lead = utcCoverageEnd(nowMs + COVERAGE_LEAD_MS);
+  return lead > current ? lead : current;
+}
+
+/**
+ * Inclusive UTC days from the stored exclusive end through the Vietnam day
+ * that contains `now + 3h`. Empty days stay in the list. The past-day range
+ * is `cronRefreshDays` and is not widened here. Together they let
+ * `extendCoverageEndSql` reach `scheduledCoverageEnd` without a gap.
+ */
+export function cronLeadDays(storedEnd: string, nowMs: number): string[] {
+  const end = assertDay(storedEnd);
+  const through = addUtcDays(scheduledCoverageEnd(nowMs), -1);
+  if (end > through) return [];
+  const days: string[] = [];
+  for (let cursor = end; cursor <= through; cursor = addUtcDays(cursor, 1)) days.push(cursor);
+  return days;
 }
 
 /** Backfill changes detections, so the previous full-rebuild marker is no longer true. */
