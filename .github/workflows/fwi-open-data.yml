@@ -1,0 +1,49 @@
+# Offline FWI weather. Not part of pull-request CI.
+# GRIB decoding does not run in the Cloudflare Worker.
+# This workflow writes noon JSON and FWI grids as artifacts. It does not
+# create a bucket, run wrangler, or upload to R2.
+name: fwi-open-data
+
+on:
+  workflow_dispatch:
+    inputs:
+      decode:
+        description: "Download and decode ECMWF open data when cfgrib is installed"
+        required: false
+        default: "false"
+      run_date:
+        description: "ECMWF run date YYYYMMDD (IFS and AIFS 00z). Empty skips the download."
+        required: false
+        default: ""
+
+jobs:
+  noon-grids:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: pipeline/package-lock.json
+      - name: Install pipeline
+        working-directory: pipeline
+        run: npm ci
+      - name: Decode GRIB when requested
+        if: inputs.decode == 'true'
+        working-directory: pipeline
+        env:
+          ECMWF_RUN_DATE: ${{ inputs.run_date }}
+          CDSAPI_KEY: ${{ secrets.CDSAPI_KEY }}
+        run: |
+          python3 -m pip install --user cfgrib || true
+          python3 scripts/decode_opendata.py
+      - name: Build noon grids and FWI from decoded JSON
+        working-directory: pipeline
+        run: npm run fwi-open-data -- --input data/ecmwf --out out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: fwi-open-data
+          path: pipeline/out
+          if-no-files-found: ignore

@@ -21,21 +21,78 @@ export interface ProvinceCatalogEntry {
   /** July 2025 status. Quảng Ninh and Bắc Ninh became cities in 2026. */
   kind: "province" | "city";
   old_provinces: readonly string[];
-  /** Directory under json/geojson/ in vietnamese-provinces-database. */
+  /** Stable slug for this unit. Not a download path. */
   source_dir: string;
   /** Set when the polygon is the one that contains that archipelago. */
   archipelago?: "Hoàng Sa" | "Trường Sa";
 }
 
+/**
+ * Province geometry is OpenStreetMap, ODbL 1.0. The committed GeoJSON is a
+ * Derivative Database: share-alike applies to that file, not to the rest of
+ * the pipeline. Names and `old_provinces` come from Resolution 202/2025/QH15
+ * and Decision 19/2025/QĐ-TTg, not from the OSM `name` tag.
+ */
 export const PROVINCE_BOUNDARY_SOURCE = {
-  repo: "https://github.com/thanglequoc/vietnamese-provinces-database",
-  commit: "8b78ba5118715e1fa81769286724db79346abf52",
-  license: "MIT",
-  copyright: "Copyright (c) 2021 Thang Le Quoc",
+  provider: "OpenStreetMap",
+  licence: "ODbL-1.0",
+  licence_url: "https://opendatacommons.org/licenses/odbl/1-0/",
+  copyright_url: "https://www.openstreetmap.org/copyright",
+  attribution: "© OpenStreetMap contributors",
   simplify_epsilon_deg: 0.002,
   resolution: "202/2025/QH15",
   decision: "19/2025/QĐ-TTg",
 } as const;
+
+/**
+ * OSM `admin_level=4` relation for each July 2025 unit.
+ * Queried from Overpass on 2026-10-18 (34 relations).
+ * OSM may already say Thành phố for Quảng Ninh, Bắc Ninh, and Đồng Nai.
+ * Catalog names stay the 1 July 2025 names.
+ */
+export const OSM_PROVINCE_RELATIONS: Readonly<Record<string, number>> = {
+  "01": 1903516,
+  "04": 1844412,
+  "08": 1903418,
+  "11": 1903340,
+  "12": 1903322,
+  "14": 1903291,
+  "15": 1903400,
+  "19": 1902967,
+  "20": 5522596,
+  "22": 1902947,
+  "24": 1902690,
+  "25": 1902930,
+  "31": 1902682,
+  "33": 1901032,
+  "37": 1900963,
+  "38": 1898590,
+  "40": 1898509,
+  "42": 1898458,
+  "44": 1895630,
+  "46": 1891483,
+  "48": 1891418,
+  "51": 1890793,
+  "52": 1884018,
+  "56": 1887959,
+  "66": 1884034,
+  "68": 1885367,
+  "75": 1904421,
+  "79": 1973756,
+  "80": 1898961,
+  "82": 1875866,
+  "86": 1875887,
+  "91": 1875748,
+  "92": 1874283,
+  "96": 1873490,
+};
+
+/**
+ * Quần đảo Hoàng Sa (`name:vi` on relation 2417005). The Đà Nẵng
+ * admin_level=4 relation does not contain it. The build script unions this
+ * multipolygon into code 48. Trường Sa is already inside the Khánh Hòa relation.
+ */
+export const OSM_HOANG_SA_RELATION = 2417005;
 
 const province = (
   code: string,

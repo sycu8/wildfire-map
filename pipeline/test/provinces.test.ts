@@ -181,7 +181,7 @@ describe("committed province boundaries", () => {
     expect(provinceCodeAt(index, 112.3086, 16.8352)).toBe("48");
     expect(provinceCodeAt(index, 111.6116, 16.4729)).toBe("48");
     expect(provinceCodeAt(index, 111.92, 8.646)).toBe("56");
-    expect(provinceCodeAt(index, 117.34, 10.71)).toBe("56");
+    expect(provinceCodeAt(index, 114.655, 8.857)).toBe("56");
     expect(provinceCodeAt(index, 106.698, 10.776)).toBe("79");
     expect(provinceCodeAt(index, 112, 16.5)).toBeNull();
     const daNang = index.provinces.find((province) => province.code === "48");

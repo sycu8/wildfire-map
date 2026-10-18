@@ -1,11 +1,16 @@
 import type { ObjectStore } from "./types.ts";
 
+interface BucketObject {
+  text(): Promise<string>;
+}
+
 interface Bucket {
   put(
     key: string,
     value: string,
     options?: { httpMetadata?: { contentType?: string } },
   ): Promise<unknown>;
+  get(key: string): Promise<BucketObject | null>;
 }
 
 export class R2ObjectStore implements ObjectStore {
@@ -15,5 +20,11 @@ export class R2ObjectStore implements ObjectStore {
     await this.bucket.put(key, JSON.stringify(value), {
       httpMetadata: { contentType: "application/json; charset=utf-8" },
     });
+  }
+
+  async getJson(key: string): Promise<unknown> {
+    const object = await this.bucket.get(key);
+    if (!object) return null;
+    return JSON.parse(await object.text()) as unknown;
   }
 }

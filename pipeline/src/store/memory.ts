@@ -118,4 +118,9 @@ export class MemoryObjectStore implements ObjectStore {
   async putJson(key: string, value: unknown): Promise<void> {
     this.objects.set(key, JSON.stringify(value));
   }
+
+  async getJson(key: string): Promise<unknown> {
+    const text = this.objects.get(key);
+    return text ? (JSON.parse(text) as unknown) : null;
+  }
 }

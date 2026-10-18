@@ -11,6 +11,14 @@ import { log } from "../log.ts";
 import type { FireStore, ObjectStore } from "../store/types.ts";
 import type { FwiCellState, FwiDailyRow, GridCell, NoonWeather } from "../types.ts";
 import { VIETNAM_GRID } from "../weather/grid.ts";
+import {
+  ECMWF_IFS_ATTRIBUTION,
+  ERA5_ATTRIBUTION,
+  fwiKindForSource,
+  parseNoonGridFile,
+  type NoonGridFile,
+  type WeatherSource,
+} from "../weather/opendata.ts";
 import { chunkCells, fetchOpenMeteo, forecastUrl, noonSeriesFromHourly } from "../weather/openmeteo.ts";
 
 export interface FwiGridFile {
@@ -20,8 +28,10 @@ export interface FwiGridFile {
   kind: "forecast" | "era5";
   resolution_deg: 0.25;
   timezone: "Asia/Ho_Chi_Minh";
-  /** Open-Meteo CC BY 4.0. Present on every exported FWI grid. */
+  /** Licence line for the weather that produced this grid. */
   attribution: string;
+  /** Where the noon inputs came from. Absent on grids written before the open-data switch. */
+  source?: WeatherSource;
   /** True when any cell in this file was still on the Canadian startup codes. */
   spin_up: boolean;
   fields: ["cell_id", "lon", "lat", "temp_c", "rh_pct", "wind_kmh", "precip_mm", "ffmc", "dmc", "dc", "isi", "bui", "fwi", "class"];
@@ -43,15 +53,24 @@ export function localDate(utc: Date, offsetHours = LOCAL_UTC_OFFSET_HOURS): stri
   return new Date(utc.getTime() + offsetHours * 3_600_000).toISOString().slice(0, 10);
 }
 
-export function gridFile(day: string, issued: string, rows: readonly FwiDailyRow[], spinUp: boolean): FwiGridFile {
+export function gridFile(
+  day: string,
+  issued: string,
+  rows: readonly FwiDailyRow[],
+  spinUp: boolean,
+  attribution?: string,
+  source?: WeatherSource,
+): FwiGridFile {
+  const kind = rows[0]?.kind ?? "forecast";
   return {
     schema: "vn-wildfire-fwi-grid-v1",
     day,
     issued,
-    kind: rows[0]?.kind ?? "forecast",
+    kind,
     resolution_deg: 0.25,
     timezone: "Asia/Ho_Chi_Minh",
-    attribution: OPEN_METEO_ATTRIBUTION,
+    attribution: attribution ?? (kind === "era5" ? ERA5_ATTRIBUTION : ECMWF_IFS_ATTRIBUTION),
+    ...(source ? { source } : {}),
     spin_up: spinUp,
     fields: [
       "cell_id",
@@ -89,7 +108,14 @@ export function gridFile(day: string, issued: string, rows: readonly FwiDailyRow
 }
 
 /**
- * Daily 7-day FWI. One Open-Meteo forecast batch per 40 land cells.
+ * Daily 7-day FWI.
+ *
+ * Default: read noon grids that the offline ECMWF/ERA5 step wrote to R2.
+ * The Worker does not decode GRIB and does not call Open-Meteo.
+ * Open-Meteo runs only when `enabled` is true (`OPEN_METEO_ENABLED`).
+ * That hosted API is non-commercial. Self-hosting the AGPL server is the
+ * commercial option; the weather data itself stays CC BY 4.0.
+ *
  * Cells whose stored state is more than one day behind are skipped: filling
  * that gap needs the ERA5 history script, not the forecast model.
  * A cell with no state is stepped from the Canadian startup codes and flagged
@@ -101,40 +127,61 @@ export async function runFwiForecast(args: {
   fetch: typeof fetch;
   now?: Date;
   cells?: readonly GridCell[];
-  /** Default false. The cron passes true only when OPEN_METEO_ENABLED is on. */
+  /** Open-Meteo adapter. Default false. */
   enabled?: boolean;
 }): Promise<FwiJobResult> {
   const now = args.now ?? new Date();
   const issued = localDate(now);
-  if (!args.enabled) {
-    log("warn", "open_meteo_skipped", { reason: "OPEN_METEO_ENABLED" });
-    return {
-      cron: CRON_FWI,
-      issued,
-      cells: 0,
-      days: 0,
-      skipped_gap: 0,
-      spin_up_cells: 0,
-      skipped: true,
-      reason: "OPEN_METEO_ENABLED",
-    };
-  }
   const horizonEnd = addDays(issued, FWI_FORECAST_DAYS - 1);
   const cells = args.cells ?? VIETNAM_GRID;
-  const states = new Map((await args.store.getFwiStates()).map((state) => [state.cell_id, state]));
   const byCell = new Map<string, NoonWeather[]>();
+  const attributionByDay = new Map<string, string>();
+  const sourceByDay = new Map<string, WeatherSource>();
 
-  for (const group of chunkCells(cells, OPEN_METEO_BATCH_SIZE)) {
-    const url = forecastUrl(group, FWI_FORECAST_DAYS, 1);
-    const locations = await fetchOpenMeteo(args.fetch, url);
-    for (const location of locations) {
-      for (const noon of noonSeriesFromHourly(location)) {
+  if (args.enabled) {
+    for (const group of chunkCells(cells, OPEN_METEO_BATCH_SIZE)) {
+      const url = forecastUrl(group, FWI_FORECAST_DAYS, 1);
+      const locations = await fetchOpenMeteo(args.fetch, url);
+      for (const location of locations) {
+        for (const noon of noonSeriesFromHourly(location)) {
+          const list = byCell.get(noon.cell_id);
+          if (list) list.push(noon);
+          else byCell.set(noon.cell_id, [noon]);
+          attributionByDay.set(noon.date, OPEN_METEO_ATTRIBUTION);
+          sourceByDay.set(noon.date, "open_meteo");
+        }
+      }
+    }
+  } else {
+    const loaded = await loadStoredNoon(args.objects, issued, horizonEnd);
+    if (loaded.length === 0) {
+      log("warn", "fwi_weather_missing", {
+        reason: "weather_grids_missing",
+        hint: "Run scripts/fwi-open-data.ts (or the fwi-open-data GitHub Action) to write weather/noon from ECMWF open data and ERA5. Open-Meteo stays off.",
+      });
+      return {
+        cron: CRON_FWI,
+        issued,
+        cells: 0,
+        days: 0,
+        skipped_gap: 0,
+        spin_up_cells: 0,
+        skipped: true,
+        reason: "weather_grids_missing",
+      };
+    }
+    for (const file of loaded) {
+      attributionByDay.set(file.date, file.attribution);
+      sourceByDay.set(file.date, file.source);
+      for (const noon of file.cells) {
         const list = byCell.get(noon.cell_id);
         if (list) list.push(noon);
         else byCell.set(noon.cell_id, [noon]);
       }
     }
   }
+
+  const states = new Map((await args.store.getFwiStates()).map((state) => [state.cell_id, state]));
 
   const daily: FwiDailyRow[] = [];
   const nextStates: FwiCellState[] = [];
@@ -155,7 +202,8 @@ export async function runFwiForecast(args: {
       continue;
     }
     try {
-      const stepped = stepCell(state, todo, "forecast");
+      const kind = fwiKindForSource(sourceByDay.get(todo[0].date) ?? "ecmwf_ifs");
+      const stepped = stepCell(state, todo, kind);
       if (stepped.usedStartup) spinUpCells++;
       daily.push(...stepped.rows);
       nextStates.push(stepped.state);
@@ -173,17 +221,21 @@ export async function runFwiForecast(args: {
   const spinUp = spinUpCells > 0;
   for (const day of [...producedDays].sort()) {
     const rows = daily.filter((row) => row.day === day);
-    const file = gridFile(day, issued, rows, spinUp);
+    const source = sourceByDay.get(day) ?? "ecmwf_ifs";
+    const attribution = attributionByDay.get(day) ?? ECMWF_IFS_ATTRIBUTION;
+    const file = gridFile(day, issued, rows, spinUp, attribution, source);
     await args.objects.putJson(r2Keys.fwiGrid(day), file);
     await args.objects.putJson(r2Keys.fwiForecast(issued, day), file);
     await args.objects.putJson(r2Keys.weatherNoon(day), {
       date: day,
       timezone: "Asia/Ho_Chi_Minh",
-      attribution: OPEN_METEO_ATTRIBUTION,
+      source,
+      attribution,
       cells: rows.map((row) => ({
         cell_id: row.cell_id,
         lat: row.lat,
         lon: row.lon,
+        date: row.day,
         temp_c: row.temp_c,
         rh_pct: row.rh_pct,
         wind_kmh: row.wind_kmh,
@@ -208,4 +260,15 @@ export async function runFwiForecast(args: {
     spin_up_cells: spinUpCells,
     skipped: false,
   };
+}
+
+async function loadStoredNoon(objects: ObjectStore, issued: string, horizonEnd: string): Promise<NoonGridFile[]> {
+  const files: NoonGridFile[] = [];
+  for (let day = issued; day <= horizonEnd; day = addDays(day, 1)) {
+    const body = await objects.getJson(r2Keys.weatherNoon(day));
+    const file = parseNoonGridFile(body);
+    if (!file || file.source === "open_meteo") continue;
+    files.push(file);
+  }
+  return files;
 }

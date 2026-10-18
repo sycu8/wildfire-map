@@ -1,6 +1,6 @@
 # Vietnam wildfire data pipeline
 
-Offline backfill and a Cloudflare Worker cron that load NASA FIRMS active-fire detections, cluster them into fire events, label them with ESA WorldCover, and look up Sentinel-2 scenes for a fire. Canadian FWI from Open-Meteo is implemented and tested, and it stays off unless `OPEN_METEO_ENABLED` is set. The map itself is not in this directory.
+Offline backfill and a Cloudflare Worker cron that load NASA FIRMS active-fire detections, cluster them into fire events, label them with ESA WorldCover, and look up Sentinel-2 scenes for a fire. Canadian FWI uses noon weather from ECMWF open data (forecast) and ERA5 (history), decoded offline because GRIB is too heavy for a Worker. Open-Meteo stays off unless `OPEN_METEO_ENABLED` is set. The map itself is not in this directory. Licence table: [`docs/LICENSES.md`](../docs/LICENSES.md).
 
 The Cloudflare account for this project is Enterprise. This pipeline does not create databases, buckets, or Worker versions.
 
@@ -110,11 +110,13 @@ The map uses Vietnam's 34 provincial units from Resolution 202/2025/QH15 (in for
 
 Resolutions 36/2026/QH16 and 39/2026/QH16 later made Quảng Ninh and Bắc Ninh centrally-run cities. The polygons did not change. Names in the GeoJSON are the 1 July 2025 names (`Tỉnh Quảng Ninh`, `Tỉnh Bắc Ninh`).
 
-Geometry is a simplified derivative of the MIT-licensed [Vietnamese Provinces Database](https://github.com/thanglequoc/vietnamese-provinces-database) at commit `8b78ba5118715e1fa81769286724db79346abf52` (Copyright (c) 2021 Thang Le Quoc). That project's GIS readme says the boundaries were derived from the Vietnam Administrative Units Reference Map (Nhà xuất bản Tài nguyên, Môi trường và Bản đồ, Ministry of Agriculture and Environment) and from `sapnhap.bando.com.vn`, then patched so ward 20333 (Hoàng Sa) sits inside Đà Nẵng (48) and ward 22736 (Trường Sa) sits inside Khánh Hòa (56). This repo redistributes the simplified file under that MIT grant. The upstream official map's own terms are not a separate open licence we could verify. GADM is not used (its licence forbids redistribution). `old_provinces` is not a field in the source GeoJSON; the build script attaches it from Resolution 202/2025/QH15.
+Geometry is OpenStreetMap, licence ODbL 1.0 ([copyright](https://www.openstreetmap.org/copyright), [legal code](https://opendatacommons.org/licenses/odbl/1-0/)). The committed file is a Derivative Database. Share-alike applies to that GeoJSON: it stays under ODbL, which this repo does by publishing it. Share-alike does not apply to the Worker, the FIRMS tables, or the other layers, as long as they stay separate. A rendered map can use another licence; the boundary file is still this one. GADM is not used. geoBoundaries gbOpen Vietnam is the 2008 64-unit layer, so it is not this 34-unit file.
+
+The 34 polygons are the OSM `admin_level=4` relations listed in `OSM_PROVINCE_RELATIONS` (Overpass on 2026-10-18). `scripts/build-provinces.ts` downloads each relation as GeoJSON from `polygons.openstreetmap.fr`. Relation [2417005](https://www.openstreetmap.org/relation/2417005) (`name:vi` = Quần đảo Hoàng Sa) is not inside the Đà Nẵng relation (that relation stops near 109°E), so the script unions it into code 48. Trường Sa is already inside the Khánh Hòa relation, east to about 114.86°E. The point 117.34°E, 10.71°N is not inside that relation; the eastern check is 114.655°E, 8.857°N, which is. Names and `old_provinces` come from Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg, not from the OSM `name` tag. OSM already tags Quảng Ninh, Bắc Ninh, and Đồng Nai as Thành phố; the properties here keep the 1 July 2025 catalog names.
 
 Processing, in `scripts/build-provinces.ts`:
 
-- Download each province GeoJSON from that commit (cached under `data/province-source/`, gitignored).
+- Read or download each province GeoJSON (cached under `data/province-source/`, gitignored).
 - Douglas-Peucker at 0.002° (about 220 m) on rings whose centroid is west of 110.5°.
 - Rings east of 110.5° (the Hoàng Sa and Trường Sa islets) are rounded to 5 decimals and kept, so a point on an islet still falls in Đà Nẵng or Khánh Hòa. Open water between islets stays null. These are land polygons, not a maritime claim line.
 
@@ -122,7 +124,7 @@ Processing, in `scripts/build-provinces.ts`:
 npm run build-provinces
 ```
 
-That writes `boundaries/vietnam_provinces_34.geojson` (about 360 KB, 34 features). `npm run backfill` reads it and assigns `province` before writing the bulk SQL. The Worker cron does not load the polygons.
+That writes `boundaries/vietnam_provinces_34.geojson` (about 570 KB, 34 features). `npm run backfill` reads it and assigns `province` before writing the bulk SQL. The Worker cron does not load the polygons.
 
 The province layer on the map is the subset with at least one forest or other non-cropland detection: WorldCover class known and not 40.
 
@@ -141,6 +143,7 @@ A run on 2026-10-18 used the public country CSVs only (no `EARTHDATA_TOKEN`, no 
 - Vegetation filter kept **319,370** detections (FIRMS type 0) in **182,544** events. Bbox of those points: 102.1234°E–109.42776°E, 8.61367°N–23.3409°N.
 - WorldCover 2021 v200 labeled **319,364** of them at 10 m from the AWS COGs. Six detections had no class (nodata) and were not counted.
 - **34 of 34** provinces have at least one detection whose class is not 40. The six unlabeled points could not add or remove a province, because every province already had a labeled non-cropland detection.
+- The same CSVs and WorldCover tiles were counted again after the polygons were swapped to OpenStreetMap. Headline totals are unchanged. Per-province counts moved by a few detections where the coastline differs (about 380 fewer qualifying detections sit inside a province). 34 of 34 still qualify. FIRMS country CSVs still do not reach Hoàng Sa or Trường Sa.
 - Hoàng Sa and Trường Sa lie east of 109.43°, so this count has no islet detections. The polygons still contain those islets, and the unit tests check point-in-polygon there.
 
 ## Daily incremental (Worker cron)
@@ -150,7 +153,7 @@ A run on 2026-10-18 used the public country CSVs only (no `EARTHDATA_TOKEN`, no 
 | Cron | UTC | Job |
 | --- | --- | --- |
 | `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1` |
-| `0 18 * * *` | 18:00 UTC = 01:00 ICT | FWI forecast, only when `OPEN_METEO_ENABLED` is true |
+| `0 18 * * *` | 18:00 UTC = 01:00 ICT | FWI forecast from noon grids already in R2. Open-Meteo only when `OPEN_METEO_ENABLED` is true |
 
 With `FIRMS_INCLUDE_NOAA` true (the default), the NRT sources are `VIIRS_SNPP_NRT`, `VIIRS_NOAA20_NRT`, `VIIRS_NOAA21_NRT`, and `MODIS_NRT`. Eight runs times four sources is 32 transactions per day. Set the var to `"false"` to pull only S-NPP and MODIS.
 
@@ -162,15 +165,34 @@ The cron writes year-level event GeoJSON, per-event GeoJSON, a daily delta, the 
 
 ## Fire Weather Index
 
-Open-Meteo is behind `OPEN_METEO_ENABLED`, default `"false"` in `wrangler.jsonc`. While it is off, the 18:00 UTC cron logs `open_meteo_skipped` and does not call the network, and `npm run fwi-history` exits the same way. The FWI equations stay in the repo and are unit-tested. Turn the flag on only if this deployment is allowed to use Open-Meteo:
+The default weather path is ECMWF open data for the 7-day forecast and ERA5 for history. Both are CC BY 4.0 and allow commercial use with attribution. GRIB decoding does not run in the Worker. An offline script, or the `fwi-open-data` GitHub Action (`workflow_dispatch` only; it does not upload to R2), writes `weather/noon/{day}.json`. The 18:00 UTC cron reads those objects and steps FWI. If the noon files are missing it logs `fwi_weather_missing` / `weather_grids_missing` and does not call Open-Meteo.
+
+```bash
+# 1. Optional. Needs cfgrib/eccodes. ECMWF open data needs no key.
+#    ERA5 needs CDSAPI_KEY or CDS_API_KEY; a missing key skips ERA5.
+ECMWF_RUN_DATE=20261017 python3 scripts/decode_opendata.py
+# 2. Turn decoded JSON into noon grids and FWI SQL/JSON. No network.
+npm run fwi-open-data -- --input data/ecmwf --out out
+# 3. History from noon files already on disk.
+npm run fwi-history -- --weather data/weather --out out
+```
+
+IFS and AIFS files live at `https://data.ecmwf.int/forecasts/{YYYYMMDD}/{HH}z/{ifs|aifs-single}/0p25/oper/{YYYYMMDD}{HH}0000-{step}h-oper-fc.grib2`. The index beside each file lists surface parameters `2t`, `2d`, `10u`, `10v`, and `tp` (confirmed on the 2026-10-17 00z IFS step). ERA5 is CDS dataset `reanalysis-era5-single-levels` (DOI 10.24381/cds.adbb2d47). Local noon is 05:00 UTC. Hourly ERA5 uses the 24 hour-ending totals from 13:00 ICT yesterday through 12:00 ICT today. IFS/AIFS steps are 3-hourly, so temperature, RH, and wind at 05:00 UTC are the interpolation of 03:00 and 06:00 UTC, and rainfall is the eight steps from 09:00 UTC yesterday through 06:00 UTC today (13:00 ICT yesterday through 13:00 ICT today).
+
+Open-Meteo is an optional adapter behind `OPEN_METEO_ENABLED`, default `"false"` in `wrangler.jsonc`. The hosted free API is non-commercial ([terms](https://open-meteo.com/en/terms)). The data licence is CC BY 4.0 and the server code is AGPL-3.0 ([licence](https://open-meteo.com/en/license)). Self-hosting is the commercial way to run that server: AGPL network use means users of the service can ask for the corresponding source, and the data attribution stays CC BY 4.0. Self-host notes: [getting started](https://github.com/open-meteo/open-meteo/blob/main/docs/getting-started.md). Set the flag only for a deployment that is allowed to use the hosted API or a self-hosted one:
 
 ```bash
 OPEN_METEO_ENABLED=true npm run fwi-history -- --weather data/weather --out out
 ```
 
-Every exported FWI grid and noon-weather file includes:
+Noon files with `source: "open_meteo"` are skipped by `fwi-history` while the flag is off.
 
-`attribution`: `Weather data by Open-Meteo.com (https://open-meteo.com/), CC BY 4.0`
+Exported FWI grids carry the attribution of the weather that produced them:
+
+- IFS: `ECMWF IFS forecast, © European Centre for Medium-Range Weather Forecasts (ECMWF), accessed from ECMWF open data (https://data.ecmwf.int/). Licensed under CC BY 4.0.`
+- AIFS: the same sentence with `ECMWF AIFS forecast`.
+- ERA5: `ECMWF Reanalysis data (ERA5), © European Centre for Medium-Range Weather Forecasts (ECMWF), retrieved via the Copernicus Climate Data Store. Licensed under CC BY 4.0. Contains modified Copernicus Climate Change Service information. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.`
+- Open-Meteo, only when the flag is on: `Weather data by Open-Meteo.com (https://open-meteo.com/), CC BY 4.0`
 
 Equations are Van Wagner & Pickett 1985 (Forestry Technical Report 33) and Van Wagner 1987 (Report 35). The fine-fuel coefficient is **147.2**. Day length uses the Lawson & Armitage 2008 latitude bands (the cffdrs tables): most of Vietnam uses the 20°N DMC table and the equatorial DC factor 1.4. The unit test checks the published vector at 45.98°N in April (FFMC 87.69298009277445, DMC 8.5450511359999997, DC 19.013999999999999, ISI 10.853661073655068, BUI 8.490426535837184, FWI 10.096371392382368) and the same weather at 16°N, where DMC and DC differ.
 
@@ -190,9 +212,9 @@ The cuts at 1, 6, and 13 match the four ASEAN / Met Malaysia classes. The split 
 
 ### Grid
 
-0.25° cell centers. A cell is kept when its center falls in a coarse mainland polygon, plus nine explicit island cells (Phú Quốc, Côn Đảo, three Hoàng Sa, four Trường Sa). **544 cells.** The polygon is a sampling mask, not an official boundary and not a province layer. Open-Meteo batches 40 cells per request (14 requests per forecast run) when the flag is on.
+0.25° cell centers. A cell is kept when its center falls in a coarse mainland polygon, plus nine explicit island cells (Phú Quốc, Côn Đảo, three Hoàng Sa, four Trường Sa). **544 cells.** The polygon is a sampling mask, not an official boundary and not a province layer. The optional Open-Meteo adapter batches 40 cells per request (14 requests per forecast run) when the flag is on.
 
-Forecast: `https://api.open-meteo.com/v1/forecast`. Archive: `https://archive-api.open-meteo.com/v1/archive`. Hourly `temperature_2m`, `relative_humidity_2m`, `wind_speed_10m`, `precipitation`, `timezone=Asia/Ho_Chi_Minh`, `wind_speed_unit=kmh`. Precipitation is the sum of the 24 hourly values from yesterday 13:00 through today 12:00 ICT. An incomplete window is skipped, not treated as a dry day.
+Open-Meteo, when enabled: `https://api.open-meteo.com/v1/forecast` and `https://archive-api.open-meteo.com/v1/archive`. Hourly `temperature_2m`, `relative_humidity_2m`, `wind_speed_10m`, `precipitation`, `timezone=Asia/Ho_Chi_Minh`, `wind_speed_unit=kmh`. Precipitation is the sum of the 24 hourly values from yesterday 13:00 through today 12:00 ICT. An incomplete window is skipped, not treated as a dry day.
 
 Historical noon files, one JSON per local day:
 
@@ -243,9 +265,9 @@ Binding `ASSETS`, bucket name `vn-wildfire-assets`. The bucket is not created he
 | `fires/geojson/events/{event_id}.geojson` | Event bbox plus member detections. | Yes |
 | `fires/tiles/{yyyy}/{z}/{x}/{y}.json` | Compact points at z = 6, 8, 10. Backfill only. | Yes |
 | `fires/deltas/{yyyy-mm-dd}.json` | Detections inserted by one cron run. | Yes |
-| `fwi/grids/{day}.json` | Full-grid FWI for one ICT day, with Open-Meteo attribution. | Only when Open-Meteo is enabled |
-| `fwi/forecast/{issued}/{valid}.json` | Forecast grid for one valid day. | Only when Open-Meteo is enabled |
-| `weather/noon/{day}.json` | Noon inputs, with the same attribution. | Only when Open-Meteo is enabled |
+| `fwi/grids/{day}.json` | Full-grid FWI for one ICT day, with the ECMWF, ERA5, or Open-Meteo attribution. | Cron, when noon grids are already in R2. Also `fwi-open-data` |
+| `fwi/forecast/{issued}/{valid}.json` | Forecast grid for one valid day. | Same |
+| `weather/noon/{day}.json` | Noon inputs. `source` is `ecmwf_ifs`, `ecmwf_aifs`, `era5`, or `open_meteo`. | Offline open-data step, then the cron |
 | `imagery/stac/{event_id}.json` | Before/after Sentinel-2 lookup. | Yes |
 
 Terrain and imagery basemap tiles are **not** downloaded by this pipeline. They are to be self-hosted on R2 later:
@@ -267,8 +289,9 @@ Single-linkage ST-DBSCAN with `minPts = 1`, **1.5 km** and **36 h** (midpoints o
 | --- | --- | --- | --- |
 | `FIRMS_MAP_KEY` | Worker secret, or `.dev.vars` | unset | The 3-hour FIRMS cron |
 | `FIRMS_INCLUDE_NOAA` | wrangler var | `true` | Cron sensor list. CLI: `--include-noaa` / `--no-include-noaa` |
-| `OPEN_METEO_ENABLED` | wrangler var | `false` | FWI cron and `fwi-history` |
+| `OPEN_METEO_ENABLED` | wrangler var | `false` | Optional Open-Meteo adapter. Default FWI path does not use it |
 | `EARTHDATA_TOKEN` | shell env for the backfill script only | unset | NOAA-20/21 archive download. Missing token skips that step |
+| `CDSAPI_KEY` or `CDS_API_KEY` | shell env for `decode_opendata.py` only | unset | ERA5 download. Missing key skips ERA5. ECMWF open data needs no key |
 
 Copy `.dev.vars.example` to `.dev.vars` for `wrangler dev`. `.dev.vars` is gitignored. Do not commit a key or a token. `npx wrangler secret put` was not run.
 
@@ -286,19 +309,23 @@ Counts are from the team plan's measurements of the public country files (checke
 | --- | --- |
 | D1 `detections` | 0.8–1.0 million rows, about 250–400 MB with indexes at the top of that range |
 | D1 `fire_events` | about 0.4–0.5 million if the mean cluster is two detections |
-| D1 `fwi_daily`, if Open-Meteo is later turned on and history is stored | 544 cells × about 2,100 days |
-| Backfill SQL on disk | about 300–376 files, about 323–404 MB of text |
+| D1 `fwi_daily`, once ERA5 history is stored | 544 cells × about 2,100 days |
+| Backfill SQL on disk | 300 files and about 329 MB at 800k detections / 400k events; 376 files and about 412 MB at 1.0M / 500k. One 40-row detection statement is 8,583 bytes |
 | R2 for this pipeline (GeoJSON, JSON tiles, STAC JSON) | well under 1 GB |
 | Later terrain and Sentinel-2 mosaic | not produced here; the plan's 5–12 GB figure is that basemap |
 
 ## Licences and attribution
 
-- **NASA FIRMS** (MODIS, VIIRS S-NPP, NOAA-20, NOAA-21). Acknowledge: “We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Earth Science Data and Information System (ESDIS).”
-- **ESA WorldCover 2021**, CC BY 4.0, https://esa-worldcover.org/ . AWS open data `s3://esa-worldcover`.
-- **Open-Meteo**, CC BY 4.0, https://open-meteo.com/ . Off unless `OPEN_METEO_ENABLED=true`. The exported JSON carries the attribution string above.
-- **Copernicus Sentinel-2** and **Copernicus DEM GLO-30**. Free to use, including commercially, with Copernicus attribution. The mosaic and terrain tiles are not downloaded here.
+The table, the commercial-use column, and the exact UI strings are in [`docs/LICENSES.md`](../docs/LICENSES.md) under `## Data pipeline`. Short form:
+
+- **NASA FIRMS** (MODIS, VIIRS S-NPP, NOAA-20, NOAA-21). CC0 unless a product is marked otherwise. Commercial use is allowed. Do not imply NASA endorsement. Acknowledge: “We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).”
+- **ECMWF IFS and AIFS** open data, CC BY 4.0, commercial use with attribution. Default forecast path.
+- **ERA5**, Copernicus CC BY 4.0, commercial use with attribution. Default history path. CDS key skips the download when unset; the licence is still CC BY 4.0.
+- **Open-Meteo** hosted API is non-commercial and default off. Data is CC BY 4.0. Server code is AGPL-3.0; self-hosting is the commercial option.
+- **ESA WorldCover 2021**, CC BY 4.0, https://esa-worldcover.org/en/data-access . AWS open data `s3://esa-worldcover`.
+- **Copernicus Sentinel-2** and **Copernicus DEM GLO-30**. Free to use, including commercially, with the notices in `docs/LICENSES.md`. The mosaic and terrain tiles are not downloaded here.
 - **Canadian FWI** equations are published Forestry Canada technical reports (Van Wagner 1985/1987; day-length tables Lawson & Armitage 2008).
-- **Province boundaries.** Simplified derivative of the Vietnamese Provinces Database, MIT, Copyright (c) 2021 Thang Le Quoc, commit `8b78ba5118715e1fa81769286724db79346abf52`. See Provinces above for the upstream map and the `sapnhap.bando.com.vn` provenance. `old_provinces` is from Resolution 202/2025/QH15.
+- **Province boundaries.** OpenStreetMap ODbL. The GeoJSON is a Derivative Database (share-alike on that file). See Provinces above. The previous MIT Vietnamese Provinces Database is no longer the geometry source.
 
 ## Out of scope
 

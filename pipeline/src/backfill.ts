@@ -137,9 +137,9 @@ export interface HistoryDay {
 }
 
 /**
- * Step a prepared noon series (already extracted from ERA5 hourly data) and
- * emit D1 SQL plus R2 grid JSON. The caller fetches Open-Meteo; this function
- * does not touch the network.
+ * Step a prepared noon series (ERA5 history, or an ECMWF forecast grid) and
+ * emit D1 SQL plus R2 grid JSON. This function does not touch the network.
+ * Grids are labelled ERA5 unless `kind` is `forecast`.
  */
 export function buildFwiHistory(
   days: readonly HistoryDay[],
@@ -186,7 +186,15 @@ export function buildFwiHistory(
   for (const [day, rows] of [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const file = gridFile(day, ordered[0]?.date ?? day, rows, spinUpByDay.get(day) ?? false);
     files.push(jsonFile(r2Keys.fwiGrid(day), file));
-    files.push(jsonFile(r2Keys.weatherNoon(day), { date: day, cells: rows }));
+    files.push(
+      jsonFile(r2Keys.weatherNoon(day), {
+        date: day,
+        timezone: "Asia/Ho_Chi_Minh",
+        source: kind === "era5" ? "era5" : "ecmwf_ifs",
+        attribution: file.attribution,
+        cells: rows,
+      }),
+    );
   }
   return { files, states };
 }
