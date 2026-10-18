@@ -32,8 +32,32 @@ concurrency:
   queue: max
 
 jobs:
-  backfill:
+  # This job applies remote D1 migrations. A queued run must not do that from a stale commit.
+  current-main:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      current: ${{ steps.check.outputs.current }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip unless github.sha is the current main HEAD
+        id: check
+        run: |
+          git fetch origin main
+          main_sha="$(git rev-parse origin/main)"
+          echo "github.sha is ${GITHUB_SHA}."
+          echo "origin/main is ${main_sha}."
+          if [ "${GITHUB_SHA}" = "${main_sha}" ]; then
+            echo "This commit is the current main HEAD."
+            echo "current=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "Skipping backfill: github.sha ${GITHUB_SHA} is not the current main HEAD ${main_sha}."
+            echo "current=false" >> "$GITHUB_OUTPUT"
+          fi
+
+  backfill:
+    needs: current-main
+    if: needs.current-main.outputs.current == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:

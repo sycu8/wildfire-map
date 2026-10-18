@@ -63,6 +63,11 @@ describe("wrangler config", () => {
     expect(backfill).not.toContain("group: backfill");
     expect(deploy).toContain("queue: max");
     expect(deploy).toContain("cancel-in-progress: false");
+    expect(deploy).toContain("git fetch origin main");
+    expect(deploy).toContain("git rev-parse origin/main");
+    expect(deploy).toContain("Skipping deploy: github.sha");
+    expect(backfill).toContain("git fetch origin main");
+    expect(backfill).toContain("Skipping backfill: github.sha");
     expect(backfill).toContain("contents: read");
     expect(backfill).toContain("include_noaa:");
     expect(backfill).toContain("type: boolean");
