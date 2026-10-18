@@ -81,16 +81,16 @@ const BELONGING: Record<string, { parent: string; label_vi: string; label_en: st
   "hoang-sa": {
     parent: "da-nang",
     label_vi: "TP. Đà Nẵng",
-    label_en: "Da Nang City",
+    label_en: "Da Nang",
     note_vi: "Đặc khu Hoàng Sa là một phần của Việt Nam. Đặc khu Hoàng Sa thuộc TP. Đà Nẵng.",
-    note_en: "Đặc khu Hoàng Sa is part of Vietnam. Đặc khu Hoàng Sa belongs to Da Nang City.",
+    note_en: "Hoang Sa Special Zone (Da Nang) is part of Vietnam. Hoang Sa Special Zone (Da Nang) belongs to Da Nang.",
   },
   "truong-sa": {
     parent: "khanh-hoa",
     label_vi: "tỉnh Khánh Hòa",
-    label_en: "Khanh Hoa Province",
+    label_en: "Khanh Hoa",
     note_vi: "Đặc khu Trường Sa là một phần của Việt Nam. Đặc khu Trường Sa thuộc tỉnh Khánh Hòa.",
-    note_en: "Đặc khu Trường Sa is part of Vietnam. Đặc khu Trường Sa belongs to Khanh Hoa Province.",
+    note_en: "Truong Sa Special Zone (Khanh Hoa) is part of Vietnam. Truong Sa Special Zone (Khanh Hoa) belongs to Khanh Hoa.",
   },
 };
 
@@ -156,8 +156,8 @@ export async function loadProvincePage(slug: string, deps: ProvincePageDeps): Pr
 export function frontMatter(unit: ProvinceUnit, updated: string | null): ProvinceFrontMatter {
   return {
     slug: unit.slug,
-    title_vi: `${unit.name_vi}: điểm nhiệt vệ tinh`,
-    title_en: `${unit.name_en}: satellite hotspots`,
+    title_vi: `${unit.parent_province ? unit.full_name_vi : unit.name_vi}: điểm nhiệt vệ tinh`,
+    title_en: `${unit.parent_province ? unit.full_name_en : unit.name_en}: satellite hotspots`,
     description_vi: `Điểm nhiệt vệ tinh tại ${unit.full_name_vi}. ${HOTSPOT_DISCLAIMER.vi}.`,
     description_en: `Satellite hotspots in ${unit.full_name_en}. ${HOTSPOT_DISCLAIMER.en}.`,
     updated,

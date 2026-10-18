@@ -122,11 +122,13 @@ test("Hoàng Sa links to Đà Nẵng and says it is part of Vietnam", async ({ p
         code: "hoang-sa",
         name_vi: "Hoàng Sa",
         name_en: "Hoàng Sa",
+        full_name_vi: "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+        full_name_en: "Hoang Sa Special Zone (Da Nang)",
         parent_province: "da-nang",
         parent_label_vi: "TP. Đà Nẵng",
-        parent_label_en: "Da Nang City",
+        parent_label_en: "Da Nang",
         note_vi: "Đặc khu Hoàng Sa là một phần của Việt Nam. Đặc khu Hoàng Sa thuộc TP. Đà Nẵng.",
-        note_en: "Đặc khu Hoàng Sa is part of Vietnam. Đặc khu Hoàng Sa belongs to Da Nang City.",
+        note_en: "Hoang Sa Special Zone (Da Nang) is part of Vietnam. Hoang Sa Special Zone (Da Nang) belongs to Da Nang.",
         hotspots: [],
         stats: {
           days_7: { from: "2026-10-12", to: "2026-10-18", count: 0, frp_sum: 0, frp_max: null },
@@ -136,13 +138,17 @@ test("Hoàng Sa links to Đà Nẵng and says it is part of Vietnam", async ({ p
     }),
   );
   await page.goto("/tinh/hoang-sa");
+  await expect(page.getByTestId("province-name")).toHaveText("Đặc khu Hoàng Sa (TP Đà Nẵng)");
   await expect(page.getByTestId("province-note")).toHaveText("Đặc khu Hoàng Sa là một phần của Việt Nam. Đặc khu Hoàng Sa thuộc TP. Đà Nẵng.");
   await expect(page.getByTestId("parent-province")).toHaveAttribute("href", "/tinh/da-nang");
   await expect(page.getByTestId("parent-province")).toHaveText("TP. Đà Nẵng");
   await expect(page.getByTestId("no-hotspots")).toBeVisible();
   await page.getByTestId("lang-en").click();
-  await expect(page.getByTestId("province-note")).toHaveText("Đặc khu Hoàng Sa is part of Vietnam. Đặc khu Hoàng Sa belongs to Da Nang City.");
-  await expect(page.getByTestId("parent-province")).toHaveText("Da Nang City");
+  await expect(page.getByTestId("province-name")).toHaveText("Hoang Sa Special Zone (Da Nang)");
+  await expect(page.getByTestId("province-note")).toHaveText(
+    "Hoang Sa Special Zone (Da Nang) is part of Vietnam. Hoang Sa Special Zone (Da Nang) belongs to Da Nang.",
+  );
+  await expect(page.getByTestId("parent-province")).toHaveText("Da Nang");
 });
 
 test("unknown province slug is a real 404", async ({ page }) => {

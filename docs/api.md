@@ -82,14 +82,14 @@ Aggregated grid for a window that is too large to draw as points. `from`, `to`, 
 
 ## `GET /api/provinces`
 
-GeoJSON `FeatureCollection` of the 34 provincial units plus Hoàng Sa and Trường Sa, from `pipeline/boundaries/vietnam_provinces_34.geojson`. No query parameters. The file is the pipeline's OpenStreetMap derivative (ODbL 1.0). Coastal units are clipped to land, then each province's own offshore islands are added back, so territorial sea is not inside a province. Hoàng Sa and Trường Sa are separate features. Đặc khu Hoàng Sa belongs to TP. Đà Nẵng. Đặc khu Trường Sa belongs to tỉnh Khánh Hòa. Both are part of Vietnam.
+GeoJSON `FeatureCollection` of the 34 provincial units plus Hoàng Sa and Trường Sa, from `pipeline/boundaries/vietnam_provinces_34.geojson`. No query parameters. The Worker serves the two đặc khu under the zone titles in the table below. The committed file keeps the short catalog names. The file is the pipeline's OpenStreetMap derivative (ODbL 1.0). Coastal units are clipped to land, then each province's own offshore islands are added back, so territorial sea is not inside a province. Hoàng Sa and Trường Sa are separate features. Đặc khu Hoàng Sa belongs to TP. Đà Nẵng. Đặc khu Trường Sa belongs to tỉnh Khánh Hòa. Both are part of Vietnam.
 
 Archipelago features:
 
-| `id` / `code` | `name_vi` | `parent_id` |
-| --- | --- | --- |
-| `hoang-sa` | Hoàng Sa | `48` (Đà Nẵng) |
-| `truong-sa` | Trường Sa | `56` (Khánh Hòa) |
+| `id` / `code` | `name_vi` | `name_en` | `parent_id` |
+| --- | --- | --- | --- |
+| `hoang-sa` | Đặc khu Hoàng Sa (TP Đà Nẵng) | Hoang Sa Special Zone (Da Nang) | `48` (Đà Nẵng) |
+| `truong-sa` | Đặc khu Trường Sa (tỉnh Khánh Hòa) | Truong Sa Special Zone (Khanh Hoa) | `56` (Khánh Hòa) |
 
 Their `kind` is `archipelago`. Geometry is the OpenStreetMap island and reef polygons. A provincial feature has `parent_id` null and `id` equal to its Decision 19 `code`.
 
@@ -133,9 +133,9 @@ A detection with `province` null is outside Vietnam and is omitted from `/api/de
       "id": "hoang-sa",
       "province_code": "hoang-sa",
       "code": "hoang-sa",
-      "name": "Hoàng Sa",
-      "name_vi": "Hoàng Sa",
-      "name_en": "Hoàng Sa",
+      "name": "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+      "name_vi": "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+      "name_en": "Hoang Sa Special Zone (Da Nang)",
       "parent_id": "48",
       "count": 1,
       "frp_sum": 3,

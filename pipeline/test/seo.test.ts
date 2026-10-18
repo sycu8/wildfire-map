@@ -130,7 +130,10 @@ describe("public SEO files", () => {
     expect(locs.filter((loc) => loc.includes("/tinh/"))).toHaveLength(36);
     const daNangAt = locs.indexOf(`${CANONICAL_ORIGIN}/tinh/da-nang`);
     const hoangSaAt = locs.indexOf(`${CANONICAL_ORIGIN}/tinh/hoang-sa`);
-    expect(hoangSaAt).toBeGreaterThan(daNangAt);
+    const khanhHoaAt = locs.indexOf(`${CANONICAL_ORIGIN}/tinh/khanh-hoa`);
+    const truongSaAt = locs.indexOf(`${CANONICAL_ORIGIN}/tinh/truong-sa`);
+    expect(hoangSaAt).toBe(daNangAt + 1);
+    expect(truongSaAt).toBe(khanhHoaAt + 1);
     expect(body).toContain("<!-- /tinh/hoang-sa nested under /tinh/da-nang -->");
     expect(body).toContain("<!-- /tinh/truong-sa nested under /tinh/khanh-hoa -->");
     for (const unit of PROVINCE_UNITS) {

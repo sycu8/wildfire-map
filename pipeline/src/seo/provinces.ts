@@ -53,17 +53,18 @@ function pages(): ProvincePage[] {
   for (const island of ARCHIPELAGOS) {
     const parent = catalog.get(island.parent_id);
     const unit = PROVINCE_UNITS.find((item) => item.slug === island.id);
+    const parentEn = island.id === "hoang-sa" ? "Da Nang" : island.id === "truong-sa" ? "Khanh Hoa" : parent?.full_name_en ?? null;
     list.push({
       code: island.id,
       slug: island.id,
-      nameVi: island.name_vi,
-      nameEn: island.name_en,
+      nameVi: unit?.full_name_vi ?? island.name_vi,
+      nameEn: unit?.full_name_en ?? island.name_en,
       fullNameVi: unit?.full_name_vi ?? island.name_vi,
       fullNameEn: unit?.full_name_en ?? island.name_en,
       kind: "archipelago",
       oldProvinces: [],
       parentNameVi: parent?.full_name_vi ?? null,
-      parentNameEn: parent?.full_name_en ?? null,
+      parentNameEn: parentEn,
       parentSlug: slugForCode(island.parent_id),
     });
   }

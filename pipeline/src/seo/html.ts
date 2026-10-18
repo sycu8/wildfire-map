@@ -116,7 +116,7 @@ export function homeBody(): string {
     <p>Nơi vệ tinh thấy nhiệt / Where a satellite saw heat.</p>
     ${disclaimer()}
     <p>FireTrace là bản đồ điểm nhiệt vệ tinh tại Việt Nam. Dữ liệu lấy từ NASA FIRMS. FireTrace is a map of satellite hotspots in Vietnam. The data comes from NASA FIRMS.</p>
-    <p>Tên 36 địa bàn theo Nghị quyết 202/2025/QH15, gồm Hoàng Sa và Trường Sa. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names of the 36 areas follow Resolution 202/2025/QH15, including Hoàng Sa and Trường Sa. Boundaries are OpenStreetMap under ODbL 1.0.</p>
+    <p>Tên 36 địa bàn theo Nghị quyết 202/2025/QH15, gồm Đặc khu Hoàng Sa (TP Đà Nẵng) và Đặc khu Trường Sa (tỉnh Khánh Hòa). Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names of the 36 areas follow Resolution 202/2025/QH15, including Hoang Sa Special Zone (Da Nang) and Truong Sa Special Zone (Khanh Hoa). Boundaries are OpenStreetMap under ODbL 1.0.</p>
     ${faqBlock(pageFaqs("Việt Nam", "Vietnam"))}
     <section><h2>Tỉnh thành / Provinces</h2><ul class="seo-provinces">${links}</ul></section>
   `);

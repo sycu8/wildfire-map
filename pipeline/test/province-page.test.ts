@@ -180,8 +180,12 @@ describe("province pages", () => {
     });
     expect(hoangSa?.parent_province).toBe("da-nang");
     expect(hoangSa?.parent_label_vi).toBe("TP. Đà Nẵng");
+    expect(hoangSa?.parent_label_en).toBe("Da Nang");
+    expect(hoangSa?.front_matter.title_en).toBe("Hoang Sa Special Zone (Da Nang): satellite hotspots");
     expect(hoangSa?.note_vi).toBe("Đặc khu Hoàng Sa là một phần của Việt Nam. Đặc khu Hoàng Sa thuộc TP. Đà Nẵng.");
-    expect(hoangSa?.note_en).toBe("Đặc khu Hoàng Sa is part of Vietnam. Đặc khu Hoàng Sa belongs to Da Nang City.");
+    expect(hoangSa?.note_en).toBe(
+      "Hoang Sa Special Zone (Da Nang) is part of Vietnam. Hoang Sa Special Zone (Da Nang) belongs to Da Nang.",
+    );
     expect(hoangSa?.note_vi).not.toMatch(/không phải|tranh chấp|dữ liệu bản đồ/i);
     expect(hoangSa?.note_en).not.toMatch(/not a unit|disputed|map data/i);
     expect(hoangSa?.hotspots).toEqual([]);
@@ -191,7 +195,10 @@ describe("province pages", () => {
     });
     expect(truongSa?.parent_province).toBe("khanh-hoa");
     expect(truongSa?.note_vi).toBe("Đặc khu Trường Sa là một phần của Việt Nam. Đặc khu Trường Sa thuộc tỉnh Khánh Hòa.");
-    expect(truongSa?.note_en).toBe("Đặc khu Trường Sa is part of Vietnam. Đặc khu Trường Sa belongs to Khanh Hoa Province.");
+    expect(truongSa?.parent_label_en).toBe("Khanh Hoa");
+    expect(truongSa?.note_en).toBe(
+      "Truong Sa Special Zone (Khanh Hoa) is part of Vietnam. Truong Sa Special Zone (Khanh Hoa) belongs to Khanh Hoa.",
+    );
     expect(await loadProvincePage("not-a-province", { api: new PageRead([]) })).toBeNull();
   });
 
@@ -222,7 +229,7 @@ describe("province pages", () => {
     };
     const page = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/tinh/da-nang"), deps);
     expect(page.status).toBe(200);
-    expect(page.headers.get("Cache-Control")).toBe("public, max-age=300");
+    expect(page.headers.get("Cache-Control")).toBe("public, max-age=60");
     const body = (await page.json()) as { slug: string; disclaimer: { vi: string; en: string } };
     expect(body.slug).toBe("da-nang");
     expect(`${body.disclaimer.vi} / ${body.disclaimer.en}`).toBe(
