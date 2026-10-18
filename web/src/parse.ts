@@ -63,9 +63,6 @@ export type HeatBin = {
 
 export type Preset = "24h" | "7d" | "30d" | "1y" | "5y";
 
-/** First day of the public FIRMS history this map offers. */
-export const HISTORY_FROM = "2021-01-01";
-
 /** `/api/heat` cell sizes, in degrees. `0.25` is the API default. */
 export const HEAT_CELLS = ["0.1", "0.25", "0.5"] as const;
 export const HEAT_CELL = "0.25";
@@ -262,9 +259,9 @@ function utcDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** Calendar days for the stats query. `to` is an inclusive UTC day. Five years starts in 2021. */
+/** Calendar days for the stats query. `to` is an inclusive UTC day. Five years ends today. */
 export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: string } {
-  if (preset === "5y") return { from: HISTORY_FROM, to: utcDay(now) };
+  if (preset === "5y") return { from: yearsBack(now, 5), to: utcDay(now) };
   return { from: utcDay(now - presetSpan(preset)), to: utcDay(now) };
 }
 
@@ -280,8 +277,9 @@ export function mapWindow(preset: Preset, cursor = 1, now = Date.now()): { from:
   const day = new Date(at).toISOString().slice(0, 10);
   const year = day.slice(0, 4);
   const today = utcDay(now);
+  const opened = utcDay(span.fromMs);
   let from = `${year}-01-01`;
-  if (from < HISTORY_FROM) from = HISTORY_FROM;
+  if (from < opened) from = opened;
   let to = `${year}-12-31`;
   if (to > today) to = today;
   if (to < from) to = from;
@@ -290,8 +288,14 @@ export function mapWindow(preset: Preset, cursor = 1, now = Date.now()): { from:
 
 /** Cursor window in milliseconds. `toMs` is now, so the last day is not clipped at midnight. */
 export function rangeMillis(preset: Preset, now = Date.now()): { fromMs: number; toMs: number } {
-  if (preset === "5y") return { fromMs: Date.parse(`${HISTORY_FROM}T00:00:00Z`), toMs: now };
+  if (preset === "5y") return { fromMs: Date.parse(`${yearsBack(now, 5)}T00:00:00Z`), toMs: now };
   return { fromMs: now - presetSpan(preset), toMs: now };
+}
+
+/** UTC calendar day `years` before `now`. A 29 February target becomes 1 March. */
+function yearsBack(now: number, years: number): string {
+  const [year, month, date] = utcDay(now).split("-").map(Number);
+  return new Date(Date.UTC(year - years, month - 1, date)).toISOString().slice(0, 10);
 }
 
 export function filterByCursor(fires: FirePoint[], fromMs: number, toMs: number, cursor: number): FirePoint[] {

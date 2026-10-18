@@ -109,13 +109,27 @@ const points: FirePoint[] = [
   },
 ];
 
-function deps(cache?: ResponseCache) {
+function deps(cache?: ResponseCache, api: FireRead = new MemoryRead(points)) {
   return {
-    api: new MemoryRead(points),
+    api,
     now: new Date("2026-10-18T00:00:00.000Z"),
     openMeteo: "false",
     cache: cache ?? null,
   };
+}
+
+class BusyStats extends MemoryRead {
+  seen = 0;
+
+  constructor(private readonly failures: number) {
+    super([]);
+  }
+
+  override async counts(): Promise<ProvinceCount[]> {
+    this.seen += 1;
+    if (this.seen <= this.failures) throw new Error("d1 busy");
+    return [];
+  }
 }
 
 describe("fire query validation", () => {
@@ -155,6 +169,27 @@ describe("fire query validation", () => {
     );
     expect(detections.status).toBe(400);
     expect(await detections.json()).toMatchObject({ error: "invalid_range", param: "to" });
+  });
+
+  it("retries a stats read once, then returns 503 without caching empty totals", async () => {
+    const once = new BusyStats(1);
+    const recovered = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      deps(undefined, once),
+    );
+    expect(recovered.status).toBe(200);
+    expect(once.seen).toBe(2);
+    expect(recovered.headers.get("Cache-Control")).toBe("public, max-age=300");
+
+    const down = new BusyStats(10);
+    const failed = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      deps(undefined, down),
+    );
+    expect(failed.status).toBe(503);
+    expect(down.seen).toBe(2);
+    expect(failed.headers.get("Cache-Control")).toBe("no-store");
+    expect(await failed.json()).toEqual({ error: "stats_unavailable" });
   });
 });
 

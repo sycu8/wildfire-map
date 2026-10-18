@@ -169,6 +169,23 @@ export class D1FireStore implements FireStore {
           .bind(stat.event_id, stat.day, stat.detection_count, stat.max_frp, stat.sum_frp, stat.est_area_ha),
       );
     }
+    for (const day of new Set(args.daily.map((stat) => stat.day))) {
+      const next = nextUtcDay(day);
+      statements.push(this.db.prepare("DELETE FROM province_daily_stats WHERE day = ?").bind(day));
+      statements.push(
+        this.db
+          .prepare(
+            `INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp)
+             SELECT province, ?1, COUNT(*), MAX(frp), COALESCE(SUM(frp), 0)
+             FROM detections
+             WHERE province IS NOT NULL
+               AND acq_datetime_utc >= ?2
+               AND acq_datetime_utc < ?3
+             GROUP BY province`,
+          )
+          .bind(day, `${day}T00:00:00Z`, `${next}T00:00:00Z`),
+      );
+    }
     await this.runBatch(statements);
   }
 
@@ -465,6 +482,11 @@ function rowToEvent(row: EventRow): FireEvent {
 
 function rowToFwiState(row: FwiStateRow): FwiCellState {
   return { ...row };
+}
+
+function nextUtcDay(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10);
 }
 
 function chunks<T>(items: readonly T[], size: number): T[][] {

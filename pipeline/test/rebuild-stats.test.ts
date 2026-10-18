@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { displacedDailyStatsSql, rebuildBatches, rebuildDailyStatsSql } from "../src/export/vietnam-stats.ts";
+import { displacedDailyStatsSql, eventDetectionCountSql, rebuildBatches, rebuildDailyStatsSql } from "../src/export/vietnam-stats.ts";
 import { fixturePath } from "./helpers.ts";
 
 function openDb(): DatabaseSync {
@@ -85,8 +85,19 @@ describe("Vietnam daily-stats rebuild", () => {
       n: number;
     };
     expect(counted.n).toBe(3);
+    const provinces = db
+      .prepare("SELECT province, day, detection_count, sum_frp FROM province_daily_stats ORDER BY day, province")
+      .all();
+    expect(provinces).toEqual([
+      { province: "48", day: "2026-10-16", detection_count: 1, sum_frp: 4 },
+      { province: "48", day: "2026-10-17", detection_count: 1, sum_frp: 7 },
+      { province: "hoang-sa", day: "2026-10-18", detection_count: 1, sum_frp: 3 },
+    ]);
     db.exec(sql);
     expect(stats(db)).toEqual(once);
+    expect(db.prepare("SELECT province, day, detection_count, sum_frp FROM province_daily_stats ORDER BY day, province").all()).toEqual(
+      provinces,
+    );
     expect(rebuildBatches("2021-01-01", "2021-02-15", 31).map((batch) => [batch.from, batch.to])).toEqual([
       ["2021-01-01", "2021-02-01"],
       ["2021-02-01", "2021-02-15"],
@@ -117,5 +128,33 @@ describe("Vietnam daily-stats rebuild", () => {
       { event_id: "backfill", day: "2026-10-16", detection_count: 1, sum_frp: 5 },
       { event_id: "cron", day: "2026-10-16", detection_count: 1, sum_frp: 2 },
     ]);
+  });
+
+  it("corrects a stale detection_count to the winning Vietnam members", () => {
+    const db = openDb();
+    event(db, "cron", "48", "2026-10-18T03:00:00.000Z");
+    event(db, "backfill", "48", "2021-01-01T00:00:00.000Z");
+    event(db, "empty", "01", "2026-10-18T03:00:00.000Z");
+    detection(db, "kept", "2026-10-16T01:00:00Z", 2, "48");
+    db.exec(`INSERT INTO event_detections (event_id, detection_id) VALUES
+      ('cron', 'kept'),
+      ('backfill', 'kept')`);
+    db.exec("UPDATE fire_events SET detection_count = 4");
+    const sql = eventDetectionCountSql();
+    expect(sql).not.toContain("DELETE FROM detections");
+    expect(sql).not.toContain("DELETE FROM fire_events");
+    const counts = (): { id: string; detection_count: number }[] =>
+      db.prepare("SELECT id, detection_count FROM fire_events ORDER BY id").all() as { id: string; detection_count: number }[];
+    db.exec(sql);
+    const once = [
+      { id: "backfill", detection_count: 0 },
+      { id: "cron", detection_count: 1 },
+      { id: "empty", detection_count: 0 },
+    ];
+    expect(counts()).toEqual(once);
+    db.exec(sql);
+    expect(counts()).toEqual(once);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM detections").get()).toEqual({ n: 1 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM fire_events").get()).toEqual({ n: 3 });
   });
 });

@@ -90,11 +90,25 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
   const parsed = parseStatsQuery(url.searchParams);
   if (!parsed.ok) return json(parsed.error, 400);
   const bounds = windowBounds(parsed.window.from, parsed.window.to);
-  const [counts, lastUpdated, scoped] = await Promise.all([
-    deps.api.counts(bounds.start, bounds.end),
-    deps.api.lastUpdated(),
-    deps.api.provincesSince(`${scopeStart(deps.now ?? new Date())}T00:00:00Z`),
-  ]);
+  const since = `${scopeStart(deps.now ?? new Date())}T00:00:00Z`;
+  const read = () =>
+    Promise.all([
+      deps.api.counts(bounds.start, bounds.end),
+      deps.api.lastUpdated(),
+      deps.api.provincesSince(since),
+    ]);
+  let counts: ProvinceCount[];
+  let lastUpdated: string | null;
+  let scoped: string[];
+  try {
+    [counts, lastUpdated, scoped] = await read();
+  } catch {
+    try {
+      [counts, lastUpdated, scoped] = await read();
+    } catch {
+      return json({ error: "stats_unavailable" }, 503);
+    }
+  }
   const byCode = new Map<string, ProvinceCount>();
   for (const row of counts) {
     const key = row.province_code == null || row.province_code === "" ? "" : row.province_code;

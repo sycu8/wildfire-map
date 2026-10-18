@@ -2,10 +2,11 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
 import { BACKFILL_START_YEAR } from "../src/config.ts";
-import { addUtcDays, rebuildBatches } from "../src/export/vietnam-stats.ts";
+import { addUtcDays, eventDetectionCountSql, rebuildBatches } from "../src/export/vietnam-stats.ts";
 
 /**
- * Write idempotent SQL that rebuilds event_daily_stats from Vietnam detections.
+ * Write idempotent SQL that rebuilds event and province daily stats from
+ * Vietnam detections, then corrects fire_events.detection_count.
  * This does not connect to D1. Tech Assistant applies the files after merge.
  */
 const tomorrow = addUtcDays(new Date().toISOString().slice(0, 10), 1);
@@ -28,6 +29,10 @@ batches.forEach((batch, index) => {
   writeFileSync(relative, batch.sql);
   paths.push(relative);
 });
+const countName = `${String(paths.length + 1).padStart(4, "0")}.sql`;
+const countPath = join(values.out, countName);
+writeFileSync(countPath, eventDetectionCountSql());
+paths.push(countPath);
 const order = join(values.out, "order.txt");
 writeFileSync(order, `${paths.join("\n")}\n`);
 console.log(

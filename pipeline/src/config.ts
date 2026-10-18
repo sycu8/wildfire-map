@@ -121,8 +121,9 @@ export const PIXEL_SIZE_M = {
 export const API_MAX_RANGE_DAYS = 366;
 
 /**
- * Inclusive span for `/api/stats`. Five years from 2021-01-01 is about 2,100
- * days; 2,200 leaves a little room. That query reads `event_daily_stats`.
+ * Inclusive span for `/api/stats`. The map asks for five years ending today,
+ * about 1,800 days. 2,200 is the safety cap, including a fixed start in 2021
+ * that the map no longer requests. A long window reads `province_daily_stats`.
  */
 export const API_MAX_STATS_RANGE_DAYS = 2_200;
 

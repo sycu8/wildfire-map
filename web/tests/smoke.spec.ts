@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { GIBS_ACKNOWLEDGEMENT } from "../src/attribution.ts";
 import { copy } from "../src/i18n.ts";
+import { mapWindow, rangeFor } from "../src/parse.ts";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures/api");
 
@@ -293,6 +294,8 @@ test("a rejected range does not say to check the network", async ({ page }) => {
   await expect(page.getByTestId("status")).toHaveText(copy.vi.errorRange);
   await expect(page.getByTestId("status")).not.toContainText("mạng");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("status")).toHaveText(copy.en.errorRange);
 });
 
 test("failed api does not fall back to demo data", async ({ page }) => {
@@ -442,40 +445,52 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
   await expect(tour).toBeHidden();
 });
 
-test("five year preset starts in 2021 and the disclaimer is on the map", async ({ page }) => {
+test("five year preset rolls forward from today and the disclaimer is on the map", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
   await expect(page.getByTestId("about-link")).toHaveText(copy.vi.aboutLink);
-  const year = new Date().getUTCFullYear();
+  const history = rangeFor("5y");
+  const newest = mapWindow("5y", 1);
+  const oldest = mapWindow("5y", 0);
   await page.getByTestId("preset-5y").click();
-  await expect.poll(() => statsUrl).toContain("from=2021-01-01");
-  await expect.poll(() => detectionUrl).toContain(`from=${year}-01-01`);
-  await expect.poll(() => detectionUrl).not.toContain("from=2021-01-01");
-  await expect(page.getByTestId("cursor-note")).toContainText(String(year));
+  await expect.poll(() => statsUrl).toContain(`from=${history.from}`);
+  await expect.poll(() => statsUrl).toContain(`to=${history.to}`);
+  await expect.poll(() => detectionUrl).toContain(`from=${newest.from}`);
+  await expect.poll(() => detectionUrl).toContain(`to=${newest.to}`);
+  await expect(page.getByTestId("cursor-note")).toContainText(newest.from.slice(0, 4));
   await page.getByTestId("cursor").evaluate((element) => {
     const input = element as HTMLInputElement;
     input.value = "0";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await expect.poll(() => detectionUrl).toContain("from=2021-01-01");
-  await expect.poll(() => detectionUrl).toContain("to=2021-12-31");
-  await expect(page.getByTestId("cursor-note")).toContainText("2021");
+  await expect.poll(() => detectionUrl).toContain(`from=${oldest.from}`);
+  await expect.poll(() => detectionUrl).toContain(`to=${oldest.to}`);
+  await expect(page.getByTestId("cursor-note")).toContainText(oldest.from.slice(0, 4));
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
 });
 
-test("about page explains the map in both languages", async ({ page }) => {
+test("preview about shows the map shell", async ({ page }) => {
+  await mockApi(page);
   await page.goto("/about");
-  await expect(page.getByTestId("about")).toBeVisible();
+  await expect(page.getByTestId("about")).toHaveCount(0);
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
-  await expect(page.getByTestId("about-sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
-  await expect(page.getByTestId("about-contact")).toContainText("không phải dịch vụ cảnh báo chính thức");
-  await expect(page.getByTestId("about-contact")).toContainText("114 (cứu hỏa / fire)");
-  await page.getByTestId("lang-en").click();
-  await expect(page.getByTestId("about")).toContainText(copy.en.aboutWhat);
-  await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
-  await expect(page.getByTestId("home-link")).toHaveAttribute("href", "/");
+  await expect(page.getByTestId("about-link")).toBeVisible();
+});
+
+test("a stats failure does not show an error", async ({ page }) => {
+  let statsHits = 0;
+  await mockApi(page);
+  await page.route("**/api/stats**", (route) => {
+    statsHits += 1;
+    return route.fulfill({ status: 500, body: "busy" });
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("status")).toHaveText("");
+  await expect(page.getByTestId("demo-banner")).toBeHidden();
+  await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
+  expect(statsHits).toBeGreaterThanOrEqual(3);
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {

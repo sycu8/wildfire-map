@@ -64,8 +64,12 @@ test("ranges are calendar days the API accepts", () => {
   const span = (Date.parse(`${year.to}T00:00:00Z`) - Date.parse(`${year.from}T00:00:00Z`)) / 86_400_000;
   assert.ok(span <= 366 && span >= 364);
   const history = rangeFor("5y", now);
-  assert.equal(history.from, "2021-01-01");
+  assert.equal(history.from, "2021-10-18");
   assert.equal(history.to, "2026-10-18");
+  const later = rangeFor("5y", Date.parse("2027-01-11T00:00:00Z"));
+  assert.equal(later.from, "2022-01-11");
+  assert.equal(later.to, "2027-01-11");
+  assert.equal(parseStatsQuery(new URLSearchParams(later)).ok, true);
 });
 
 test("presets pass the real date validator", () => {
@@ -90,8 +94,13 @@ test("presets pass the real date validator", () => {
   assert.equal(end.from, "2026-01-01");
   assert.equal(end.to, "2026-10-18");
   const start = mapWindow("5y", 0, now);
-  assert.equal(start.from, "2021-01-01");
+  assert.equal(start.from, "2021-10-18");
   assert.equal(start.to, "2021-12-31");
+  const rolled = Date.parse("2027-01-11T00:00:00Z");
+  const rolledStart = mapWindow("5y", 0, rolled);
+  assert.equal(rolledStart.from, "2022-01-11");
+  assert.equal(rolledStart.to, "2022-12-31");
+  assert.ok(dateSpanDays(rangeFor("5y", rolled).from, rangeFor("5y", rolled).to) <= 2200);
 });
 
 test("satellite view stops around zoom 10", () => {

@@ -45,18 +45,73 @@ export function rebuildBatches(
 /**
  * Replace daily stats in `[fromDay, endDay)`. Running it again writes the same rows.
  * It does not delete detections or events.
+ * `province_daily_stats` groups by the province on the detection, once each.
  */
 export function rebuildDailyStatsSql(fromDay: string, endDay: string): string {
   const from = assertDay(fromDay);
   const to = assertDay(endDay);
   if (to <= from) throw new Error("rebuild window must be non-empty");
-  return `-- Rebuild event_daily_stats for ${from} inclusive through ${to} exclusive.
+  return `-- Rebuild daily stats for ${from} inclusive through ${to} exclusive.
 -- Vietnam detections only (province IS NOT NULL). Hoàng Sa and Trường Sa stay.
--- One detection counts on one event. Detections are not deleted.
+-- One detection counts on one event. Province totals follow the detection.
+-- Detections and events are not deleted.
+${PROVINCE_DAILY_TABLE}
 DELETE FROM event_daily_stats WHERE day >= '${from}' AND day < '${to}';
 ${insertVietnamDailyStats(`d.acq_datetime_utc >= '${from}' AND d.acq_datetime_utc < '${to}'`)}
+DELETE FROM province_daily_stats WHERE day >= '${from}' AND day < '${to}';
+INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp)
+SELECT d.province,
+       substr(d.acq_datetime_utc, 1, 10) AS day,
+       COUNT(*) AS detection_count,
+       MAX(d.frp) AS max_frp,
+       COALESCE(SUM(d.frp), 0) AS sum_frp
+FROM detections AS d
+WHERE d.province IS NOT NULL
+  AND d.acq_datetime_utc >= '${from}'
+  AND d.acq_datetime_utc < '${to}'
+GROUP BY d.province, day;
 `;
 }
+
+/**
+ * Set `fire_events.detection_count` to the Vietnam detections that event wins.
+ * The winner is the latest `updated_at`, then the greater event id.
+ * An event with no remaining Vietnam member stores 0. Events are not deleted.
+ * Run this once after the day batches, not inside a 31-day window.
+ */
+export function eventDetectionCountSql(): string {
+  return `-- Correct fire_events.detection_count from winning Vietnam members.
+-- Does not delete detections or events.
+UPDATE fire_events
+SET detection_count = (
+  SELECT COUNT(*)
+  FROM (
+    SELECT ed.detection_id AS detection_id,
+           ed.event_id AS event_id,
+           ROW_NUMBER() OVER (
+             PARTITION BY ed.detection_id
+             ORDER BY e.updated_at DESC, e.id DESC
+           ) AS rn
+    FROM event_detections AS ed
+    JOIN fire_events AS e ON e.id = ed.event_id
+    JOIN detections AS d ON d.id = ed.detection_id
+    WHERE d.province IS NOT NULL
+  ) AS winners
+  WHERE winners.rn = 1 AND winners.event_id = fire_events.id
+);
+`;
+}
+
+const PROVINCE_DAILY_TABLE = `CREATE TABLE IF NOT EXISTS province_daily_stats (
+  province TEXT NOT NULL,
+  day TEXT NOT NULL,
+  detection_count INTEGER NOT NULL,
+  max_frp REAL,
+  sum_frp REAL NOT NULL,
+  PRIMARY KEY (province, day)
+);
+CREATE INDEX IF NOT EXISTS idx_province_daily_stats_day ON province_daily_stats (day);
+`;
 
 /**
  * After a backfill takes detections off a cron event, drop that event's old

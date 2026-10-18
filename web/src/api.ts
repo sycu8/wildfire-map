@@ -34,16 +34,31 @@ async function readJson(url: string): Promise<unknown> {
   return response.json() as Promise<unknown>;
 }
 
+/** Stats can 500 while a remote SQL file is loading. Retry, then continue without totals. */
+async function readStats(url: string): Promise<unknown | null> {
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    try {
+      const response = await fetch(url);
+      if (response.ok) return response.json() as Promise<unknown>;
+      if (response.status !== 500 && response.status !== 503) throw new ApiError(response.status, url);
+    } catch (error) {
+      if (error instanceof ApiError) throw error;
+    }
+  }
+  return null;
+}
+
 export async function fetchBundle(preset: Preset, cursor = 1): Promise<Bundle> {
   const statsRange = rangeFor(preset);
   const points = mapWindow(preset, cursor);
   const windowQuery = new URLSearchParams({ from: points.from, to: points.to, bbox: QUERY_BBOX, cell: HEAT_CELL });
   const detectionQuery = new URLSearchParams({ from: points.from, to: points.to, bbox: QUERY_BBOX, limit: DETECT_LIMIT });
   const statsQuery = new URLSearchParams({ from: statsRange.from, to: statsRange.to });
+  const statsBody = readStats(`/api/stats?${statsQuery}`);
   const [detections, provinces, stats, meta] = await Promise.all([
     readJson(`/api/detections?${detectionQuery}`),
     readJson("/api/provinces"),
-    readJson(`/api/stats?${statsQuery}`),
+    statsBody,
     readJson("/api/meta"),
   ]);
   const page = parseDetections(detections);
@@ -55,6 +70,7 @@ export async function fetchBundle(preset: Preset, cursor = 1): Promise<Bundle> {
     truncated: page.truncated,
     provinces: parseProvinces(provinces),
     stats: parseStats(stats),
+    statsLive: stats != null,
     meta: parseMeta(meta),
     from: points.from,
     to: points.to,

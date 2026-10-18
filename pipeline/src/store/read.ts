@@ -162,7 +162,12 @@ export class D1FireRead implements FireRead {
   async counts(start: string, end: string): Promise<ProvinceCount[]> {
     const fromDay = start.slice(0, 10);
     const endDay = end.slice(0, 10);
-    if (daySpan(fromDay, endDay) > API_MAX_RANGE_DAYS + 1) return this.countsFromDaily(fromDay, endDay);
+    if (daySpan(fromDay, endDay) > API_MAX_RANGE_DAYS + 1) return this.countsFromDaily(fromDay, endDay, start, end);
+    return this.countsFromDetections(start, end);
+  }
+
+  /** One-year and shorter totals. Grouped by the province on the detection. */
+  private async countsFromDetections(start: string, end: string): Promise<ProvinceCount[]> {
     const response = await this.db
       .prepare(
         `SELECT province AS province_code,
@@ -179,20 +184,22 @@ export class D1FireRead implements FireRead {
   }
 
   /**
-   * Province totals from per-event UTC days. `endDay` is exclusive.
-   * The day index keeps a five-year read off the detections table.
+   * Five-year totals from `province_daily_stats`. `endDay` is exclusive.
+   * An empty rollup (before the rebuild) uses the detection query, so the
+   * province is still the one on the detection. A partial rollup is trusted.
    */
-  private async countsFromDaily(fromDay: string, endDay: string): Promise<ProvinceCount[]> {
+  private async countsFromDaily(fromDay: string, endDay: string, start: string, end: string): Promise<ProvinceCount[]> {
+    const probe = await this.db.prepare("SELECT 1 AS present FROM province_daily_stats LIMIT 1").all<{ present: number }>();
+    if ((probe.results ?? []).length === 0) return this.countsFromDetections(start, end);
     const response = await this.db
       .prepare(
-        `SELECT e.province AS province_code,
-                SUM(s.detection_count) AS count,
-                COALESCE(SUM(s.sum_frp), 0) AS frp_sum,
-                MAX(s.max_frp) AS frp_max
-         FROM event_daily_stats AS s INDEXED BY idx_event_daily_stats_day
-         JOIN fire_events AS e ON e.id = s.event_id
-         WHERE s.day >= ?1 AND s.day < ?2 AND e.province IS NOT NULL
-         GROUP BY e.province`,
+        `SELECT province AS province_code,
+                SUM(detection_count) AS count,
+                COALESCE(SUM(sum_frp), 0) AS frp_sum,
+                MAX(max_frp) AS frp_max
+         FROM province_daily_stats INDEXED BY idx_province_daily_stats_day
+         WHERE day >= ?1 AND day < ?2
+         GROUP BY province`,
       )
       .bind(fromDay, endDay)
       .all<ProvinceCount>();

@@ -1,5 +1,5 @@
 import { ApiError, loadBundle, type Bundle } from "./api.ts";
-import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
+import { TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
 import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
@@ -61,16 +61,7 @@ function infoButton(id: InfoId, testId: boolean): string {
   return `<button type="button" class="info" data-info="${id}" data-i18n-aria="${spec.label}" aria-expanded="false" aria-haspopup="dialog"${test}${tour}><span aria-hidden="true">ⓘ</span></button>`;
 }
 
-function isAboutPath(): boolean {
-  const path = location.pathname.replace(/\/+$/, "") || "/";
-  return path === "/about";
-}
-
 export function start(root: HTMLElement): void {
-  if (isAboutPath()) {
-    renderAbout(root);
-    return;
-  }
   let lang = loadLang();
   let mode: "satellite" | "artistic" = "satellite";
   let preset: Preset = "7d";
@@ -438,6 +429,16 @@ export function start(root: HTMLElement): void {
     return copy[lang][key];
   }
 
+  function setStatus(key: "loading" | "error" | "errorRange" | null): void {
+    if (key == null) {
+      delete ui.status.dataset.key;
+      ui.status.textContent = "";
+      return;
+    }
+    ui.status.dataset.key = key;
+    ui.status.textContent = text(key);
+  }
+
   function applyStatic(): void {
     document.documentElement.lang = lang;
     document.title = text("pageTitle");
@@ -459,14 +460,14 @@ export function start(root: HTMLElement): void {
   async function reload(): Promise<void> {
     const token = ++request;
     ui.status.dataset.state = "loading";
-    ui.status.textContent = text("loading");
+    setStatus("loading");
     try {
       const next = await loadBundle(preset, isDemoMode(), cursor);
       if (token !== request) return;
       bundle = next;
       ui.banner.hidden = !next.demo;
       ui.status.dataset.state = "";
-      ui.status.textContent = "";
+      setStatus(null);
       if (next.truncated && preset !== "5y") {
         cursor = 1;
         ui.cursor.value = "100";
@@ -476,7 +477,7 @@ export function start(root: HTMLElement): void {
       bundle = null;
       ui.banner.hidden = true;
       ui.status.dataset.state = "error";
-      ui.status.textContent = text(error instanceof ApiError && error.status === 400 ? "errorRange" : "error");
+      setStatus(error instanceof ApiError && error.status === 400 ? "errorRange" : "error");
     }
     render();
     pushMap();
@@ -539,7 +540,7 @@ export function start(root: HTMLElement): void {
   }
 
   function metrics(code: string, fires: FirePoint[]): { count: number; frp: number | null } {
-    if (bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999)) {
+    if (bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999)) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
       if (row) {
         if (row.frp != null) return { count: row.count, frp: row.frp };
@@ -565,7 +566,7 @@ export function start(root: HTMLElement): void {
     const ranked = [...main].sort((a, b) => metrics(b.code, fires).count - metrics(a.code, fires).count);
     const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count);
     const max = Math.max(1, ...counts);
-    const wholeWindow = Boolean(bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999));
+    const wholeWindow = Boolean(bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999));
     const totalCount = wholeWindow && bundle ? bundle.stats.totalCount : fires.length;
     const totalFrp =
       wholeWindow && bundle && bundle.stats.totalFrp != null
@@ -584,6 +585,10 @@ export function start(root: HTMLElement): void {
     );
 
     applyStatic();
+    const statusKey = ui.status.dataset.key;
+    if (statusKey === "loading" || statusKey === "error" || statusKey === "errorRange") {
+      ui.status.textContent = text(statusKey);
+    }
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
     }
@@ -1258,81 +1263,6 @@ function tourSeen(): boolean {
   } catch {
     return true;
   }
-}
-
-function renderAbout(root: HTMLElement): void {
-  let lang = loadLang();
-  const paint = () => {
-    const text = copy[lang];
-    document.documentElement.lang = lang;
-    document.title = text.aboutTitle;
-    root.replaceChildren();
-    const page = document.createElement("main");
-    page.className = "about";
-    page.dataset.testid = "about";
-
-    const bar = document.createElement("div");
-    bar.className = "about-bar";
-    const home = document.createElement("a");
-    home.className = "chip";
-    home.href = "/";
-    home.dataset.testid = "home-link";
-    home.textContent = text.homeLink;
-    const vi = document.createElement("button");
-    vi.type = "button";
-    vi.className = "chip";
-    vi.dataset.lang = "vi";
-    vi.dataset.testid = "lang-vi";
-    vi.textContent = "VI";
-    vi.setAttribute("aria-label", text.langVi);
-    vi.setAttribute("aria-pressed", String(lang === "vi"));
-    const en = document.createElement("button");
-    en.type = "button";
-    en.className = "chip";
-    en.dataset.lang = "en";
-    en.dataset.testid = "lang-en";
-    en.textContent = "EN";
-    en.setAttribute("aria-label", text.langEn);
-    en.setAttribute("aria-pressed", String(lang === "en"));
-    bar.append(home, vi, en);
-
-    const title = document.createElement("h1");
-    title.textContent = text.aboutTitle;
-    const disclaimer = document.createElement("p");
-    disclaimer.dataset.testid = "disclaimer";
-    disclaimer.textContent = text.disclaimer;
-    const what = document.createElement("p");
-    what.textContent = text.aboutWhat;
-    const sources = document.createElement("ul");
-    sources.dataset.testid = "about-sources";
-    for (const line of [
-      text.gibsLead + " " + GIBS_ACKNOWLEDGEMENT,
-      text.gibsNote,
-      FIRMS_ACKNOWLEDGEMENT,
-      `${text.artisticLead} ${ARTISTIC_ATTRIBUTION}`,
-    ]) {
-      const item = document.createElement("li");
-      item.textContent = line;
-      sources.append(item);
-    }
-    const update = document.createElement("p");
-    update.textContent = text.aboutUpdate;
-    const contact = document.createElement("p");
-    contact.dataset.testid = "about-contact";
-    contact.textContent = text.aboutContact;
-    page.append(bar, title, disclaimer, what, sources, update, contact);
-    root.append(page);
-    for (const button of page.querySelectorAll<HTMLButtonElement>("[data-lang]")) {
-      button.addEventListener("click", () => {
-        const next = button.dataset.lang;
-        if (next !== "vi" && next !== "en") return;
-        lang = next;
-        saveLang(lang);
-        paint();
-      });
-    }
-  };
-  paint();
 }
 
 function markTour(): void {
