@@ -1,0 +1,243 @@
+{
+  "measuredAt": "2026-10-18T10:11:35.475Z",
+  "method": "Headless Chrome (SwiftShader, no GPU) via the DevTools protocol. First render is performance.now() when the globe reports idle with points added. FPS is a 3 second requestAnimationFrame sample while the camera yaws, with all points visible. Desktop viewport 1440\u00d7900 at 1\u00d7. Mobile viewport 390\u00d7844 at 2\u00d7. Not a mid-laptop GPU.",
+  "chrome": "Google Chrome 154.0.8037.92",
+  "renderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "maplibreRenderer": "ANGLE (Google, Vulkan 1.3.0 (SwiftShader Device (Subzero) (0x0000C0DE)), SwiftShader driver)",
+  "bundles": {
+    "cesium": {
+      "files": [
+        {
+          "file": "cesium/Cesium.js",
+          "bytes": 6080574
+        },
+        {
+          "file": "assets/cesium-B9DDZdqH.css",
+          "bytes": 24010
+        },
+        {
+          "file": "assets/points-B-Sk-D9k.js",
+          "bytes": 9480
+        },
+        {
+          "file": "assets/cesium-BoCDEyTb.js",
+          "bytes": 5143
+        },
+        {
+          "file": "assets/i18n-EszrrS0Q.css",
+          "bytes": 4763
+        },
+        {
+          "file": "assets/i18n-AgsFyJOC.js",
+          "bytes": 3256
+        }
+      ],
+      "raw": 6127226,
+      "jsGzip": "1759 KB",
+      "gzipBytes": 1801180
+    },
+    "maplibre": {
+      "files": [
+        {
+          "file": "assets/maplibre-CScPV6V-.js",
+          "bytes": 1561857
+        },
+        {
+          "file": "assets/webgl-device-CzwWyOCd.js",
+          "bytes": 123425
+        },
+        {
+          "file": "assets/expression-y5S_v5ct.js",
+          "bytes": 96429
+        },
+        {
+          "file": "assets/maplibre-B2k4QVOw.css",
+          "bytes": 69808
+        },
+        {
+          "file": "assets/array-utils-flat-BL8Cekj1.js",
+          "bytes": 29536
+        },
+        {
+          "file": "assets/buffer-transform-0bcvn9J3.js",
+          "bytes": 27857
+        },
+        {
+          "file": "assets/webgpu-D9emWbye.js",
+          "bytes": 26321
+        },
+        {
+          "file": "assets/get-attribute-from-layouts-Dd2gixpo.js",
+          "bytes": 19203
+        }
+      ],
+      "raw": 1991037,
+      "jsGzip": "525 KB",
+      "gzipBytes": 537797
+    },
+    "hub": {
+      "files": [
+        {
+          "file": "assets/i18n-EszrrS0Q.css",
+          "bytes": 4763
+        },
+        {
+          "file": "assets/i18n-AgsFyJOC.js",
+          "bytes": 3256
+        },
+        {
+          "file": "assets/main-ylAJ3qpo.js",
+          "bytes": 964
+        }
+      ],
+      "raw": 8983,
+      "jsGzip": "4 KB",
+      "gzipBytes": 3992
+    },
+    "cesiumStaticBytes": 13125200,
+    "terrainBytes": 23150012,
+    "distBytes": 38508662
+  },
+  "engines": {
+    "cesium": {
+      "bundle": {
+        "files": [
+          {
+            "file": "cesium/Cesium.js",
+            "bytes": 6080574
+          },
+          {
+            "file": "assets/cesium-B9DDZdqH.css",
+            "bytes": 24010
+          },
+          {
+            "file": "assets/points-B-Sk-D9k.js",
+            "bytes": 9480
+          },
+          {
+            "file": "assets/cesium-BoCDEyTb.js",
+            "bytes": 5143
+          },
+          {
+            "file": "assets/i18n-EszrrS0Q.css",
+            "bytes": 4763
+          },
+          {
+            "file": "assets/i18n-AgsFyJOC.js",
+            "bytes": 3256
+          }
+        ],
+        "raw": 6127226,
+        "jsGzip": "1759 KB",
+        "gzipBytes": 1801180
+      },
+      "firstRenderMs": "8068 ms",
+      "fps5k": {
+        "fps": 2,
+        "frames": 6,
+        "avgFrameMs": 504.9,
+        "p50Ms": 483.4,
+        "p95Ms": 933.2
+      },
+      "fps50k": {
+        "fps": 1.7,
+        "frames": 5,
+        "avgFrameMs": 602.4,
+        "p50Ms": 533.2,
+        "p95Ms": 978.8
+      },
+      "mobileFps5k": {
+        "fps": 2.8,
+        "frames": 9,
+        "avgFrameMs": 363.3,
+        "p50Ms": 333.3,
+        "p95Ms": 649.9
+      },
+      "mobileFirstRenderMs": 4266,
+      "heap": {
+        "used": 52608031,
+        "total": 67819615
+      },
+      "ionRequests": [],
+      "errors": [],
+      "realCount": 958,
+      "syntheticCount": 4042
+    },
+    "maplibre": {
+      "bundle": {
+        "files": [
+          {
+            "file": "assets/maplibre-CScPV6V-.js",
+            "bytes": 1561857
+          },
+          {
+            "file": "assets/webgl-device-CzwWyOCd.js",
+            "bytes": 123425
+          },
+          {
+            "file": "assets/expression-y5S_v5ct.js",
+            "bytes": 96429
+          },
+          {
+            "file": "assets/maplibre-B2k4QVOw.css",
+            "bytes": 69808
+          },
+          {
+            "file": "assets/array-utils-flat-BL8Cekj1.js",
+            "bytes": 29536
+          },
+          {
+            "file": "assets/buffer-transform-0bcvn9J3.js",
+            "bytes": 27857
+          },
+          {
+            "file": "assets/webgpu-D9emWbye.js",
+            "bytes": 26321
+          },
+          {
+            "file": "assets/get-attribute-from-layouts-Dd2gixpo.js",
+            "bytes": 19203
+          }
+        ],
+        "raw": 1991037,
+        "jsGzip": "525 KB",
+        "gzipBytes": 537797
+      },
+      "firstRenderMs": "4730 ms",
+      "fps5k": {
+        "fps": 3.3,
+        "frames": 10,
+        "avgFrameMs": 302.4,
+        "p50Ms": 483.3,
+        "p95Ms": 500
+      },
+      "fps50k": {
+        "fps": 1.6,
+        "frames": 6,
+        "avgFrameMs": 614.2,
+        "p50Ms": 883.3,
+        "p95Ms": 983.3
+      },
+      "mobileFps5k": {
+        "fps": 2.8,
+        "frames": 9,
+        "avgFrameMs": 363.5,
+        "p50Ms": 300,
+        "p95Ms": 1049.9
+      },
+      "mobileFirstRenderMs": 3457,
+      "heap": {
+        "used": 35057449,
+        "total": 51089617
+      },
+      "ionRequests": [],
+      "errors": [],
+      "realCount": 958,
+      "syntheticCount": 4042
+    }
+  },
+  "recommendation": {
+    "vi": "MapLibre GL + deck.gl cho site c\u00f4ng khai. G\u00f3i JS kho\u1ea3ng 525 KB gzip so v\u1edbi kho\u1ea3ng 1,8 MB c\u1ee7a Cesium, khung h\u00ecnh \u0111\u1ea7u nhanh h\u01a1n, v\u00e0 ch\u1ebf \u0111\u1ed9 2D (hillshade) g\u1ea7n giao di\u1ec7n FireTrace h\u01a1n. FPS tr\u00ean SwiftShader g\u1ea7n nh\u01b0 ho\u00e0, n\u00ean kh\u00f4ng ph\u1ea3i l\u00fd do ch\u1ecdn. Chi ti\u1ebft trong SPIKE.md.",
+    "en": "MapLibre GL + deck.gl for the public site. About 525 KB gzip of JS versus about 1.8 MB for Cesium, a faster first frame, and a 2D hillshade that is closer to the FireTrace layout. SwiftShader FPS is essentially a tie, so it is not the reason. Details are in SPIKE.md."
+  }
+}

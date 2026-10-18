@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.wrangler/
+public/terrain/
+*.log
+.DS_Store
+devtools/

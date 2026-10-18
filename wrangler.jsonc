@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "chayrung-engine-spike",
+  // Static assets only. No Worker script, no bindings, no routes, no secrets.
+  // Do not deploy from CI. Cuong approves DNS and Cloudflare config before any deploy.
+  "compatibility_date": "2026-10-18",
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true
+    },
+    "traces": {
+      "enabled": true
+    }
+  },
+  "assets": {
+    "directory": "./dist"
+  }
+}
