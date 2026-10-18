@@ -159,9 +159,13 @@ export function provinceBody(page: ProvincePage, data: ProvincePageData): string
     page.kind === "archipelago" && page.parentNameVi && page.parentSlug
       ? `<p>Thuộc <a href="/tinh/${escapeHtml(page.parentSlug)}">${escapeHtml(page.parentNameVi)}</a>. / Part of <a href="/tinh/${escapeHtml(page.parentSlug)}">${escapeHtml(page.parentNameEn ?? page.parentNameVi)}</a>.</p>`
       : "";
+  const heading =
+    page.kind === "archipelago"
+      ? `${escapeHtml(page.fullNameVi)} / ${escapeHtml(page.fullNameEn)}`
+      : escapeHtml(page.fullNameVi);
   return shell(`
     ${crumbs(provinceCrumbs(page))}
-    <h1>${escapeHtml(page.fullNameVi)}</h1>
+    <h1>${heading}</h1>
     <p>${escapeHtml(page.fullNameVi)} / ${escapeHtml(page.fullNameEn)}. Mã / Code: ${escapeHtml(page.code)}.</p>
     <p>Trang này mô tả điểm nhiệt vệ tinh trong địa bàn ${escapeHtml(page.nameVi)}. Đây chưa phải danh sách đám cháy đã kiểm tra dưới đất. This page describes satellite hotspots in ${escapeHtml(page.nameEn)}. It is not a list of fires checked on the ground.</p>
     ${former}
@@ -240,7 +244,10 @@ export function aboutDocument(tags: SpaTags): DocumentModel {
 
 export function provinceDocument(page: ProvincePage, data: ProvincePageData, tags: SpaTags): DocumentModel {
   return {
-    title: `${page.fullNameVi} — ${SITE_NAME}`,
+    title:
+      page.kind === "archipelago"
+        ? `${page.fullNameVi} / ${page.fullNameEn} — ${SITE_NAME}`
+        : `${page.fullNameVi} — ${SITE_NAME}`,
     description: `Điểm nhiệt vệ tinh tại ${page.fullNameVi}. Satellite hotspots in ${page.fullNameEn}. ${DISCLAIMER}`,
     path: `/tinh/${page.slug}`,
     hydrate: "page",

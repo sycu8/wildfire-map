@@ -64,7 +64,7 @@ export const PROVINCE_UNITS: readonly ProvinceUnit[] = PROVINCE_CATALOG.flatMap(
       slug: island.id,
       code: island.id,
       name_vi: island.name_vi,
-      name_en: island.name_en,
+      name_en: ZONE_NAME[island.id]?.en ?? island.name_en,
       full_name_vi: ZONE_NAME[island.id]?.vi ?? island.name_vi,
       full_name_en: ZONE_NAME[island.id]?.en ?? island.name_en,
       kind: "archipelago",

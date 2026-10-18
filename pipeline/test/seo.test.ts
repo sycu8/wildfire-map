@@ -139,7 +139,10 @@ describe("public SEO files", () => {
     for (const unit of PROVINCE_UNITS) {
       expect(locs).toContain(`${CANONICAL_ORIGIN}/tinh/${unit.slug}`);
     }
-    expect(locs.some((loc) => loc.includes("/bai-viet/"))).toBe(false);
+    for (const article of bundledArticles) {
+      expect(locs).toContain(`${CANONICAL_ORIGIN}/bai-viet/${article.slug}`);
+    }
+    expect(sitemapPaths([sample])).toContain("/bai-viet/vi-du");
     expect(new Set(locs).size).toBe(locs.length);
     expect(body).not.toContain("chayrung");
     expect(PROVINCE_PAGES).toHaveLength(36);
@@ -250,15 +253,16 @@ describe("server-rendered pages", () => {
     expect(haNoi).toContain('data-testid="notice-list"');
     expect(haNoi).toContain("data-province-view");
     const hoangSa = await (await text("/tinh/hoang-sa")).text();
-    expect(hoangSa).toContain("Đặc khu Hoàng Sa (TP Đà Nẵng)");
+    expect(hoangSa).toContain("<h1>Đặc khu Hoàng Sa (TP Đà Nẵng) / Hoang Sa Special Zone (Da Nang)</h1>");
     expect(hoangSa).toContain("Hoang Sa Special Zone (Da Nang)");
     expect(hoangSa).toContain('href="/tinh/da-nang"');
     expect(hoangSa).toContain("Thành phố Đà Nẵng");
     expect(hoangSa).not.toMatch(/island group/i);
     expect(hoangSa).not.toContain("Quần đảo");
-    const hoangGraph = graphs(hoangSa) as { "@type"?: string; spatialCoverage?: { containedInPlace?: { url?: string } }; itemListElement?: { item?: string }[] }[];
+    const hoangGraph = graphs(hoangSa) as { "@type"?: string; spatialCoverage?: { containedInPlace?: { name?: string; url?: string } }; itemListElement?: { item?: string }[] }[];
     const hoangPlace = hoangGraph.find((node) => node["@type"] === "Dataset")?.spatialCoverage?.containedInPlace;
     expect(hoangPlace?.url).toBe(`${CANONICAL_ORIGIN}/tinh/da-nang`);
+    expect(hoangPlace?.name).toBe("Thành phố Đà Nẵng / Da Nang");
     const hoangCrumbs = hoangGraph.find((node) => node["@type"] === "BreadcrumbList")?.itemListElement?.map((item) => item.item);
     expect(hoangCrumbs).toEqual([
       `${CANONICAL_ORIGIN}/`,
@@ -266,14 +270,15 @@ describe("server-rendered pages", () => {
       `${CANONICAL_ORIGIN}/tinh/hoang-sa`,
     ]);
     const truongSa = await (await text("/tinh/truong-sa")).text();
-    expect(truongSa).toContain("Đặc khu Trường Sa (tỉnh Khánh Hòa)");
+    expect(truongSa).toContain("<h1>Đặc khu Trường Sa (tỉnh Khánh Hòa) / Truong Sa Special Zone (Khanh Hoa)</h1>");
     expect(truongSa).toContain("Truong Sa Special Zone (Khanh Hoa)");
     expect(truongSa).toContain('href="/tinh/khanh-hoa"');
     expect(truongSa).toContain("Tỉnh Khánh Hòa");
-    const truongGraph = graphs(truongSa) as { "@type"?: string; spatialCoverage?: { containedInPlace?: { url?: string } }; itemListElement?: { item?: string }[] }[];
-    expect(truongGraph.find((node) => node["@type"] === "Dataset")?.spatialCoverage?.containedInPlace?.url).toBe(
-      `${CANONICAL_ORIGIN}/tinh/khanh-hoa`,
-    );
+    const truongGraph = graphs(truongSa) as { "@type"?: string; spatialCoverage?: { containedInPlace?: { name?: string; url?: string } }; itemListElement?: { item?: string }[] }[];
+    expect(truongGraph.find((node) => node["@type"] === "Dataset")?.spatialCoverage?.containedInPlace).toMatchObject({
+      name: "Tỉnh Khánh Hòa / Khanh Hoa",
+      url: `${CANONICAL_ORIGIN}/tinh/khanh-hoa`,
+    });
     expect(truongGraph.find((node) => node["@type"] === "BreadcrumbList")?.itemListElement?.map((item) => item.item)).toEqual([
       `${CANONICAL_ORIGIN}/`,
       `${CANONICAL_ORIGIN}/tinh/khanh-hoa`,

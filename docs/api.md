@@ -154,13 +154,13 @@ Page data for `/tinh/{slug}`. The Worker function `loadProvincePage` in `pipelin
 
 `slug` is the catalog `source_dir` with the Decision 19 prefix removed (`48_da_nang` → `da-nang`). Hoàng Sa and Trường Sa use `hoang-sa` and `truong-sa`. An unknown slug is `404` `{ "error": "not_found" }`.
 
-The route covers all 36 `/api/provinces` features. `parent_province` is a page slug, or null. Hoàng Sa (`hoang-sa`) has `parent_province: "da-nang"`: Đặc khu Hoàng Sa is part of Vietnam and belongs to TP. Đà Nẵng. Trường Sa (`truong-sa`) has `parent_province: "khanh-hoa"`: Đặc khu Trường Sa is part of Vietnam and belongs to tỉnh Khánh Hòa. `note_vi` and `note_en` say that. `parent_label_vi` and `parent_label_en` are the link text for `/tinh/{parent_province}`. Other pages have `parent_province: null`.
+The route covers all 36 `/api/provinces` features. `parent_province` is a page slug, or null. Hoàng Sa (`hoang-sa`) has `parent_province: "da-nang"`: Đặc khu Hoàng Sa is part of Vietnam and belongs to TP. Đà Nẵng. Trường Sa (`truong-sa`) has `parent_province: "khanh-hoa"`: Đặc khu Trường Sa is part of Vietnam and belongs to tỉnh Khánh Hòa. `note_vi` and `note_en` say that. `parent_label_vi` and `parent_label_en` are the link text for `/tinh/{parent_province}`. Other pages have `parent_province: null`. For those two zones, `name_en` is the full English title, the same string as `full_name_en`: `Hoang Sa Special Zone (Da Nang)` and `Truong Sa Special Zone (Khanh Hoa)`.
 
 `disclaimer` is always `{ "vi": "Điểm nhiệt không phải đám cháy đã xác nhận", "en": "A hotspot is not a confirmed fire" }`.
 
 `stats.days_7` and `stats.days_30` are inclusive UTC calendar windows ending on the request day. `count`, `frp_sum`, and `frp_max` match `/api/stats` for that province code. `hotspots` is the newest detections for that code inside the 7-day window, capped at 100. `front_matter` is `slug`, `title_vi`, `title_en`, `description_vi`, `description_en`, and `updated` (the store refresh time, or null). `notices` is the notices read below. An unapplied `province_notices` table yields `notices: []`.
 
-Cached like other fire JSON: `public, max-age=300`.
+Cached for 60 seconds: `public, max-age=60`.
 
 ## `GET /api/notices?province={slug}`
 

@@ -120,6 +120,7 @@ describe("province pages", () => {
       parent_id: "48",
       parent_province: "da-nang",
       name_vi: "Hoàng Sa",
+      name_en: "Hoang Sa Special Zone (Da Nang)",
       full_name_vi: "Đặc khu Hoàng Sa (TP Đà Nẵng)",
       full_name_en: "Hoang Sa Special Zone (Da Nang)",
     });
@@ -180,6 +181,7 @@ describe("province pages", () => {
     });
     expect(hoangSa?.parent_province).toBe("da-nang");
     expect(hoangSa?.parent_label_vi).toBe("TP. Đà Nẵng");
+    expect(hoangSa?.name_en).toBe("Hoang Sa Special Zone (Da Nang)");
     expect(hoangSa?.parent_label_en).toBe("Da Nang");
     expect(hoangSa?.front_matter.title_en).toBe("Hoang Sa Special Zone (Da Nang): satellite hotspots");
     expect(hoangSa?.note_vi).toBe("Đặc khu Hoàng Sa là một phần của Việt Nam. Đặc khu Hoàng Sa thuộc TP. Đà Nẵng.");
@@ -195,6 +197,7 @@ describe("province pages", () => {
     });
     expect(truongSa?.parent_province).toBe("khanh-hoa");
     expect(truongSa?.note_vi).toBe("Đặc khu Trường Sa là một phần của Việt Nam. Đặc khu Trường Sa thuộc tỉnh Khánh Hòa.");
+    expect(truongSa?.name_en).toBe("Truong Sa Special Zone (Khanh Hoa)");
     expect(truongSa?.parent_label_en).toBe("Khanh Hoa");
     expect(truongSa?.note_en).toBe(
       "Truong Sa Special Zone (Khanh Hoa) is part of Vietnam. Truong Sa Special Zone (Khanh Hoa) belongs to Khanh Hoa.",

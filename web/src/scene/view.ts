@@ -17,6 +17,7 @@ import {
   tileXY,
   unproject,
 } from "./geo.ts";
+import { placeInsetLabel } from "./inset-label.ts";
 
 /** Metres are tiny next to a country-sized map, so ridges are stretched to read. */
 const EXAG = 16;
@@ -1036,6 +1037,8 @@ export class FireScene {
     );
     if (!labels.length && !rings.length) {
       box.hidden = true;
+      delete box.dataset.insetLayout;
+      box.removeAttribute("aria-label");
       return;
     }
     box.hidden = false;
@@ -1086,11 +1089,28 @@ export class FireScene {
       ctx.stroke();
     }
     ctx.fillStyle = "#f7fbff";
-    ctx.font = "600 22px sans-serif";
-    for (const label of labels) {
+    ctx.textBaseline = "alphabetic";
+    const placed = labels.map((label) => {
       const point = place(label.lon, label.lat);
-      ctx.fillText(label.text, point.x + 6, point.y + 4);
-    }
+      const layout = placeInsetLabel(
+        label.text,
+        point.x,
+        point.y + 4,
+        canvas.width,
+        canvas.height,
+        (line, fontSize) => {
+          ctx.font = `600 ${fontSize}px sans-serif`;
+          return ctx.measureText(line).width;
+        },
+      );
+      ctx.font = `600 ${layout.fontSize}px sans-serif`;
+      layout.lines.forEach((line, index) => {
+        ctx.fillText(line, layout.x, layout.baseline + index * layout.lineHeight);
+      });
+      return { text: label.text, ...layout };
+    });
+    box.dataset.insetLayout = JSON.stringify({ width: canvas.width, height: canvas.height, labels: placed });
+    box.setAttribute("aria-label", labels.map((label) => label.text).join(". "));
   }
 
   private warmTiles(cam: Cam): void {

@@ -125,6 +125,7 @@ export const copy = locales(
     infoCall114:
       "114 là tổng đài của Cảnh sát phòng cháy, chữa cháy và cứu nạn, cứu hộ. Chỉ gọi khi có cháy, nổ, tai nạn hoặc sự cố. Điểm nhiệt trên bản đồ chưa phải đám cháy đã xác nhận.",
     provincePage: "Mở trang tỉnh",
+    zonePage: "Mở trang đặc khu",
     checklistLink: "Việc nên làm khi ở gần cháy rừng",
     backMap: "Về bản đồ",
     recentHotspots: "Điểm nhiệt 7 ngày gần đây",
@@ -285,6 +286,7 @@ export const copy = locales(
     infoCall114:
       "114 is the switchboard of Vietnam's fire and rescue police. Call only for a fire, explosion, accident, or incident. A hotspot on the map is not a confirmed fire.",
     provincePage: "Open province page",
+    zonePage: "Open special zone page",
     checklistLink: "What to do near a forest fire",
     backMap: "Back to the map",
     recentHotspots: "Hotspots in the last 7 days",

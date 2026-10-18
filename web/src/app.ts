@@ -739,7 +739,7 @@ export function start(root: HTMLElement): void {
     ui.detailTitle.textContent = lang === "vi" ? province.nameVi : province.nameEn;
     ui.detailPage.hidden = false;
     ui.detailPage.href = `/tinh/${pageSlug(province)}`;
-    ui.detailPage.textContent = text("provincePage");
+    ui.detailPage.textContent = isIsland(province) ? text("zonePage") : text("provincePage");
     const heat = heatText(value.frp);
     ui.detailMetrics.textContent = heat
       ? `${value.count} ${pointsLabel(value.count)} · ${heat}`

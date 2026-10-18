@@ -181,7 +181,10 @@ export function provinceGraph(page: ProvincePage): SchemaNode[] {
   const path = `/tinh/${page.slug}`;
   const parent =
     page.parentSlug && page.parentNameVi
-      ? { name: page.parentNameVi, url: canonicalUrl(`/tinh/${page.parentSlug}`) }
+      ? {
+          name: page.parentNameEn ? `${page.parentNameVi} / ${page.parentNameEn}` : page.parentNameVi,
+          url: canonicalUrl(`/tinh/${page.parentSlug}`),
+        }
       : null;
   return shared(
     path,
