@@ -82,7 +82,7 @@ Aggregated grid for a window that is too large to draw as points. `from`, `to`, 
 
 ## `GET /api/provinces`
 
-GeoJSON `FeatureCollection` of the 34 provincial units plus two archipelago features, from `pipeline/boundaries/vietnam_provinces_34.geojson`. No query parameters. The file is the pipeline's OpenStreetMap derivative (ODbL 1.0). Coastal units keep the OpenStreetMap polygons, including offshore islands. Hoàng Sa and Trường Sa are not merged into Đà Nẵng or Khánh Hòa.
+GeoJSON `FeatureCollection` of the 34 provincial units plus two archipelago features, from `pipeline/boundaries/vietnam_provinces_34.geojson`. No query parameters. The file is the pipeline's OpenStreetMap derivative (ODbL 1.0). Coastal units are clipped to land, then each province's own offshore islands are added back, so territorial sea is not inside a province. Hoàng Sa and Trường Sa are not merged into Đà Nẵng or Khánh Hòa.
 
 Archipelago features:
 

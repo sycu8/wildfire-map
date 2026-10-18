@@ -32,6 +32,18 @@ describe("WM5-ISLAND-01 coastal clip", () => {
       if (daNang !== "48") misses.push(`${path} Đà Nẵng expected 48 got ${daNang ?? "null"}`);
       if (nhaTrang !== "56") misses.push(`${path} Nha Trang expected 56 got ${nhaTrang ?? "null"}`);
       if (openWater !== null) misses.push(`${path} open water expected null got ${openWater}`);
+      const nearShore = [
+        ["Đà Nẵng roads", 108.45, 16.15],
+        ["Nha Trang bay", 109.35, 12.25],
+        ["Quảng Ngãi sea", 109.05, 15.2],
+        ["Mekong mouth", 106.85, 9.45],
+        ["Gulf of Tonkin", 106.8, 20.4],
+        ["east of Phú Quốc", 104.3, 10.2],
+      ] as const;
+      for (const [name, lon, lat] of nearShore) {
+        const got = provinceCodeAt(index, lon, lat);
+        if (got !== null) misses.push(`${path} near-shore ${name} expected null got ${got}`);
+      }
     }
     expect(misses).toEqual([]);
   });
