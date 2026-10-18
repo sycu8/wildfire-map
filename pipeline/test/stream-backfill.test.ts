@@ -1,0 +1,110 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+import { buildBackfill, snapshotAsOf } from "../src/backfill.ts";
+import { REMOTE_BACKFILL_INGESTED_AT } from "../src/backfill/remote.ts";
+import { streamBackfill } from "../src/backfill/stream.ts";
+import { SQL_MAX_FILE_BYTES } from "../src/config.ts";
+import { fixturePath, readFixture } from "./helpers.ts";
+
+const NAMES = [
+  "fixtures/firms/viirs-snpp_2024_Vietnam.csv",
+  "fixtures/firms/modis_2024_Vietnam.csv",
+  "fixtures/firms/viirs-noaa20_2024_Vietnam.csv",
+  "fixtures/firms/viirs-noaa21_2024_Vietnam.csv",
+];
+
+function applySql(db: DatabaseSync, files: { path: string; contents: string }[]): void {
+  for (const name of ["0001_init.sql", "0003_province.sql"]) {
+    db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+  }
+  for (const file of files) db.exec(file.contents);
+}
+
+function ids(db: DatabaseSync, sql: string): string[] {
+  return db
+    .prepare(sql)
+    .all()
+    .map((row) => String(row.id));
+}
+
+describe("streamed backfill", () => {
+  it("stamps as_of from the newest acquisition day", () => {
+    expect(snapshotAsOf(["2024-03-01T12:00:00Z", "2025-12-31T23:50:00Z", "2021-01-02T00:00:00Z"])).toBe(
+      "2025-12-31T00:00:00.000Z",
+    );
+  });
+
+  it("matches an in-memory backfill and keeps each SQL chunk bounded", () => {
+    const outDir = mkdtempSync(join(tmpdir(), "vn-stream-"));
+    try {
+      const streamed = streamBackfill({
+        files: NAMES.map((name) => ({ name, path: fixturePath(name) })),
+        outDir,
+        ingestedAt: REMOTE_BACKFILL_INGESTED_AT,
+        includeNoaa: true,
+        statementsPerFile: 1,
+      });
+      const built = buildBackfill(
+        NAMES.map((name) => ({ name, text: readFixture(name) })),
+        { ingestedAt: REMOTE_BACKFILL_INGESTED_AT, includeNoaa: true },
+      );
+      expect(streamed.summary.detections).toBe(built.summary.detections);
+      expect(streamed.summary.events).toBe(built.summary.events);
+      expect(streamed.chunks.length).toBeGreaterThan(1);
+      expect(streamed.peakRssBytes).toBeGreaterThan(0);
+
+      const streamDb = new DatabaseSync(":memory:");
+      const memoryDb = new DatabaseSync(":memory:");
+      applySql(
+        streamDb,
+        streamed.chunks.map((chunk) => ({ path: chunk.path, contents: readFileSync(join(outDir, chunk.path), "utf8") })),
+      );
+      const order = built.files.find((file) => file.relativePath === "sql/order.txt")!.contents;
+      const builtFiles = order
+        .split("\n")
+        .map((line) => line.trim())
+        .filter((line) => line.endsWith(".sql"))
+        .map((path) => ({ path, contents: built.files.find((file) => file.relativePath === path)!.contents }));
+      applySql(memoryDb, builtFiles);
+      expect(ids(streamDb, "SELECT id FROM detections ORDER BY id")).toEqual(ids(memoryDb, "SELECT id FROM detections ORDER BY id"));
+      expect(ids(streamDb, "SELECT id FROM fire_events ORDER BY id")).toEqual(ids(memoryDb, "SELECT id FROM fire_events ORDER BY id"));
+      for (const chunk of streamed.chunks) {
+        const text = readFileSync(join(outDir, chunk.path), "utf8");
+        expect(text.length).toBeLessThanOrEqual(SQL_MAX_FILE_BYTES);
+      }
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
+
+  it("does not keep a growing SQL buffer while a long CSV is parsed", () => {
+    const outDir = mkdtempSync(join(tmpdir(), "vn-stream-long-"));
+    const csv = join(outDir, "viirs-snpp_2024_Vietnam.csv");
+    const lines = ["latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight,type"];
+    for (let i = 0; i < 500; i++) {
+      const lat = (10 + (i % 50) * 0.05).toFixed(4);
+      const lon = (105 + Math.floor(i / 50) * 0.05).toFixed(4);
+      lines.push(`${lat},${lon},300,0.4,0.4,2024-06-01,0${i % 10}00,N,VIIRS,n,2.0,290,${i},D,0`);
+    }
+    writeFileSync(csv, lines.join("\n"));
+    try {
+      const streamed = streamBackfill({
+        files: [{ name: "viirs-snpp_2024_Vietnam.csv", path: csv }],
+        outDir,
+        ingestedAt: REMOTE_BACKFILL_INGESTED_AT,
+        includeNoaa: false,
+        statementsPerFile: 1,
+        rowsPerStatement: 40,
+      });
+      expect(streamed.summary.detections).toBe(500);
+      const detectionChunks = streamed.chunks.filter((chunk) => chunk.path.startsWith("sql/detections_"));
+      expect(detectionChunks.length).toBeGreaterThan(1);
+      expect(streamed.peakRssBytes).toBeLessThan(512 * 1024 * 1024);
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
+});

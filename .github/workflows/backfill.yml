@@ -28,6 +28,9 @@ jobs:
       CLOUDFLARE_ACCOUNT_ID: "4c15704ef706b9c8954cd6f9feb678d8"
       FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
       EARTHDATA_TOKEN: ${{ secrets.EARTHDATA_TOKEN }}
+      # Safety margin above the streamed working set. The loader still parses
+      # one CSV line at a time and writes bounded SQL chunks.
+      NODE_OPTIONS: "--max-old-space-size=6144"
     defaults:
       run:
         working-directory: pipeline

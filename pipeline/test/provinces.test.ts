@@ -234,8 +234,9 @@ describe("committed province boundaries", () => {
     expect(fires.vn_wildfire.licence).toBe("ODbL-1.0");
     expect(fires.vn_wildfire.attribution).toContain("OpenStreetMap");
     expect(fires.vn_wildfire.public_fires_url).toContain("/data/provinces_with_fires.geojson");
-    expect(fires.vn_wildfire.as_of).toBe("2026-10-18T00:00:00.000Z");
+    expect(fires.vn_wildfire.as_of).toBe("2025-12-31T00:00:00.000Z");
     expect(fires.vn_wildfire.counts).toBe("snapshot");
+    expect(fires.vn_wildfire.counts_note).toContain("newest acquisition date");
     expect(fires.vn_wildfire.counts_note).toContain("not a live query of D1");
     const naturalEarth = JSON.parse(readFixture("boundaries/natural-earth.json")) as {
       datasets: { name: string; version: string; url: string; sha256: string }[];

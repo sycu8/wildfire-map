@@ -4,7 +4,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { provinceIndexFromGeoJson } from "../src/admin/provinces.ts";
-import { buildBackfill } from "../src/backfill.ts";
+import { streamBackfill } from "../src/backfill/stream.ts";
 import {
   REMOTE_BACKFILL_INGESTED_AT,
   coverageSql,
@@ -92,24 +92,19 @@ if (names.length === 0) {
   process.exit(1);
 }
 
-const inputs = await Promise.all(
-  names.map(async (name) => ({ name, text: await readFile(join(inputDir, name), "utf8") })),
-);
 const provinces = provinceIndexFromGeoJson(JSON.parse(await readFile("boundaries/vietnam_provinces_34.geojson", "utf8")));
-const built = buildBackfill(inputs, {
+const built = streamBackfill({
+  files: names.map((name) => ({ name, path: join(inputDir, name) })),
+  outDir,
   provinces,
   includeNoaa,
   ingestedAt: REMOTE_BACKFILL_INGESTED_AT,
 });
-for (const file of built.files) {
-  const path = join(outDir, file.relativePath);
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, file.contents);
-}
 log("info", "backfill_wrote", {
   out: outDir,
   detections: built.summary.detections,
   events: built.summary.events,
+  peak_rss_bytes: built.peakRssBytes,
 });
 
 if (!remote) {
@@ -117,16 +112,7 @@ if (!remote) {
   process.exit(0);
 }
 
-const order = built.files.find((file) => file.relativePath === "sql/order.txt");
-const paths = (order?.contents ?? "")
-  .split("\n")
-  .map((line) => line.trim())
-  .filter((line) => line.endsWith(".sql"));
-const chunks: SqlChunk[] = paths.map((path) => {
-  const file = built.files.find((item) => item.relativePath === path);
-  if (!file) throw new Error(`missing SQL chunk ${path}`);
-  return { path, sha256: createHash("sha256").update(file.contents).digest("hex") };
-});
+const chunks: SqlChunk[] = built.chunks.map((chunk) => ({ path: chunk.path, sha256: chunk.sha256 }));
 const generation = createHash("sha256")
   .update(chunks.map((chunk) => `${chunk.path}:${chunk.sha256}`).join("\n"))
   .digest("hex");
@@ -158,9 +144,8 @@ for (const chunk of pending) {
   }
 }
 
-const stamps = built.detections.map((row) => row.acq_datetime_utc).sort();
-const from = stamps[0]?.slice(0, 10) ?? "2021-01-01";
-const to = stamps[stamps.length - 1]?.slice(0, 10) ?? now.toISOString().slice(0, 10);
+const from = built.from || "2021-01-01";
+const to = built.to || now.toISOString().slice(0, 10);
 await runSql(coverageSql(from, to, generation, started, new Date().toISOString(), catchup.missing));
 log("info", "backfill_remote_done", {
   chunks: pending.length,

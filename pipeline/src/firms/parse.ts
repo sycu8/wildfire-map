@@ -24,6 +24,36 @@ export interface ParseOptions {
  * Parse a FIRMS active-fire CSV (VIIRS or MODIS, archive or area API).
  * Header names are matched case-insensitively. Extra columns are ignored.
  */
+export interface FirmsHeader {
+  names: readonly string[];
+}
+
+/** Header row for a FIRMS CSV. Null when the required columns are missing. */
+export function firmsHeader(headerLine: string): FirmsHeader | null {
+  const names = splitCsvLine(headerLine.replace(/^\uFEFF/, "")).map((cell) => cell.trim().toLowerCase());
+  const has = (name: string) => names.includes(name);
+  if (!has("latitude") || !has("longitude") || !has("acq_date") || !has("acq_time")) return null;
+  return { names };
+}
+
+export function firmsCell(header: FirmsHeader, cells: readonly string[], name: string): string {
+  const index = header.names.indexOf(name);
+  return index < 0 ? "" : (cells[index] ?? "").trim();
+}
+
+export type ParsedFirmsLine =
+  | { kind: "empty" }
+  | { kind: "reject"; reason: string }
+  | { kind: "ok"; detection: Detection };
+
+/** One data line. The caller applies the vegetation filter and dedup. */
+export function parseFirmsDataLine(line: string, header: FirmsHeader, source: string, lineNumber: number): ParsedFirmsLine {
+  if (line.trim().length === 0) return { kind: "empty" };
+  const parsed = parseRow((name) => firmsCell(header, splitCsvLine(line), name), source, lineNumber);
+  if (!parsed.ok) return { kind: "reject", reason: parsed.reason };
+  return { kind: "ok", detection: parsed.detection };
+}
+
 export function parseFirmsCsv(text: string, source: string, options: ParseOptions = {}): ParseResult {
   const vegetationOnly = options.vegetationOnly ?? true;
   const lines = text.replace(/^\uFEFF/, "").split(/\r?\n/);
@@ -31,9 +61,8 @@ export function parseFirmsCsv(text: string, source: string, options: ParseOption
   if (headerLine < 0) {
     return { detections: [], droppedNonVegetation: 0, rejected: [{ line: 1, reason: "empty file" }], duplicates: 0 };
   }
-  const headers = splitCsvLine(lines[headerLine]).map((cell) => cell.trim().toLowerCase());
-  const column = (name: string): number => headers.indexOf(name);
-  if (column("latitude") < 0 || column("longitude") < 0 || column("acq_date") < 0 || column("acq_time") < 0) {
+  const header = firmsHeader(lines[headerLine] ?? "");
+  if (!header) {
     return {
       detections: [],
       droppedNonVegetation: 0,
@@ -49,15 +78,9 @@ export function parseFirmsCsv(text: string, source: string, options: ParseOption
   let duplicates = 0;
 
   for (let i = headerLine + 1; i < lines.length; i++) {
-    const raw = lines[i];
-    if (!raw || raw.trim().length === 0) continue;
-    const cells = splitCsvLine(raw);
-    const get = (name: string): string => {
-      const index = column(name);
-      return index < 0 ? "" : (cells[index] ?? "").trim();
-    };
-    const parsed = parseRow(get, source, i + 1);
-    if (!parsed.ok) {
+    const parsed = parseFirmsDataLine(lines[i] ?? "", header, source, i + 1);
+    if (parsed.kind === "empty") continue;
+    if (parsed.kind === "reject") {
       rejected.push({ line: i + 1, reason: parsed.reason });
       continue;
     }

@@ -37,7 +37,7 @@
     "directory": "../web/dist",
     "binding": "WEB",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api", "/api/*", "/health", "/tiles/*", "/data/*"]
+    "run_worker_first": ["/api", "/api/*", "/health", "/tiles/*", "/data", "/data/*"]
   },
   // Text import of the province GeoJSON already committed by the data pipeline.
   "rules": [{ "type": "Text", "globs": ["**/*.geojson"], "fallthrough": true }],

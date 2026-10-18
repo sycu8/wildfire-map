@@ -19,7 +19,7 @@ describe("wrangler config", () => {
     expect(text).toContain('"directory": "../web/dist"');
     expect(text).toContain('"binding": "WEB"');
     expect(text).toContain('"/api"');
-    expect(text).toContain('"/data/*"');
+    expect(text).toContain('"/data", "/data/*"');
     expect(text).toContain('"/tiles/*"');
     expect(text).toContain('"traces"');
     expect(text).toMatch(/"traces"\s*:\s*\{\s*"enabled"\s*:\s*false/);
@@ -54,6 +54,8 @@ describe("wrangler config", () => {
     expect(backfill).toContain("npm run backfill:remote -- --remote --include-noaa");
     expect(backfill).toContain("!inputs.include_noaa");
     expect(backfill).toContain("inputs.include_noaa");
+    expect(backfill).toContain("NODE_OPTIONS");
+    expect(backfill).toContain("--max-old-space-size=6144");
     const loader = readFixture("scripts/load-remote-backfill.ts");
     expect(loader).toContain('"d1"');
     expect(loader).toContain('"execute"');
@@ -65,6 +67,8 @@ describe("wrangler config", () => {
     expect(loader).not.toMatch(/ingestedAt:\s*new Date\(/);
     expect(loader).toContain('process.argv.includes("--include-noaa")');
     expect(loader).toMatch(/includeNoaa,/);
+    expect(loader).toContain("streamBackfill");
+    expect(loader).not.toContain("buildBackfill");
     expect(deploy).toContain("vn-wildfire-remote");
     expect(backfill).toContain("vn-wildfire-remote");
     expect(readFileSync(join(repo, "docs/deploy.md"), "utf8")).toContain("vn-wildfire-pipeline");

@@ -2,7 +2,7 @@ import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { BOUNDARY_SHARE_ALIKE, PROVINCE_BOUNDARY_SOURCE, provinceIndexFromGeoJson, provincesWithFires } from "../src/admin/provinces.ts";
-import { buildBackfill } from "../src/backfill.ts";
+import { buildBackfill, snapshotAsOf } from "../src/backfill.ts";
 import { r2Keys } from "../src/export/keys.ts";
 import { latE4, lonE4 } from "../src/ids.ts";
 import type { Detection } from "../src/types.ts";
@@ -71,10 +71,10 @@ if (names.length === 0) {
         derivative_database: true,
         produced_work:
           "A rendered map is a Produced Work under ODbL. This file is the Derivative Database and is offered at the public_fires_url.",
-        as_of: new Date().toISOString(),
+        as_of: snapshotAsOf(built.detections.map((detection) => detection.acq_datetime_utc)),
         counts: "snapshot",
         counts_note:
-          "detection_count and event_count are a snapshot of the CSVs in --input. They are not a live query of D1.",
+          "detection_count and event_count are a snapshot of the CSVs in --input. as_of is the newest acquisition date in those files, not the time this script ran. They are not a live query of D1.",
       },
       features: boundaries.features
         .filter((feature) => qualifying.has(String(feature.properties.code)))
