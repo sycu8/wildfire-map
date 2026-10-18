@@ -14,6 +14,7 @@ describe("D1 SQL", () => {
   it("applies the migration and the sample backfill in SQLite", () => {
     const db = new DatabaseSync(":memory:");
     db.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
     const names = [
       "fixtures/firms/viirs-snpp_2024_Vietnam.csv",
       "fixtures/firms/modis_2024_Vietnam.csv",

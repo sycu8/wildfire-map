@@ -1,0 +1,459 @@
+{
+  "qualifying_count": 34,
+  "province_total": 34,
+  "rule": "A province qualifies when at least one detection has a WorldCover class other than 40 (cropland). Unlabeled detections do not qualify.",
+  "coverage": {
+    "files": [
+      {
+        "name": "modis_2021_Vietnam.csv",
+        "source": "MODIS_SP",
+        "kept": 14073,
+        "droppedNonVegetation": 820,
+        "duplicates": 0,
+        "rejected": 0
+      },
+      {
+        "name": "modis_2022_Vietnam.csv",
+        "source": "MODIS_SP",
+        "kept": 9665,
+        "droppedNonVegetation": 640,
+        "duplicates": 0,
+        "rejected": 0
+      },
+      {
+        "name": "modis_2023_Vietnam.csv",
+        "source": "MODIS_SP",
+        "kept": 16252,
+        "droppedNonVegetation": 775,
+        "duplicates": 0,
+        "rejected": 0
+      },
+      {
+        "name": "modis_2024_Vietnam.csv",
+        "source": "MODIS_SP",
+        "kept": 16437,
+        "droppedNonVegetation": 502,
+        "duplicates": 0,
+        "rejected": 0
+      },
+      {
+        "name": "modis_2025_Vietnam.csv",
+        "source": "MODIS_SP",
+        "kept": 14268,
+        "droppedNonVegetation": 342,
+        "duplicates": 0,
+        "rejected": 0
+      },
+      {
+        "name": "viirs-snpp_2021_Vietnam.csv",
+        "source": "VIIRS_SNPP_SP",
+        "kept": 53857,
+        "droppedNonVegetation": 2067,
+        "duplicates": 0,
+        "rejected": 0
+      },
+      {
+        "name": "viirs-snpp_2022_Vietnam.csv",
+        "source": "VIIRS_SNPP_SP",
+        "kept": 36476,
+        "droppedNonVegetation": 1524,
+        "duplicates": 1,
+        "rejected": 0
+      },
+      {
+        "name": "viirs-snpp_2023_Vietnam.csv",
+        "source": "VIIRS_SNPP_SP",
+        "kept": 57525,
+        "droppedNonVegetation": 1524,
+        "duplicates": 3,
+        "rejected": 0
+      },
+      {
+        "name": "viirs-snpp_2024_Vietnam.csv",
+        "source": "VIIRS_SNPP_SP",
+        "kept": 58774,
+        "droppedNonVegetation": 1289,
+        "duplicates": 6,
+        "rejected": 0
+      },
+      {
+        "name": "viirs-snpp_2025_Vietnam.csv",
+        "source": "VIIRS_SNPP_SP",
+        "kept": 42043,
+        "droppedNonVegetation": 1465,
+        "duplicates": 3,
+        "rejected": 0
+      }
+    ],
+    "skipped_files": [],
+    "detections": 319370,
+    "events": 182544,
+    "labeled_detections": 319364,
+    "unlabeled_detections": 6,
+    "years": [
+      2021,
+      2022,
+      2023,
+      2024,
+      2025
+    ],
+    "bbox": {
+      "west": 102.1234,
+      "south": 8.61367,
+      "east": 109.42776,
+      "north": 23.3409
+    },
+    "landcover": "ESA WorldCover 2021 v200, 10 m, class sampled from the AWS COG for each kept detection",
+    "sensors_note": "Counts use the CSVs in --input after the vegetation filter (FIRMS type 0, or a missing type). Public country files are VIIRS S-NPP and MODIS. NOAA-20 and NOAA-21 are included only when those CSVs are in the input directory.",
+    "archipelagos": "Hoàng Sa and Trường Sa are in the boundary polygons (Đà Nẵng code 48, Khánh Hòa code 56). FIRMS Vietnam country CSVs in this run do not extend east of the bbox above, so detections on those islets are not in the count."
+  },
+  "provinces": [
+    {
+      "code": "01",
+      "name_vi": "Hà Nội",
+      "name_en": "Ha Noi",
+      "old_provinces": [],
+      "detection_count": 526,
+      "event_count": 372
+    },
+    {
+      "code": "04",
+      "name_vi": "Cao Bằng",
+      "name_en": "Cao Bang",
+      "old_provinces": [],
+      "detection_count": 2748,
+      "event_count": 1661
+    },
+    {
+      "code": "08",
+      "name_vi": "Tuyên Quang",
+      "name_en": "Tuyen Quang",
+      "old_provinces": [
+        "Hà Giang",
+        "Tuyên Quang"
+      ],
+      "detection_count": 5297,
+      "event_count": 3693
+    },
+    {
+      "code": "11",
+      "name_vi": "Điện Biên",
+      "name_en": "Dien Bien",
+      "old_provinces": [],
+      "detection_count": 26959,
+      "event_count": 13245
+    },
+    {
+      "code": "12",
+      "name_vi": "Lai Châu",
+      "name_en": "Lai Chau",
+      "old_provinces": [],
+      "detection_count": 9595,
+      "event_count": 4822
+    },
+    {
+      "code": "14",
+      "name_vi": "Sơn La",
+      "name_en": "Son La",
+      "old_provinces": [],
+      "detection_count": 18085,
+      "event_count": 9265
+    },
+    {
+      "code": "15",
+      "name_vi": "Lào Cai",
+      "name_en": "Lao Cai",
+      "old_provinces": [
+        "Yên Bái",
+        "Lào Cai"
+      ],
+      "detection_count": 3075,
+      "event_count": 2074
+    },
+    {
+      "code": "19",
+      "name_vi": "Thái Nguyên",
+      "name_en": "Thai Nguyen",
+      "old_provinces": [
+        "Bắc Kạn",
+        "Thái Nguyên"
+      ],
+      "detection_count": 4351,
+      "event_count": 2988
+    },
+    {
+      "code": "20",
+      "name_vi": "Lạng Sơn",
+      "name_en": "Lang Son",
+      "old_provinces": [],
+      "detection_count": 6816,
+      "event_count": 4048
+    },
+    {
+      "code": "22",
+      "name_vi": "Quảng Ninh",
+      "name_en": "Quang Ninh",
+      "old_provinces": [],
+      "detection_count": 9615,
+      "event_count": 4640
+    },
+    {
+      "code": "24",
+      "name_vi": "Bắc Ninh",
+      "name_en": "Bac Ninh",
+      "old_provinces": [
+        "Bắc Giang",
+        "Bắc Ninh"
+      ],
+      "detection_count": 2903,
+      "event_count": 1896
+    },
+    {
+      "code": "25",
+      "name_vi": "Phú Thọ",
+      "name_en": "Phu Tho",
+      "old_provinces": [
+        "Vĩnh Phúc",
+        "Hòa Bình",
+        "Phú Thọ"
+      ],
+      "detection_count": 3244,
+      "event_count": 2315
+    },
+    {
+      "code": "31",
+      "name_vi": "Hải Phòng",
+      "name_en": "Hai Phong",
+      "old_provinces": [
+        "Hải Phòng",
+        "Hải Dương"
+      ],
+      "detection_count": 430,
+      "event_count": 351
+    },
+    {
+      "code": "33",
+      "name_vi": "Hưng Yên",
+      "name_en": "Hung Yen",
+      "old_provinces": [
+        "Thái Bình",
+        "Hưng Yên"
+      ],
+      "detection_count": 230,
+      "event_count": 193
+    },
+    {
+      "code": "37",
+      "name_vi": "Ninh Bình",
+      "name_en": "Ninh Binh",
+      "old_provinces": [
+        "Hà Nam",
+        "Nam Định",
+        "Ninh Bình"
+      ],
+      "detection_count": 715,
+      "event_count": 579
+    },
+    {
+      "code": "38",
+      "name_vi": "Thanh Hóa",
+      "name_en": "Thanh Hoa",
+      "old_provinces": [],
+      "detection_count": 5694,
+      "event_count": 3813
+    },
+    {
+      "code": "40",
+      "name_vi": "Nghệ An",
+      "name_en": "Nghe An",
+      "old_provinces": [],
+      "detection_count": 11550,
+      "event_count": 7225
+    },
+    {
+      "code": "42",
+      "name_vi": "Hà Tĩnh",
+      "name_en": "Ha Tinh",
+      "old_provinces": [],
+      "detection_count": 3083,
+      "event_count": 2131
+    },
+    {
+      "code": "44",
+      "name_vi": "Quảng Trị",
+      "name_en": "Quang Tri",
+      "old_provinces": [
+        "Quảng Bình",
+        "Quảng Trị"
+      ],
+      "detection_count": 9005,
+      "event_count": 5497
+    },
+    {
+      "code": "46",
+      "name_vi": "Huế",
+      "name_en": "Hue",
+      "old_provinces": [],
+      "detection_count": 2253,
+      "event_count": 1548
+    },
+    {
+      "code": "48",
+      "name_vi": "Đà Nẵng",
+      "name_en": "Da Nang",
+      "old_provinces": [
+        "Đà Nẵng",
+        "Quảng Nam"
+      ],
+      "detection_count": 13914,
+      "event_count": 8620
+    },
+    {
+      "code": "51",
+      "name_vi": "Quảng Ngãi",
+      "name_en": "Quang Ngai",
+      "old_provinces": [
+        "Kon Tum",
+        "Quảng Ngãi"
+      ],
+      "detection_count": 21962,
+      "event_count": 13489
+    },
+    {
+      "code": "52",
+      "name_vi": "Gia Lai",
+      "name_en": "Gia Lai",
+      "old_provinces": [
+        "Bình Định",
+        "Gia Lai"
+      ],
+      "detection_count": 25684,
+      "event_count": 15421
+    },
+    {
+      "code": "56",
+      "name_vi": "Khánh Hòa",
+      "name_en": "Khanh Hoa",
+      "old_provinces": [
+        "Ninh Thuận",
+        "Khánh Hòa"
+      ],
+      "detection_count": 5256,
+      "event_count": 3410
+    },
+    {
+      "code": "66",
+      "name_vi": "Đắk Lắk",
+      "name_en": "Dak Lak",
+      "old_provinces": [
+        "Phú Yên",
+        "Đắk Lắk"
+      ],
+      "detection_count": 25047,
+      "event_count": 13326
+    },
+    {
+      "code": "68",
+      "name_vi": "Lâm Đồng",
+      "name_en": "Lam Dong",
+      "old_provinces": [
+        "Đắk Nông",
+        "Bình Thuận",
+        "Lâm Đồng"
+      ],
+      "detection_count": 18821,
+      "event_count": 11603
+    },
+    {
+      "code": "75",
+      "name_vi": "Đồng Nai",
+      "name_en": "Dong Nai",
+      "old_provinces": [
+        "Bình Phước",
+        "Đồng Nai"
+      ],
+      "detection_count": 6075,
+      "event_count": 4547
+    },
+    {
+      "code": "79",
+      "name_vi": "Hồ Chí Minh",
+      "name_en": "Ho Chi Minh",
+      "old_provinces": [
+        "Hồ Chí Minh",
+        "Bà Rịa - Vũng Tàu",
+        "Bình Dương"
+      ],
+      "detection_count": 3396,
+      "event_count": 2533
+    },
+    {
+      "code": "80",
+      "name_vi": "Tây Ninh",
+      "name_en": "Tay Ninh",
+      "old_provinces": [
+        "Long An",
+        "Tây Ninh"
+      ],
+      "detection_count": 3022,
+      "event_count": 2418
+    },
+    {
+      "code": "82",
+      "name_vi": "Đồng Tháp",
+      "name_en": "Dong Thap",
+      "old_provinces": [
+        "Tiền Giang",
+        "Đồng Tháp"
+      ],
+      "detection_count": 792,
+      "event_count": 680
+    },
+    {
+      "code": "86",
+      "name_vi": "Vĩnh Long",
+      "name_en": "Vinh Long",
+      "old_provinces": [
+        "Bến Tre",
+        "Trà Vinh",
+        "Vĩnh Long"
+      ],
+      "detection_count": 158,
+      "event_count": 141
+    },
+    {
+      "code": "91",
+      "name_vi": "An Giang",
+      "name_en": "An Giang",
+      "old_provinces": [
+        "Kiên Giang",
+        "An Giang"
+      ],
+      "detection_count": 1751,
+      "event_count": 1293
+    },
+    {
+      "code": "92",
+      "name_vi": "Cần Thơ",
+      "name_en": "Can Tho",
+      "old_provinces": [
+        "Cần Thơ",
+        "Sóc Trăng",
+        "Hậu Giang"
+      ],
+      "detection_count": 845,
+      "event_count": 745
+    },
+    {
+      "code": "96",
+      "name_vi": "Cà Mau",
+      "name_en": "Ca Mau",
+      "old_provinces": [
+        "Bạc Liêu",
+        "Cà Mau"
+      ],
+      "detection_count": 326,
+      "event_count": 297
+    }
+  ]
+}

@@ -39,36 +39,48 @@ const DETECTION_COLUMNS = [
   "track",
   "version",
   "brightness_2",
+  "province",
   "ingested_at",
 ] as const;
+
+/** First insert wins. A later import fills province only when the stored value is still null. */
+const DETECTION_PROVINCE_CONFLICT =
+  "ON CONFLICT(id) DO UPDATE SET province = COALESCE(detections.province, excluded.province)";
 
 export function detectionInsertSql(rows: readonly Detection[], ingestedAt: string): string[] {
   return insertBatches(
     "detections",
     DETECTION_COLUMNS,
-    rows.map((row) => [
-      row.id,
-      row.satellite,
-      row.instrument,
-      row.acq_datetime_utc,
-      row.lat,
-      row.lon,
-      latE4(row.lat),
-      lonE4(row.lon),
-      row.frp,
-      row.confidence,
-      row.brightness,
-      row.daynight,
-      row.source,
-      row.type,
-      row.scan,
-      row.track,
-      row.version,
-      row.brightness_2,
-      ingestedAt,
-    ]),
-    "INSERT OR IGNORE",
+    rows.map((row) => detectionValues(row, ingestedAt)),
+    "INSERT",
+    SQL_ROWS_PER_STATEMENT,
+    DETECTION_PROVINCE_CONFLICT,
   );
+}
+
+function detectionValues(row: Detection, ingestedAt: string): (string | number | null)[] {
+  return [
+    row.id,
+    row.satellite,
+    row.instrument,
+    row.acq_datetime_utc,
+    row.lat,
+    row.lon,
+    latE4(row.lat),
+    lonE4(row.lon),
+    row.frp,
+    row.confidence,
+    row.brightness,
+    row.daynight,
+    row.source,
+    row.type,
+    row.scan,
+    row.track,
+    row.version,
+    row.brightness_2,
+    row.province ?? null,
+    ingestedAt,
+  ];
 }
 
 export function eventInsertSql(events: readonly FireEvent[], updatedAt: string): string[] {
@@ -316,29 +328,10 @@ function rebatchDetections(rows: readonly Detection[], ingestedAt: string, rowsP
   return insertBatches(
     "detections",
     DETECTION_COLUMNS,
-    rows.map((row) => [
-      row.id,
-      row.satellite,
-      row.instrument,
-      row.acq_datetime_utc,
-      row.lat,
-      row.lon,
-      latE4(row.lat),
-      lonE4(row.lon),
-      row.frp,
-      row.confidence,
-      row.brightness,
-      row.daynight,
-      row.source,
-      row.type,
-      row.scan,
-      row.track,
-      row.version,
-      row.brightness_2,
-      ingestedAt,
-    ]),
-    "INSERT OR IGNORE",
+    rows.map((row) => detectionValues(row, ingestedAt)),
+    "INSERT",
     rowsPer,
+    DETECTION_PROVINCE_CONFLICT,
   );
 }
 
@@ -346,17 +339,18 @@ function insertBatches(
   table: string,
   columns: readonly string[],
   rows: readonly (readonly (string | number | null)[])[],
-  verb: "INSERT OR IGNORE" | "INSERT OR REPLACE",
+  verb: "INSERT" | "INSERT OR IGNORE" | "INSERT OR REPLACE",
   rowsPer = SQL_ROWS_PER_STATEMENT,
+  conflict?: string,
 ): string[] {
   const statements: string[] = [];
   let index = 0;
   while (index < rows.length) {
     let count = Math.min(rowsPer, rows.length - index);
-    let sql = statementFor(table, columns, rows.slice(index, index + count), verb);
+    let sql = statementFor(table, columns, rows.slice(index, index + count), verb, conflict);
     while (count > 1 && utf8Size(sql) > SQL_MAX_STATEMENT_BYTES) {
       count = Math.max(1, Math.floor(count / 2));
-      sql = statementFor(table, columns, rows.slice(index, index + count), verb);
+      sql = statementFor(table, columns, rows.slice(index, index + count), verb, conflict);
     }
     if (utf8Size(sql) > SQL_MAX_STATEMENT_BYTES) {
       throw new Error(`SQL statement for ${table} exceeds ${SQL_MAX_STATEMENT_BYTES} bytes`);
@@ -371,12 +365,14 @@ function statementFor(
   table: string,
   columns: readonly string[],
   rows: readonly (readonly (string | number | null)[])[],
-  verb: "INSERT OR IGNORE" | "INSERT OR REPLACE",
+  verb: "INSERT" | "INSERT OR IGNORE" | "INSERT OR REPLACE",
+  conflict?: string,
 ): string {
   const values = rows
     .map((row) => `  (${row.map((value) => sqlValue(value)).join(", ")})`)
     .join(",\n");
-  return `${verb} INTO ${table} (${columns.join(", ")})\nVALUES\n${values};`;
+  const tail = conflict ? `\n${conflict}` : "";
+  return `${verb} INTO ${table} (${columns.join(", ")})\nVALUES\n${values}${tail};`;
 }
 
 export function utf8Size(text: string): number {
@@ -514,6 +510,7 @@ function sampleDetection(): Detection {
     track: 0.4,
     version: "2.0NRT",
     brightness_2: 290,
+    province: "48",
   };
 }
 
@@ -528,7 +525,7 @@ function sampleEvent(): FireEvent {
     max_frp: 20,
     sum_frp: 30,
     est_area_ha: 14.0625,
-    province: null,
+    province: "48",
     detection_ids: ["det_N_20240301T000000Z_160000_1080000"],
     cluster_eps_km: 1.5,
     cluster_eps_hours: 36,

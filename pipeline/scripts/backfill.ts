@@ -1,6 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
+import { provinceIndexFromGeoJson } from "../src/admin/provinces.ts";
 import { buildBackfill } from "../src/backfill.ts";
 import { downloadNoaaArchive } from "../src/firms/archive.ts";
 import { ARCHIVE_DATASETS } from "../src/firms/catalog.ts";
@@ -13,6 +14,7 @@ const { values } = parseArgs({
     download: { type: "boolean", default: false },
     "keep-non-vegetation": { type: "boolean", default: false },
     "include-noaa": { type: "boolean", default: true },
+    provinces: { type: "string", default: "boundaries/vietnam_provinces_34.geojson" },
   },
 });
 
@@ -73,17 +75,33 @@ if (csvNames.length === 0) {
   );
   process.exitCode = 1;
 } else {
-  const inputs = await Promise.all(
-    csvNames.map(async (name) => ({ name, text: await readFile(join(inputDir, name), "utf8") })),
-  );
-  const { files, summary } = buildBackfill(inputs, {
-    vegetationOnly: !values["keep-non-vegetation"],
-    includeNoaa: values["include-noaa"],
-  });
-  for (const file of files) {
-    const path = join(outDir, file.relativePath);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, file.contents);
+  const provincePath = values.provinces;
+  const provinceText = await readFile(provincePath, "utf8").catch(() => "");
+  if (!provinceText) {
+    console.error(
+      JSON.stringify({
+        level: "error",
+        event: "backfill_no_provinces",
+        provinces: provincePath,
+        hint: "Run npm run build-provinces to write the simplified 34-province GeoJSON.",
+      }),
+    );
+    process.exitCode = 1;
+  } else {
+    const inputs = await Promise.all(
+      csvNames.map(async (name) => ({ name, text: await readFile(join(inputDir, name), "utf8") })),
+    );
+    const provinces = provinceIndexFromGeoJson(JSON.parse(provinceText));
+    const { files, summary } = buildBackfill(inputs, {
+      vegetationOnly: !values["keep-non-vegetation"],
+      includeNoaa: values["include-noaa"],
+      provinces,
+    });
+    for (const file of files) {
+      const path = join(outDir, file.relativePath);
+      await mkdir(dirname(path), { recursive: true });
+      await writeFile(path, file.contents);
+    }
+    console.log(JSON.stringify({ level: "info", event: "backfill_wrote", out: outDir, ...summary }));
   }
-  console.log(JSON.stringify({ level: "info", event: "backfill_wrote", out: outDir, ...summary }));
 }

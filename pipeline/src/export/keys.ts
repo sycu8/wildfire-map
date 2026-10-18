@@ -3,6 +3,9 @@
 export const r2Keys = {
   manifest: (): string => "fires/manifest.json",
   yearEvents: (year: number): string => `fires/geojson/years/${year}.geojson`,
+  /** Filtered province boundaries: units with at least one non-cropland detection. */
+  provinces: (): string => "fires/geojson/provinces.geojson",
+  provinceFireCounts: (): string => "fires/provinces_with_fires.json",
   event: (eventId: string): string => `fires/geojson/events/${eventId}.geojson`,
   detectionTile: (year: number, z: number, x: number, y: number): string =>
     `fires/tiles/${year}/${z}/${x}/${y}.json`,

@@ -51,14 +51,26 @@ export class MemoryFireStore implements FireStore {
   }
 
   async replaceEvents(args: ReplaceEventsArgs): Promise<void> {
+    const previous = new Map<string, FireEvent>();
     for (const id of args.touchedEventIds) {
+      const existing = this.events.get(id);
+      if (existing) previous.set(id, existing);
       this.events.delete(id);
       for (const key of [...this.daily.keys()]) {
         if (key.startsWith(`${id}|`)) this.daily.delete(key);
       }
     }
     for (const id of args.retiredEventIds) this.imagery.delete(id);
-    for (const event of args.events) this.events.set(event.id, event);
+    for (const event of args.events) {
+      const prev = previous.get(event.id);
+      this.events.set(event.id, {
+        ...event,
+        province: event.province ?? prev?.province ?? null,
+        forest_fraction: event.forest_fraction ?? prev?.forest_fraction ?? null,
+        dominant_landcover: event.dominant_landcover ?? prev?.dominant_landcover ?? null,
+        cropland_burn: event.cropland_burn ?? prev?.cropland_burn ?? null,
+      });
+    }
     for (const stat of args.daily) this.daily.set(`${stat.event_id}|${stat.day}`, stat);
   }
 

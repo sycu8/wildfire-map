@@ -1,3 +1,4 @@
+import { assignProvinceCodes, type ProvinceIndex } from "./admin/provinces.ts";
 import { CLUSTER } from "./config.ts";
 import { clusterDetections } from "./cluster/cluster.ts";
 import { dailyStats } from "./cluster/stats.ts";
@@ -38,6 +39,10 @@ export function buildBackfill(
     statementsPerFile?: number;
     /** Default true: S-NPP, NOAA-20, NOAA-21, and MODIS. */
     includeNoaa?: boolean;
+    /** When set, point-in-polygon writes a province code onto detections and events. */
+    provinces?: ProvinceIndex;
+    /** "none" skips SQL and R2 text. The default writes both. */
+    outputs?: "all" | "none";
   } = {},
 ): { files: OutputFile[]; summary: BackfillSummary; detections: Detection[]; events: FireEvent[] } {
   const ingestedAt = options.ingestedAt ?? new Date().toISOString();
@@ -76,6 +81,7 @@ export function buildBackfill(
     });
   }
   const clustered = clusterDetections(detections);
+  if (options.provinces) assignProvinceCodes(detections, clustered.events, options.provinces);
   const byId = new Map(detections.map((detection) => [detection.id, detection]));
   const daily: EventDailyStat[] = [];
   for (const event of clustered.events) {
@@ -84,6 +90,7 @@ export function buildBackfill(
   }
   summary.detections = detections.length;
   summary.events = clustered.events.length;
+  if (options.outputs === "none") return { files: [], summary, detections, events: clustered.events };
 
   const sql = backfillSqlFiles({
     detections,
