@@ -1,0 +1,55 @@
+export type MapMode = "satellite" | "artistic";
+
+export type MapFire = {
+  lon: number;
+  lat: number;
+  frp: number;
+  provinceCode: string;
+};
+
+export type MapLabel = {
+  code: string;
+  text: string;
+  lon: number;
+  lat: number;
+};
+
+export type ProvinceCollection = {
+  type: "FeatureCollection";
+  features: {
+    type: "Feature";
+    id: string;
+    properties: { code: string; name_vi: string; name_en: string };
+    geometry: { type: string; coordinates: unknown };
+  }[];
+};
+
+export type MapViewState = {
+  mode: MapMode;
+  flat: boolean;
+  selected: string | null;
+  fires: MapFire[];
+  provinces: ProvinceCollection;
+  labels: MapLabel[];
+};
+
+export type CameraTarget = {
+  center: [number, number];
+  zoom: number;
+};
+
+export type MapAdapterOptions = {
+  satelliteTiles: string;
+  satelliteAttribution: string;
+  artisticStyle: string;
+};
+
+export interface WildfireMapAdapter {
+  mount(container: HTMLElement): void;
+  destroy(): void;
+  resize(): void;
+  setViewState(state: MapViewState): void;
+  flyTo(target: CameraTarget): void;
+  onSelectProvince(handler: (code: string) => void): void;
+  whenReady(): Promise<void>;
+}

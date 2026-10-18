@@ -48,3 +48,34 @@ The Worker on `chayrung.orangecloud.vn` does not add a data source. It serves th
 `GET /api/meta` returns the FIRMS acknowledgement and the province line `© OpenStreetMap contributors`, with the OpenStreetMap copyright URL, the ODbL URL, and the two boundary-file URLs, on every response. It also returns the WorldCover, Sentinel-2, Copernicus DEM, ECMWF IFS, and ERA5 lines from the list above. Open-Meteo is disabled and is not a production source, so that line is not returned.
 
 `GET /data/provinces.geojson` and `GET /data/provinces_with_fires.geojson` serve the Derivative Databases. Satellite and terrain images, when they exist, are objects already stored under `tiles/sentinel/` and `tiles/terrain/` in the `vn-wildfire-assets` bucket. A missing object is a 404. This Worker does not download Sentinel-2 or Copernicus DEM.
+
+# Licence audit
+
+Commercial use is allowed for every asset this frontend ships or requests, with the attribution below. A non-commercial cloudless mosaic (CC BY-NC-SA) is not a source, is not linked, and is not credited.
+
+| Asset | What we use | Licence | Commercial | Attribution we show |
+| --- | --- | --- | --- | --- |
+| Satellite basemap | Copernicus Sentinel-2-derived raster tiles from `VITE_SATELLITE_TILES` (default `/tiles/sentinel/{z}/{x}/{y}.jpg`) | Copernicus Sentinel data terms: free, including commercial use, with acknowledgement | Yes | `Contains modified Copernicus Sentinel data [year]` |
+| Artistic basemap | [OpenFreeMap](https://openfreemap.org/) Dark style | Style and tiles offered for commercial use. Map data © OpenStreetMap contributors (ODbL). Vector tiles © OpenMapTiles (BSD). | Yes, with attribution | `© OpenStreetMap © OpenMapTiles © OpenFreeMap` |
+| Map labels | Noto Sans glyphs served by OpenFreeMap | SIL Open Font License 1.1 | Yes | Covered by the OpenFreeMap credit |
+| Preview relief | Synthetic elevation masked with a simplified Vietnam coastline | Coastline: geoBoundaries, CC BY 4.0. Elevation values are generated for this preview, not a copy of a DEM product. | Yes, with attribution | geoBoundaries credit in the sources list |
+| Production relief (when the tile pipeline serves it) | Copernicus DEM GLO-30 | Copernicus DEM licence: free, including commercial use, with acknowledgement | Yes | `Contains modified Copernicus DEM data [year]` |
+| Heat detections | NASA FIRMS rows from `/api/fires` | NASA FIRMS data policy: free to use, including commercially, with acknowledgement | Yes | FIRMS credit from `/api/meta`, plus the on-map note that points are heat detections |
+| Provinces | `/api/provinces` GeoJSON, including Hoàng Sa and Trường Sa | Whatever the API publisher clears. The client does not vendor a boundary file. | Depends on the API | Named in `/api/meta` |
+| UI type | [Be Vietnam Pro](https://fontsource.org/fonts/be-vietnam-pro) via `@fontsource/be-vietnam-pro` | SIL Open Font License 1.1. The licence text is served at `/licenses/BeVietnamPro-OFL.txt`. | Yes | Font is embedded; no extra credit required by OFL |
+| Icons | Inline SVG in the page | Original, same terms as this repository | Yes | None |
+| MapLibre GL 5.24 | `maplibre-gl` | BSD-3-Clause | Yes | — |
+| deck.gl 9.4 | `@deck.gl/core`, `layers`, `mapbox`, `aggregation-layers` | MIT | Yes | — |
+| Vite, TypeScript, Playwright | Build and test only | MIT | Yes | Not shipped as content |
+
+## Satellite tiles
+
+The year in the Sentinel sentence comes from `VITE_SENTINEL_YEAR` (default `2026`). The tile URL is the only imagery request in satellite mode. Do not point it at a product whose licence forbids commercial use.
+
+## Preview terrain
+
+`web/scripts/build-terrain.mjs` writes Terrarium PNG tiles under `web/public/terrain/` at build time. They exist so the 3D camera has relief before a Copernicus DEM tile set is deployed. They are not Copernicus pixels and are not credited as such.
+
+## Fonts
+
+Be Vietnam Pro is the only webfont. The UI does not request Google Fonts or Adobe Fonts.
