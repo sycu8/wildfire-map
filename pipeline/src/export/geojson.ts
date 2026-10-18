@@ -76,6 +76,7 @@ export function eventDetailGeoJson(event: FireEvent, detections: readonly Detect
         daynight: detection.daynight,
         source: detection.source,
         landcover_class: detection.landcover_class ?? null,
+        province: detection.province ?? null,
       },
     });
   }

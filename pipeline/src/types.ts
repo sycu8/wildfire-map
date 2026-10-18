@@ -37,6 +37,11 @@ export interface Detection {
    * 40 is cropland.
    */
   landcover_class?: number | null;
+  /**
+   * Decision 19/2025/QĐ-TTg province code (the 34 units of Resolution 202/2025/QH15).
+   * Null when the point is outside every province polygon. Set by the backfill import.
+   */
+  province?: string | null;
 }
 
 export interface BBox {
@@ -63,8 +68,8 @@ export interface FireEvent {
    */
   est_area_ha: number;
   /**
-   * Null until Cuong approves a boundary source that includes Hoàng Sa and Trường Sa.
-   * District is the same: it stays null. Do not fill either from an unapproved dataset.
+   * Decision 19/2025/QĐ-TTg code of the province that contains the most member
+   * detections. Null in open water. District stays null; it is not on this object.
    */
   province: string | null;
   /** Share of sampled members in WorldCover forest classes 10 and 95. Null if unsampled. */

@@ -1,3 +1,4 @@
+import { assignProvinceCodes, type ProvinceIndex } from "./admin/provinces.ts";
 import { CLUSTER } from "./config.ts";
 import { clusterDetections } from "./cluster/cluster.ts";
 import { dailyStats } from "./cluster/stats.ts";
@@ -38,6 +39,15 @@ export function buildBackfill(
     statementsPerFile?: number;
     /** Default true: S-NPP, NOAA-20, NOAA-21, and MODIS. */
     includeNoaa?: boolean;
+    /** When set, point-in-polygon writes a province code onto detections and events. */
+    provinces?: ProvinceIndex;
+    /** "none" skips SQL and R2 text. The default writes both. */
+    outputs?: "all" | "none";
+    /**
+     * When true, the final swap deletes live events that are not in this load.
+     * Default false so a remote re-run keeps cron rows outside the file.
+     */
+    resetEvents?: boolean;
   } = {},
 ): { files: OutputFile[]; summary: BackfillSummary; detections: Detection[]; events: FireEvent[] } {
   const ingestedAt = options.ingestedAt ?? new Date().toISOString();
@@ -76,6 +86,7 @@ export function buildBackfill(
     });
   }
   const clustered = clusterDetections(detections);
+  if (options.provinces) assignProvinceCodes(detections, clustered.events, options.provinces);
   const byId = new Map(detections.map((detection) => [detection.id, detection]));
   const daily: EventDailyStat[] = [];
   for (const event of clustered.events) {
@@ -84,6 +95,7 @@ export function buildBackfill(
   }
   summary.detections = detections.length;
   summary.events = clustered.events.length;
+  if (options.outputs === "none") return { files: [], summary, detections, events: clustered.events };
 
   const sql = backfillSqlFiles({
     detections,
@@ -92,6 +104,7 @@ export function buildBackfill(
     ingestedAt,
     rowsPerStatement: options.rowsPerStatement,
     statementsPerFile: options.statementsPerFile,
+    resetEvents: options.resetEvents,
   });
   const files: OutputFile[] = sql.map(toOutput);
   const eventIdByDetection = new Map<string, string>();
@@ -130,9 +143,9 @@ export interface HistoryDay {
 }
 
 /**
- * Step a prepared noon series (already extracted from ERA5 hourly data) and
- * emit D1 SQL plus R2 grid JSON. The caller fetches Open-Meteo; this function
- * does not touch the network.
+ * Step a prepared noon series (ERA5 history, or an ECMWF forecast grid) and
+ * emit D1 SQL plus R2 grid JSON. This function does not touch the network.
+ * Grids are labelled ERA5 unless `kind` is `forecast`.
  */
 export function buildFwiHistory(
   days: readonly HistoryDay[],
@@ -179,7 +192,15 @@ export function buildFwiHistory(
   for (const [day, rows] of [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))) {
     const file = gridFile(day, ordered[0]?.date ?? day, rows, spinUpByDay.get(day) ?? false);
     files.push(jsonFile(r2Keys.fwiGrid(day), file));
-    files.push(jsonFile(r2Keys.weatherNoon(day), { date: day, cells: rows }));
+    files.push(
+      jsonFile(r2Keys.weatherNoon(day), {
+        date: day,
+        timezone: "Asia/Ho_Chi_Minh",
+        source: kind === "era5" ? "era5" : "ecmwf_ifs",
+        attribution: file.attribution,
+        cells: rows,
+      }),
+    );
   }
   return { files, states };
 }

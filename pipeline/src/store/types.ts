@@ -33,4 +33,5 @@ export interface FireStore {
 
 export interface ObjectStore {
   putJson(key: string, value: unknown): Promise<void>;
+  getJson(key: string): Promise<unknown>;
 }

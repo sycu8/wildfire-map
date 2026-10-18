@@ -12,13 +12,13 @@
       "enabled": true,
       "head_sampling_rate": 1
     },
-    "traces": {
-      "enabled": true,
-      "head_sampling_rate": 1
-    }
+      "traces": {
+        "enabled": false
+      }
   },
   // 0 */3 * * *  FIRMS NRT pull (8 times/day × 4 sources when FIRMS_INCLUDE_NOAA is true).
-  // 0 18 * * *   01:00 Asia/Ho_Chi_Minh. The FWI job no-ops unless OPEN_METEO_ENABLED is true.
+  // 0 18 * * *   01:00 Asia/Ho_Chi_Minh. FWI reads ECMWF/ERA5 noon grids already in R2.
+  //               Open-Meteo is called only when OPEN_METEO_ENABLED is true.
   "triggers": {
     "crons": ["0 */3 * * *", "0 18 * * *"]
   },

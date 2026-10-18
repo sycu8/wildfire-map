@@ -14,8 +14,8 @@ export class D1FireStore implements FireStore {
     const sql = `INSERT OR IGNORE INTO detections (
       id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4,
       frp, confidence, brightness, daynight, source, type, scan, track, version,
-      brightness_2, ingested_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      brightness_2, province, ingested_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
     let inserted = 0;
     for (const chunk of chunks(rows, 50)) {
       const statements = chunk.map((row) =>
@@ -38,6 +38,7 @@ export class D1FireStore implements FireStore {
           row.track,
           row.version,
           row.brightness_2,
+          row.province ?? null,
           ingestedAt,
         ),
       );
@@ -105,7 +106,7 @@ export class D1FireStore implements FireStore {
           event.max_frp,
           event.sum_frp,
           event.est_area_ha,
-          event.province,
+          event.province ?? previous?.province ?? null,
           event.cluster_eps_km,
           event.cluster_eps_hours,
           event.forest_fraction ?? previous?.forest_fraction ?? null,
@@ -264,20 +265,29 @@ export class D1FireStore implements FireStore {
     await this.runBatch(statements);
   }
 
-  private async landcoverByEvent(ids: readonly string[]): Promise<Map<string, Pick<FireEvent, "forest_fraction" | "dominant_landcover" | "cropland_burn">>> {
+  private async landcoverByEvent(
+    ids: readonly string[],
+  ): Promise<Map<string, Pick<FireEvent, "province" | "forest_fraction" | "dominant_landcover" | "cropland_burn">>> {
     const unique = [...new Set(ids)];
-    const kept = new Map<string, Pick<FireEvent, "forest_fraction" | "dominant_landcover" | "cropland_burn">>();
+    const kept = new Map<string, Pick<FireEvent, "province" | "forest_fraction" | "dominant_landcover" | "cropland_burn">>();
     for (const chunk of chunks(unique, 50)) {
       if (chunk.length === 0) continue;
       const placeholders = chunk.map(() => "?").join(", ");
       const response = await this.db
         .prepare(
-          `SELECT id, forest_fraction, dominant_landcover, cropland_burn FROM fire_events WHERE id IN (${placeholders})`,
+          `SELECT id, province, forest_fraction, dominant_landcover, cropland_burn FROM fire_events WHERE id IN (${placeholders})`,
         )
         .bind(...chunk)
-        .all<{ id: string; forest_fraction: number | null; dominant_landcover: number | null; cropland_burn: number | null }>();
+        .all<{
+          id: string;
+          province: string | null;
+          forest_fraction: number | null;
+          dominant_landcover: number | null;
+          cropland_burn: number | null;
+        }>();
       for (const row of response.results ?? []) {
         kept.set(row.id, {
+          province: row.province,
           forest_fraction: row.forest_fraction,
           dominant_landcover: row.dominant_landcover,
           cropland_burn: row.cropland_burn,
