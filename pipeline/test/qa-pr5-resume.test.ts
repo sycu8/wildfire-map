@@ -101,8 +101,59 @@ describe("WM5-RESUME-02 pretty wrangler JSON", () => {
   });
 });
 
+const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql"];
+
+function openDb(): DatabaseSync {
+  const db = new DatabaseSync(":memory:");
+  for (const name of MIGRATIONS) db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+  return db;
+}
+
+function applyChunks(db: DatabaseSync, files: readonly OutputFile[], chunks: readonly SqlChunk[]): void {
+  for (const chunk of chunks) db.exec(files.find((file) => file.relativePath === chunk.path)!.contents);
+}
+
+function tableDump(db: DatabaseSync, sql: string): string {
+  return JSON.stringify(db.prepare(sql).all());
+}
+
 describe("WM5-STAGE-SKIP-01 changed-input re-run", () => {
-  it("does not fail with no such table when events_0001 is skipped", () => {
+  it("still applies a killed run when events_0001 is already done", () => {
+    const built = buildBackfill(inputsOf(false), { ingestedAt: REMOTE_BACKFILL_INGESTED_AT, ...CHUNKING });
+    const chunks = chunksOf(built.files);
+    const generation = generationOf(chunks);
+    const done = chunks
+      .filter((chunk) => chunk.path === "sql/events_0001.sql" || chunk.path.startsWith("sql/detections_"))
+      .map((chunk) => ({ source: chunk.path, detail: `${generation}:${chunk.sha256}`, status: "ok" }));
+    const pending = pendingChunks(chunks, generation, done);
+    expect(pending.some((chunk) => chunk.path === "sql/events_0001.sql")).toBe(false);
+    expect(pending.some((chunk) => chunk.path.startsWith("sql/events_"))).toBe(true);
+    expect(pending.some((chunk) => chunk.path === "sql/events_swap.sql")).toBe(true);
+
+    const resumed = openDb();
+    applyChunks(
+      resumed,
+      built.files,
+      chunks.filter((chunk) => !pending.some((item) => item.path === chunk.path)),
+    );
+    applyChunks(resumed, built.files, pending);
+    const fresh = openDb();
+    applyChunks(fresh, built.files, chunks);
+    expect(tableDump(resumed, "SELECT id FROM fire_events ORDER BY id")).toEqual(
+      tableDump(fresh, "SELECT id FROM fire_events ORDER BY id"),
+    );
+    expect(tableDump(resumed, "SELECT id FROM detections ORDER BY id")).toEqual(
+      tableDump(fresh, "SELECT id FROM detections ORDER BY id"),
+    );
+    const tables = resumed
+      .prepare(
+        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('fire_events_load', 'event_detections_load', 'event_daily_stats_load')",
+      )
+      .all();
+    expect(tables).toEqual([]);
+  });
+
+  it("reapplies staging and the swap when the input changes, matching a fresh load", () => {
     const base = buildBackfill(inputsOf(false), { ingestedAt: REMOTE_BACKFILL_INGESTED_AT, ...CHUNKING });
     const changed = buildBackfill(inputsOf(true), { ingestedAt: REMOTE_BACKFILL_INGESTED_AT, ...CHUNKING });
     const baseEvents = base.files.find((file) => file.relativePath === "sql/events_0001.sql")!.contents;
@@ -111,29 +162,37 @@ describe("WM5-STAGE-SKIP-01 changed-input re-run", () => {
 
     const baseChunks = chunksOf(base.files);
     const changedChunks = chunksOf(changed.files);
-    const done = baseChunks.map((chunk) => ({ source: chunk.path, detail: chunk.sha256, status: "ok" }));
-    const pending = pendingChunks(changedChunks, generationOf(changedChunks), done);
-    expect(pending.some((chunk) => chunk.path.startsWith("sql/events_"))).toBe(true);
+    const baseGeneration = generationOf(baseChunks);
+    const changedGeneration = generationOf(changedChunks);
+    expect(changedGeneration).not.toBe(baseGeneration);
+    const swap = changedChunks.find((chunk) => chunk.path === "sql/events_swap.sql");
+    const previousSwap = baseChunks.find((chunk) => chunk.path === "sql/events_swap.sql");
+    expect(swap?.sha256).toBe(previousSwap?.sha256);
 
-    const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql"]) {
-      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    const done = baseChunks.map((chunk) => ({ source: chunk.path, detail: `${baseGeneration}:${chunk.sha256}`, status: "ok" }));
+    const pending = pendingChunks(changedChunks, changedGeneration, done);
+    expect(pending.map((chunk) => chunk.path)).toContain("sql/events_swap.sql");
+    expect(pending.some((chunk) => chunk.path.startsWith("sql/events_"))).toBe(true);
+    expect(pending.some((chunk) => chunk.path.startsWith("sql/event_detections_"))).toBe(true);
+    expect(pending.some((chunk) => chunk.path.startsWith("sql/event_daily_stats_"))).toBe(true);
+    for (const chunk of changedChunks) {
+      if (!chunk.path.startsWith("sql/detections_")) continue;
+      const same = baseChunks.find((item) => item.path === chunk.path && item.sha256 === chunk.sha256);
+      if (same) expect(pending.some((item) => item.path === chunk.path)).toBe(false);
     }
-    let failure: string | null = null;
-    try {
-      for (const chunk of pending) {
-        db.exec(changed.files.find((file) => file.relativePath === chunk.path)!.contents);
-      }
-    } catch (error) {
-      failure = error instanceof Error ? error.message : String(error);
-    }
-    expect(failure).toBeNull();
-    const tables = db
-      .prepare(
-        "SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('fire_events_load', 'event_detections_load', 'event_daily_stats_load') ORDER BY name",
-      )
-      .all() as { name: string }[];
-    expect(tables.map((row) => row.name)).toEqual(["event_daily_stats_load", "event_detections_load", "fire_events_load"]);
+
+    const fresh = openDb();
+    applyChunks(fresh, changed.files, changedChunks);
+    const resumed = openDb();
+    applyChunks(resumed, base.files, baseChunks);
+    applyChunks(resumed, changed.files, pending);
+    const queries = [
+      "SELECT id, satellite, acq_datetime_utc, lat, lon, frp, province FROM detections ORDER BY id",
+      "SELECT id, start, end, detection_count, province FROM fire_events ORDER BY id",
+      "SELECT event_id, detection_id FROM event_detections ORDER BY event_id, detection_id",
+      "SELECT event_id, day, detection_count, sum_frp FROM event_daily_stats ORDER BY event_id, day",
+    ];
+    for (const sql of queries) expect(tableDump(resumed, sql)).toEqual(tableDump(fresh, sql));
   });
 });
 

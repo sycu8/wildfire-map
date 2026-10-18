@@ -8,14 +8,19 @@ const chunks = [
 ];
 
 describe("remote backfill resume", () => {
-  it("skips a chunk when the file hash already succeeded, including a later generation", () => {
+  it("skips detection files by hash across generations, and staging files only inside one generation", () => {
     const done = [
       { source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" },
-      { source: "sql/events_0001.sql", detail: "abc:stale", status: "ok" },
+      { source: "sql/events_0001.sql", detail: "abc:two", status: "ok" },
+    ];
+    expect(pendingChunks(chunks, generation, done).map((chunk) => chunk.path)).toEqual([]);
+    // Same events bytes, recorded under an older generation, must be applied again.
+    expect(pendingChunks(chunks, "next-generation", done).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
+    const failed = [
+      { source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" },
       { source: "sql/events_0001.sql", detail: "abc:two", status: "failed" },
     ];
-    expect(pendingChunks(chunks, generation, done).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
-    expect(pendingChunks(chunks, "next-generation", done).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
+    expect(pendingChunks(chunks, generation, failed).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
   });
 
   it("skips every chunk on a second identical run, and resumes at chunk 6 of 12", () => {

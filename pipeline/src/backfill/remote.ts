@@ -22,9 +22,13 @@ export function chunkDetail(generation: string, sha256: string): string {
 export const REMOTE_BACKFILL_INGESTED_AT = "2021-01-01T00:00:00.000Z";
 
 /**
- * A chunk is done when this file's sha256 already succeeded. The generation
- * prefix is optional, so an unchanged file is skipped even when a later file
- * changed the generation.
+ * Detection files skip when this sha256 already succeeded. The generation
+ * prefix is optional for those files, so an unchanged detection file stays
+ * skipped after a later file changes the generation.
+ *
+ * Events, membership, daily stats, and the swap skip only inside this
+ * generation. Those files often keep the same bytes while a new detection
+ * changes what they must publish, so a later backfill has to apply them again.
  */
 export function pendingChunks(
   chunks: readonly SqlChunk[],
@@ -38,6 +42,8 @@ export function isChunkDone(done: readonly RecordedRun[], chunk: SqlChunk, gener
   const prefixed = chunkDetail(generation, chunk.sha256);
   return done.some((row) => {
     if (row.status !== "ok" || row.source !== chunk.path || row.detail == null) return false;
+    // Staging and the swap are per generation. Detections stay skippable by hash.
+    if (!chunk.path.startsWith("sql/detections_")) return row.detail === prefixed;
     return row.detail === chunk.sha256 || row.detail === prefixed || row.detail.endsWith(`:${chunk.sha256}`);
   });
 }

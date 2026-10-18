@@ -56,6 +56,16 @@ class CronRead implements FireRead {
   }
 }
 
+/** Records the province written at insert. A later in-memory mutation must not count. */
+class RecordingStore extends MemoryFireStore {
+  readonly provincesAtInsert: (string | null)[] = [];
+
+  override async upsertDetections(rows: readonly Detection[], ingestedAt: string): Promise<number> {
+    this.provincesAtInsert.push(...rows.map((row) => row.province ?? null));
+    return super.upsertDetections(rows, ingestedAt);
+  }
+}
+
 describe("WM5-CRON-PROV-01 cron province", () => {
   it("assigns a province so cron detections are not unassigned in /api/stats", async () => {
     const csv = readFixture("fixtures/firms/viirs-snpp_2024_Vietnam.csv");
@@ -66,7 +76,7 @@ describe("WM5-CRON-PROV-01 cron province", () => {
       if (url.includes("earth-search.aws.element84.com")) return new Response(stac, { status: 200 });
       throw new Error("unexpected host");
     };
-    const store = new MemoryFireStore();
+    const store = new RecordingStore();
     const log = vi.spyOn(console, "log").mockImplementation(() => {});
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
@@ -83,6 +93,8 @@ describe("WM5-CRON-PROV-01 cron province", () => {
       expect(detections.every((row) => row.lat === 16 || Math.abs(row.lat - 16) < 0.3)).toBe(true);
       expect(detections.every((row) => row.lon === 108)).toBe(true);
       expect(detections.every((row) => row.province === "48")).toBe(true);
+      expect(store.provincesAtInsert).toHaveLength(12);
+      expect(store.provincesAtInsert.every((province) => province === "48")).toBe(true);
       expect([...store.events.values()].every((event) => event.province === "48")).toBe(true);
 
       const response = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/stats?from=2024-03-01&to=2024-03-01"), {
