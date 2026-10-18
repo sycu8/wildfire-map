@@ -13,7 +13,11 @@ The workflow, from `pipeline/` unless noted:
 Deploy does not run `wrangler secret put`. Setting `FIRMS_MAP_KEY` on every deploy would replace a good secret with an empty one whenever the GitHub secret is unset. Set the Worker secret once, from a machine that is already logged in to this account, and do not put the value in git:
 
 ```bash
-printf '%s' "$FIRMS_MAP_KEY" | npx wrangler secret put FIRMS_MAP_KEY
+(
+  set -euo pipefail
+  cd pipeline
+  printf '%s' "$FIRMS_MAP_KEY" | npx wrangler secret put FIRMS_MAP_KEY
+)
 ```
 
 Run that from `pipeline/`. Repeat it only when the key itself changes.
@@ -42,7 +46,7 @@ Merging this change onto `main` edits `pipeline/src/backfill/stream.ts`. That pa
 
 Do not start that workflow from a pull request. This pull request does not apply migrations, does not run the fill or the rebuild, and does not dispatch Backfill.
 
-After the merge, from `pipeline/`, in this order:
+After the merge, from the repository root, in this order. Each block below is a subshell and starts with `cd pipeline`, so paste it from the repository root.
 
 1. Wait until the Backfill run for the merge commit is green. A red run is not a cue to start the fill. A green check is not enough on its own. Under the guard on #25, a run whose `github.sha` is not the current `main` HEAD prints `Skipping backfill: github.sha … is not the current main HEAD …` and does not load, and the workflow can still finish green. That is the skipped-Backfill path. The load steps did not run, so nothing was imported, `out/r2` was not written on the runner, and `public_detection_count`, `public_sum_frp`, and `public_max_frp` can still be NULL because the swap did not run. Do not export, fill, upload, or rebuild on that path. Wait for a Backfill whose log shows the load imported. After that load, a day with no public detection stores 0, not NULL, and step 4's `null_public` is 0. The ledger also skips detection chunks already marked `ok`. Open the log and confirm that run imported rows before the fill.
 
@@ -66,18 +70,23 @@ After the merge, from `pipeline/`, in this order:
    When a name from that query is missing and the matching columns from step 1 are missing too, apply from `pipeline/` with the migrations command. It runs every unapplied file in `migrations/` once, including these two, and inserts each filename into `d1_migrations`. A filename already stored there is skipped.
 
    ```bash
-   npx wrangler d1 migrations apply vn_wildfire --remote
+   (
+     set -euo pipefail
+     cd pipeline
+     npx wrangler d1 migrations apply vn_wildfire --remote
+   )
    ```
 
    `0009_filter_reason.sql` adds `detections.filter_reason` and `label`. Its indexes use `CREATE INDEX IF NOT EXISTS`, so those two statements can run again. `0010_public_daily_stats.sql` adds `public_detection_count`, `public_sum_frp`, and `public_max_frp`. SQLite has no `ADD COLUMN IF NOT EXISTS`, so those ALTER statements cannot run again. Five-year totals sum `public_*`. They do not fall back to `detection_count`.
 
    When the columns from step 1 are already present and the filename is still missing from `d1_migrations`, do not execute the migration file. Record it as applied. `INSERT OR IGNORE` matches the `name TEXT UNIQUE` column Wrangler creates. Create the bookkeeping table first when a previous `d1 execute --file` left the columns and never created `d1_migrations`:
 
-   The block is a subshell so a paste into an interactive shell does not close the terminal. It records `0001` through `0006` as well as `0009` and `0010`. Each insert writes a row only when that file's objects are already present. `0001_init.sql` needs its eight tables and seven indexes. `0002_landcover.sql` needs `landcover_class`, the three `fire_events` columns, and its two indexes. `0003_province.sql` needs `detections.province` and its two indexes. `0004_pipeline_runs.sql` needs the `pipeline_runs` table and `idx_pipeline_runs_source`. `0005_heat_index.sql` needs `idx_detections_time_xy`. `0006_daily_stats_day.sql` needs `idx_event_daily_stats_day`. A missing object leaves that name unrecorded, so `migrations apply` can still add it.
+   The block is a subshell so a paste into an interactive shell does not close the terminal. It records `0001` through `0006` as well as `0009` and `0010`. Each insert writes a row only when that file's objects are already present. `0001_init.sql` needs its eight tables and seven indexes. `0002_landcover.sql` needs `landcover_class`, the three `fire_events` columns, and its two indexes. `0003_province.sql` needs `detections.province` and its two indexes. `0004_pipeline_runs.sql` needs the `pipeline_runs` table and `idx_pipeline_runs_source`. `0005_heat_index.sql` needs `idx_detections_time_xy`. `0006_daily_stats_day.sql` needs `idx_event_daily_stats_day`. A missing object leaves that name unrecorded, so `migrations apply` can still add it. This recipe does not yet record `0007_province_notices.sql` (#21) or `0008_province_daily_stats.sql` (#27). Update those recipe lines after #21 and #27 rebase.
 
    ```bash
    (
      set -euo pipefail
+     cd pipeline
      status=0
      npx wrangler d1 execute vn_wildfire --remote --command "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL);" || status=$?
      if [ "$status" -ne 0 ]; then
@@ -121,17 +130,28 @@ SQL
    The guarded script is for a local sqlite copy. It skips an ALTER whose column is already there. It does not write `d1_migrations` and it does not touch the remote database:
 
    ```bash
-   npm run migrate:guarded -- --db path/to/vn_wildfire.sqlite migrations/0009_filter_reason.sql
+   (
+     set -euo pipefail
+     cd pipeline
+     npm run migrate:guarded -- --db path/to/vn_wildfire.sqlite migrations/0009_filter_reason.sql
+   )
    ```
 
    Run the two `pragma_table_info` queries and the `d1_migrations` query again before the fill.
 
-3. Fill `filter_reason` on the remote database, then upload the GeoJSON and tiles. Before the fill, confirm no Backfill is queued, waiting, pending, or running. Run this from the repository root so `gh` sees this repo. A successful call prints a JSON array. Zero runs is the number 0. A failed `gh` call, an empty string, or null is not zero: stop. The block is a subshell.
+3. Fill `filter_reason` on the remote database, then upload the GeoJSON and tiles.
+
+   A running `wrangler d1 export` blocks other requests to that D1 database until it finishes. Cloudflare documents this as: a running export will block other database requests, and the export can take some time for a larger database, during which D1 is unavailable to serve queries. This database is about 0.8–1.0 million detections. The backfill SQL plan for that size is about 329–412 MB. Expect about 10 minutes for each export, and treat the database as busy for that whole time. Run both exports in a quiet window: the Backfill check below must pass, and the clock must not be a cron minute. The firms cron is `0 */3 * * *` (00:00, 03:00, 06:00, 09:00, 12:00, 15:00, 18:00, and 21:00 UTC). The FWI cron is `0 18 * * *`. Start an export only after those jobs have finished. These two exports are the whole set. Do not export a third time for the tile upload.
+
+   The Backfill check looks at `queued`, `in_progress`, `waiting`, `pending`, and `requested`. A successful `gh` call prints a JSON array. Zero runs is the number 0. A failed `gh` call, an empty string, or null is not zero: stop. `gh` is run from `pipeline/` and still sees this repo. Do not run either export on the skipped-Backfill path.
+
+   The first export is read-only. It writes a SQL file and does not modify D1. Leave `--no-schema` and `--no-data` off: `--no-data` writes the schema only, so the file has no rows to compare, and `--no-schema` writes rows only. Import that file with `sqlite3` into `out/export/after-backfill.sqlite`. The fill reads that exact path.
 
    ```bash
    (
      set -euo pipefail
-     for state in queued in_progress waiting pending; do
+     cd pipeline
+     for state in queued in_progress waiting pending requested; do
        status=0
        count=$(gh run list --workflow backfill.yml --status "$state" --json databaseId,status,url --jq 'if type == "array" then length else "null" end') || status=$?
        if [ "$status" -ne 0 ]; then
@@ -143,14 +163,6 @@ SQL
          exit 1
        fi
      done
-   )
-   ```
-
-   Run the read-only export only after that check prints nothing and the Backfill log shows the load imported. `wrangler d1 export` reads the remote database and writes a SQL file. It does not modify D1. Leave `--no-schema` and `--no-data` off: `--no-data` writes the schema only, so the file has no rows to compare, and `--no-schema` writes rows only. The fill script reads a sqlite file, so import this SQL into a new sqlite before generating the fill. Do not run the export on the skipped-Backfill path.
-
-   ```bash
-   (
-     set -euo pipefail
      mkdir -p out/export
      status=0
      npx wrangler d1 export vn_wildfire --remote --output out/export/after-backfill.sql || status=$?
@@ -158,16 +170,31 @@ SQL
        echo "d1 export failed" >&2
        exit "$status"
      fi
+     rm -f out/export/after-backfill.sqlite
+     sqlite3 out/export/after-backfill.sqlite < out/export/after-backfill.sql
    )
    ```
 
-   The classifier reads that local sqlite and writes SQL. It does not connect to D1 and it does not modify that sqlite. Each command records its own exit code, because a failure inside `while read` must stop the loop.
+   The classifier reads `out/export/after-backfill.sqlite` and writes SQL. It does not connect to D1 and it does not modify that sqlite. Repeat the Backfill check inside this apply, because the export can outlast the previous check. Each command records its own exit code, because a failure inside `while read` must stop the loop.
 
    ```bash
    (
      set -euo pipefail
+     cd pipeline
+     for state in queued in_progress waiting pending requested; do
+       status=0
+       count=$(gh run list --workflow backfill.yml --status "$state" --json databaseId,status,url --jq 'if type == "array" then length else "null" end') || status=$?
+       if [ "$status" -ne 0 ]; then
+         echo "backfill check failed: gh run list --status ${state}" >&2
+         exit "$status"
+       fi
+       if [ "$count" != "0" ]; then
+         echo "backfill check is not zero for ${state} (got ${count:-null})" >&2
+         exit 1
+       fi
+     done
      status=0
-     npm run fill-filter -- --db path/to/vn_wildfire.sqlite --sql-out out/sql/fill-filter || status=$?
+     npm run fill-filter -- --db out/export/after-backfill.sqlite --sql-out out/sql/fill-filter || status=$?
      if [ "$status" -ne 0 ]; then
        echo "fill-filter export failed" >&2
        exit "$status"
@@ -183,11 +210,24 @@ SQL
    )
    ```
 
-   `--sql-out` does not write the new reason onto the sqlite it read, so a second run against that same file still plans the same updates. After the apply, take a fresh export and check that file. Import it into a new sqlite and run the generator again. The log must contain `"updates":0`, and the SQL file must contain `-- no rows` and no `UPDATE detections`. Any other count means remote rows still need updates. Do not start the rebuild.
+   `--sql-out` does not write the new reason onto the sqlite it read, so a second run against `out/export/after-backfill.sqlite` still plans the same updates. After the apply, take one fresh export in the same quiet window and check that file. Import it with `sqlite3` into `out/export/after-fill.sqlite` and run the generator again. The log must contain `"updates":0`, and the SQL file must contain `-- no rows` and no `UPDATE detections`. The block stops when that assertion fails. Any other count means remote rows still need updates. Do not start the tile upload or the rebuild.
 
    ```bash
    (
      set -euo pipefail
+     cd pipeline
+     for state in queued in_progress waiting pending requested; do
+       status=0
+       count=$(gh run list --workflow backfill.yml --status "$state" --json databaseId,status,url --jq 'if type == "array" then length else "null" end') || status=$?
+       if [ "$status" -ne 0 ]; then
+         echo "backfill check failed: gh run list --status ${state}" >&2
+         exit "$status"
+       fi
+       if [ "$count" != "0" ]; then
+         echo "backfill check is not zero for ${state} (got ${count:-null})" >&2
+         exit 1
+       fi
+     done
      status=0
      npx wrangler d1 export vn_wildfire --remote --output out/export/after-fill.sql || status=$?
      if [ "$status" -ne 0 ]; then
@@ -197,20 +237,31 @@ SQL
      rm -f out/export/after-fill.sqlite
      sqlite3 out/export/after-fill.sqlite < out/export/after-fill.sql
      status=0
-     npm run fill-filter -- --db out/export/after-fill.sqlite --sql-out out/sql/fill-filter-check || status=$?
+     npm run fill-filter -- --db out/export/after-fill.sqlite --sql-out out/sql/fill-filter-check | tee out/export/after-fill-check.log || status=$?
      if [ "$status" -ne 0 ]; then
        echo "fill re-check failed" >&2
        exit "$status"
      fi
+     grep -q '"updates":0' out/export/after-fill-check.log || {
+       echo "fill re-check updates is not 0" >&2
+       exit 1
+     }
+     if grep -R 'UPDATE detections' out/sql/fill-filter-check --include='*.sql'; then
+       echo "fill re-check still has UPDATE detections" >&2
+       exit 1
+     fi
+     grep -R -q -- '-- no rows' out/sql/fill-filter-check --include='*.sql'
    )
    ```
 
-   The Backfill writes year GeoJSON and detection tiles on the Actions runner, under `pipeline/out/r2`, and does not upload them. That disk is not the bucket, and it is gone when the job ends. Download that run's `out/r2` artifact, or build the same tree locally with the backfill script, before the upload. Do not create a bucket. Keys keep the layout already in `vn-wildfire-assets` (`fires/geojson/years/{year}.geojson`, `fires/tiles/{year}/{z}/{x}/{y}.json`, `fires/manifest.json`). Wrangler 4 writes R2 locally and exits 0 unless the put passes `--remote`. Upload every object except the manifest first, then upload `fires/manifest.json`. A pull request does not run this upload.
+   Do not change `.github/workflows/backfill.yml`. The workflow writes `out/r2` on the Actions runner and does not upload it, and that disk is gone when the job ends. Rebuild the tree locally, from `pipeline/`, only after the re-check above has printed `"updates":0`. That fresh export is the gate. `npm run backfill:remote` with no arguments is the regenerate: it builds `out/r2` from the same FIRMS load the workflow uses, then exits before any D1 execute. It takes no sqlite path. Do not pass `--remote`. Do not pass `--include-noaa`. `NODE_OPTIONS=--max-old-space-size=6144` is the same margin the workflow uses. Do not create a bucket. Keys keep the layout already in `vn-wildfire-assets` (`fires/geojson/years/{year}.geojson`, `fires/tiles/{year}/{z}/{x}/{y}.json`, `fires/manifest.json`). Wrangler 4 writes R2 locally and exits 0 unless the put passes `--remote`. Upload every object except the manifest first, then upload `fires/manifest.json`. A pull request does not run this upload.
 
    ```bash
    (
      set -euo pipefail
-     test -d out/r2
+     cd pipeline
+     rm -rf out/r2
+     NODE_OPTIONS=--max-old-space-size=6144 npm run backfill:remote
      find out/r2 -type f ! -name manifest.json | sort > out/r2-upload.txt
      find out/r2 -type f -name manifest.json | sort >> out/r2-upload.txt
      while IFS= read -r file; do
@@ -250,12 +301,13 @@ SQL
 
    `filtered` is lower than 364,137. An empty `filter_reason` counts as public, the same as NULL.
 
-4. Rebuild `event_daily_stats`, then apply the files. Run the same Backfill check as step 3 first. Stop when any run is queued, waiting, pending, or in progress, and stop when `gh` fails or the count is not 0.
+4. Rebuild `event_daily_stats`, then apply the files. Run the same Backfill check as step 3 first, including `requested`. Stop when any run is listed, and stop when `gh` fails or the count is not 0.
 
    ```bash
    (
      set -euo pipefail
-     for state in queued in_progress waiting pending; do
+     cd pipeline
+     for state in queued in_progress waiting pending requested; do
        status=0
        count=$(gh run list --workflow backfill.yml --status "$state" --json databaseId,status,url --jq 'if type == "array" then length else "null" end') || status=$?
        if [ "$status" -ne 0 ]; then
@@ -326,7 +378,11 @@ The same run then calls the FIRMS area API for 1 January 2026 through today. Tha
 The streamed loader assigns provinces and clusters events, then writes `out/sql/`. The script loads each path in `out/sql/order.txt` with:
 
 ```bash
-npx wrangler d1 execute vn_wildfire --remote --file=<chunk>
+(
+  set -euo pipefail
+  cd pipeline
+  npx wrangler d1 execute vn_wildfire --remote --file=<chunk>
+)
 ```
 
 Detection SQL is `INSERT OR IGNORE` on the primary key and on `UNIQUE (satellite, acq_datetime_utc, lat_e4, lon_e4)`. `ingested_at` is the fixed stamp `2021-01-01T00:00:00.000Z`, so an unchanged file keeps the same hash. Loading a chunk again does not add a second detection and does not change the province already stored. When the same detection id appears in both a standard-processing file and an NRT file, the standard-processing row is kept. Event rows are built in staging tables and swapped in one transaction. The swap does not delete live events up front, and the workflow does not pass `--reset-events`. A stopped run before the swap leaves the previous events in place.
