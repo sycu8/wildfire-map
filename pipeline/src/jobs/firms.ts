@@ -1,3 +1,5 @@
+import { assignProvinceCodes } from "../admin/provinces.ts";
+import { bundledProvinceIndex } from "../boundaries/bundled.ts";
 import { CRON_FIRMS, FIRMS_DAY_RANGE, STAC_EVENTS_PER_RUN, nrtSources } from "../config.ts";
 import { clusterDetections } from "../cluster/cluster.ts";
 import { dailyStats } from "../cluster/stats.ts";
@@ -78,6 +80,8 @@ export async function runFirmsIncremental(args: {
   }
 
   const ingestedAt = now.toISOString();
+  // INSERT OR IGNORE keeps the first province, so the cron must set it before the row is stored.
+  assignProvinceCodes(fresh, [], bundledProvinceIndex);
   base.inserted = await args.store.upsertDetections(fresh, ingestedAt);
 
   const earliest = fresh.reduce<string | null>((min, row) => {
@@ -89,6 +93,7 @@ export async function runFirmsIncremental(args: {
   const clustered = clusterDetections(loaded.detections, {
     previousEventId: (id) => loaded.eventIdByDetection.get(id),
   });
+  assignProvinceCodes(loaded.detections, clustered.events, bundledProvinceIndex);
   const membersByEvent = new Map<string, Detection[]>();
   const byId = new Map(loaded.detections.map((detection) => [detection.id, detection]));
   const daily = clustered.events.flatMap((event) => {

@@ -81,6 +81,10 @@ describe("FIRMS incremental job", () => {
       });
       expect(result.inserted).toBe(3);
       expect(result.events).toBeGreaterThan(0);
+      const stored = [...store.detections.values()];
+      expect(stored).toHaveLength(3);
+      expect(stored.every((row) => row.province === "48")).toBe(true);
+      expect([...store.events.values()].every((event) => event.province === "48")).toBe(true);
       expect(result.imageryLookups).toBeGreaterThan(0);
       expect(objects.objects.has("fires/geojson/years/2024.geojson")).toBe(true);
       expect(objects.objects.has("fires/manifest.json")).toBe(true);
