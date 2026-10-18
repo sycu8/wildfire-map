@@ -36,7 +36,9 @@ Pull-request CI (`.github/workflows/ci.yml`) typechecks, runs tests, and bundles
 
 ## Remote backfill
 
-`.github/workflows/backfill.yml` runs on a push to `main` that changes this workflow or a backfill script (`pipeline/scripts/backfill.ts`, `pipeline/scripts/load-remote-backfill.ts`, `pipeline/src/backfill.ts`, `pipeline/src/backfill/**`), and on `workflow_dispatch`. The job runs when the ref is `refs/heads/main`. A push always loads with `include_noaa` false. A manual run can set that input. A dispatch from a pull-request branch does nothing. It does not run on pull requests.
+`.github/workflows/backfill.yml` runs on a push to `main` that changes this workflow or a backfill script (`pipeline/scripts/backfill.ts`, `pipeline/scripts/load-remote-backfill.ts`, `pipeline/src/backfill.ts`, `pipeline/src/backfill/**`), and on `workflow_dispatch`. The job runs when the ref is `refs/heads/main`. A push always loads with `include_noaa` false. A person starts a manual run from the Actions tab on `main` and can set that input. Pull-request CI does not dispatch this workflow, and the workflow does not call `workflow_dispatch` itself. A dispatch whose ref is not `refs/heads/main` does not run the job.
+
+A queued run can start after `main` has moved. The job fetches `refs/heads/main` with `git fetch --no-tags --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"`, then compares `github.sha` with that commit. When they differ, it prints `::notice title=Backfill moved with main::` and checks out that commit with `git checkout --detach` before the install and the load. When the fetch or the checkout fails, the job prints `::error::` and exits non-zero, so the missing load stays red.
 
 From `pipeline/` the job:
 

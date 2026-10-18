@@ -12,7 +12,7 @@ The Worker cron `0 */3 * * *` pulls FIRMS NRT when `FIRMS_MAP_KEY` is set. A mis
 
 ## History
 
-FIRMS history for 2021–2025, the 2026 area-API catch-up, and the event clustering are loaded by `.github/workflows/backfill.yml`. See `docs/deploy.md`. A push to `main` that changes that workflow or a backfill script starts one run with `include_noaa` false. A manual dispatch on `main` can still set the input. It is resumable: a chunk that already has an `ok` row in `pipeline_runs` for the same SQL hash is not executed again. The 3-hour Worker cron keeps pulling NRT after that load. It does not backfill 2021–2025. Do not run `wrangler d1 execute --remote` from a pull request.
+FIRMS history for 2021–2025, the 2026 area-API catch-up, and the event clustering are loaded by `.github/workflows/backfill.yml`. See `docs/deploy.md`. A push to `main` that changes that workflow or a backfill script starts one run with `include_noaa` false. A person starts a manual run from the Actions tab on `main`. Pull-request CI does not dispatch that workflow, and the workflow does not call `workflow_dispatch` itself. A queued run whose commit is no longer `main` checks out the new `main` and loads that tree. If that checkout cannot be done, the run fails. It is resumable: a chunk that already has an `ok` row in `pipeline_runs` for the same SQL hash is not executed again. The 3-hour Worker cron keeps pulling NRT after that load. It does not backfill 2021–2025. Do not run `wrangler d1 execute --remote` from a pull request.
 
 Schema on the remote database is `wrangler d1 migrations apply vn_wildfire --remote`, which applies `0001` through `0004` once. Do not also execute those files with `d1 execute`.
 
