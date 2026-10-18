@@ -138,16 +138,18 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-preset="5y" data-testid="preset-5y" data-i18n="y5"></button>
             ${infoButton("window", true)}
           </div>
+          <p class="demo-banner" data-testid="demo-banner" hidden>
+            <span class="demo-long" data-i18n="demoLong"></span>
+            <span class="demo-short" data-i18n="demoShort"></span>
+          </p>
+        </div>
+        <div class="header-end">
           <div class="lang" role="group" data-tour="lang" data-i18n-aria="langLabel">
             <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
             <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
           </div>
           <a class="chip" href="/about" data-testid="about-link" data-i18n="aboutLink"></a>
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
-          <p class="demo-banner" data-testid="demo-banner" hidden>
-            <span class="demo-long" data-i18n="demoLong"></span>
-            <span class="demo-short" data-i18n="demoShort"></span>
-          </p>
         </div>
       </header>
       <div class="firms-row">

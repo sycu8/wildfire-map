@@ -69,11 +69,22 @@ h1 {
   align-items: center;
   gap: 8px;
   flex: 1;
+  min-width: 0;
+}
+
+.header-end {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex: none;
 }
 
 .group, .lang { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .chip {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   min-height: 44px;
   min-width: 44px;
   padding: 0 14px;
@@ -83,6 +94,8 @@ h1 {
   color: var(--ink);
   font-weight: 600;
   font-size: 14px;
+  white-space: nowrap;
+  text-decoration: none;
 }
 
 .chip[aria-pressed="true"] {
@@ -602,11 +615,35 @@ body.seo-page .disclaimer {
   .dock-charts figcaption { font-size: 10px; }
   .compare { top: 52px; width: min(148px, 42vw); }
   .compare-frame { height: 56px; }
-  .topbar { flex-wrap: nowrap; padding: 4px 8px; }
-  .brand { flex: none; }
+  .topbar {
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+    max-width: 100%;
+    padding: 4px 8px;
+    overflow: visible;
+  }
+  .brand { order: 1; flex: 1 1 auto; min-width: 0; }
+  .wordmark { height: 24px; width: auto; max-width: 100%; }
   .subtitle { display: none; }
-  .controls { flex-wrap: nowrap; overflow-x: auto; min-width: 0; }
+  .header-end { order: 2; gap: 4px; }
+  .header-end .lang { gap: 4px; }
+  .controls {
+    order: 3;
+    flex: 1 1 100%;
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    gap: 6px;
+  }
+  .controls::-webkit-scrollbar { display: none; }
   .group, .lang { flex-wrap: nowrap; flex: none; }
+  .topbar .chip {
+    flex: none;
+    min-width: 44px;
+    min-height: 44px;
+    padding: 0 10px;
+  }
   .firms { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .panel {
     position: absolute;
