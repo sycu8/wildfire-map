@@ -116,7 +116,7 @@ export function start(root: HTMLElement): void {
           <h1>
             <picture>
               <source srcset="/brand/wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
-              <img class="wordmark" src="/brand/wordmark-light.svg" alt="FireTrace" width="125" height="32" />
+              <img class="wordmark" src="/brand/wordmark-light.svg" alt="FireTrace" width="147" height="32" />
             </picture>
           </h1>
           <p class="subtitle" data-i18n="subtitle"></p>
@@ -960,6 +960,7 @@ export function start(root: HTMLElement): void {
       layers,
       lang,
       playhead: cursor,
+      preset,
       scar: null,
       provinces: {
         type: "FeatureCollection",

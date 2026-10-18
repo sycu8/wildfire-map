@@ -3,7 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseFireScar } from "../parse.ts";
 import { decodeDem, sampleDem, suppressSeaSpecks } from "./dem.ts";
-import { separatedHeatRadius } from "./heat.ts";
+import { fireDiscRadius, overviewDiscPixels, separatedHeatRadius } from "./heat.ts";
+import { hotspotLabel, provinceAt } from "./labels.ts";
 import { STATIC_MAP_NOTE } from "../map/static-adapter.ts";
 import { clusterSpots, convexHull, timeSeries } from "./events.ts";
 import { easeInOutCubic, terrariumHeight, tileXY } from "./geo.ts";
@@ -93,6 +94,57 @@ test("a year of quarter-degree heat cells stay separate", () => {
   const radius = separatedHeatRadius(spots);
   const spacing = 0.25 * 111_320;
   assert.ok(radius * 2 < spacing * 0.92, `diameter ${radius * 2} spacing ${spacing}`);
+});
+
+test("raw fire discs stay visible at the overview", () => {
+  const quiet = fireDiscRadius(0.4);
+  const hot = fireDiscRadius(12);
+  assert.ok(quiet >= 10_000 && quiet <= 14_000, `quiet ${quiet}`);
+  assert.ok(hot > quiet && hot <= 36_000, `hot ${hot}`);
+  // Map height left under the header: a 390×844 phone and a 1366×768 desktop.
+  assert.ok(overviewDiscPixels(quiet, 560) >= 6, `phone ${overviewDiscPixels(quiet, 560)}`);
+  assert.ok(overviewDiscPixels(quiet, 450) >= 6, `desktop ${overviewDiscPixels(quiet, 450)}`);
+  const close = [
+    { lon: 108, lat: 16 },
+    { lon: 108.002, lat: 16 },
+    { lon: 106, lat: 21 },
+  ];
+  assert.equal(fireDiscRadius(1), fireDiscRadius(1));
+  assert.ok(separatedHeatRadius(close) <= 1_200);
+  assert.ok(fireDiscRadius(1) >= 10_000);
+});
+
+test("a year pill names the province and counts fires", () => {
+  const provinces = {
+    type: "FeatureCollection" as const,
+    features: [
+      {
+        type: "Feature" as const,
+        id: "48",
+        properties: { code: "48", name_vi: "Đà Nẵng", name_en: "Da Nang" },
+        geometry: {
+          type: "Polygon",
+          coordinates: [
+            [
+              [108, 15],
+              [109, 15],
+              [109, 16.5],
+              [108, 16.5],
+              [108, 15],
+            ],
+          ],
+        },
+      },
+    ],
+  };
+  assert.equal(provinceAt(provinces, 108.4, 16), "48");
+  const vi = hotspotLabel({ year: true, name: "Đà Nẵng", heat: 5576, count: 860, lang: "vi" });
+  const en = hotspotLabel({ year: true, name: "Da Nang", heat: 5576, count: 860, lang: "en" });
+  assert.equal(vi, "Đà Nẵng · 860 điểm");
+  assert.equal(en, "Da Nang · 860 points");
+  assert.equal(vi.includes("5576"), false);
+  assert.equal(hotspotLabel({ year: false, name: "Đà Nẵng", heat: 12, count: 1, lang: "vi" }), "Đà Nẵng · 12 độ nóng");
+  assert.equal(hotspotLabel({ year: false, name: "Da Nang", heat: 12, count: 1, lang: "en" }), "Da Nang · 12 heat");
 });
 
 test("static fallback names the missing 3D map in both languages", () => {

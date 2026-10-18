@@ -94,9 +94,10 @@ h1 {
   color: var(--ink);
   font-weight: 600;
   font-size: 14px;
-  white-space: nowrap;
   text-decoration: none;
 }
+
+.topbar .chip { white-space: nowrap; }
 
 .chip[aria-pressed="true"] {
   background: var(--ink);
@@ -316,8 +317,8 @@ h1 {
   padding: 8px 10px 4px;
 }
 
-.dock-bar { justify-content: flex-start; }
-.dock-bar .chip { min-height: 36px; }
+.dock-bar { justify-content: flex-start; flex-wrap: wrap; }
+.dock-bar .chip { min-height: 36px; white-space: normal; }
 
 .dock.collapsed .dock-charts { display: none; }
 
@@ -623,8 +624,8 @@ body.seo-page .disclaimer {
     padding: 4px 8px;
     overflow: visible;
   }
-  .brand { order: 1; flex: 1 1 auto; min-width: 0; }
-  .wordmark { height: 24px; width: auto; max-width: 100%; }
+  .brand { order: 1; flex: 0 0 auto; min-width: 0; }
+  .wordmark { height: 20px; width: auto; max-width: none; }
   .subtitle { display: none; }
   .header-end { order: 2; gap: 4px; }
   .header-end .lang { gap: 4px; }

@@ -3,7 +3,8 @@ import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
 import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
-import { separatedHeatRadius } from "./heat.ts";
+import { fireDiscRadius, separatedHeatRadius } from "./heat.ts";
+import { hotspotLabel, provinceAt, provinceLabel } from "./labels.ts";
 import { clusterSpots, growRing, type FireEvent, type Spot } from "./events.ts";
 import {
   DEM_EAST,
@@ -498,7 +499,8 @@ export class FireScene {
     const columns = this.drawsColumns(spots);
     this.columnSpots = columns ? spots : [];
     this.heatSpots = columns ? [] : spots;
-    this.heatRadius = separatedHeatRadius(this.heatSpots);
+    const yearCells = this.view?.preset === "1y" && Boolean(this.view.heat?.length);
+    this.heatRadius = yearCells ? separatedHeatRadius(this.heatSpots) : 0;
     this.disposeInstances(this.columnMesh);
     this.columnMesh = null;
     this.disposeInstances(this.heatMesh);
@@ -574,7 +576,7 @@ export class FireScene {
     this.heatSpots.forEach((spot, index) => {
       const metres = sampleDem(this.grid, spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
-      const radius = this.heatRadius;
+      const radius = this.heatRadius > 0 ? this.heatRadius : fireDiscRadius(intensity);
       const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + 60);
       dummy.position.set(p.x, p.y, p.z);
       dummy.scale.set(radius, 80, radius);
@@ -980,15 +982,20 @@ export class FireScene {
     for (const event of this.events.slice(0, 6)) {
       const spot = hottest(event);
       if (!spot) continue;
-      const name = provinceName(this.view?.provinces, event.provinceCode, lang);
-      const unit = lang === "vi" ? "độ nóng" : "heat";
+      const name = provinceLabel(this.view?.provinces, event.provinceCode, lang);
+      const count = event.spots.reduce((sum, item) => sum + (item.count ?? 1), 0);
       const heatValue = Math.max(event.frpMax, spot.frp ?? 0);
-      const heat = heatValue > 0 ? ` · ${Math.round(heatValue)} ${unit}` : "";
       items.push({
         key: `f-${event.id}`,
         lon: spot.lon,
         lat: spot.lat,
-        text: name ? `${name}${heat}` : heat.replace(/^ · /, ""),
+        text: hotspotLabel({
+          year: this.view?.preset === "1y" && Boolean(this.view.heat?.length),
+          name,
+          heat: heatValue,
+          count,
+          lang,
+        }),
         code: event.provinceCode,
         fire: true,
       });
@@ -1337,7 +1344,8 @@ function toSpots(state: MapViewState): Spot[] {
         lat: bin.lat,
         frp: bin.frp ?? bin.count,
         time: Date.now(),
-        provinceCode: "",
+        provinceCode: provinceAt(state.provinces, bin.lon, bin.lat),
+        count: bin.count,
       }))
     : state.fires.map((fire) => ({
         lon: fire.lon,
@@ -1345,18 +1353,13 @@ function toSpots(state: MapViewState): Spot[] {
         frp: fire.frp,
         time: Date.parse(fire.time ?? ""),
         provinceCode: fire.provinceCode,
+        count: 1,
       }));
   return fires.filter((spot) => Number.isFinite(spot.lon) && Number.isFinite(spot.lat));
 }
 
 function hottest(event: FireEvent): Spot | null {
   return event.spots.reduce<Spot | null>((best, spot) => ((spot.frp ?? 0) > (best?.frp ?? -1) ? spot : best), null);
-}
-
-function provinceName(collection: MapViewState["provinces"] | undefined, code: string, lang: "vi" | "en"): string {
-  const feature = collection?.features.find((item) => item.properties.code === code);
-  if (!feature) return code;
-  return lang === "vi" ? feature.properties.name_vi : feature.properties.name_en;
 }
 
 function shortDate(time: number, lang: "vi" | "en"): string {

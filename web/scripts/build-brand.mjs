@@ -177,7 +177,8 @@ function wordmarkSvg(colors, textFill, fonts) {
   const family = "Be Vietnam Pro SemiBold";
   const size = 36;
   const width = Math.ceil(textWidth("FireTrace", family, size, fonts));
-  const viewWidth = 80 + width + 4;
+  // The weight-600 face draws wider than the measured box. Leave room so the last e is not cut off.
+  const viewWidth = 80 + width + 48;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${viewWidth} 64" role="img" aria-label="FireTrace">
   <style>${embeddedFaces([600], ["latin"])}</style>
