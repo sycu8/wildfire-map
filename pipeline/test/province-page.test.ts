@@ -264,7 +264,7 @@ describe("province pages", () => {
     ).toBeNull();
 
     const db = new DatabaseSync(":memory:");
-    db.exec(readFileSync(fixturePath("migrations/0006_province_notices.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0007_province_notices.sql"), "utf8"));
     db.prepare(
       `INSERT INTO province_notices
         (id, province_slug, title_vi, title_en, body_vi, body_en, source_url, source_name, published_at, created_at)
@@ -294,7 +294,7 @@ describe("province pages", () => {
   });
 
   it("keeps the notices migration in its own file", () => {
-    const sql = readFileSync(fixturePath("migrations/0006_province_notices.sql"), "utf8");
+    const sql = readFileSync(fixturePath("migrations/0007_province_notices.sql"), "utf8");
     for (const column of [
       "id",
       "province_slug",

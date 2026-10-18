@@ -166,7 +166,7 @@ Cached like other fire JSON: `public, max-age=300`.
 
 Official notices for one province slug. `{ "province_slug", "notices" }`. Each notice has `id`, `province_slug`, `title_vi`, `title_en`, `body_vi`, `body_en`, `source_url`, `source_name`, `published_at`, `created_at`. Rows are newest `published_at` first. A `source_url` that is not `http` or `https` is omitted. An unknown slug is `400` `{ "error": "invalid_province", "param": "province" }`. A known slug with no rows is `200` and `"notices": []`.
 
-The table is `province_notices` in `pipeline/migrations/0006_province_notices.sql`. This API does not create the table.
+The table is `province_notices` in `pipeline/migrations/0007_province_notices.sql`. This API does not create the table.
 
 ## `GET /api/meta`
 
