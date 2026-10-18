@@ -182,6 +182,22 @@ describe("public SEO files", () => {
     expect(validateGraph(graph, true)).toEqual([]);
   });
 
+  it("links the Sơn La DOI and cites the consolidated Penal Code", async () => {
+    const season = await text("/bai-viet/mua-chay-rung");
+    const seasonHtml = await season.text();
+    expect(seasonHtml).toContain('href="https://doi.org/10.25073/2588-1094/vnuees.4088"');
+    expect(seasonHtml).toContain("Nguyễn Ngọc Thạch");
+    expect(seasonHtml).toContain("Đặng Ngô Bảo Toàn");
+    expect(seasonHtml).toContain("Phạm Xuân Cảnh");
+    const sources = await text("/bai-viet/nguon-du-lieu-va-gioi-han");
+    expect(await sources.text()).toContain('href="https://doi.org/10.25073/2588-1094/vnuees.4088"');
+    const law = await text("/bai-viet/khi-o-gan-chay-rung");
+    const lawHtml = await law.text();
+    expect(lawHtml).toContain("văn bản hợp nhất 135/VBHN-VPQH");
+    expect(lawHtml).not.toContain("sửa đổi năm 2017");
+    expect(lawHtml).not.toContain("as amended in 2017");
+  });
+
   it("omits the FAQ block when the article front matter has none", async () => {
     const response = await handleSite(new Request(`${CANONICAL_ORIGIN}/bai-viet/vi-du`), assets, [
       { ...sample, bodyVi: "Thân **đậm** [nguon].", bodyEn: "Body **bold** [source]." },

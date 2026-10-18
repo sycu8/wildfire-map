@@ -23,7 +23,7 @@ Cách đọc các nút 24 giờ, 7 ngày, 30 ngày, 1 năm, độ chắc và đ�
 
 Trang https://vndms.gov.vn/ mở ngày 18/10/2026 với tên Hệ thống giám sát thiên tai Việt Nam. Nội dung nhìn thấy là các nhóm về sạt lở bờ biển, khu neo đậu, lúa và rau màu, điểm sạt lở, và công trình thuỷ lợi. Trang đó không hiện một sản phẩm điểm cháy rừng. Bài này không lấy số đám cháy từ VNDMS, vì không có số đó trên trang đã mở. [vndms]
 
-Bài báo Sơn La trên Tạp chí Khoa học ĐHQGHN, ngày 25/9/2017, DOI 10.25073/2588-1094/vnuees.4088, lập bản đồ nguy cơ cho tỉnh Sơn La. Tác giả ghi trên file PDF là Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn và Phạm Xuân Cảnh. Bản đồ phục vụ quy hoạch phòng cháy của tỉnh, không phải một lớp điểm nhiệt toàn quốc. Bài này không chép tỉ lệ bản đồ, số tham số, hệ số xác định, hay số vụ và diện tích mà phần mở đầu dẫn từ bộ. [son-la-2017]
+Bài báo Sơn La trên Tạp chí Khoa học ĐHQGHN, ngày 25/9/2017, https://doi.org/10.25073/2588-1094/vnuees.4088, lập bản đồ nguy cơ cho tỉnh Sơn La. Tác giả ghi trên file PDF là Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn và Phạm Xuân Cảnh. Bản đồ phục vụ quy hoạch phòng cháy của tỉnh, không phải một lớp điểm nhiệt toàn quốc. Bài này không chép tỉ lệ bản đồ, số tham số, hệ số xác định, hay số vụ và diện tích mà phần mở đầu dẫn từ bộ. [son-la-2017]
 
 Khi bản đồ ghi chỉ số thời tiết cháy của Canada, đó là chỉ số mô hình tính từ thời tiết. Chỉ số mô hình không phải cấp dự báo cháy rừng I đến V. Bài về các cấp đó nằm ở /bai-viet/cap-du-bao-chay-rung. [firetrace]
 
@@ -46,7 +46,7 @@ How to read the 24 hour, 7 day, 30 day, and 1 year buttons, and the certainty an
 
 The page https://vndms.gov.vn/ opened on 18 October 2026 under the name Vietnam Disaster Monitoring System. What it showed were groups for coastal landslides, boat anchorages, rice and vegetables, landslide points, and irrigation works. That page did not show a forest-fire detection product. This article takes no fire counts from VNDMS, because the opened page had none. [vndms]
 
-The Sơn La paper in the VNU Journal of Science, 25 September 2017, DOI 10.25073/2588-1094/vnuees.4088, builds a risk map for Sơn La province. The PDF names the authors Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, and Phạm Xuân Cảnh. The map is for that province's prevention planning, not a national hotspot layer. This article does not copy the map scale, the parameter count, the coefficient of determination, or the fire counts and area the introduction quotes from the ministry. [son-la-2017]
+The Sơn La paper in the VNU Journal of Science, 25 September 2017, https://doi.org/10.25073/2588-1094/vnuees.4088, builds a risk map for Sơn La province. The PDF names the authors Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, and Phạm Xuân Cảnh. The map is for that province's prevention planning, not a national hotspot layer. This article does not copy the map scale, the parameter count, the coefficient of determination, or the fire counts and area the introduction quotes from the ministry. [son-la-2017]
 
 When the map names the Canadian fire-weather index, that figure is a model index computed from weather. The model index is not forest-fire forecast level I to V. The article on those levels is at /bai-viet/cap-du-bao-chay-rung. [firetrace]
 
