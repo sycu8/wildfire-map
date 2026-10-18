@@ -280,22 +280,17 @@ SQL
    )
    ```
 
-   Do not change `.github/workflows/backfill.yml`. The workflow writes `out/r2` on the Actions runner and does not upload it, and that disk is gone when the job ends. Rebuild the tree locally only after the re-check above has printed `"updates":0`. That fresh export is the gate. `npm run backfill:remote` with no `--remote` and no `--include-noaa` is the regenerate: it builds `out/r2` from the same FIRMS load the workflow uses, then exits before any D1 execute. It takes no sqlite path. `NODE_OPTIONS=--max-old-space-size=6144` is the same margin the workflow uses. Put the key in the environment with `export` before the block. Do not echo it, and do not print `$FIRMS_MAP_KEY`.
+   Do not change `.github/workflows/backfill.yml`. The workflow writes `out/r2` on the Actions runner and does not upload it, and that disk is gone when the job ends. Rebuild the tree locally only after the re-check above has printed `"updates":0`. That fresh export is the gate. `npm run backfill:remote` with no `--remote` and no `--include-noaa` is the regenerate: it builds `out/r2` from the same FIRMS load the workflow uses, then exits before any D1 execute. It takes no sqlite path. `NODE_OPTIONS=--max-old-space-size=6144` is the same margin the workflow uses.
 
    ```bash
-   (
-     set -euo pipefail
-     cd pipeline
-     export FIRMS_MAP_KEY=...
-   )
+   read -rsp "FIRMS_MAP_KEY: " FIRMS_MAP_KEY && echo && export FIRMS_MAP_KEY
    ```
 
-   Replace `...` with the key. The regenerate block then requires `FIRMS_MAP_KEY` and does not print it. It deletes `out/r2`, `data/firms`, and `data/firms-area` first, then writes the log to `out/regen.log`. It stops before any `wrangler r2 object put` when that log contains `firms_area_catchup_skipped`, `firms_area_failed`, `archive_download_failed`, a `firms_area_not_csv` line with no `fallback` field, or any other `"event"` ending in `_failed` or `_skipped`. A partial tree is not published. A complete local run also logs `country_csv_skipped` (a year the country CSV does not serve) and `backfill_remote_skipped` (this command does not pass `--remote`). Those two lines are copied aside and removed before the catch-all, and the full log stays at `out/regen.full.log`. Do not create a bucket. Keys keep the layout already in `vn-wildfire-assets` (`fires/geojson/years/{year}.geojson`, `fires/tiles/{year}/{z}/{x}/{y}.json`, `fires/manifest.json`). Wrangler 4 writes R2 locally and exits 0 unless the put passes `--remote`. Upload every object except the manifest first, then upload `fires/manifest.json`. A pull request does not run this upload.
+   Run it in the same terminal, not inside ( ). It does not echo the key or write it to shell history. The regenerate block then requires `FIRMS_MAP_KEY` and does not print it. It deletes `out/r2`, `data/firms`, and `data/firms-area` first, then writes the log to `out/regen.log`. It stops before any `wrangler r2 object put` when that log contains `firms_area_catchup_skipped`, `firms_area_failed`, `archive_download_failed`, a `firms_area_not_csv` line with no `fallback` field, or any other `"event"` ending in `_failed` or `_skipped`. A partial tree is not published. A complete local run also logs `country_csv_skipped` (a year the country CSV does not serve) and `backfill_remote_skipped` (this command does not pass `--remote`). Those two lines are copied aside and removed before the catch-all, and the full log stays at `out/regen.full.log`. Do not create a bucket. Keys keep the layout already in `vn-wildfire-assets` (`fires/geojson/years/{year}.geojson`, `fires/tiles/{year}/{z}/{x}/{y}.json`, `fires/manifest.json`). Wrangler 4 writes R2 locally and exits 0 unless the put passes `--remote`. Upload every object except the manifest first, then upload `fires/manifest.json`. A pull request does not run this upload.
 
    ```bash
    (
      set -euo pipefail
-     set -o pipefail
      cd pipeline
      : "${FIRMS_MAP_KEY:?set FIRMS_MAP_KEY first}"
      rm -rf out/r2 data/firms data/firms-area

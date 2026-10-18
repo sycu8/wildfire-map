@@ -48,7 +48,12 @@ describe("docs/deploy.md bash blocks", () => {
     const catchAll = text.indexOf(`grep -Eq '"event":"[a-z_]*_(failed|skipped)"' out/regen.log && { echo "regenerate stopped: failure event in out/regen.log" >&2; exit 1; }`);
     const put = text.indexOf("wrangler r2 object put");
     expect(guard).toBeGreaterThanOrEqual(0);
-    expect(text).toContain("set -o pipefail");
+    expect(text).toContain("set -euo pipefail");
+    expect(text).not.toMatch(/^\s*set -o pipefail\s*$/m);
+    const exclude = `grep -v -e '"event":"country_csv_skipped"' -e '"event":"backfill_remote_skipped"' out/regen.full.log > out/regen.log`;
+    expect(text).toContain(exclude);
+    expect(text.indexOf(exclude)).toBeGreaterThan(notCsv);
+    expect(text.indexOf(exclude)).toBeLessThan(catchAll);
     expect(text).toContain("2>&1 | tee out/regen.log");
     expect(skipped).toBeGreaterThan(guard);
     expect(failed).toBeGreaterThan(guard);
@@ -68,7 +73,17 @@ describe("docs/deploy.md bash blocks", () => {
     expect(deploy).toContain(
       "SELECT job, status, finished_at FROM pipeline_runs WHERE job IN ('firms', 'fwi') AND id IN (SELECT MAX(id) FROM pipeline_runs WHERE job IN ('firms', 'fwi') GROUP BY job);",
     );
-    expect(deploy).toContain("export FIRMS_MAP_KEY=...");
+    const keyLine = 'read -rsp "FIRMS_MAP_KEY: " FIRMS_MAP_KEY && echo && export FIRMS_MAP_KEY';
+    expect(deploy).toContain(keyLine);
+    const keyAt = deploy.indexOf(keyLine);
+    const opener = deploy.lastIndexOf("```", keyAt - 1);
+    const closer = deploy.indexOf("```", keyAt);
+    const keyBody = deploy.slice(deploy.indexOf("\n", opener) + 1, closer);
+    expect(keyBody.trim()).toBe(keyLine);
+    expect(keyBody).not.toContain("(");
+    expect(deploy).toContain(
+      "Run it in the same terminal, not inside ( ). It does not echo the key or write it to shell history.",
+    );
     expect(deploy).not.toContain("echo \"$FIRMS_MAP_KEY\"");
   });
 });
