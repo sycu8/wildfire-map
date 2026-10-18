@@ -35,6 +35,13 @@ class MemoryRead implements FireRead {
     return this.matched(args).slice(0, args.limit);
   }
 
+  async queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]> {
+    return this.points
+      .filter((point) => point.province_code === args.province)
+      .filter((point) => point.acq_datetime_utc >= args.start && point.acq_datetime_utc < args.end)
+      .slice(0, args.limit);
+  }
+
   async countFires(args: {
     start: string;
     end: string;

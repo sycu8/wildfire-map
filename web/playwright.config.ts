@@ -7,6 +7,7 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:4173",
     ...devices["Desktop Chrome"],
+    serviceWorkers: "block",
     viewport: { width: 1280, height: 800 },
     launchOptions: {
       args: ["--use-gl=angle", "--use-angle=swiftshader"],

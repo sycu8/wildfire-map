@@ -504,6 +504,104 @@ input[type="range"] {
   box-shadow: 0 0 0 9999px rgba(28, 25, 23, 0.35);
 }
 
+.call-row {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  margin: 0 0 10px;
+}
+
+.call-card {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex: 1;
+  min-height: 44px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: #9a3412;
+  color: #fff;
+  text-decoration: none;
+}
+
+.call-number {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.04em;
+  color: #fff;
+}
+
+.call-copy { display: flex; flex-direction: column; line-height: 1.25; }
+.call-card strong { color: #fff; }
+.call-copy span { font-size: 13px; }
+
+.checklist-link { margin: 0 0 10px; }
+.checklist-link a, .text-link { color: var(--accent); font-weight: 600; }
+
+.wordmark { margin: 0; font-size: 18px; font-weight: 600; letter-spacing: -0.03em; }
+.brand { text-decoration: none; color: inherit; }
+
+.province-shell { max-width: 1100px; margin: 0 auto; }
+.province-shell .topbar { border-radius: 0; }
+
+.disclaimer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px;
+  padding: 10px 12px;
+  background: #fff6eb;
+  border: 1px solid #e7cbb8;
+  border-radius: 12px;
+  line-height: 1.4;
+}
+
+.province-shell h1 { margin: 0 12px 8px; font-size: 28px; }
+.province-shell .note { margin: 0 12px 8px; color: var(--muted); }
+.province-shell .call-row,
+.province-shell .stat-grid,
+.province-shell .province-layout,
+.province-shell .checklist-link { margin-left: 12px; margin-right: 12px; }
+
+.stat-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  margin-bottom: 12px;
+}
+
+.stat-grid h2 { grid-column: 1 / -1; display: flex; align-items: center; gap: 6px; }
+
+.stat-card {
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 10px 12px;
+}
+
+.stat-card p { margin: 0; color: var(--muted); }
+.stat-card strong { display: block; font-size: 28px; }
+.stat-card span { color: var(--muted); font-size: 13px; }
+
+.province-layout {
+  display: grid;
+  grid-template-columns: 1.4fr 0.8fr;
+  gap: 12px;
+  margin-bottom: 24px;
+}
+
+#province-map {
+  min-height: 420px;
+  height: 420px;
+  border-radius: 16px;
+  overflow: hidden;
+  background: #d9d3c7;
+}
+
+.province-shell ul { margin: 0; padding-left: 18px; }
+.province-shell li { margin: 0 0 8px; }
+.province-shell li p { margin: 4px 0; }
+
 .sources summary {
   min-height: 44px;
   display: flex;
@@ -562,6 +660,9 @@ body.seo-page .disclaimer {
 }
 
 @media (max-width: 760px) {
+  .province-layout { grid-template-columns: 1fr; }
+  #province-map { min-height: 240px; height: 240px; }
+  .province-shell h1 { font-size: 22px; }
   .demo-long { display: none; }
   .demo-short { display: inline; }
   .demo-banner { padding: 4px 8px; font-size: 12px; }

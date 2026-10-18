@@ -1,6 +1,8 @@
 import { ApiError, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
+import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
+import { pageSlug } from "./slug.ts";
 import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
 import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
@@ -36,6 +38,7 @@ const INFO = {
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
   layers: { body: "infoLayers", label: "infoLayersLabel" },
   compare: { body: "infoCompare", label: "infoCompareLabel" },
+  call114: { body: "infoCall114", label: "infoCall114Label" },
 } as const;
 
 type InfoId = keyof typeof INFO;
@@ -205,6 +208,8 @@ export function start(root: HTMLElement): void {
         <aside class="panel" data-testid="sheet">
           <button type="button" class="sheet-toggle" data-testid="sheet-toggle"></button>
           <div class="panel-body">
+            ${callCardHtml()}
+            <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi.html" data-i18n="checklistLink"></a></p>
             <div class="summary">
               <p class="fresh">
                 <span data-i18n="updated"></span>
@@ -227,6 +232,7 @@ export function start(root: HTMLElement): void {
               </div>
               <p data-testid="detail-metrics"></p>
               <div data-testid="fire-panel" hidden></div>
+              <p><a class="text-link" data-testid="province-page" hidden></a></p>
               <ul data-testid="detail-fires"></ul>
             </section>
             <div class="slider" data-tour="timeline">
@@ -297,6 +303,7 @@ export function start(root: HTMLElement): void {
     detail: must<HTMLElement>("[data-testid='detail']"),
     detailTitle: must<HTMLElement>("#detail-title"),
     detailMetrics: must<HTMLElement>("[data-testid='detail-metrics']"),
+    detailPage: must<HTMLAnchorElement>("[data-testid='province-page']"),
     detailFires: must<HTMLElement>("[data-testid='detail-fires']"),
     list: must<HTMLElement>("[data-testid='province-list']"),
     islands: must<HTMLElement>("[data-testid='island-buttons']"),
@@ -723,11 +730,16 @@ export function start(root: HTMLElement): void {
     if (!province) {
       ui.detailTitle.textContent = "";
       ui.detailMetrics.textContent = "";
+      ui.detailPage.hidden = true;
+      ui.detailPage.removeAttribute("href");
       ui.detailFires.replaceChildren();
       return;
     }
     const value = metrics(province.code, fires);
     ui.detailTitle.textContent = lang === "vi" ? province.nameVi : province.nameEn;
+    ui.detailPage.hidden = false;
+    ui.detailPage.href = `/tinh/${pageSlug(province)}`;
+    ui.detailPage.textContent = text("provincePage");
     const heat = heatText(value.frp);
     ui.detailMetrics.textContent = heat
       ? `${value.count} ${pointsLabel(value.count)} · ${heat}`

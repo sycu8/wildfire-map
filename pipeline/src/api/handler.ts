@@ -4,6 +4,8 @@ import { PROVINCE_SCOPE_YEARS } from "../config.ts";
 import { openMeteoEnabled } from "../flags.ts";
 import type { FireRead, ProvinceCount } from "../store/read.ts";
 import { dataSources } from "./meta.ts";
+import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
+import { unitBySlug } from "../province/units.ts";
 import { parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
 
 export const FIRE_COLUMNS = [
@@ -16,7 +18,7 @@ export const FIRE_COLUMNS = [
   "province_code",
 ] as const;
 
-export interface ApiDeps {
+export interface ApiDeps extends ProvincePageDeps {
   api: FireRead;
   now?: Date;
   openMeteo?: string;
@@ -28,7 +30,23 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/provinces") return provincesResponse(deps);
   if (url.pathname === "/api/stats") return statsResponse(url, deps);
   if (url.pathname === "/api/meta") return metaResponse(deps);
+  if (url.pathname === "/api/notices") return noticesResponse(url, deps);
+  const provincePage = /^\/api\/tinh\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
+  if (provincePage) return provincePageResponse(provincePage[1], deps);
   return json({ error: "not_found" }, 404);
+}
+
+async function provincePageResponse(slug: string, deps: ApiDeps): Promise<Response> {
+  const page = await loadProvincePage(slug, deps);
+  if (!page) return json({ error: "not_found" }, 404);
+  return json(page);
+}
+
+async function noticesResponse(url: URL, deps: ApiDeps): Promise<Response> {
+  const slug = url.searchParams.get("province") ?? "";
+  if (!unitBySlug(slug)) return json({ error: "invalid_province", param: "province" }, 400);
+  const notices = deps.notices ? await deps.notices.forSlug(slug) : [];
+  return json({ province_slug: slug, notices });
 }
 
 async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {

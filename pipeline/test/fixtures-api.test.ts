@@ -41,6 +41,10 @@ class FixtureRead implements FireRead {
       .slice(0, args.limit);
   }
 
+  async queryProvinceFires() {
+    return [];
+  }
+
   async countFires() {
     return 17764;
   }

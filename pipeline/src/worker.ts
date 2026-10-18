@@ -4,6 +4,8 @@ import { firmsIncludeNoaa, openMeteoEnabled } from "./flags.ts";
 import { runFirmsIncremental } from "./jobs/firms.ts";
 import { runFwiForecast } from "./jobs/fwi.ts";
 import { log } from "./log.ts";
+import { D1NoticeRead } from "./province/notices.ts";
+import { loadProvincePage } from "./province/page.ts";
 import { D1FireStore } from "./store/d1.ts";
 import { D1FireRead, EMPTY_FRESHNESS, type FireRead } from "./store/read.ts";
 import { R2ObjectStore } from "./store/r2.ts";
@@ -14,6 +16,9 @@ type EnvWithSecret = Env & { FIRMS_MAP_KEY?: string };
 
 const emptyRead: FireRead = {
   async queryFires() {
+    return [];
+  },
+  async queryProvinceFires() {
     return [];
   },
   async countFires() {
@@ -93,10 +98,14 @@ function fireRead(db: D1Database | undefined): FireRead {
   return emptyRead;
 }
 
+export { loadProvincePage };
+
 export default {
   async fetch(request: Request, env?: Env): Promise<Response> {
+    const db = env?.DB;
     return handleRequest(request, {
-      api: fireRead(env?.DB),
+      api: fireRead(db),
+      notices: db && typeof db.prepare === "function" ? new D1NoticeRead(db) : null,
       openMeteo: env?.OPEN_METEO_ENABLED,
       cache: defaultCache(),
       assets: env?.WEB,

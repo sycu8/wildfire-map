@@ -1,0 +1,18 @@
+{
+  "name": "FireTrace",
+  "short_name": "FireTrace",
+  "lang": "vi",
+  "start_url": "/lam-gi.html",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f0e8",
+  "theme_color": "#f3f0e8",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}

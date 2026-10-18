@@ -27,6 +27,8 @@ Each invocation writes one `pipeline_runs` row (`0004_pipeline_runs.sql`) when t
 
 ## Provinces and tiles
 
-`/api/provinces` parses `pipeline/boundaries/vietnam_provinces_34.geojson` and adds `in_scope` from D1. The geometry, names, and ODbL block are the pipeline file. A province is `in_scope` when it has at least one detection in the last 5 years.
+`/api/provinces` parses `pipeline/boundaries/vietnam_provinces_34.geojson` and adds `in_scope` from D1. The geometry, names, and ODbL block are the pipeline file. A province is `in_scope` when it has at least one detection in the last 5 years. Each feature also gets a `slug` for `/tinh/{slug}`.
+
+`loadProvincePage` in `pipeline/src/province/page.ts` is the province page payload. `GET /api/tinh/{slug}` returns it, and a server render can call the function. The SPA still draws the page. `GET /api/notices` reads `province_notices` when that table exists.
 
 `/tiles/sentinel/{z}/{x}/{y}` and `/tiles/terrain/{z}/{x}/{y}` (extension optional) read `tiles/sentinel/` and `tiles/terrain/` in the R2 bucket. Hits are cached for a year and marked immutable. A missing key is an empty 404 cached for 60 seconds. The Worker does not build those tiles.
