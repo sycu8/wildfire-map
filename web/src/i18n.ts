@@ -117,7 +117,7 @@ export const copy = locales(
     infoArea: "Diện tích cháy chỉ hiện khi có số đã kiểm. Vệt pixel của vệ tinh không phải diện tích cháy.",
     infoSusceptibilityLabel: "Giải thích mức dễ cháy theo loại rừng",
     infoSusceptibility:
-      "Thang của Pham Xuan Canh và cộng sự (2017), Bảng 2, chỉ cho Sơn La. 1 là thấp nhất: rừng lá rộng thường xanh giàu (IIIa). 3 là nương rẫy. 5 là cao nhất: tre, nứa, Loi, rừng phục hồi (NR), rừng trồng thông hoặc keo (RT). Điểm trên đất trồng ở Sơn La hiện mức 3 và nhãn đốt nương rẫy. Loại rừng khác chưa khớp thì hiện không có dữ liệu. Bài báo không được chép bản đồ.",
+      "Thang của Pham Xuan Canh (2017), Bảng 2, chỉ cho Sơn La. 1 là thấp nhất: rừng lá rộng thường xanh giàu (IIIa). 3 là nương rẫy. 5 là cao nhất: tre, nứa, Loi, rừng phục hồi (NR), rừng trồng thông hoặc keo (RT). Điểm trên đất trồng ở Sơn La hiện mức 3 và nhãn đốt nương rẫy. Loại rừng khác chưa khớp thì hiện không có dữ liệu. Bài báo không được chép bản đồ.",
     infoImageryLabel: "Giải thích ảnh trước và sau",
     infoImagery: "Ảnh là Sentinel-2 nếu đã lưu. Không có thì dùng ảnh NASA GIBS. Ngày ghi dưới ảnh.",
     noData: "không có dữ liệu",
@@ -134,7 +134,7 @@ export const copy = locales(
     fireSusceptibility: "Mức dễ cháy theo loại rừng",
     fireHistory: "Ghi nhận lịch sử",
     fireHistoryBody:
-      "Không phải điểm trên bản đồ. Pham Xuan Canh và cộng sự (2017) ghi Sơn La có 327 vụ cháy và 1.005,9 ha từ 2001 đến 2015. Bảng 5, số vụ 2011–2015: Bắc Yên 24, Thuận Châu 16, Sốp Cộp 15, Mường La 15.",
+      "Không phải điểm trên bản đồ. Pham Xuan Canh (2017) ghi Sơn La có 327 vụ cháy và 1.005,9 ha từ 2001 đến 2015. Bảng 5, số vụ 2011–2015: Bắc Yên 24, Thuận Châu 16, Sốp Cộp 15, Mường La 15.",
     fireBefore: "Ảnh trước",
     fireAfter: "Ảnh sau",
     fireNews: "Tin và báo cáo",
@@ -294,7 +294,7 @@ export const copy = locales(
     infoArea: "Burned area appears only when a checked number exists. A satellite pixel is not a burned area.",
     infoSusceptibilityLabel: "Explain forest-type susceptibility",
     infoSusceptibility:
-      "Scale from Pham Xuan Canh et al. (2017), Table 2, for Sơn La only. 1 is lowest: rich evergreen broadleaf (IIIa). 3 is a swidden field (nương rẫy). 5 is highest: bamboo, nứa, Loi, regenerating forest (NR), and pine or acacia plantation (RT). Heat on cropland in Sơn La shows 3 and is labelled agricultural burning. Any other forest type with no match shows no data. The paper's maps are not copied.",
+      "Scale from Pham Xuan Canh (2017), Table 2, for Sơn La only. 1 is lowest: rich evergreen broadleaf (IIIa). 3 is a swidden field (nương rẫy). 5 is highest: bamboo, nứa, Loi, regenerating forest (NR), and pine or acacia plantation (RT). Heat on cropland in Sơn La shows 3 and is labelled agricultural burning. Any other forest type with no match shows no data. The paper's maps are not copied.",
     infoImageryLabel: "Explain the before and after pictures",
     infoImagery: "The picture is Sentinel-2 when one is stored. Otherwise it is a NASA GIBS picture. The date is under the picture.",
     noData: "no data",
@@ -311,7 +311,7 @@ export const copy = locales(
     fireSusceptibility: "Forest-type susceptibility",
     fireHistory: "Historical record",
     fireHistoryBody:
-      "Not map points. Pham Xuan Canh et al. (2017) record 327 fires and 1,005.9 ha in Sơn La from 2001 to 2015. Table 5 counts for 2011–2015: Bắc Yên 24, Thuận Châu 16, Sốp Cộp 15, Mường La 15.",
+      "Not map points. Pham Xuan Canh (2017) record 327 fires and 1,005.9 ha in Sơn La from 2001 to 2015. Table 5 counts for 2011–2015: Bắc Yên 24, Thuận Châu 16, Sốp Cộp 15, Mường La 15.",
     fireBefore: "Before",
     fireAfter: "After",
     fireNews: "News and reports",
