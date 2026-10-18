@@ -1,5 +1,5 @@
 import type { Article } from "./articles.ts";
-import { DISCLAIMER, OG_IMAGE_URL, SITE_NAME, canonicalUrl, escapeHtml } from "./copy.ts";
+import { DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml, ogCardForPath, ogImageUrl } from "./copy.ts";
 import { aboutFaqs, aboutGraph, articleGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
 import { provincesByName, type ProvincePage } from "./provinces.ts";
 
@@ -20,8 +20,12 @@ export interface DocumentModel {
   tags: SpaTags;
 }
 
-const ICON =
-  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23f3f0e8' width='32' height='32' rx='6'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23c2410c'/%3E%3C/svg%3E";
+const BRAND_HEAD = `<meta name="theme-color" content="#f3f0e8" media="(prefers-color-scheme: light)" />
+<meta name="theme-color" content="#1c1917" media="(prefers-color-scheme: dark)" />
+<link rel="icon" href="/favicon.ico" sizes="any" />
+<link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+<link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+<link rel="manifest" href="/site.webmanifest" />`;
 
 const CSS = `<style>
 body.seo-page { margin: 0; background: #f3f0e8; color: #1c1917; font: 18px/1.55 "Be Vietnam Pro", "Segoe UI", sans-serif; }
@@ -29,12 +33,20 @@ body.seo-page, body.seo-page #app { height: auto; min-height: 100%; }
 body.seo-page a { color: #9a3412; }
 body.seo-page .seo { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
 body.seo-page .seo header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+body.seo-page .seo header a.brand { display: inline-flex; align-items: center; gap: 0.5rem; }
+body.seo-page .logo { width: 32px; height: 32px; display: block; }
 body.seo-page .seo nav { display: flex; gap: 1rem; }
 body.seo-page .seo h1 { font-size: 2rem; line-height: 1.2; margin: 1rem 0 0.5rem; }
 body.seo-page .disclaimer { background: #fff7ed; border-left: 4px solid #c2410c; padding: 0.75rem 1rem; }
 body.seo-page .seo-provinces { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.35rem 1rem; padding: 0; list-style: none; }
 body.seo-page .crumbs { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; color: #57534e; }
 body.seo-page .crumbs li:not(:last-child)::after { content: "/"; margin-left: 0.35rem; }
+@media (prefers-color-scheme: dark) {
+  body.seo-page { background: #1c1917; color: #f6f3ec; }
+  body.seo-page a { color: #fe9929; }
+  body.seo-page .disclaimer { background: #3a2c24; border-left-color: #d95f0e; }
+  body.seo-page .crumbs { color: #d2c6b8; }
+}
 </style>`;
 
 export function extractSpaTags(html: string): SpaTags {
@@ -77,7 +89,8 @@ function crumbs(items: readonly { name: string; path: string }[]): string {
 }
 
 function shell(main: string): string {
-  return `<header><a href="/">${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/about">Giới thiệu / About</a></nav></header>${main}`;
+  const mark = `<picture><source srcset="/brand/mark-dark.svg" media="(prefers-color-scheme: dark)" /><img class="logo" src="/brand/mark.svg" alt="" width="32" height="32" /></picture>`;
+  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/about">Giới thiệu / About</a></nav></header>${main}`;
 }
 
 export function homeBody(): string {
@@ -257,18 +270,19 @@ export function renderDocument(doc: DocumentModel): string {
 <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
 <meta property="og:url" content="${escapeHtml(canonical)}" />`;
   const robots = doc.status === 404 ? `<meta name="robots" content="noindex" />` : "";
+  const card = doc.path == null ? null : ogImageUrl(ogCardForPath(doc.path));
   const image =
-    doc.path == null
+    card == null
       ? ""
-      : `<meta property="og:image" content="${escapeHtml(OG_IMAGE_URL)}" />
+      : `<meta property="og:image" content="${escapeHtml(card)}" />
 <meta property="og:image:alt" content="${escapeHtml(DISCLAIMER)}" />
-<meta name="twitter:image" content="${escapeHtml(OG_IMAGE_URL)}" />`;
+<meta name="twitter:image" content="${escapeHtml(card)}" />`;
   return `<!doctype html>
 <html lang="vi">
 <head>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
-<meta name="theme-color" content="#f3f0e8" />
+${BRAND_HEAD}
 <title>${escapeHtml(doc.title)}</title>
 <meta name="description" content="${escapeHtml(doc.description)}" />
 ${robots}
@@ -282,7 +296,6 @@ ${canonicalTags}
 <meta name="twitter:title" content="${escapeHtml(doc.title)}" />
 <meta name="twitter:description" content="${escapeHtml(doc.description)}" />
 ${image}
-<link rel="icon" href="${ICON}" />
 ${doc.tags.styles}
 ${jsonLd(doc.graph)}
 ${CSS}
