@@ -1006,6 +1006,18 @@ describe("guarded migrations", () => {
     expect(section).toContain("npx wrangler d1 migrations apply vn_wildfire --remote");
     expect(section).not.toContain("--file=migrations/0009_filter_reason.sql");
     expect(section).not.toContain("--file=migrations/0010_public_daily_stats.sql");
+    expect(section).toContain("for state in queued in_progress waiting pending");
+    expect(section).toContain("npx wrangler d1 export vn_wildfire --remote --output out/export/after-backfill.sql");
+    expect(section).toContain("npx wrangler d1 export vn_wildfire --remote --output out/export/after-fill.sql");
+    expect(section).toContain('npx wrangler r2 object put "vn-wildfire-assets/${key}" --file="$file" --remote');
+    expect(section).toContain("find out/r2 -type f ! -name manifest.json");
+    expect(section).toContain("Skipping backfill: github.sha");
+    expect(section).toContain("Keeping those two from applying migrations at the same time is #28");
+    expect(readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8")).not.toContain("Main stops at 0005");
+    const setLines = section.split("\n");
+    const setAt = setLines.flatMap((line, index) => (line.trim() === "set -euo pipefail" ? [index] : []));
+    expect(setAt.length).toBeGreaterThan(0);
+    expect(setAt.every((index) => setLines[index - 1]?.trim() === "(")).toBe(true);
     const record9 = section.slice(section.indexOf("INSERT OR IGNORE INTO d1_migrations (name) SELECT '0009_filter_reason.sql'"), section.indexOf("INSERT OR IGNORE INTO d1_migrations (name) SELECT '0010_public_daily_stats.sql'"));
     const record10 = section.slice(section.indexOf("INSERT OR IGNORE INTO d1_migrations (name) SELECT '0010_public_daily_stats.sql'"));
     expect(record9).toContain("pragma_table_info('detections')");
@@ -1040,6 +1052,39 @@ describe("guarded migrations", () => {
     expect(
       (db.prepare("SELECT name FROM d1_migrations ORDER BY name").all() as { name: string }[]).map((row) => row.name),
     ).toEqual(["0009_filter_reason.sql", "0010_public_daily_stats.sql"]);
+  });
+
+  it("records 0001 through 0006 only when their objects exist", () => {
+    const deploy = readFileSync(fixturePath("../docs/deploy.md"), "utf8");
+    const names = [
+      "0001_init.sql",
+      "0002_landcover.sql",
+      "0003_province.sql",
+      "0004_pipeline_runs.sql",
+      "0005_heat_index.sql",
+      "0006_daily_stats_day.sql",
+    ];
+    const statements = names.map((name) => {
+      const marker = `INSERT OR IGNORE INTO d1_migrations (name) SELECT '${name}'`;
+      const start = deploy.indexOf(marker);
+      expect(start).toBeGreaterThanOrEqual(0);
+      return deploy.slice(start, deploy.indexOf(";", start) + 1);
+    });
+    const book = "CREATE TABLE IF NOT EXISTS d1_migrations (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT UNIQUE, applied_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP NOT NULL)";
+    const empty = new DatabaseSync(":memory:");
+    empty.exec(book);
+    for (const statement of statements) empty.exec(statement);
+    expect(empty.prepare("SELECT COUNT(*) AS n FROM d1_migrations").get()).toEqual({ n: 0 });
+
+    const ready = new DatabaseSync(":memory:");
+    for (const file of names.map((name) => `migrations/${name}`)) {
+      ready.exec(readFileSync(fixturePath(file), "utf8"));
+    }
+    ready.exec(book);
+    for (const statement of statements) ready.exec(statement);
+    expect(
+      (ready.prepare("SELECT name FROM d1_migrations ORDER BY name").all() as { name: string }[]).map((row) => row.name),
+    ).toEqual(names);
   });
 });
 

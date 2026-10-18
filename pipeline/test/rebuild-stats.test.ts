@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { buildEvent, dailyStats } from "../src/cluster/stats.ts";
 import { eventSwapSql } from "../src/export/sql.ts";
-import { displacedDailyStatsSql, rebuildBatches, rebuildDailyStatsSql } from "../src/export/vietnam-stats.ts";
+import { displacedDailyStatsSql, rebuildBatches, rebuildDailyStatsSql, swapDailyStatsSql } from "../src/export/vietnam-stats.ts";
 import { detection, fixturePath } from "./helpers.ts";
 
 function openDb(): DatabaseSync {
@@ -251,5 +251,40 @@ describe("Vietnam daily-stats rebuild", () => {
       .prepare("SELECT public_detection_count AS public_n FROM event_daily_stats WHERE event_id = 'backfill'")
       .get() as { public_n: number | null };
     expect(again.public_n).toBe(1);
+  });
+
+  it("stores 0, not NULL, when a day has no public detection", () => {
+    const db = openDb();
+    event(db, "e", "48", "2026-10-18T00:00:00.000Z");
+    insertDetection(db, "crop", "2026-10-16T03:00:00Z", 9, "48");
+    db.prepare("UPDATE detections SET filter_reason = 'cropland' WHERE id = 'crop'").run();
+    db.exec("INSERT INTO event_detections (event_id, detection_id) VALUES ('e','crop')");
+    db.exec(rebuildDailyStatsSql("2026-10-16", "2026-10-17"));
+    const rebuilt = db
+      .prepare(
+        "SELECT public_detection_count AS n, public_sum_frp AS sum, public_max_frp AS max FROM event_daily_stats WHERE event_id = 'e'",
+      )
+      .get() as { n: number | null; sum: number | null; max: number | null };
+    expect(rebuilt).toEqual({ n: 0, sum: 0, max: 0 });
+
+    db.exec(`CREATE TABLE fire_events_load (id TEXT PRIMARY KEY);
+      INSERT INTO fire_events_load (id) VALUES ('e');
+      CREATE TABLE event_detections_load (
+        event_id TEXT NOT NULL, detection_id TEXT NOT NULL, PRIMARY KEY (event_id, detection_id)
+      );
+      CREATE TABLE event_daily_stats_load (
+        event_id TEXT NOT NULL, day TEXT NOT NULL, detection_count INTEGER NOT NULL,
+        max_frp REAL, sum_frp REAL NOT NULL, est_area_ha REAL NOT NULL, PRIMARY KEY (event_id, day)
+      );
+      INSERT INTO event_detections_load (event_id, detection_id) VALUES ('e', 'crop');
+      INSERT INTO event_daily_stats_load (event_id, day, detection_count, max_frp, sum_frp, est_area_ha)
+      VALUES ('e', '2026-10-16', 1, 9, 9, 1);`);
+    db.exec(swapDailyStatsSql());
+    const swapped = db
+      .prepare(
+        "SELECT public_detection_count AS n, public_sum_frp AS sum, public_max_frp AS max FROM event_daily_stats WHERE event_id = 'e'",
+      )
+      .get() as { n: number | null; sum: number | null; max: number | null };
+    expect(swapped).toEqual({ n: 0, sum: 0, max: 0 });
   });
 });
