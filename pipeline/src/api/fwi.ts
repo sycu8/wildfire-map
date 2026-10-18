@@ -1,7 +1,7 @@
 import { FWI_FORECAST_DAYS } from "../config.ts";
 import { r2Keys } from "../export/keys.ts";
 import { FWI_LEVEL_LABELS } from "../fwi/classes.ts";
-import { FWI_DISCLAIMER, FWI_LEVEL_COLORS, FWI_LEVEL_NOTE, calibrationReport } from "../fwi/levels.ts";
+import { FWI_DISCLAIMER, FWI_LAYER_TITLE, FWI_LEVEL_COLORS, FWI_LEVEL_NOTE, calibrationReport } from "../fwi/levels.ts";
 import { addDays } from "../fwi/series.ts";
 import { localDate } from "../jobs/fwi.ts";
 import type { ObjectStore } from "../store/types.ts";
@@ -88,6 +88,7 @@ export async function buildFwiBody(
   const attribution = available.map((day) => loaded.get(day.day)?.attribution).find((line) => line) ?? null;
   return { status: 200, body: {
     schema: "vn-wildfire-fwi-api-v1",
+    title: FWI_LAYER_TITLE,
     issued,
     timezone: "Asia/Ho_Chi_Minh",
     resolution_deg: 0.25,

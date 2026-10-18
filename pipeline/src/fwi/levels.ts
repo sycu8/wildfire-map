@@ -43,9 +43,15 @@ export const EXTREME_CUT = 27;
 
 export const EXTREME_CUT_STATUS = "calibrated" as const;
 
+/** Layer title. Never replace this with the official Cấp I–V forecast name. */
+export const FWI_LAYER_TITLE = {
+  vi: "Chỉ số mô hình FWI",
+  en: "FWI model index",
+} as const;
+
 export const FWI_LEVEL_NOTE = {
-  vi: "Ba mức đầu theo thang Đông Nam Á: thấp tới 1, trung bình tới 6, cao tới 13. Mức rất cao tới 27 và cực cao trên 27. Mốc 27 được chỉnh trên điểm nhiệt vệ tinh 2023–2025 ở 10 ô. Đó vẫn là ước lượng, chưa phải cả nước.",
-  en: "The first three levels follow the Southeast Asia scale: low through 1, moderate through 6, high through 13. Very high goes through 27 and extreme is above 27. The 27 line was fit on satellite heat from 2023 to 2025 at 10 places. It is still an estimate, not a national fit.",
+  vi: "Đây không phải dự báo cháy rừng chính thức. Nhóm 1 tới 1, nhóm 2 tới 6, nhóm 3 tới 13, nhóm 4 tới 27, nhóm 5 là trên 27. Các nhóm không phải Cấp I đến Cấp V. Mốc 27 được chỉnh trên điểm nhiệt vệ tinh 2023–2025 ở 10 ô. Đó vẫn là ước lượng, chưa phải cả nước.",
+  en: "This is not the official forest-fire forecast. Band 1 goes through 1, band 2 through 6, band 3 through 13, band 4 through 27, and band 5 is above 27. These bands are not levels I to V. The 27 line was fit on satellite heat from 2023 to 2025 at 10 places. It is still an estimate, not a national fit.",
 } as const;
 
 export const FIRMS_FWI_SAMPLE = {

@@ -4,10 +4,17 @@ import { copy } from "./i18n.ts";
 import { FWI_LEVELS, FWI_LEVEL_COLOR, cellRing, forecastCreditKey, parseFwi } from "./forecast.ts";
 
 test("forecast copy warns that this is not an official warning", () => {
+  assert.equal(copy.vi.forecastTitle, "Chỉ số mô hình FWI");
+  assert.equal(copy.en.forecastTitle, "FWI model index");
   assert.match(copy.vi.forecastDisclaimer, /không phải cảnh báo chính thức/);
   assert.match(copy.en.forecastDisclaimer, /not an official warning/i);
-  assert.match(copy.vi.infoFwi, /Canada/);
+  assert.match(copy.vi.infoFwi, /không phải dự báo cháy rừng chính thức/);
+  assert.match(copy.vi.infoFwi, /Cấp I/);
+  assert.match(copy.en.infoFwi, /not Vietnam's official forest-fire forecast/);
   assert.match(copy.en.infoFwi, /still an estimate/);
+  assert.equal(copy.vi.fwiLow, "Nhóm 1");
+  assert.equal(copy.en.fwiExtreme, "Band 5");
+  assert.doesNotMatch(`${copy.vi.fwiLow} ${copy.vi.fwiExtreme}`, /Cấp/);
 });
 
 test("parse keeps a week of cells and ignores a bad class", () => {

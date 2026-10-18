@@ -203,17 +203,17 @@ Equations are Van Wagner & Pickett 1985 (Forestry Technical Report 33) and Van W
 
 Startup codes are FFMC 85, DMC 6, DC 15. Those are Canadian spring defaults, the wrong climate here. The first 90 days after a startup are flagged `spin_up`. There is no overwintering adjustment. A cell whose stored state is more than one local day behind is skipped rather than filled with forecast weather. Repeating the same issued date does not step the codes twice.
 
-Five display classes, upper bounds inclusive:
+Five display bands, upper bounds inclusive. The map calls the layer “Chỉ số mô hình FWI” / “FWI model index”. The band names are this map’s own scale. They are not Vietnam’s official forest-fire forecast levels (Cấp I–V).
 
-| Level | FWI | Vietnamese |
+| Code | FWI | Name |
 | --- | --- | --- |
-| low | ≤ 1 | Thấp |
-| moderate | ≤ 6 | Trung bình |
-| high | ≤ 13 | Cao |
-| very_high | ≤ 30 | Rất cao |
-| extreme | > 30 | Cực cao |
+| low | ≤ 1 | Nhóm 1 / Band 1 |
+| moderate | ≤ 6 | Nhóm 2 / Band 2 |
+| high | ≤ 13 | Nhóm 3 / Band 3 |
+| very_high | ≤ 27 | Nhóm 4 / Band 4 |
+| extreme | > 27 | Nhóm 5 / Band 5 |
 
-The cuts at 1, 6, and 13 match the four ASEAN / Met Malaysia classes. The split of Extreme at 30 is provisional. It is not an ASEAN threshold and it is not calibrated on Vietnam.
+The cuts at 1, 6, and 13 match the four ASEAN / Met Malaysia classes. Band 5 starts above 27. That cut was fit on a 10-cell VIIRS S-NPP sample joined to NASA POWER noon, 2023-04-02 through 2025-12-31. It is not an ASEAN threshold and it is not a national ECMWF fit.
 
 ### Grid
 

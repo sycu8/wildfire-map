@@ -202,7 +202,7 @@ The Worker reads `fwi/forecast/{issued}/{day}.json` and `fwi/grids/{day}.json` f
 }
 ```
 
-`days` has 7 entries unless `day` is set. `cell_cols` is `["lon", "lat", "fwi", "class"]`. `class` is one of `low`, `moderate`, `high`, `very_high`, `extreme`. `levels` carries the bilingual names, the inclusive upper bounds, and the legend colours. `calibration.extreme_cut` is 27 and `extreme_cut_status` is `calibrated` on a 10-cell VIIRS S-NPP sample joined to NASA POWER noon, 2023-04-02 through 2025-12-31. That cut is not a national ECMWF fit. `spin_up` is true when the grid is still on the Canadian startup codes. `disclaimer` is the "not an official warning" note in both languages.
+`title` is `{ "vi": "Chỉ số mô hình FWI", "en": "FWI model index" }`. Do not relabel this layer as Vietnam’s official forest-fire forecast (Cấp I–V). `days` has 7 entries unless `day` is set. `cell_cols` is `["lon", "lat", "fwi", "class"]`. `class` is one of `low`, `moderate`, `high`, `very_high`, `extreme`. `levels` carries the bilingual band names (Nhóm 1–5 / Band 1–5), the inclusive upper bounds, and the legend colours. Those names are this map’s own scale. `calibration.extreme_cut` is 27 and `extreme_cut_status` is `calibrated` on a 10-cell VIIRS S-NPP sample joined to NASA POWER noon, 2023-04-02 through 2025-12-31. That cut is not a national ECMWF fit. `spin_up` is true when the grid is still on the Canadian startup codes. `disclaimer` is the "not an official warning" note in both languages. `note` says the bands are not the official forecast.
 
 ## Tiles
 

@@ -81,10 +81,15 @@ describe("GET /api/fwi", () => {
     const body = (await response.json()) as {
       status: string;
       reason: string;
+      title: { vi: string; en: string };
+      levels: { label_vi: string; label_en: string }[];
       disclaimer: { vi: string; en: string };
       days: { day: string; available: boolean }[];
       calibration: { extreme_cut: number; extreme_cut_status: string };
     };
+    expect(body.title).toEqual({ vi: "Chỉ số mô hình FWI", en: "FWI model index" });
+    expect(body.levels[0]).toMatchObject({ label_vi: "Nhóm 1", label_en: "Band 1" });
+    expect(body.levels.some((level) => /cấp/i.test(level.label_vi))).toBe(false);
     expect(body.status).toBe("unavailable");
     expect(body.reason).toBe("weather_grids_missing");
     expect(body.disclaimer).toEqual(FWI_DISCLAIMER);
