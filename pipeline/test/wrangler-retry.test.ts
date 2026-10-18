@@ -36,7 +36,12 @@ describe("wrangler remote retry", () => {
         if (calls < 3) throw Object.assign(new Error("upload failed"), { stderr: UPLOAD_ERROR });
         return "ok";
       },
-      { retry: true, sleep: async (ms) => delays.push(ms) },
+      {
+        retry: true,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
     );
     expect(value).toBe("ok");
     expect(calls).toBe(3);
@@ -46,7 +51,12 @@ describe("wrangler remote retry", () => {
     await expect(
       withWranglerRetry(async () => {
         throw new Error("D1_ERROR: near SQLITE: syntax error");
-      }, { retry: true, sleep: async (ms) => sqlDelays.push(ms) }),
+      }, {
+        retry: true,
+        sleep: async (ms) => {
+          sqlDelays.push(ms);
+        },
+      }),
     ).rejects.toThrow(/syntax error/);
     expect(sqlDelays).toEqual([]);
 
@@ -69,7 +79,13 @@ describe("wrangler remote retry", () => {
           calls++;
           throw Object.assign(new Error("upload failed"), { stderr: UPLOAD_ERROR });
         },
-        { retry: true, attempts: WRANGLER_REMOTE_ATTEMPTS, sleep: async (ms) => delays.push(ms) },
+        {
+          retry: true,
+          attempts: WRANGLER_REMOTE_ATTEMPTS,
+          sleep: async (ms) => {
+            delays.push(ms);
+          },
+        },
       ),
     ).rejects.toThrow(/upload failed/);
     expect(calls).toBe(5);
