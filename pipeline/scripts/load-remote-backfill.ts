@@ -14,6 +14,7 @@ import {
   rowsFromWranglerJson,
   type SqlChunk,
 } from "../src/backfill/remote.ts";
+import { isRemoteD1Execute, withWranglerRetry } from "../src/backfill/wrangler-retry.ts";
 import { USER_AGENT } from "../src/config.ts";
 import { ARCHIVE_DATASETS } from "../src/firms/catalog.ts";
 import { downloadNoaaArchive } from "../src/firms/archive.ts";
@@ -159,10 +160,21 @@ log("info", "backfill_remote_done", {
 });
 
 async function wrangler(args: string[]): Promise<string> {
-  const { stdout, stderr } = await exec("npx", ["wrangler", ...args], {
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return `${stdout}\n${stderr}`;
+  return withWranglerRetry(
+    async () => {
+      const { stdout, stderr } = await exec("npx", ["wrangler", ...args], {
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      return `${stdout}\n${stderr}`;
+    },
+    {
+      retry: isRemoteD1Execute(args),
+      onRetry: ({ attempt, delayMs }) => {
+        const file = args.find((arg) => arg.startsWith("--file="));
+        log("warn", "wrangler_retry", { attempt, delay_ms: delayMs, file: file ?? "d1-execute" });
+      },
+    },
+  );
 }
 
 async function runSql(sql: string): Promise<void> {
