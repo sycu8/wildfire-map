@@ -10,6 +10,7 @@ web/playwright-report/
 web/public/terrain/
 web/.terrain/
 basemap/out/
+basemap/__pycache__/
 web/blob-report/
 .env
 .env.*
