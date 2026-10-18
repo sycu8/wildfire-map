@@ -15,6 +15,7 @@ on:
     branches:
       - main
       - fix/v1-web
+      - fix/fire-panel
 
 permissions:
   contents: read
