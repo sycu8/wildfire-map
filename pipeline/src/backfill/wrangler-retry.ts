@@ -24,8 +24,13 @@ export function wranglerFailureText(error: unknown): string {
 /** SQL that must fail immediately. D1 overload is also a D1_ERROR, and is handled first. */
 const SQL_FAILURE = /syntax error|no such table|no such column|SQLITE_CONSTRAINT|SQLITE_ERROR|UNIQUE constraint|NOT NULL constraint|CHECK constraint/i;
 
-/** D1 queued the request too long, or SQLite reported the database busy. */
-const D1_BUSY = /D1 DB is overloaded|Requests queued for too long|SQLITE_BUSY|database is locked|Network connection lost/i;
+/**
+ * Transient D1 failures from https://developers.cloudflare.com/d1/observability/debug-d1/
+ * Overload and lock, plus DB reset on a code update, an unresolved remote node,
+ * and a client that disconnected while the SQL file was uploading.
+ */
+const D1_BUSY =
+  /D1 DB is overloaded|Requests queued for too long|SQLITE_BUSY|database is locked|Network connection lost|D1 DB reset because its code was updated|Cannot resolve D1 DB due to transient issue on remote node|Can't read from request stream because client disconnected/i;
 
 /**
  * True for the D1 file-upload InternalError, gateway failures, and D1 busy/overload.

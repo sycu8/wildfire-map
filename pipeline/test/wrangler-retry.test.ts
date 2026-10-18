@@ -28,6 +28,9 @@ describe("wrangler remote retry", () => {
     expect(isTransientWranglerFailure("D1_ERROR: D1 DB is overloaded. Requests queued for too long.")).toBe(true);
     expect(isTransientWranglerFailure("D1_ERROR: SQLITE_BUSY: database is locked")).toBe(true);
     expect(isTransientWranglerFailure("D1_ERROR: Network connection lost.")).toBe(true);
+    expect(isTransientWranglerFailure("D1_ERROR: D1 DB reset because its code was updated.")).toBe(true);
+    expect(isTransientWranglerFailure("D1_ERROR: Cannot resolve D1 DB due to transient issue on remote node.")).toBe(true);
+    expect(isTransientWranglerFailure("D1_ERROR: Can't read from request stream because client disconnected.")).toBe(true);
     expect(isTransientWranglerFailure("Error: 429 Too Many Requests")).toBe(true);
     expect(isTransientWranglerFailure("D1_ERROR: no such table: fire_events")).toBe(false);
     // The command line always contains "wrangler" and "error". A SQL failure that

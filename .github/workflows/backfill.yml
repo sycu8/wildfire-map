@@ -24,10 +24,12 @@ permissions:
   contents: read
 
 # Same group as deploy. A migration and a backfill must not overlap.
-# A second start waits; it does not cancel the first.
+# queue: max keeps a pending backfill when the next deploy is queued.
+# https://docs.github.com/en/actions/using-jobs/using-concurrency
 concurrency:
   group: vn-wildfire-remote
   cancel-in-progress: false
+  queue: max
 
 jobs:
   backfill:

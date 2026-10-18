@@ -59,7 +59,10 @@ describe("wrangler config", () => {
     expect(backfill).toContain("github.event_name == 'push'");
     expect(backfill).toContain("group: vn-wildfire-remote");
     expect(backfill).toContain("cancel-in-progress: false");
+    expect(backfill).toContain("queue: max");
     expect(backfill).not.toContain("group: backfill");
+    expect(deploy).toContain("queue: max");
+    expect(deploy).toContain("cancel-in-progress: false");
     expect(backfill).toContain("contents: read");
     expect(backfill).toContain("include_noaa:");
     expect(backfill).toContain("type: boolean");
