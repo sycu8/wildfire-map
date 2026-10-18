@@ -7,8 +7,23 @@ export function isRemoteD1Execute(args: readonly string[]): boolean {
   return args[0] === "d1" && args[1] === "execute" && args.includes("--remote");
 }
 
-/** Delay after a failed attempt. Attempt 1 waits 5s, then 10s, 20s, 40s, capped at 60s. */
-export function wranglerRetryDelayMs(failedAttempt: number): number {
+/** A competing D1 file import. Retried on its own schedule, then the run fails. */
+export const LONG_IMPORT_RETRY_DELAYS_MS = [30_000, 60_000, 120_000, 240_000] as const;
+
+export function isLongRunningImport(output: string): boolean {
+  return /Currently processing a long-running import/i.test(output);
+}
+
+/**
+ * Delay after a failed attempt.
+ * A long-running import waits 30s, 60s, 120s, then 240s.
+ * Other transient failures wait 5s, 10s, 20s, 40s, capped at 60s.
+ */
+export function wranglerRetryDelayMs(failedAttempt: number, output = ""): number {
+  if (isLongRunningImport(output)) {
+    const index = Math.min(Math.max(0, failedAttempt - 1), LONG_IMPORT_RETRY_DELAYS_MS.length - 1);
+    return LONG_IMPORT_RETRY_DELAYS_MS[index];
+  }
   const shift = Math.max(0, failedAttempt - 1);
   const doubled = WRANGLER_RETRY_BASE_MS * 2 ** Math.min(shift, 8);
   return Math.min(WRANGLER_RETRY_MAX_MS, doubled);
@@ -27,7 +42,8 @@ const SQL_FAILURE = /syntax error|no such table|no such column|SQLITE_CONSTRAINT
 /**
  * Transient D1 failures from https://developers.cloudflare.com/d1/observability/debug-d1/
  * Overload and lock, plus DB reset on a code update, an unresolved remote node,
- * and a client that disconnected while the SQL file was uploading.
+ * a client that disconnected while the SQL file was uploading,
+ * and a second import started while D1 is still processing one.
  */
 const D1_BUSY =
   /D1 DB is overloaded|Requests queued for too long|SQLITE_BUSY|database is locked|Network connection lost|D1 DB reset because its code was updated|Cannot resolve D1 DB due to transient issue on remote node|Can't read from request stream because client disconnected/i;
@@ -38,6 +54,7 @@ const D1_BUSY =
  * contains the word "error" and the message happens to include a status number.
  */
 export function isTransientWranglerFailure(output: string): boolean {
+  if (isLongRunningImport(output)) return true;
   if (D1_BUSY.test(output)) return true;
   if (/file could not be uploaded/i.test(output)) return true;
   if (/<Code>InternalError<\/Code>/i.test(output) || /\bInternalError\b/.test(output)) return true;
@@ -75,9 +92,10 @@ export async function withWranglerRetry<T>(
     try {
       return await run();
     } catch (error) {
-      const again = options.retry && attempt < attempts && isTransientWranglerFailure(wranglerFailureText(error));
+      const text = wranglerFailureText(error);
+      const again = options.retry && attempt < attempts && isTransientWranglerFailure(text);
       if (!again) throw error;
-      const delayMs = wranglerRetryDelayMs(attempt);
+      const delayMs = wranglerRetryDelayMs(attempt, text);
       options.onRetry?.({ attempt, delayMs });
       await sleep(delayMs);
     }

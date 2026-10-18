@@ -14,6 +14,7 @@ import {
   rowsFromWranglerJson,
   type SqlChunk,
 } from "../src/backfill/remote.ts";
+import { importLockSql } from "../src/backfill/import-lock.ts";
 import { isRemoteD1Execute, withWranglerRetry } from "../src/backfill/wrangler-retry.ts";
 import { USER_AGENT } from "../src/config.ts";
 import { ARCHIVE_DATASETS } from "../src/firms/catalog.ts";
@@ -119,45 +120,60 @@ if (!remote) {
 const chunks: SqlChunk[] = built.chunks.map((chunk) => ({ path: chunk.path, sha256: chunk.sha256 }));
 const mode = ledgerMode(includeNoaa);
 const generation = ledgerGeneration(mode, chunks);
-
-const listed = await wrangler([
-  "d1",
-  "execute",
-  "vn_wildfire",
-  "--remote",
-  "--json",
-  "--command",
-  "SELECT source, detail, status FROM pipeline_runs WHERE job = 'backfill' AND status = 'ok'",
-]);
-const pending = pendingChunks(chunks, generation, rowsFromWranglerJson(listed), mode);
-const started = new Date().toISOString();
-for (const chunk of pending) {
-  const chunkStart = new Date().toISOString();
-  try {
-    await wrangler(["d1", "execute", "vn_wildfire", "--remote", `--file=${join(outDir, chunk.path)}`]);
-    await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "ok", mode));
-    log("info", "backfill_chunk_ok", { path: chunk.path });
-  } catch (error) {
-    await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "failed", mode)).catch(() => undefined);
-    log("error", "backfill_chunk_failed", {
-      path: chunk.path,
-      message: error instanceof Error ? error.message : "execute failed",
-    });
-    process.exit(1);
+const lockStarted = new Date().toISOString();
+let lockHeld = false;
+try {
+  await runSql(importLockSql({ owner: "backfill", status: "running", startedAt: lockStarted, finishedAt: lockStarted }));
+  lockHeld = true;
+  const listed = await wrangler([
+    "d1",
+    "execute",
+    "vn_wildfire",
+    "--remote",
+    "--json",
+    "--command",
+    "SELECT source, detail, status FROM pipeline_runs WHERE job = 'backfill' AND status = 'ok'",
+  ]);
+  const pending = pendingChunks(chunks, generation, rowsFromWranglerJson(listed), mode);
+  const started = new Date().toISOString();
+  for (const chunk of pending) {
+    const chunkStart = new Date().toISOString();
+    try {
+      await wrangler(["d1", "execute", "vn_wildfire", "--remote", `--file=${join(outDir, chunk.path)}`]);
+      await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "ok", mode));
+      log("info", "backfill_chunk_ok", { path: chunk.path });
+    } catch (error) {
+      await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "failed", mode)).catch(() => undefined);
+      log("error", "backfill_chunk_failed", {
+        path: chunk.path,
+        message: error instanceof Error ? error.message : "execute failed",
+      });
+      throw error;
+    }
   }
-}
 
-const from = built.from || "2021-01-01";
-const to = built.to || now.toISOString().slice(0, 10);
-await runSql(coverageSql(from, to, generation, started, new Date().toISOString(), catchup.missing, mode));
-log("info", "backfill_remote_done", {
-  chunks: pending.length,
-  skipped: chunks.length - pending.length,
-  from,
-  to,
-  detections: built.summary.detections,
-  events: built.summary.events,
-});
+  const from = built.from || "2021-01-01";
+  const to = built.to || now.toISOString().slice(0, 10);
+  await runSql(coverageSql(from, to, generation, started, new Date().toISOString(), catchup.missing, mode));
+  await runSql(importLockSql({ owner: "backfill", status: "ok", startedAt: lockStarted, finishedAt: new Date().toISOString() }));
+  lockHeld = false;
+  log("info", "backfill_remote_done", {
+    chunks: pending.length,
+    skipped: chunks.length - pending.length,
+    from,
+    to,
+    detections: built.summary.detections,
+    events: built.summary.events,
+  });
+} catch (error) {
+  if (lockHeld) {
+    await runSql(
+      importLockSql({ owner: "backfill", status: "failed", startedAt: lockStarted, finishedAt: new Date().toISOString() }),
+    ).catch(() => undefined);
+  }
+  if (error instanceof Error) log("error", "backfill_remote_failed", { message: error.message });
+  process.exit(1);
+}
 
 async function wrangler(args: string[]): Promise<string> {
   return withWranglerRetry(

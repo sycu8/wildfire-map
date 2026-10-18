@@ -73,15 +73,21 @@ npm run rebuild:daily-stats
 
 That writes one SQL file per 31-day window, from `2021-01-01` through tomorrow UTC (exclusive), under `out/sql/rebuild-daily-stats/`. `order.txt` lists them. Each file deletes `event_daily_stats` for its days and inserts them again from detections whose `province` is not null. A detection on two events counts on the event with the latest `updated_at`. Hoàng Sa and Trường Sa stay.
 
-Apply the files in order, against the remote database:
+Apply with the same script. It uses the D1 import lock that the remote backfill also writes (`pipeline_runs` row `job` `d1-import`, `source` `lock`). `--apply` refuses, and does not execute the SQL, when any of these is true:
+
+- a Backfill workflow run is in progress (GitHub lists in-progress runs of `.github/workflows/backfill.yml` when `GITHUB_TOKEN`, `GH_TOKEN`, or `gh` auth is available)
+- that lock row's latest `status` is `running` (`detail` is `backfill` or `rebuild-daily-stats`)
+- D1 answers `Currently processing a long-running import`
 
 ```bash
-while IFS= read -r file; do
-  npx wrangler d1 execute vn_wildfire --remote --file="$file"
-done < out/sql/rebuild-daily-stats/order.txt
+npm run rebuild:daily-stats -- --apply
 ```
 
-Run that loop a second time. The second run replaces the same rows. Detection counts for 2026-10-16 through 2026-10-18 must match the first run, and `detections` must be unchanged.
+A refusal prints `Refusing to apply event_daily_stats.` and exits non-zero. The backfill writes the lock row before its remote imports and replaces it with `ok` or `failed` when that load stops. `--apply` writes the same row around its own imports. Do not apply with a bare `wrangler d1 execute --file` loop. That bypasses the lock.
+
+During the backfill, that same long-running import error is retried after 30s, 60s, 120s, and 240s. The job then fails, so the missed chunk stays red.
+
+Run `--apply` a second time. The second run replaces the same rows. Detection counts for 2026-10-16 through 2026-10-18 must match the first run, and `detections` must be unchanged.
 
 Do not run this from a pull request. Do not delete rows from `detections`.
 
