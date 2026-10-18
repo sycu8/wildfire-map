@@ -21,6 +21,7 @@ let detectionUrl = "";
 let heatUrl = "";
 
 test.beforeEach(async ({ page }, info) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
   if (info.title.includes("guided tour")) return;
   await page.addInitScript(() => localStorage.setItem("firetrace-tour", "1"));
 });
@@ -197,6 +198,7 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await expect.poll(() => page.locator("#map canvas").first().getAttribute("aria-label")).toBe(copy.vi.mapLabel);
   await page.getByTestId("lang-en").click();
   const province = page.getByRole("button", { name: "Da Nang" });
+  await expect(page.getByTestId("forecast-status")).toHaveText("");
   const provinceBox = await province.boundingBox();
   expect(provinceBox?.height).toBeGreaterThanOrEqual(44);
   await province.click();
