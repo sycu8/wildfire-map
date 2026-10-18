@@ -155,6 +155,8 @@ SQL
 
    The firms cron is `0 */3 * * *`: minute 0 of 00, 03, 06, 09, 12, 15, 18, and 21 UTC. The FWI cron is `0 18 * * *`, the same minute as the firms cron that hour. Treat 18:00 UTC the same way as the other cron hours. Start a D1 export, or a fill or rebuild `d1 execute --file` loop, only from HH:15 UTC after one of those hours, and only when the measured duration plus 15 minutes still ends before the next cron hour. The next cron is three hours after HH:00, so the late edge is that next hour minus the measured minutes and minus 15. When that sum is 25 minutes the late edge is HH+2:35, and the window is HH:15 to HH+2:35 UTC. A longer measurement moves the late edge earlier. If the measured duration plus 15 minutes does not fit, wait for the next cron hour and start at that hour's :15.
 
+   The first export, and the first run of each d1 execute --file loop, has no measurement yet. Start it between HH:15 and HH:30 UTC (at least 2 h 15 min before the next cron). Time it. Use the first export's time for the re-check export, and each loop's own time for its second run. If a step is still running at HH+2:45 UTC, do not start the next step in this window.
+
    Confirm the cron that just fired has finished before HH:15. `finished_at` must be later than that cron minute. At 18:00 UTC both `firms` and `fwi` run, so both rows must be later than `18:00:00Z`. A missing row, or a `finished_at` that is still before the cron minute, means wait.
 
    ```bash
@@ -278,7 +280,17 @@ SQL
    )
    ```
 
-   Do not change `.github/workflows/backfill.yml`. The workflow writes `out/r2` on the Actions runner and does not upload it, and that disk is gone when the job ends. Rebuild the tree locally only after the re-check above has printed `"updates":0`. That fresh export is the gate. `npm run backfill:remote` with no `--remote` and no `--include-noaa` is the regenerate: it builds `out/r2` from the same FIRMS load the workflow uses, then exits before any D1 execute. It takes no sqlite path. `NODE_OPTIONS=--max-old-space-size=6144` is the same margin the workflow uses. The block requires `FIRMS_MAP_KEY` and does not print the key. It deletes `out/r2`, `data/firms`, and `data/firms-area` first, then writes the log to `out/regen.log`. If that log contains `firms_area_catchup_skipped` or `firms_area_failed`, the block stops before any `wrangler r2 object put`, so a partial tree is not published. Do not create a bucket. Keys keep the layout already in `vn-wildfire-assets` (`fires/geojson/years/{year}.geojson`, `fires/tiles/{year}/{z}/{x}/{y}.json`, `fires/manifest.json`). Wrangler 4 writes R2 locally and exits 0 unless the put passes `--remote`. Upload every object except the manifest first, then upload `fires/manifest.json`. A pull request does not run this upload.
+   Do not change `.github/workflows/backfill.yml`. The workflow writes `out/r2` on the Actions runner and does not upload it, and that disk is gone when the job ends. Rebuild the tree locally only after the re-check above has printed `"updates":0`. That fresh export is the gate. `npm run backfill:remote` with no `--remote` and no `--include-noaa` is the regenerate: it builds `out/r2` from the same FIRMS load the workflow uses, then exits before any D1 execute. It takes no sqlite path. `NODE_OPTIONS=--max-old-space-size=6144` is the same margin the workflow uses. Put the key in the environment with `export` before the block. Do not echo it, and do not print `$FIRMS_MAP_KEY`.
+
+   ```bash
+   (
+     set -euo pipefail
+     cd pipeline
+     export FIRMS_MAP_KEY=...
+   )
+   ```
+
+   Replace `...` with the key. The regenerate block then requires `FIRMS_MAP_KEY` and does not print it. It deletes `out/r2`, `data/firms`, and `data/firms-area` first, then writes the log to `out/regen.log`. It stops before any `wrangler r2 object put` when that log contains `firms_area_catchup_skipped`, `firms_area_failed`, `archive_download_failed`, a `firms_area_not_csv` line with no `fallback` field, or any other `"event"` ending in `_failed` or `_skipped`. A partial tree is not published. A complete local run also logs `country_csv_skipped` (a year the country CSV does not serve) and `backfill_remote_skipped` (this command does not pass `--remote`). Those two lines are copied aside and removed before the catch-all, and the full log stays at `out/regen.full.log`. Do not create a bucket. Keys keep the layout already in `vn-wildfire-assets` (`fires/geojson/years/{year}.geojson`, `fires/tiles/{year}/{z}/{x}/{y}.json`, `fires/manifest.json`). Wrangler 4 writes R2 locally and exits 0 unless the put passes `--remote`. Upload every object except the manifest first, then upload `fires/manifest.json`. A pull request does not run this upload.
 
    ```bash
    (
@@ -290,6 +302,11 @@ SQL
      NODE_OPTIONS=--max-old-space-size=6144 npm run backfill:remote 2>&1 | tee out/regen.log
      grep -q firms_area_catchup_skipped out/regen.log && { echo "regenerate stopped: firms_area_catchup_skipped" >&2; exit 1; }
      grep -q firms_area_failed out/regen.log && { echo "regenerate stopped: firms_area_failed" >&2; exit 1; }
+     grep -q archive_download_failed out/regen.log && { echo "regenerate stopped: archive_download_failed" >&2; exit 1; }
+     grep '"event":"firms_area_not_csv"' out/regen.log | grep -v -q '"fallback"' && { echo "regenerate stopped: firms_area_not_csv" >&2; exit 1; }
+     cp out/regen.log out/regen.full.log
+     grep -v -e '"event":"country_csv_skipped"' -e '"event":"backfill_remote_skipped"' out/regen.full.log > out/regen.log
+     grep -Eq '"event":"[a-z_]*_(failed|skipped)"' out/regen.log && { echo "regenerate stopped: failure event in out/regen.log" >&2; exit 1; }
      find out/r2 -type f ! -name manifest.json | sort > out/r2-upload.txt
      find out/r2 -type f -name manifest.json | sort >> out/r2-upload.txt
      while IFS= read -r file; do
@@ -403,16 +420,18 @@ That script regenerates the backfill. Public country CSVs cover 2021–2025 (VII
 
 The same run then calls the FIRMS area API for 1 January 2026 through today. That path is the fallback when the Vietnam country CSV returns 404. Before insert, points from those area files are clipped to the Vietnam polygon: the OpenStreetMap provinces in `boundaries/vietnam_provinces_34.geojson`, whose coasts were clipped with Natural Earth. GADM is not used. A point that matches no province is not inserted. Hoàng Sa and Trường Sa are inside that file and are kept. Country CSVs for 2021–2025 are not clipped again. This does not delete detections already stored. At the start it reads `/api/data_availability/csv/<key>/ALL` and, for each sensor and day, requests standard processing when that product covers the day, otherwise NRT. NOAA-21 uses NRT when the availability CSV has no `VIIRS_NOAA21_SP` row. A window that crosses that boundary is split. Each request is at most 5 days. A non-OK or non-CSV response tries the other product only when availability says that product covers the date, not only on HTTP 404. A network error is recorded for that window and the rest of the catch-up continues. HTTP 429 waits for `Retry-After` (capped at 10 minutes) before the next try. If the availability call itself fails, the fallback list includes VIIRS S-NPP, NOAA-20, and MODIS standard processing and NRT, plus NOAA-21 NRT, and does not include `VIIRS_NOAA21_SP`. With `include_noaa` false, NOAA sensors are dropped before any of those requests are made. The map key is a path segment and is not logged. When `FIRMS_MAP_KEY` is unset the script logs `firms_area_catchup_skipped` with reason `missing_FIRMS_MAP_KEY` and continues with the country CSVs it already has.
 
-The streamed loader assigns provinces and clusters events, then writes `out/sql/`. The script loads each path in `out/sql/order.txt` with:
+The streamed loader assigns provinces and clusters events, then writes `out/sql/`. `out/sql/order.txt` is the apply order: detection files, then `sql/filter_reason_*.sql`, then events, membership, daily stats, and `sql/events_swap.sql` last. A glob of `out/sql/*.sql` sorts `filter_reason` after `events_swap` and does not write the ledger. The script applies each path in that file, then records one `pipeline_runs` row per chunk and a final `coverage` row. It runs the loop below. Do not paste it.
 
-```bash
-(
-  set -euo pipefail
-  cd pipeline
-  for f in out/sql/*.sql; do
-    npx wrangler d1 execute vn_wildfire --remote --file="$f"
-  done
-)
+```text
+# the script runs this; do not paste
+while IFS= read -r f; do
+  case "$f" in
+    ''|--*) continue ;;
+  esac
+  npx wrangler d1 execute vn_wildfire --remote --file="out/$f"
+  npx wrangler d1 execute vn_wildfire --remote --file=out/sql/_progress.sql
+done < out/sql/order.txt
+npx wrangler d1 execute vn_wildfire --remote --file=out/sql/_progress.sql
 ```
 
 Detection SQL is `INSERT OR IGNORE` on the primary key and on `UNIQUE (satellite, acq_datetime_utc, lat_e4, lon_e4)`. `ingested_at` is the fixed stamp `2021-01-01T00:00:00.000Z`, so an unchanged file keeps the same hash. Loading a chunk again does not add a second detection and does not change the province already stored. When the same detection id appears in both a standard-processing file and an NRT file, the standard-processing row is kept. Event rows are built in staging tables and swapped in one transaction. The swap does not delete live events up front, and the workflow does not pass `--reset-events`. A stopped run before the swap leaves the previous events in place.

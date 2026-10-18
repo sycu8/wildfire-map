@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fixturePath } from "./helpers.ts";
 
-function bashBlocks(markdown: string): string[] {
+function fencedBlocks(markdown: string, lang: "bash" | "sh" | "shell"): string[] {
   const blocks: string[] = [];
-  const pattern = /```bash\n([\s\S]*?)```/g;
+  const pattern = new RegExp("```" + lang + "\\n([\\s\\S]*?)```", "g");
   let match: RegExpExecArray | null = pattern.exec(markdown);
   while (match) {
     blocks.push(match[1] ?? "");
@@ -15,7 +15,8 @@ function bashBlocks(markdown: string): string[] {
 }
 
 describe("docs/deploy.md bash blocks", () => {
-  const blocks = bashBlocks(readFileSync(fixturePath("../docs/deploy.md"), "utf8"));
+  const deploy = readFileSync(fixturePath("../docs/deploy.md"), "utf8");
+  const blocks = [...fencedBlocks(deploy, "bash"), ...fencedBlocks(deploy, "sh"), ...fencedBlocks(deploy, "shell")];
 
   it("parses every fenced bash block with bash -n", () => {
     expect(blocks.length).toBeGreaterThan(0);
@@ -42,15 +43,32 @@ describe("docs/deploy.md bash blocks", () => {
     const guard = text.indexOf('"${FIRMS_MAP_KEY:?set FIRMS_MAP_KEY first}"');
     const skipped = text.indexOf("firms_area_catchup_skipped");
     const failed = text.indexOf("firms_area_failed");
+    const archive = text.indexOf('grep -q archive_download_failed out/regen.log && { echo "regenerate stopped: archive_download_failed" >&2; exit 1; }');
+    const notCsv = text.indexOf(`grep '"event":"firms_area_not_csv"' out/regen.log | grep -v -q '"fallback"' && { echo "regenerate stopped: firms_area_not_csv" >&2; exit 1; }`);
+    const catchAll = text.indexOf(`grep -Eq '"event":"[a-z_]*_(failed|skipped)"' out/regen.log && { echo "regenerate stopped: failure event in out/regen.log" >&2; exit 1; }`);
     const put = text.indexOf("wrangler r2 object put");
     expect(guard).toBeGreaterThanOrEqual(0);
     expect(text).toContain("set -o pipefail");
     expect(text).toContain("2>&1 | tee out/regen.log");
     expect(skipped).toBeGreaterThan(guard);
     expect(failed).toBeGreaterThan(guard);
-    expect(put).toBeGreaterThan(skipped);
-    expect(put).toBeGreaterThan(failed);
+    expect(archive).toBeGreaterThan(failed);
+    expect(notCsv).toBeGreaterThan(archive);
+    expect(catchAll).toBeGreaterThan(notCsv);
+    expect(put).toBeGreaterThan(catchAll);
     expect(text).not.toContain('echo "$FIRMS_MAP_KEY"');
     expect(text).not.toContain("echo '$FIRMS_MAP_KEY'");
+  });
+
+  it("keeps the quiet-window paragraph and the pipeline_runs check", () => {
+    expect(deploy).toContain(
+      "The first export, and the first run of each d1 execute --file loop, has no measurement yet. Start it between HH:15 and HH:30 UTC (at least 2 h 15 min before the next cron). Time it. Use the first export's time for the re-check export, and each loop's own time for its second run. If a step is still running at HH+2:45 UTC, do not start the next step in this window.",
+    );
+    expect(deploy).toContain("the window is HH:15 to HH+2:35 UTC");
+    expect(deploy).toContain(
+      "SELECT job, status, finished_at FROM pipeline_runs WHERE job IN ('firms', 'fwi') AND id IN (SELECT MAX(id) FROM pipeline_runs WHERE job IN ('firms', 'fwi') GROUP BY job);",
+    );
+    expect(deploy).toContain("export FIRMS_MAP_KEY=...");
+    expect(deploy).not.toContain("echo \"$FIRMS_MAP_KEY\"");
   });
 });
