@@ -1,0 +1,8 @@
+node_modules/
+out/
+data/
+.dev.vars
+.wrangler/
+dist/
+*.log
+worker-configuration.d.ts

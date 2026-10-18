@@ -1,0 +1,28 @@
+/** R2 key layout inside the `vn-wildfire-assets` bucket. See pipeline/README.md. */
+
+export const r2Keys = {
+  manifest: (): string => "fires/manifest.json",
+  yearEvents: (year: number): string => `fires/geojson/years/${year}.geojson`,
+  event: (eventId: string): string => `fires/geojson/events/${eventId}.geojson`,
+  detectionTile: (year: number, z: number, x: number, y: number): string =>
+    `fires/tiles/${year}/${z}/${x}/${y}.json`,
+  dailyDelta: (day: string): string => `fires/deltas/${day}.json`,
+  fwiGrid: (day: string): string => `fwi/grids/${day}.json`,
+  fwiForecast: (issued: string, valid: string): string => `fwi/forecast/${issued}/${valid}.json`,
+  weatherNoon: (day: string): string => `weather/noon/${day}.json`,
+  stac: (eventId: string): string => `imagery/stac/${eventId}.json`,
+  /**
+   * Not written by this pipeline. Later self-hosted Copernicus DEM GLO-30,
+   * Terrarium RGB, on R2.
+   */
+  terrainTile: (z: number, x: number, y: number): string =>
+    `terrain/copernicus-dem-glo30/terrarium/${z}/${x}/${y}.png`,
+  /**
+   * Not written by this pipeline. Later self-hosted Sentinel-2 mosaic from
+   * Element84 Earth Search. Distinct from imagery/stac/{event_id}.json.
+   */
+  sentinelMosaic: (z: number, x: number, y: number): string => `imagery/sentinel2/mosaic/${z}/${x}/${y}.webp`,
+};
+
+/** Detection tiles are written at these zooms. z0–z5 would be country-sized. */
+export const DETECTION_TILE_ZOOMS = [6, 8, 10] as const;

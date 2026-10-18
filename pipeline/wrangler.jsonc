@@ -1,0 +1,46 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "vn-wildfire-pipeline",
+  "main": "src/worker.ts",
+  "compatibility_date": "2026-10-18",
+  "compatibility_flags": ["nodejs_compat"],
+  "upload_source_maps": true,
+  // Cron volume is a handful of runs per day, so keep every log and trace.
+  "observability": {
+    "enabled": true,
+    "logs": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    },
+    "traces": {
+      "enabled": true,
+      "head_sampling_rate": 1
+    }
+  },
+  // 0 */3 * * *  FIRMS NRT pull (8 times/day × 4 sources when FIRMS_INCLUDE_NOAA is true).
+  // 0 18 * * *   01:00 Asia/Ho_Chi_Minh. The FWI job no-ops unless OPEN_METEO_ENABLED is true.
+  "triggers": {
+    "crons": ["0 */3 * * *", "0 18 * * *"]
+  },
+  "vars": {
+    "OPEN_METEO_ENABLED": "false",
+    "FIRMS_INCLUDE_NOAA": "true"
+  },
+  // Placeholder database_id. Do not create the database from this config.
+  // Replace the id after Cuong approves `vn_wildfire`, then apply migrations.
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "vn_wildfire",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "migrations"
+    }
+  ],
+  // Binding only. The bucket vn-wildfire-assets is not created by this repo.
+  "r2_buckets": [
+    {
+      "binding": "ASSETS",
+      "bucket_name": "vn-wildfire-assets"
+    }
+  ]
+}
