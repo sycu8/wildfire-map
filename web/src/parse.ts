@@ -354,6 +354,43 @@ export function plainConfidence(raw: string, lang: "vi" | "en"): string {
   return raw;
 }
 
+function ringFrom(value: unknown): [number, number][] | null {
+  if (!Array.isArray(value) || value.length < 3) return null;
+  const ring: [number, number][] = [];
+  for (const pair of value) {
+    if (!Array.isArray(pair) || pair.length < 2) return null;
+    const lon = Number(pair[0]);
+    const lat = Number(pair[1]);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) return null;
+    ring.push([lon, lat]);
+  }
+  return ring;
+}
+
+/**
+ * Tolerant reader for `GET /api/fire/:id` once that route exists.
+ * Accepts a GeoJSON polygon, a feature, or `{ ring }` / `{ polygon }`.
+ */
+export function parseFireScar(body: unknown): [number, number][] | null {
+  if (!body || typeof body !== "object") return null;
+  const record = body as { ring?: unknown; polygon?: unknown; geometry?: unknown; coordinates?: unknown; type?: unknown };
+  const direct = ringFrom(record.ring) ?? ringFrom(record.polygon);
+  if (direct) return direct;
+  const geometry =
+    record.type === "Polygon" || record.type === "MultiPolygon"
+      ? record
+      : record.geometry && typeof record.geometry === "object"
+        ? (record.geometry as { type?: unknown; coordinates?: unknown })
+        : null;
+  if (!geometry) return null;
+  const coordinates = geometry.coordinates;
+  if (geometry.type === "Polygon" && Array.isArray(coordinates)) return ringFrom(coordinates[0]);
+  if (geometry.type === "MultiPolygon" && Array.isArray(coordinates) && Array.isArray(coordinates[0])) {
+    return ringFrom((coordinates[0] as unknown[])[0]);
+  }
+  return null;
+}
+
 export function isIsland(item: { code: string; nameVi: string }): boolean {
   return islandKind(item) != null;
 }

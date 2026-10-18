@@ -1,6 +1,7 @@
 import { demoBundle, type Bundle } from "./demo.ts";
 import {
   parseDetections,
+  parseFireScar,
   parseHeat,
   parseMeta,
   parseProvinces,
@@ -51,4 +52,17 @@ export async function fetchBundle(preset: Preset): Promise<Bundle> {
 
 export function loadBundle(preset: Preset, demo: boolean): Promise<Bundle> {
   return demo ? Promise.resolve(demoBundle()) : fetchBundle(preset);
+}
+
+/** `GET /api/fire/:id` when the route exists. A missing route leaves the drawn scar in place. */
+export async function fetchFireScar(id: string): Promise<[number, number][] | null> {
+  try {
+    const response = await fetch(`/api/fire/${encodeURIComponent(id)}`);
+    if (!response.ok) return null;
+    const type = response.headers.get("content-type") ?? "";
+    if (!type.includes("json")) return null;
+    return parseFireScar(await response.json());
+  } catch {
+    return null;
+  }
 }

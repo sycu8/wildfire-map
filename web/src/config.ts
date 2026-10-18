@@ -14,7 +14,8 @@ export const TERRAIN_EXAGGERATION = 2.2;
 /** Above this many spots, keep the heatmap instead of meshing a column per spot. */
 export const FIRE_COLUMN_CAP = 1200;
 
-export const ARTISTIC_STYLE = "https://tiles.openfreemap.org/styles/dark";
+/** Artistic mode restyles the same cleared imagery. It does not load a third-party style. */
+export const ARTISTIC_STYLE = "";
 
 /** Blue Marble Next Generation, January 2004. Tile matrix native max zoom is 8. */
 export const GIBS_TILES =

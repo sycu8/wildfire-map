@@ -37,10 +37,24 @@ function frpColor(frp: number | null): [number, number, number, number] {
   return frpFill(frp);
 }
 
+/** Off-white drape. The three.js scene is the command-center view; this is only the fallback. */
+function paperStyle(options: MapAdapterOptions): maplibregl.StyleSpecification {
+  const style = satelliteStyle(options);
+  style.layers = [
+    { id: "background", type: "background", paint: { "background-color": "#efeae2" } },
+    {
+      id: "satellite",
+      type: "raster",
+      source: "satellite",
+      paint: { "raster-saturation": -0.85, "raster-opacity": 0.55 },
+    },
+  ];
+  return style;
+}
+
 function satelliteStyle(options: MapAdapterOptions): maplibregl.StyleSpecification {
   return {
     version: 8,
-    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     sources: {
       satellite: {
         type: "raster",
@@ -150,7 +164,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     if (!this.map || !this.booted) return;
     this.map?.setMaxZoom(state.mode === "satellite" ? SATELLITE_VIEW_MAX_ZOOM : 14);
     if (previous && previous !== state.mode) {
-      this.useStyle(state.mode === "artistic" ? this.options.artisticStyle : satelliteStyle(this.options));
+      this.useStyle(state.mode === "artistic" ? paperStyle(this.options) : satelliteStyle(this.options));
       return;
     }
     this.syncData();
@@ -168,6 +182,10 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   whenReady(): Promise<void> {
     return this.ready;
+  }
+
+  hasRelief(): boolean {
+    return Boolean(this.options.terrainTiles);
   }
 
   private useStyle(style: maplibregl.StyleSpecification | string): void {

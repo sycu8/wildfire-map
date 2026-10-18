@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
-import { GIBS_ACKNOWLEDGEMENT, ARTISTIC_ATTRIBUTION } from "../src/attribution.ts";
+import { GIBS_ACKNOWLEDGEMENT } from "../src/attribution.ts";
 import { copy } from "../src/i18n.ts";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures/api");
@@ -176,7 +176,8 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await expect(page.locator("[data-code='hoang-sa']")).toContainText("1 point");
   await page.getByTestId("mode-artistic").click();
   await page.getByTestId("credit-toggle").click();
-  await expect(page.getByTestId("credit-body")).toHaveText(ARTISTIC_ATTRIBUTION);
+  await expect(page.getByTestId("credit-body")).toContainText(copy.en.artisticLead);
+  await expect(page.getByTestId("credit-body")).toContainText(GIBS_ACKNOWLEDGEMENT);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("credit-body")).toBeHidden();
   await page.getByTestId("mode-satellite").click();
