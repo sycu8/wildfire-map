@@ -129,7 +129,7 @@ class ThreeAdapter implements WildfireMapAdapter {
     else this.scene?.onSelectProvince(handler);
   }
 
-  onSelectFire(handler: (fire: { lon: number; lat: number; provinceCode: string }) => void): void {
+  onSelectFire(handler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void): void {
     this.scene?.onSelectFire(handler);
   }
 

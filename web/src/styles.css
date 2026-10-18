@@ -408,6 +408,82 @@ h2 { margin: 12px 0 8px; font-size: 16px; }
   color: var(--label);
 }
 
+.fire-link {
+  width: 100%;
+  min-height: 44px;
+  margin: 0 0 4px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.fire-card {
+  margin-top: 8px;
+  padding-top: 8px;
+  border-top: 1px solid var(--line);
+}
+
+.fire-card h3 {
+  margin: 0;
+  font-size: 16px;
+}
+
+.fire-card dl {
+  display: grid;
+  grid-template-columns: minmax(7.5rem, 38%) 1fr;
+  gap: 6px 10px;
+  margin: 8px 0;
+}
+
+.fire-card dt,
+.fire-card dd {
+  margin: 0;
+}
+
+.fire-card dt {
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.fire-card dd {
+  color: var(--label);
+  font-size: 14px;
+}
+
+.fire-photos {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.fire-photos figure {
+  margin: 0;
+}
+
+.fire-photos img {
+  width: 100%;
+  height: 120px;
+  object-fit: cover;
+  border-radius: 8px;
+  background: #fff;
+}
+
+.fire-photos figcaption,
+.fire-credit {
+  margin: 4px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.fire-card a {
+  color: var(--ink);
+}
+
 .slider {
   display: flex;
   flex-direction: column;
@@ -596,7 +672,10 @@ body.seo-page .disclaimer {
     z-index: 3;
     box-shadow: 0 -8px 24px rgba(40, 28, 16, 0.08);
   }
+  .panel.fire-open { max-height: 72%; }
   .panel.collapsed { max-height: none; }
+  .fire-card dl,
+  .fire-photos { grid-template-columns: 1fr; }
   .panel.collapsed .panel-body { display: none; }
   .sheet-toggle {
     display: flex;

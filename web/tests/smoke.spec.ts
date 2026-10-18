@@ -483,6 +483,99 @@ test("about page explains the map in both languages", async ({ page }) => {
   await expect(page.getByTestId("home-link")).toHaveAttribute("href", "/");
 });
 
+test("a detection opens the Sơn La record and leaves burned area empty", async ({ page }) => {
+  const seen = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  const timeUtc = seen.toISOString();
+  const shifted = new Date(seen.getTime() + 7 * 60 * 60 * 1000);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const timeUtc7 = `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}T${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}+07:00`;
+  await mockApi(page);
+  await page.route("**/api/detections**", (route) =>
+    route.fulfill({
+      json: {
+        cols: ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code", "id", "label"],
+        rows: [[21.5, 104.18, 12.4, "n", "N", timeUtc, "14", "det-muong-la", "likely_fire"]],
+        total: 1,
+        truncated: false,
+        limit: 5000,
+      },
+    }),
+  );
+  const meta = structuredClone(loadFixture("meta.json")) as { freshness: { latest_detection_utc: string } };
+  meta.freshness.latest_detection_utc = timeUtc;
+  await page.route("**/api/meta", (route) => route.fulfill({ json: meta }));
+  await page.route("**/api/provinces", (route) =>
+    route.fulfill({
+      json: {
+        type: "FeatureCollection",
+        features: [place("14", "Sơn La", "Son La", null, "province", 21.5, 104.18, 0.4)],
+      },
+    }),
+  );
+  await page.route("**/api/fire/det-muong-la", (route) =>
+    route.fulfill({
+      json: {
+        id: "det-muong-la",
+        time_utc: timeUtc,
+        time_utc7: timeUtc7,
+        sensor: "VIIRS · Suomi NPP",
+        confidence: "n",
+        frp: 12.4,
+        display_lat: 21.5,
+        display_lon: 104.18,
+        province_name_vi: "Sơn La",
+        province_name_en: "Son La",
+        district: "Huyện Mường La",
+        forest_type_vi: "rừng cây",
+        forest_type_en: "tree cover",
+        label_vi: "khả năng cao là cháy rừng",
+        label_en: "likely forest fire",
+        weather: { temp_c: 29, rh_pct: 41, wind_ms: 6, precip_mm: 0, attribution: "NASA POWER" },
+        imagery: {
+          before: {
+            source: "sentinel-2",
+            date: "2023-04-02",
+            url: "https://example.com/before.jpg",
+            thumbnail_url: "https://example.com/before.jpg",
+          },
+          after: {
+            source: "gibs",
+            date: "2023-04-13",
+            url: "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?TIME=2023-04-13",
+            thumbnail_url: "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?TIME=2023-04-13",
+          },
+        },
+        burned_area_ha: null,
+        news: [{ url: "https://kiemlam.org.vn/muong-la", summary: "Báo cáo ngắn", source_name: "Kiểm lâm" }],
+        attribution: { gibs: "NASA GIBS", power: "NASA POWER" },
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sơn La" }).click();
+  await page.getByTestId("fire-link").click();
+  await expect(page.getByTestId("fire-card")).toBeVisible();
+  await expect(page.getByTestId("fire-label")).toHaveText("khả năng cao là cháy rừng");
+  await expect(page.getByTestId("fire-place")).toContainText("Sơn La");
+  await expect(page.getByTestId("fire-place")).toContainText("Huyện Mường La");
+  await expect(page.getByTestId("fire-time")).toContainText(timeUtc7);
+  await expect(page.getByTestId("fire-forest")).toHaveText("rừng cây");
+  await expect(page.getByTestId("fire-weather")).toContainText("29°C");
+  await expect(page.getByTestId("fire-area")).toHaveText(copy.vi.noData);
+  await expect(page.getByTestId("fire-photos")).toContainText("Sentinel-2");
+  await expect(page.getByTestId("fire-photos")).toContainText("NASA GIBS");
+  await expect(page.getByTestId("fire-news")).toContainText("Báo cáo ngắn");
+  await expect(page.getByTestId("fire-credit")).toContainText("NASA POWER");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("fire-label")).toHaveText("likely forest fire");
+  await expect(page.getByTestId("fire-area")).toHaveText("no data");
+  await expect(page.getByTestId("fire-forest")).toHaveText("tree cover");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId("sheet")).toHaveClass(/fire-open/);
+  const sheet = await page.getByTestId("sheet").boundingBox();
+  expect(sheet && sheet.y).toBeLessThan(844 * 0.4);
+});
+
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockApi(page);

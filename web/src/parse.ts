@@ -6,6 +6,54 @@ export type FirePoint = {
   satellite: string;
   time: string;
   provinceCode: string;
+  id?: string;
+  label?: string;
+};
+
+export type FirePhoto = {
+  source: string;
+  date: string;
+  url: string;
+  thumbnailUrl: string;
+};
+
+export type FireWeather = {
+  tempC: number | null;
+  rhPct: number | null;
+  windMs: number | null;
+  precipMm: number | null;
+  attribution: string;
+};
+
+export type FireNews = {
+  url: string;
+  summary: string;
+  sourceName: string | null;
+};
+
+export type FireDetail = {
+  id: string;
+  timeUtc: string;
+  timeUtc7: string;
+  sensor: string;
+  confidence: string;
+  frp: number | null;
+  displayLat: number;
+  displayLon: number;
+  provinceNameVi: string | null;
+  provinceNameEn: string | null;
+  district: string | null;
+  forestVi: string | null;
+  forestEn: string | null;
+  labelVi: string;
+  labelEn: string;
+  weather: FireWeather | null;
+  before: FirePhoto | null;
+  after: FirePhoto | null;
+  burnedAreaHa: number | null;
+  news: FireNews[];
+  gibsAttribution: string | null;
+  powerAttribution: string | null;
 };
 
 export type Geometry = {
@@ -97,7 +145,13 @@ function fireFrom(row: Record<string, unknown>): FirePoint | null {
     satellite: String(row.satellite ?? ""),
     time: String(row.acq_datetime_utc ?? row.time ?? ""),
     provinceCode: String(row.province_code ?? row.provinceCode ?? ""),
+    id: textOrEmpty(row.id),
+    label: textOrEmpty(row.label),
   };
+}
+
+function textOrEmpty(value: unknown): string {
+  return typeof value === "string" ? value : value == null ? "" : String(value);
 }
 
 export function parseFires(body: unknown): FirePoint[] {
@@ -126,10 +180,81 @@ export function parseFires(body: unknown): FirePoint[] {
       satellite: at(row, "satellite"),
       acq_datetime_utc: at(row, "acq_datetime_utc"),
       province_code: at(row, "province_code"),
+      id: index.has("id") ? at(row, "id") : "",
+      label: index.has("label") ? at(row, "label") : "",
     });
     if (fire) fires.push(fire);
   }
   return fires;
+}
+
+function httpsUrl(value: unknown): string | null {
+  return typeof value === "string" && value.startsWith("https://") ? value : null;
+}
+
+function weatherFrom(raw: Record<string, unknown> | null): FireWeather | null {
+  if (!raw) return null;
+  const weather: FireWeather = {
+    tempC: optionalNumber(raw.temp_c),
+    rhPct: optionalNumber(raw.rh_pct),
+    windMs: optionalNumber(raw.wind_ms),
+    precipMm: optionalNumber(raw.precip_mm),
+    attribution: typeof raw.attribution === "string" ? raw.attribution : "",
+  };
+  if (weather.tempC == null && weather.rhPct == null && weather.windMs == null && weather.precipMm == null) return null;
+  return weather;
+}
+
+function photoFrom(value: unknown): FirePhoto | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const url = httpsUrl(row.url);
+  const thumbnail = httpsUrl(row.thumbnail_url) ?? url;
+  if (!url || !thumbnail || typeof row.date !== "string" || !row.date) return null;
+  return { source: String(row.source ?? ""), date: row.date, url, thumbnailUrl: thumbnail };
+}
+
+/** One public fire from `GET /api/fire/:id`. Missing pieces stay null. */
+export function parseFireDetail(body: unknown): FireDetail | null {
+  if (!body || typeof body !== "object") return null;
+  const row = body as Record<string, unknown>;
+  if (typeof row.id !== "string" || !row.id) return null;
+  const imagery = row.imagery && typeof row.imagery === "object" ? (row.imagery as Record<string, unknown>) : {};
+  const weatherRaw = row.weather && typeof row.weather === "object" ? (row.weather as Record<string, unknown>) : null;
+  const news = Array.isArray(row.news)
+    ? row.news.flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const link = item as Record<string, unknown>;
+        const url = httpsUrl(link.url);
+        if (!url || typeof link.summary !== "string" || !link.summary) return [];
+        return [{ url, summary: link.summary, sourceName: typeof link.source_name === "string" ? link.source_name : null }];
+      })
+    : [];
+  const attribution = row.attribution && typeof row.attribution === "object" ? (row.attribution as Record<string, unknown>) : {};
+  return {
+    id: row.id,
+    timeUtc: typeof row.time_utc === "string" ? row.time_utc : "",
+    timeUtc7: typeof row.time_utc7 === "string" ? row.time_utc7 : "",
+    sensor: typeof row.sensor === "string" ? row.sensor : "",
+    confidence: typeof row.confidence === "string" ? row.confidence : "",
+    frp: optionalNumber(row.frp),
+    displayLat: optionalNumber(row.display_lat) ?? Number(row.lat),
+    displayLon: optionalNumber(row.display_lon) ?? Number(row.lon),
+    provinceNameVi: typeof row.province_name_vi === "string" ? row.province_name_vi : null,
+    provinceNameEn: typeof row.province_name_en === "string" ? row.province_name_en : null,
+    district: typeof row.district === "string" && row.district ? row.district : null,
+    forestVi: typeof row.forest_type_vi === "string" ? row.forest_type_vi : null,
+    forestEn: typeof row.forest_type_en === "string" ? row.forest_type_en : null,
+    labelVi: typeof row.label_vi === "string" ? row.label_vi : "",
+    labelEn: typeof row.label_en === "string" ? row.label_en : "",
+    weather: weatherFrom(weatherRaw),
+    before: photoFrom(imagery.before),
+    after: photoFrom(imagery.after),
+    burnedAreaHa: optionalNumber(row.burned_area_ha),
+    news,
+    gibsAttribution: typeof attribution.gibs === "string" ? attribution.gibs : null,
+    powerAttribution: typeof attribution.power === "string" ? attribution.power : null,
+  };
 }
 
 /** `/api/detections`: newest first, with the full total and a truncated flag. */

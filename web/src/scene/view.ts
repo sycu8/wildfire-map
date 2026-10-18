@@ -129,6 +129,7 @@ type ColumnSpot = {
   frpMax: number | null;
   count: number;
   provinceCode: string;
+  id?: string;
 };
 
 const EMPTY_LAYERS: LayerFlags = {
@@ -169,7 +170,7 @@ export class FireScene {
   private flattenStart = 0;
   private events: FireEvent[] = [];
   private selectProvince: (code: string) => void = () => {};
-  private selectFire: (fire: { lon: number; lat: number; provinceCode: string }) => void = () => {};
+  private selectFire: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void = () => {};
   private raf = 0;
   private frames = 0;
   private disposed = false;
@@ -241,7 +242,7 @@ export class FireScene {
     this.selectProvince = handler;
   }
 
-  onSelectFire(handler: (fire: { lon: number; lat: number; provinceCode: string }) => void): void {
+  onSelectFire(handler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void): void {
     this.selectFire = handler;
   }
 
@@ -1005,7 +1006,7 @@ export class FireScene {
       const hit = ray.intersectObject(this.columnMesh, false)[0];
       const spot = hit && hit.instanceId != null ? this.columnSpots[hit.instanceId] : undefined;
       if (spot) {
-        this.selectFire({ lon: spot.lon, lat: spot.lat, provinceCode: spot.provinceCode });
+        this.selectFire({ lon: spot.lon, lat: spot.lat, provinceCode: spot.provinceCode, id: spot.id });
         return;
       }
     }
@@ -1274,6 +1275,7 @@ function columnSpots(state: MapViewState | null): ColumnSpot[] {
       frpMax: null,
       count: 1,
       provinceCode: fire.provinceCode,
+      id: fire.id,
     }));
 }
 
