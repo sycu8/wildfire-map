@@ -19,6 +19,9 @@ const emptyRead = {
     async queryFires() {
       return [];
     },
+    async queryProvinceFires() {
+      return [];
+    },
     async countFires() {
       return 0;
     },
