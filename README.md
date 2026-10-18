@@ -35,3 +35,4 @@ npm run dev
 Earlier prototypes stay in the repo and are not what `./build.sh` or the deploy workflow publish:
 
 - [`prototypes/engine-spike/`](prototypes/engine-spike/README.md) — CesiumJS and MapLibre GL + deck.gl comparison
+- [`prototypes/look/`](prototypes/look/README.md) — FireTrace command-center look draft
