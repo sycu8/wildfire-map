@@ -60,7 +60,7 @@ function checkDataset(node: Record<string, unknown>, problems: string[]): void {
   if (place) needString(place, "name", "Dataset spatialCoverage", problems);
 }
 
-function checkFaq(node: Record<string, unknown>, problems: string[]): void {
+function checkFaq(node: Record<string, unknown>, problems: string[], skipDisclaimer: boolean): void {
   const id = needString(node, "@id", "FAQPage", problems);
   if (id && (!id.startsWith(`${CANONICAL_ORIGIN}/`) || !id.endsWith("#faq"))) {
     problems.push("FAQPage @id must be a canonical page fragment");
@@ -85,7 +85,7 @@ function checkFaq(node: Record<string, unknown>, problems: string[]): void {
     const text = needString(answer, "text", `FAQ answer ${index}`, problems);
     if (text.includes(DISCLAIMER)) sawDisclaimer = true;
   }
-  if (!sawDisclaimer) problems.push("FAQPage must include the hotspot disclaimer");
+  if (!skipDisclaimer && !sawDisclaimer) problems.push("FAQPage must include the hotspot disclaimer");
 }
 
 function checkBreadcrumb(node: Record<string, unknown>, problems: string[]): void {
@@ -112,6 +112,10 @@ function checkArticle(node: Record<string, unknown>, problems: string[]): void {
   if (node.inLanguage !== "vi") problems.push("Article inLanguage must be vi");
   const page = needString(node, "mainEntityOfPage", "Article", problems);
   if (page && !page.startsWith(`${CANONICAL_ORIGIN}/bai-viet/`)) problems.push("Article mainEntityOfPage is not a canonical article URL");
+  const body = node.articleBody;
+  if (typeof body === "string" && (body.includes("**") || /\[[a-z0-9]+(?:-[a-z0-9]+)*\]/.test(body))) {
+    problems.push("Article articleBody still contains markdown");
+  }
   const image = needString(node, "image", "Article", problems);
   if (image && !image.startsWith(`${CANONICAL_ORIGIN}/`)) problems.push("Article image must be on the canonical host");
   if (image && /eox|googleapis|gstatic|esri|bing\.com|openfreemap/i.test(image)) {
@@ -128,7 +132,7 @@ function checkArticle(node: Record<string, unknown>, problems: string[]): void {
  * Returns a list of shape problems. An empty list means the graph has the
  * required Schema.org nodes and fields.
  */
-export function validateGraph(graph: unknown, expectArticle: boolean): string[] {
+export function validateGraph(graph: unknown, expectArticle: boolean, expectFaq = true): string[] {
   const problems: string[] = [];
   if (!Array.isArray(graph)) return ["graph is not an array"];
   const nodes = graph.flatMap((entry) => {
@@ -142,15 +146,18 @@ export function validateGraph(graph: unknown, expectArticle: boolean): string[] 
   });
   const types = new Set(nodes.map((node) => node["@type"]));
   for (const type of INDEXABLE) {
+    if (type === "FAQPage") continue;
     if (!types.has(type)) problems.push(`missing ${type}`);
   }
+  if (expectFaq && !types.has("FAQPage")) problems.push("missing FAQPage");
+  if (!expectFaq && types.has("FAQPage")) problems.push("unexpected FAQPage");
   if (expectArticle && !types.has("Article")) problems.push("missing Article");
   if (!expectArticle && types.has("Article")) problems.push("unexpected Article");
   for (const node of nodes) {
     if (node["@type"] === "WebSite") checkWebsite(node, problems);
     if (node["@type"] === "Organization" && node.name === "FireTrace") checkOrganization(node, problems);
     if (node["@type"] === "Dataset") checkDataset(node, problems);
-    if (node["@type"] === "FAQPage") checkFaq(node, problems);
+    if (node["@type"] === "FAQPage") checkFaq(node, problems, expectArticle);
     if (node["@type"] === "BreadcrumbList") checkBreadcrumb(node, problems);
     if (node["@type"] === "Article") checkArticle(node, problems);
   }

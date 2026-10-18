@@ -34,6 +34,12 @@ for (const name of names) {
     updated: article.updated,
     bodyVi: article.body_vi,
     bodyEn: article.body_en,
+    faqs: article.faq.map((item) => ({
+      qVi: item.q_vi,
+      qEn: item.q_en,
+      aVi: item.a_vi,
+      aEn: item.a_en,
+    })),
   });
 }
 articles.sort((a, b) => a.slug.localeCompare(b.slug));

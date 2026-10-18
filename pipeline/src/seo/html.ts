@@ -1,6 +1,6 @@
 import type { Article } from "./articles.ts";
 import { DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml, ogCardForPath, ogImageUrl } from "./copy.ts";
-import { aboutFaqs, aboutGraph, articleGraph, articlesIndexGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
+import { aboutFaqs, aboutGraph, articleFaqs, articleGraph, articlesIndexGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
 import { provincesByName, type ProvincePage } from "./provinces.ts";
 
 export interface SpaTags {
@@ -220,7 +220,7 @@ export function articleBody(article: Article): string {
       <h2 lang="en">${escapeHtml(article.titleEn)}</h2>
       ${paragraphs(article.bodyEn)}
     </article>
-    ${faqBlock(pageFaqs(article.titleVi, article.titleEn))}
+    ${articleFaqs(article).length > 0 ? faqBlock(articleFaqs(article)) : ""}
   `);
 }
 
