@@ -184,11 +184,19 @@ h1 {
 .credit-body {
   margin: 6px 0 0;
   padding: 8px 10px;
+  max-width: min(260px, calc(100vw - 24px));
+  max-height: 7.5rem;
+  overflow: auto;
   background: rgba(255, 252, 247, 0.96);
   color: var(--ink);
   font-size: 12px;
   line-height: 1.35;
   border-radius: 8px;
+}
+
+@media (min-width: 1100px) {
+  .map-credit { max-width: 240px; }
+  .credit-body { max-height: 6.5rem; font-size: 11px; }
 }
 
 .panel {

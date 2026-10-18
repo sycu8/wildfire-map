@@ -4,15 +4,13 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { FIRE_COLUMN_CAP, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
+import { columnHeightMeters, columnIntensity, glowRadiusMeters } from "./columns.ts";
+import { flattenTerrariumSea } from "./sea-level.ts";
 
 const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
   [102, 6.5],
   [117.5, 23.5],
 ];
-
-function columnHeight(frp: number | null): number {
-  return Math.max(28_000, (frp ?? 4) * 2_200);
-}
 import type { CameraTarget, MapAdapterOptions, MapViewState, WildfireMapAdapter } from "./adapter.ts";
 
 type DeckOverlay = { setProps(props: Record<string, unknown>): void };
@@ -68,6 +66,9 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private view: MapViewState | null = null;
   private booted = false;
   private introStarted = false;
+  private userPitch = false;
+  private appliedRaised: boolean | null = null;
+  private dirty = true;
   private overlay: DeckOverlay | null = null;
   private overlayControl: maplibregl.IControl | null = null;
   private overlayAttached = false;
@@ -119,8 +120,13 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     });
     this.map.on("load", () => this.decorate());
     this.map.on("moveend", () => this.markFrame());
+    this.map.on("pitchstart", (event) => {
+      if (!event.originalEvent) return;
+      this.userPitch = true;
+      if (this.map?.isMoving()) this.map.stop();
+    });
     this.map.on("idle", () => {
-      if (this.restyling) return;
+      if (this.restyling || !this.dirty) return;
       this.syncData();
       this.flushFly();
     });
@@ -143,6 +149,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   setViewState(state: MapViewState): void {
     const previous = this.view?.mode;
     this.view = state;
+    this.dirty = true;
     if (!this.map || !this.booted) return;
     this.map?.setMaxZoom(state.mode === "satellite" ? SATELLITE_VIEW_MAX_ZOOM : 14);
     if (previous && previous !== state.mode) {
@@ -199,9 +206,10 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const map = this.map;
     const tiles = this.options.terrainTiles;
     if (!tiles || !map || (this.view?.mode ?? "satellite") === "artistic" || map.getSource("terrain")) return;
+    registerSeaLevelTiles();
     const dem = {
       type: "raster-dem" as const,
-      tiles: [tiles],
+      tiles: [seaLevelTileUrl(tiles)],
       tileSize: 256,
       encoding: "terrarium" as const,
       maxzoom: this.options.terrainMaxZoom,
@@ -275,7 +283,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       id: "provinces-line",
       type: "line",
       source: "provinces",
-      paint: { "line-color": "#7c2d12", "line-width": 1.25, "line-opacity": 0.75 },
+      paint: { "line-color": "#7c2d12", "line-width": 2, "line-opacity": 0.9 },
     });
   }
 
@@ -306,8 +314,9 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       this.syncTerrain();
       this.syncSky();
       this.syncDeck();
+      this.dirty = false;
     } catch {
-      /* Sources are added again once the style is ready. */
+      this.dirty = true;
     }
   }
 
@@ -368,11 +377,17 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private syncPitch(): void {
     const map = this.map;
     const view = this.view;
-    if (!map || !view || map.isMoving()) return;
-    const pitch = this.raised() ? VIEW_PITCH : 0;
+    if (!map || !view || map.isMoving() || tourIsOpen()) return;
+    const raised = this.raised();
+    if (this.appliedRaised !== raised) {
+      this.appliedRaised = raised;
+      this.userPitch = false;
+    }
+    if (this.userPitch) return;
+    const pitch = raised ? VIEW_PITCH : 0;
     if (Math.abs(map.getPitch() - pitch) < 1) return;
     if (reducedMotion()) map.jumpTo({ pitch });
-    else map.easeTo({ pitch, duration: 700 });
+    else map.easeTo({ pitch, duration: 700, essential: false });
   }
 
   private syncTerrain(): void {
@@ -491,7 +506,12 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     if (!this.overlay || !this.Scatter || !this.Heat || !this.map || !this.view) return;
     const bins = this.view.heat;
     const fires = bins?.length
-      ? bins.map((bin) => ({ lon: bin.lon, lat: bin.lat, frp: bin.frp ?? bin.count, provinceCode: "" }))
+      ? bins.map((bin) => ({
+          lon: bin.lon,
+          lat: bin.lat,
+          frp: columnIntensity({ frp: bin.frp, frpMax: bin.frpMax, count: bin.count }),
+          provinceCode: "",
+        }))
       : this.view.fires;
     if (this.raised() && this.Column && fires.length > 0 && fires.length <= FIRE_COLUMN_CAP) {
       const glow = new this.Scatter({
@@ -503,7 +523,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
           const [red, green, blue] = frpColor(fire.frp);
           return [red, green, blue, 80];
         },
-        getRadius: (fire: { frp: number | null }) => 2200 + (fire.frp ?? 0) * 90,
+        getRadius: (fire: { frp: number | null }) => glowRadiusMeters(fire.frp),
         radiusUnits: "meters",
         radiusMinPixels: 8,
         radiusMaxPixels: 40,
@@ -518,7 +538,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         radiusUnits: "pixels",
         elevationScale: 1,
         getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
-        getElevation: (fire: { frp: number | null }) => columnHeight(fire.frp),
+        getElevation: (fire: { frp: number | null }) => columnHeightMeters(fire.frp),
         getFillColor: (fire: { frp: number | null }) => frpColor(fire.frp),
         onClick: (info: { object?: { provinceCode?: string } }) => {
           const code = info.object?.provinceCode;
@@ -574,7 +594,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const camera = {
       center: target.center,
       zoom: target.zoom,
-      pitch: this.raised() ? VIEW_PITCH : 0,
+      pitch: this.userPitch ? map.getPitch() : this.raised() ? VIEW_PITCH : 0,
       bearing: reducedMotion() ? 0 : -14,
     };
     try {
@@ -590,4 +610,37 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 /** Swap point: replace this factory to mount a different map engine. */
 export function createMapAdapter(options: MapAdapterOptions): WildfireMapAdapter {
   return new MapLibreDeckAdapter(options);
+}
+
+function seaLevelTileUrl(tileUrl: string): string {
+  return `flatsea://${tileUrl}`;
+}
+
+let seaLevelRegistered = false;
+
+/** Rewrite Terrarium tiles so the sea surface is flat before MapLibre builds the mesh. */
+function registerSeaLevelTiles(): void {
+  if (seaLevelRegistered) return;
+  seaLevelRegistered = true;
+  maplibregl.addProtocol("flatsea", async (params, abort) => {
+    const remote = params.url.replace(/^flatsea:\/\//, "");
+    const response = await fetch(remote, { signal: abort.signal });
+    if (!response.ok) throw new Error(`terrain ${response.status}`);
+    const bytes = new Uint8Array(await response.arrayBuffer());
+    try {
+      const bitmap = await createImageBitmap(new Blob([bytes]));
+      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
+      const context = canvas.getContext("2d", { willReadFrequently: true });
+      if (!context) return { data: bytes };
+      context.drawImage(bitmap, 0, 0);
+      const image = context.getImageData(0, 0, bitmap.width, bitmap.height);
+      flattenTerrariumSea(image.data);
+      context.putImageData(image, 0, 0);
+      bitmap.close();
+      const blob = await canvas.convertToBlob({ type: "image/png" });
+      return { data: new Uint8Array(await blob.arrayBuffer()) };
+    } catch {
+      return { data: bytes };
+    }
+  });
 }

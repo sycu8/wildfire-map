@@ -12,6 +12,7 @@ export type MapHeatBin = {
   lat: number;
   count: number;
   frp: number | null;
+  frpMax?: number | null;
 };
 
 export type MapLabel = {

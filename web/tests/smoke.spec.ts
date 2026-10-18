@@ -98,7 +98,8 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect(page.getByTestId("credit-body")).toContainText("U.S. Geological Survey");
   await expect(page.getByTestId("flat")).toBeEnabled();
   await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
-  await expect(page.getByTestId("flat")).toHaveText(copy.vi.flat);
+  await expect(page.getByTestId("flat")).toHaveText(copy.vi.relief);
+  await expect(page.getByTestId("flat")).toHaveAttribute("aria-label", copy.vi.reliefPressed);
   await page.getByText(copy.vi.sources, { exact: true }).click();
   await expect(page.getByTestId("sources")).toContainText(copy.vi.gibsLead);
   await expect(page.getByTestId("sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
@@ -146,7 +147,8 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   expect(body).not.toContain(["eo", "x.at"].join(""));
   await page.getByTestId("flat").click();
   await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "false");
-  await expect(page.getByTestId("flat")).toHaveText(copy.vi.relief);
+  await expect(page.getByTestId("flat")).toHaveText(copy.vi.flat);
+  await expect(page.getByTestId("flat")).toHaveAttribute("aria-label", copy.vi.flatPressed);
   await expect(page.getByTestId("sources")).toContainText(copy.vi.terrainFlat);
   await expect(page.getByTestId("sources")).not.toContainText("U.S. Geological Survey");
   await expect(page.getByTestId("credit-body")).not.toContainText("U.S. Geological Survey");

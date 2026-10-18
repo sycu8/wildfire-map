@@ -444,10 +444,12 @@ export function start(root: HTMLElement): void {
     const relief = reliefTiles();
     const flatButton = root.querySelector<HTMLButtonElement>("[data-testid='flat']");
     if (flatButton) {
+      const raised = Boolean(relief) && !flat && mode === "satellite";
       flatButton.disabled = !relief;
       flatButton.title = relief ? "" : text("reliefOff");
-      flatButton.setAttribute("aria-pressed", String(Boolean(relief) && !flat));
-      flatButton.textContent = flat ? text("relief") : text("flat");
+      flatButton.setAttribute("aria-pressed", String(raised));
+      flatButton.textContent = raised ? text("relief") : text("flat");
+      flatButton.setAttribute("aria-label", raised ? text("reliefPressed") : text("flatPressed"));
     }
 
     ui.creditBody.textContent = mapCredit();
@@ -630,7 +632,13 @@ export function start(root: HTMLElement): void {
       selected,
       heat:
         bundle?.truncated && bundle.heat?.length
-          ? bundle.heat.map((bin) => ({ lon: bin.lon, lat: bin.lat, count: bin.count, frp: bin.frpSum }))
+          ? bundle.heat.map((bin) => ({
+              lon: bin.lon,
+              lat: bin.lat,
+              count: bin.count,
+              frp: bin.frpSum,
+              frpMax: bin.frpMax,
+            }))
           : null,
       fires: bundle?.truncated && bundle.heat?.length
         ? []
