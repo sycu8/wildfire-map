@@ -190,7 +190,7 @@ The same geometries, without `in_scope`, are the public files below.
 
 Fire-danger forecast for today and the next 6 days in Asia/Ho_Chi_Minh. No query is required. `day=YYYY-MM-DD` returns one day and must be inside that week, or the response is `400` `{ "error": "invalid_day", "param": "day", "horizon": [...] }`.
 
-The Worker reads `fwi/forecast/{issued}/{day}.json` and `fwi/grids/{day}.json` from R2. Weather is ECMWF open data or ERA5. A grid whose `source` is anything else is ignored. When nothing is stored the response is `503` with `Cache-Control: no-store`:
+The Worker reads `fwi/forecast/{issued}/{day}.json` and `fwi/grids/{day}.json` from R2. A grid is used only when `source` is a string that is exactly `ecmwf_ifs`, `ecmwf_aifs`, or `era5` (ECMWF open data or ERA5). A missing `source`, a non-string, or any other string is ignored. When no allowed grid remains, the response is `503` with `Cache-Control: no-store`:
 
 ```json
 {

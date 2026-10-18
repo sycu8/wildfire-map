@@ -6,13 +6,14 @@ import { addDays } from "../fwi/series.ts";
 import { localDate } from "../jobs/fwi.ts";
 import type { ObjectStore } from "../store/types.ts";
 import type { FwiLevel } from "../types.ts";
+import type { WeatherSource } from "../weather/opendata.ts";
 
 const LEVELS: readonly FwiLevel[] = ["low", "moderate", "high", "very_high", "extreme"];
 const CELL_COLS = ["lon", "lat", "fwi", "class"] as const;
 
 export interface ParsedFwiGrid {
   day: string;
-  source: string | null;
+  source: WeatherSource;
   attribution: string | null;
   spinUp: boolean;
   cells: { lon: number; lat: number; fwi: number; level: FwiLevel }[];
@@ -31,7 +32,9 @@ export function parseFwiGrid(body: unknown): ParsedFwiGrid | null {
     cells?: unknown;
   };
   if (typeof record.day !== "string" || !DAY.test(record.day)) return null;
-  if (typeof record.source === "string" && !isWeatherSource(record.source)) return null;
+  // A grid is served only when source is exactly an ECMWF or ERA5 id.
+  // A missing, null, or other source is treated as no grid.
+  if (!isWeatherSource(record.source)) return null;
   if (!Array.isArray(record.fields) || !Array.isArray(record.cells)) return null;
   const fields = record.fields.map((field) => String(field));
   const lonAt = fields.indexOf("lon");
@@ -52,7 +55,7 @@ export function parseFwiGrid(body: unknown): ParsedFwiGrid | null {
   }
   return {
     day: record.day,
-    source: typeof record.source === "string" ? record.source : null,
+    source: record.source,
     attribution: typeof record.attribution === "string" ? record.attribution : null,
     spinUp: record.spin_up === true,
     cells,
@@ -149,7 +152,7 @@ async function loadDays(
   return found;
 }
 
-function isWeatherSource(value: string): boolean {
+function isWeatherSource(value: unknown): value is WeatherSource {
   return value === "ecmwf_ifs" || value === "ecmwf_aifs" || value === "era5";
 }
 
