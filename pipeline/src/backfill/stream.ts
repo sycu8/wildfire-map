@@ -4,9 +4,12 @@ import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import { provinceCodeAt, assignProvinceCodes, type ProvinceIndex } from "../admin/provinces.ts";
 import { compareBackfillFiles, type BackfillSummary } from "../backfill.ts";
-import { SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES, SQL_ROWS_PER_STATEMENT, SQL_STATEMENTS_PER_FILE } from "../config.ts";
+import { CLUSTER, SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES, SQL_ROWS_PER_STATEMENT, SQL_STATEMENTS_PER_FILE } from "../config.ts";
 import { clusterDetections } from "../cluster/cluster.ts";
 import { dailyStats } from "../cluster/stats.ts";
+import { eventsToGeoJson } from "../export/geojson.ts";
+import { DETECTION_TILE_ZOOMS, r2Keys } from "../export/keys.ts";
+import { detectionTiles } from "../export/tiles.ts";
 import {
   backfillLoadTableSql,
   backfillStagingPreludeSql,
@@ -38,6 +41,8 @@ export interface StreamBackfillResult {
   from: string;
   to: string;
   peakRssBytes: number;
+  /** Detection tiles written under `r2/fires/tiles/`. One zoom of one year is built, written, then dropped. */
+  tiles: number;
 }
 
 /**
@@ -259,6 +264,35 @@ export function streamBackfill(options: {
     chunks.map((chunk) => chunk.path).join("\n") +
     "\n";
   writeChunk(options.outDir, "sql/order.txt", order);
+
+  const eventIdByDetection = new Map<string, string>();
+  for (const event of clustered.events) {
+    for (const id of event.detection_ids) eventIdByDetection.set(id, event.id);
+  }
+  const years = new Set<number>();
+  for (const detection of loaded) years.add(Number(detection.acq_datetime_utc.slice(0, 4)));
+  let tiles = 0;
+  for (const year of [...years].sort((a, b) => a - b)) {
+    const yearEvents = clustered.events.filter(
+      (event) => event.start < `${year + 1}-01-01T00:00:00Z` && event.end >= `${year}-01-01T00:00:00Z`,
+    );
+    writeChunk(options.outDir, `r2/${r2Keys.yearEvents(year)}`, `${JSON.stringify(eventsToGeoJson(yearEvents))}\n`);
+    const yearDetections = loaded.filter((detection) => detection.acq_datetime_utc.startsWith(String(year)));
+    // One zoom of one year, then those buckets are dropped before the next zoom.
+    for (const zoom of DETECTION_TILE_ZOOMS) {
+      const yearTiles = detectionTiles(year, yearDetections, eventIdByDetection, [zoom]);
+      for (const tile of yearTiles) {
+        writeChunk(options.outDir, `r2/${tile.key}`, `${JSON.stringify(tile.body)}\n`);
+        tiles++;
+      }
+      note(true);
+    }
+  }
+  writeChunk(
+    options.outDir,
+    `r2/${r2Keys.manifest()}`,
+    `${JSON.stringify({ mode: "backfill", generated_at: options.ingestedAt, cluster: CLUSTER, ...summary })}\n`,
+  );
   note(true);
 
   return {
@@ -267,6 +301,7 @@ export function streamBackfill(options: {
     from: from.slice(0, 10) || "2021-01-01",
     to: to.slice(0, 10) || from.slice(0, 10) || "2021-01-01",
     peakRssBytes,
+    tiles,
   };
 }
 

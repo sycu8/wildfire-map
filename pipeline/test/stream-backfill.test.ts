@@ -7,6 +7,7 @@ import { buildBackfill, snapshotAsOf } from "../src/backfill.ts";
 import { REMOTE_BACKFILL_INGESTED_AT } from "../src/backfill/remote.ts";
 import { streamBackfill } from "../src/backfill/stream.ts";
 import { SQL_MAX_FILE_BYTES } from "../src/config.ts";
+import { detectionTiles } from "../src/export/tiles.ts";
 import { fixturePath, readFixture } from "./helpers.ts";
 
 const NAMES = [
@@ -55,6 +56,15 @@ describe("streamed backfill", () => {
       expect(streamed.summary.events).toBe(built.summary.events);
       expect(streamed.chunks.length).toBeGreaterThan(1);
       expect(streamed.peakRssBytes).toBeGreaterThan(0);
+      const eventIdByDetection = new Map<string, string>();
+      for (const event of built.events) {
+        for (const id of event.detection_ids) eventIdByDetection.set(id, event.id);
+      }
+      const expectedTiles = detectionTiles(2024, built.detections, eventIdByDetection);
+      expect(streamed.tiles).toBe(expectedTiles.length);
+      expect(expectedTiles.length).toBeGreaterThan(0);
+      const sample = expectedTiles[0]!;
+      expect(JSON.parse(readFileSync(join(outDir, "r2", sample.key), "utf8"))).toEqual(sample.body);
 
       const streamDb = new DatabaseSync(":memory:");
       const memoryDb = new DatabaseSync(":memory:");

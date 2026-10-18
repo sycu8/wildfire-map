@@ -104,6 +104,7 @@ log("info", "backfill_wrote", {
   out: outDir,
   detections: built.summary.detections,
   events: built.summary.events,
+  tiles: built.tiles,
   peak_rss_bytes: built.peakRssBytes,
 });
 
