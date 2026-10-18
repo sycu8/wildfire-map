@@ -1,7 +1,10 @@
 import * as THREE from "three";
+import type { MapControls } from "three/addons/controls/MapControls.js";
 import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
 import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
+import { createFireControls } from "./controls.ts";
+import { cameraAngles, distanceFromZoom, zoomFromDistance } from "./gesture-math.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
 import { clusterSpots, growRing, type FireEvent, type Spot } from "./events.ts";
 import {
@@ -180,6 +183,11 @@ export class FireScene {
   private readonly maxPatches: number;
   private readonly onClick: (event: MouseEvent) => void;
   private readonly onResize = () => this.resize();
+  private controls: MapControls | null = null;
+  private interacting = false;
+  private aligning = false;
+  private dragged = false;
+  private needsSync = false;
   private readyResolve = () => {};
   private readonly readyPromise: Promise<void>;
 
@@ -217,6 +225,7 @@ export class FireScene {
     this.terrain.scale.y = 1;
     this.resize();
     this.applyCam(this.cam);
+    this.installControls();
     this.markFrame(23.5);
     this.onClick = (event) => this.pick(event);
     this.container.addEventListener("click", this.onClick);
@@ -271,6 +280,7 @@ export class FireScene {
     this.syncProvinceLines();
     this.styleTerrain();
     this.paintInset();
+    this.settleControls();
     this.requestDraw();
   }
 
@@ -291,6 +301,7 @@ export class FireScene {
     };
     if (this.options.reducedMotion) this.stepFlight(performance.now());
     this.warmTiles(next);
+    this.settleControls();
     this.requestDraw();
   }
 
@@ -306,6 +317,8 @@ export class FireScene {
   destroy(): void {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
+    this.controls?.dispose();
+    this.controls = null;
     this.container.removeEventListener("click", this.onClick);
     window.removeEventListener("resize", this.onResize);
     this.pills.remove();
@@ -981,7 +994,85 @@ export class FireScene {
     });
   }
 
+  private installControls(): void {
+    const controls = createFireControls(this.camera, this.renderer.domElement);
+    controls.addEventListener("start", () => {
+      this.interacting = true;
+      this.dragged = false;
+    });
+    controls.addEventListener("end", () => {
+      this.interacting = false;
+      this.requestDraw();
+    });
+    controls.addEventListener("change", () => {
+      if (this.aligning || this.disposed) return;
+      if (this.interacting) this.dragged = true;
+      this.pullCam();
+      this.requestDraw();
+    });
+    this.controls = controls;
+    this.needsSync = true;
+    this.settleControls();
+  }
+
+  private gestureBusy(): boolean {
+    return this.flight != null || Math.abs(this.flatten - this.flattenGoal) > 0.002;
+  }
+
+  /** Keep MapControls on the same target as the scripted camera, except while a finger is down. */
+  private settleControls(): void {
+    const controls = this.controls;
+    if (!controls) return;
+    if (this.gestureBusy()) {
+      controls.enabled = false;
+      this.needsSync = true;
+      return;
+    }
+    controls.enabled = true;
+    if (this.interacting) return;
+    if (this.needsSync) this.pointControls();
+    else controls.update();
+  }
+
+  private pointControls(): void {
+    const controls = this.controls;
+    if (!controls || this.gestureBusy()) return;
+    this.aligning = true;
+    const metres = sampleDem(this.grid, this.cam.lon, this.cam.lat);
+    const target = project(this.cam.lon, this.cam.lat, metres * EXAG * this.flatten);
+    controls.target.set(target.x, target.y, target.z);
+    const flat = Boolean(this.view?.flat);
+    controls.enableRotate = !flat;
+    controls.minPolarAngle = 0;
+    controls.maxPolarAngle = flat ? 0.02 : (70 * Math.PI) / 180;
+    controls.update();
+    this.aligning = false;
+    this.needsSync = false;
+  }
+
+  private pullCam(): void {
+    const controls = this.controls;
+    if (!controls) return;
+    const target = controls.target;
+    const angles = cameraAngles(
+      this.camera.position.x - target.x,
+      this.camera.position.y - target.y,
+      this.camera.position.z - target.z,
+    );
+    if (!(angles.distance > 0)) return;
+    const geo = unproject(target.x, target.z);
+    this.cam.lon = geo.lon;
+    this.cam.lat = geo.lat;
+    this.cam.zoom = zoomFromDistance(angles.distance);
+    this.cam.pitch = angles.pitch;
+    this.cam.bearing = angles.bearing;
+  }
+
   private pick(event: MouseEvent): void {
+    if (this.dragged) {
+      this.dragged = false;
+      return;
+    }
     const target = event.target;
     if (!(target instanceof Element)) return;
     const pill = target.closest(".pill");
@@ -1126,6 +1217,7 @@ export class FireScene {
     this.raf = 0;
     if (this.disposed) return;
     const moving = this.stepFlight(now) || this.stepFlatten(now);
+    this.settleControls();
     if (moving && !this.options.reducedMotion) this.clock = now / 1000;
     this.terrain.scale.y = Math.max(0.012, this.flatten);
     this.styleTerrain();
@@ -1143,7 +1235,7 @@ export class FireScene {
     this.frames += 1;
     this.container.dataset.frames = String(this.frames);
     this.markFrame(this.northLat());
-    if (moving) this.requestDraw();
+    if (moving || this.interacting) this.requestDraw();
   };
 
   private stepFlight(now: number): boolean {
@@ -1182,7 +1274,7 @@ export class FireScene {
     const target = project(cam.lon, cam.lat, metres * EXAG * this.flatten);
     const pitch = (cam.pitch * Math.PI) / 180;
     const bearing = (cam.bearing * Math.PI) / 180;
-    const distance = 1_520_000 * 2 ** (5 - cam.zoom);
+    const distance = distanceFromZoom(cam.zoom);
     const horizontal = distance * Math.sin(pitch);
     this.camera.position.set(
       target.x + Math.sin(bearing) * horizontal,
@@ -1194,6 +1286,7 @@ export class FireScene {
     this.camera.near = Math.max(40, distance / 90);
     this.camera.far = Math.max(2_500_000, distance * 40);
     this.camera.updateProjectionMatrix();
+    if (this.controls) this.needsSync = true;
   }
 
   private northLat(): number {
@@ -1212,6 +1305,10 @@ export class FireScene {
     this.container.dataset.engine = "three";
     this.container.dataset.pitch = this.cam.pitch.toFixed(0);
     this.container.dataset.north = (Number.isFinite(north) ? north : DEM_NORTH).toFixed(2);
+    this.container.dataset.zoom = this.cam.zoom.toFixed(2);
+    this.container.dataset.lon = this.cam.lon.toFixed(2);
+    this.container.dataset.lat = this.cam.lat.toFixed(2);
+    this.container.dataset.gestures = this.controls ? "map" : "none";
     const canvas = this.renderer.domElement;
     const label = this.container.getAttribute("aria-label");
     if (label) canvas.setAttribute("aria-label", label);

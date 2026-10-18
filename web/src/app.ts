@@ -95,7 +95,13 @@ export function start(root: HTMLElement): void {
   };
   let selected: string | null = null;
   let collapsed = false;
-  let dockOpen = !window.matchMedia("(max-width: 760px)").matches;
+  const phoneQuery = window.matchMedia("(max-width: 767px)");
+  type SheetState = "peek" | "half" | "full";
+  let sheetState: SheetState = phoneQuery.matches ? "peek" : "half";
+  let sheetDragged = false;
+  let insetOpen = false;
+  let compareOpen = false;
+  let dockOpen = !phoneQuery.matches;
   let bundle: Bundle | null = null;
   let request = 0;
   let adapter: WildfireMapAdapter | null = null;
@@ -157,7 +163,12 @@ export function start(root: HTMLElement): void {
       </div>
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
-        <div id="map" tabindex="-1">
+        <div id="map" tabindex="-1" data-inset="closed" data-compare="closed">
+          <div class="map-tools">
+            <button type="button" class="chip phone-only" data-testid="inset-toggle" data-i18n="insetShow" aria-pressed="false"></button>
+            <button type="button" class="chip phone-only" data-testid="compare-toggle" data-i18n="compareShow" aria-pressed="false"></button>
+            <button type="button" class="chip view-toggle" data-testid="view-toggle" data-i18n="view2d" data-i18n-aria="viewFlatLabel"></button>
+          </div>
           <section class="compare" data-testid="compare">
             <div class="compare-head">
               <span data-i18n="compareTitle"></span>
@@ -174,8 +185,11 @@ export function start(root: HTMLElement): void {
             </label>
           </section>
           <section class="dock${dockOpen ? "" : " collapsed"}" data-testid="timeline-dock" data-tour="scene-time">
+            <button type="button" class="dock-handle" data-testid="dock-handle" data-i18n-aria="dockHandleOpen" aria-expanded="false">
+              <span class="grip" aria-hidden="true"></span>
+            </button>
             <div class="dock-bar">
-              <button type="button" class="chip" data-testid="play" data-i18n="play"></button>
+              <button type="button" class="chip play-button" data-testid="play" data-i18n="play"></button>
               <button type="button" class="chip" data-testid="fire-tour" data-i18n="fireTour"></button>
               <span data-testid="playhead-label"></span>
               ${infoButton("timeline", false)}
@@ -202,8 +216,11 @@ export function start(root: HTMLElement): void {
           <button type="button" class="credit-toggle" data-testid="credit-toggle" data-i18n-aria="creditLabel" aria-expanded="false">©</button>
           <p class="credit-body" data-testid="credit-body" hidden></p>
         </div>
-        <aside class="panel" data-testid="sheet">
-          <button type="button" class="sheet-toggle" data-testid="sheet-toggle"></button>
+        <aside class="panel" data-testid="sheet" data-sheet="peek">
+          <button type="button" class="sheet-toggle" data-testid="sheet-toggle" data-i18n-aria="sheetDrag">
+            <span class="grip" aria-hidden="true"></span>
+            <span data-testid="sheet-label" data-i18n="sheetPeek"></span>
+          </button>
           <div class="panel-body">
             <div class="summary">
               <p class="fresh">
@@ -364,17 +381,35 @@ export function start(root: HTMLElement): void {
     layers[key] = input.checked;
     pushMap();
   });
+  ui.sheetToggle.addEventListener("pointerdown", onSheetPointerDown);
+  ui.sheetToggle.addEventListener("pointermove", onSheetPointerMove);
+  ui.sheetToggle.addEventListener("pointerup", onSheetPointerUp);
+  ui.sheetToggle.addEventListener("pointercancel", onSheetPointerUp);
   ui.sheetToggle.addEventListener("click", () => {
-    collapsed = !collapsed;
-    ui.sheet.classList.toggle("collapsed", collapsed);
-    adapter?.resize();
+    if (sheetDragged) {
+      sheetDragged = false;
+      return;
+    }
+    if (!phoneQuery.matches) {
+      collapsed = !collapsed;
+      ui.sheet.classList.toggle("collapsed", collapsed);
+      adapter?.resize();
+      render();
+      return;
+    }
+    const order: SheetState[] = ["peek", "half", "full"];
+    const index = order.indexOf(sheetState);
+    setSheet(order[(index + 1) % order.length]);
     render();
   });
   document.addEventListener("keydown", onKeydown);
   document.addEventListener("click", onDocumentClick);
   window.addEventListener("resize", () => {
+    if (!phoneQuery.matches) ui.sheet.style.height = "";
+    applySheetOffset();
     if (tourOpen) placeTour(false);
     if (infoKey) placePopover();
+    adapter?.resize();
   });
   document.addEventListener(
     "scroll",
@@ -406,6 +441,7 @@ export function start(root: HTMLElement): void {
       adapter.onSelectProvince((code) => {
         selected = code;
         moveFocus = true;
+        revealSelection();
         const province = selectedProvince();
         if (province) fly(province);
         render();
@@ -414,8 +450,7 @@ export function start(root: HTMLElement): void {
       adapter.onSelectFire?.((fire) => {
         selected = fire.provinceCode;
         moveFocus = true;
-        collapsed = false;
-        ui.sheet.classList.remove("collapsed");
+        revealSelection();
         flyPoint(fire.lon, fire.lat, 9.6);
         render();
         pushMap();
@@ -595,14 +630,33 @@ export function start(root: HTMLElement): void {
     }
     const canRelief = adapter ? adapter.hasRelief() : webgl2Available();
     const flatButton = root.querySelector<HTMLButtonElement>("[data-testid='flat']");
+    const raised = canRelief && !flat;
     if (flatButton) {
-      const raised = canRelief && !flat;
       flatButton.disabled = !canRelief;
       flatButton.title = canRelief ? "" : text("reliefOff");
       flatButton.setAttribute("aria-pressed", String(raised));
       flatButton.textContent = raised ? text("flatAction") : text("reliefAction");
       flatButton.setAttribute("aria-label", raised ? text("reliefPressed") : text("flatPressed"));
     }
+    const viewToggle = root.querySelector<HTMLButtonElement>("[data-testid='view-toggle']");
+    if (viewToggle) {
+      viewToggle.disabled = !canRelief;
+      viewToggle.setAttribute("aria-pressed", String(raised));
+      viewToggle.textContent = text(raised ? "view3d" : "view2d");
+      viewToggle.setAttribute("aria-label", raised ? text("viewReliefLabel") : text("viewFlatLabel"));
+    }
+    const insetButton = root.querySelector<HTMLButtonElement>("[data-testid='inset-toggle']");
+    if (insetButton) {
+      insetButton.setAttribute("aria-pressed", String(insetOpen));
+      insetButton.textContent = text(insetOpen ? "insetHide" : "insetShow");
+    }
+    const compareButton = root.querySelector<HTMLButtonElement>("[data-testid='compare-toggle']");
+    if (compareButton) {
+      compareButton.setAttribute("aria-pressed", String(compareOpen));
+      compareButton.textContent = text(compareOpen ? "compareHide" : "compareShow");
+    }
+    ui.map.dataset.inset = insetOpen ? "open" : "closed";
+    ui.map.dataset.compare = compareOpen ? "open" : "closed";
 
     ui.creditBody.textContent = mapCredit();
     ui.creditBody.hidden = !creditOpen;
@@ -644,14 +698,25 @@ export function start(root: HTMLElement): void {
       ui.notice.hidden = true;
       ui.notice.textContent = "";
     }
-    ui.sheetToggle.textContent = collapsed ? text("sheetOpen") : text("sheetClose");
-    ui.sheetToggle.setAttribute("aria-expanded", String(!collapsed));
+    const sheetLabel = root.querySelector<HTMLElement>("[data-testid='sheet-label']");
+    if (sheetLabel) {
+      const sheetKey = sheetState === "half" ? "sheetHalf" : sheetState === "full" ? "sheetFull" : "sheetPeek";
+      sheetLabel.textContent = text(sheetKey);
+    }
+    ui.sheet.dataset.sheet = sheetState;
+    ui.sheetToggle.setAttribute("aria-expanded", String(sheetState !== "peek"));
+    applySheetOffset();
     const dock = root.querySelector<HTMLElement>("[data-testid='timeline-dock']");
     dock?.classList.toggle("collapsed", !dockOpen);
     const dockButton = root.querySelector<HTMLButtonElement>("[data-testid='dock-toggle']");
     if (dockButton) {
       dockButton.textContent = dockOpen ? text("dockHide") : text("dockToggle");
       dockButton.setAttribute("aria-expanded", String(dockOpen));
+    }
+    const dockHandle = root.querySelector<HTMLButtonElement>("[data-testid='dock-handle']");
+    if (dockHandle) {
+      dockHandle.setAttribute("aria-expanded", String(dockOpen));
+      dockHandle.setAttribute("aria-label", dockOpen ? text("dockHandle") : text("dockHandleOpen"));
     }
 
     const range = cursorRange();
@@ -774,13 +839,77 @@ export function start(root: HTMLElement): void {
     );
   }
 
+  let sheetPointer: { id: number; y: number; height: number; moved: boolean } | null = null;
+
+  function onSheetPointerDown(event: PointerEvent): void {
+    if (!phoneQuery.matches || event.button !== 0) return;
+    sheetPointer = {
+      id: event.pointerId,
+      y: event.clientY,
+      height: ui.sheet.getBoundingClientRect().height,
+      moved: false,
+    };
+    try {
+      ui.sheetToggle.setPointerCapture(event.pointerId);
+    } catch {
+      /* The pointer is already gone. */
+    }
+  }
+
+  function onSheetPointerMove(event: PointerEvent): void {
+    if (!sheetPointer || event.pointerId !== sheetPointer.id) return;
+    const dy = sheetPointer.y - event.clientY;
+    if (Math.abs(dy) > 8) sheetPointer.moved = true;
+    if (!sheetPointer.moved) return;
+    const next = Math.max(64, Math.min(window.innerHeight * 0.92, sheetPointer.height + dy));
+    ui.sheet.classList.add("is-dragging");
+    ui.sheet.style.height = `${Math.round(next)}px`;
+  }
+
+  function onSheetPointerUp(event: PointerEvent): void {
+    if (!sheetPointer || event.pointerId !== sheetPointer.id) return;
+    const moved = sheetPointer.moved;
+    sheetPointer = null;
+    if (!moved) {
+      ui.sheet.classList.remove("is-dragging");
+      return;
+    }
+    sheetDragged = true;
+    const ratio = ui.sheet.getBoundingClientRect().height / window.innerHeight;
+    ui.sheet.classList.remove("is-dragging");
+    ui.sheet.style.height = "";
+    if (ratio > 0.68) setSheet("full");
+    else if (ratio > 0.28) setSheet("half");
+    else setSheet("peek");
+    render();
+  }
+
+  function setSheet(state: SheetState): void {
+    sheetState = state;
+    ui.sheet.style.height = "";
+    ui.sheet.classList.remove("is-dragging");
+    ui.sheet.dataset.sheet = state;
+    applySheetOffset();
+    adapter?.resize();
+  }
+
+  function applySheetOffset(): void {
+    const stage = root.querySelector<HTMLElement>(".stage");
+    stage?.style.setProperty("--sheet-offset", phoneQuery.matches ? "76px" : "0px");
+  }
+
   function choose(province: ProvinceFeature): void {
     selected = province.code;
-    collapsed = false;
-    ui.sheet.classList.remove("collapsed");
+    revealSelection();
     fly(province);
     render();
     pushMap();
+  }
+
+  function revealSelection(): void {
+    collapsed = false;
+    ui.sheet.classList.remove("collapsed");
+    if (phoneQuery.matches) setSheet("half");
   }
 
   function fly(province: ProvinceFeature): void {
@@ -903,8 +1032,7 @@ export function start(root: HTMLElement): void {
       const stop = stops[paradeStep % stops.length];
       paradeStep += 1;
       selected = stop.code;
-      collapsed = false;
-      ui.sheet.classList.remove("collapsed");
+      revealSelection();
       flyPoint(stop.lon, stop.lat, 9.3);
       render();
       pushMap();
@@ -1044,16 +1172,22 @@ export function start(root: HTMLElement): void {
       cursor = 1;
       ui.cursor.value = "100";
       void reload();
-    } else if (button.dataset.testid === "flat") {
+    } else if (button.dataset.testid === "flat" || button.dataset.testid === "view-toggle") {
       if (button.disabled) return;
       flat = !flat;
       render();
       pushMap();
+    } else if (button.dataset.testid === "inset-toggle") {
+      insetOpen = !insetOpen;
+      render();
+    } else if (button.dataset.testid === "compare-toggle") {
+      compareOpen = !compareOpen;
+      render();
     } else if (button.dataset.testid === "play") {
       togglePlay();
     } else if (button.dataset.testid === "fire-tour") {
       toggleParade();
-    } else if (button.dataset.testid === "dock-toggle") {
+    } else if (button.dataset.testid === "dock-toggle" || button.dataset.testid === "dock-handle") {
       dockOpen = !dockOpen;
       render();
     } else if (button.dataset.testid === "detail-close") {
@@ -1066,7 +1200,7 @@ export function start(root: HTMLElement): void {
   function onKeydown(event: KeyboardEvent): void {
     if (event.key === "Tab") {
       if (infoKey) trapTab(event, ui.popover);
-      else if (tourOpen) trapTab(event, ui.tour);
+      else if (tourOpen && ui.tour.getAttribute("aria-modal") !== "false") trapTab(event, ui.tour);
       return;
     }
     if (event.key !== "Escape") return;
@@ -1194,6 +1328,19 @@ export function start(root: HTMLElement): void {
   }
 
   function placeTour(scroll: boolean): void {
+    const compact = phoneQuery.matches;
+    ui.tour.classList.toggle("tour-compact", compact);
+    ui.tour.setAttribute("aria-modal", compact ? "false" : "true");
+    if (compact) {
+      ui.tourRing.hidden = true;
+      ui.tour.style.top = "auto";
+      ui.tour.style.right = "auto";
+      ui.tour.style.left = "12px";
+      ui.tour.style.bottom = "calc(96px + env(safe-area-inset-bottom, 0px))";
+      return;
+    }
+    ui.tour.style.bottom = "auto";
+    ui.tour.style.right = "auto";
     const step = TOUR_STEPS[tourStep];
     const target = step ? root.querySelector<HTMLElement>(step.target) : null;
     if (!target) {
