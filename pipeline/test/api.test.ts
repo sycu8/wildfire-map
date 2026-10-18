@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { provinceCodeAt } from "../src/admin/provinces.ts";
 import { FIRE_COLUMNS } from "../src/api/handler.ts";
 import { handleRequest, type ResponseCache } from "../src/api/http.ts";
-import { parseBBox, parseFireQuery, parseLimit } from "../src/api/validate.ts";
+import { dateSpanDays, parseBBox, parseFireQuery, parseLimit, parseStatsQuery } from "../src/api/validate.ts";
 import { bundledProvinceIndex } from "../src/boundaries/bundled.ts";
 import type { DataFreshness, FirePoint, FireRead, HeatBin, PipelineRunRow, ProvinceCount } from "../src/store/read.ts";
 
@@ -133,6 +133,28 @@ describe("fire query validation", () => {
     expect(parseLimit("0")).toMatchObject({ ok: false });
     expect(parseLimit("10001")).toMatchObject({ ok: false });
     expect(parseLimit("10000")).toMatchObject({ ok: true, limit: 10000 });
+  });
+
+  it("accepts about five years of stats and still rejects that span for detections", async () => {
+    const long = new URLSearchParams("from=2021-01-01&to=2026-10-18");
+    const span = dateSpanDays("2021-01-01", "2026-10-18");
+    expect(span).toBeGreaterThan(366);
+    expect(span).toBeLessThanOrEqual(2200);
+    expect(parseStatsQuery(long).ok).toBe(true);
+    expect(parseFireQuery(long).ok).toBe(false);
+    expect(parseStatsQuery(new URLSearchParams("from=2021-01-01&to=2027-01-11")).ok).toBe(false);
+    const response = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2021-01-01&to=2026-10-18"),
+      deps(),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=300");
+    const detections = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/detections?from=2021-01-01&to=2026-10-18"),
+      deps(),
+    );
+    expect(detections.status).toBe(400);
+    expect(await detections.json()).toMatchObject({ error: "invalid_range", param: "to" });
   });
 });
 

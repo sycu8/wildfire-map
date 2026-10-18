@@ -1,3 +1,4 @@
+import { FIRMS_ATTRIBUTION } from "../config.ts";
 import type { Article } from "./articles.ts";
 import { DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml, ogCardForPath, ogImageUrl } from "./copy.ts";
 import { aboutFaqs, aboutGraph, articleGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
@@ -111,6 +112,11 @@ export function homeBody(): string {
   `);
 }
 
+const GIBS_ACKNOWLEDGEMENT =
+  "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).";
+
+const ARTISTIC_ATTRIBUTION = "© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap";
+
 export function aboutBody(): string {
   return shell(`
     ${crumbs([
@@ -119,9 +125,16 @@ export function aboutBody(): string {
     ])}
     <h1>Giới thiệu / About</h1>
     ${disclaimer()}
-    <p>FireTrace cho xem chỗ vệ tinh thấy nhiệt trên lãnh thổ Việt Nam. FireTrace shows where a satellite saw heat in Vietnam. Trang này không phải cảnh báo cháy đã được cơ quan chức năng xác nhận. This site is not a warning of a fire confirmed by local authorities.</p>
+    <p>Đây không phải dịch vụ cảnh báo chính thức. This is not an official warning service.</p>
+    <p>FireTrace là bản đồ chỗ vệ tinh thấy nhiệt tại Việt Nam. Mỗi điểm chưa phải đám cháy đã được kiểm tra dưới đất. FireTrace is a map of places a satellite saw heat in Vietnam. A dot is not a fire someone has checked on the ground.</p>
     <h2>Nguồn / Sources</h2>
-    <p>Điểm nhiệt: NASA FIRMS (MODIS, VIIRS). Giấy phép dữ liệu mở của NASA Earthdata. Hotspots: NASA FIRMS (MODIS, VIIRS), under the NASA Earthdata open-data licence. We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS).</p>
+    <ul>
+      <li>Ảnh vệ tinh của NASA. Satellite imagery from NASA. ${escapeHtml(GIBS_ACKNOWLEDGEMENT)}</li>
+      <li>${escapeHtml(FIRMS_ATTRIBUTION)}</li>
+      <li>Bản đồ vẽ. Drawn map. ${escapeHtml(ARTISTIC_ATTRIBUTION)}</li>
+    </ul>
+    <p>Giờ trên bản đồ là lần vệ tinh thấy nhiệt mới nhất, theo giờ Việt Nam (UTC+7). Dữ liệu được làm mới nhiều lần trong ngày. Vệ tinh không báo ngay. The time on the map is the latest heat a satellite saw, in Vietnam time (UTC+7). The feed is refreshed several times a day. Satellites do not report instantly.</p>
+    <p>Trang này không có hộp thư riêng. Khi có việc khẩn, hãy gọi 114 (cứu hỏa / fire). This page has no separate inbox. In an emergency, call 114 (cứu hỏa / fire).</p>
     <p>Ranh giới tỉnh là cơ sở dữ liệu phái sinh của OpenStreetMap, giấy phép ODbL 1.0. Province boundaries are a Derivative Database of OpenStreetMap under ODbL 1.0. Tên theo Nghị quyết 202/2025/QH15. Names follow Resolution 202/2025/QH15.</p>
     ${faqBlock(aboutFaqs())}
   `);

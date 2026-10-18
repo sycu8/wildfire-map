@@ -1,6 +1,6 @@
 # Vietnam wildfire map — engine spike
 
-Two static prototypes of a public Vietnam wildfire map, on the same VIIRS sample, the same Sentinel-2 cloudless imagery, and the same self-hosted terrain:
+Two static prototypes of a public Vietnam wildfire map, on the same VIIRS sample, NASA GIBS Blue Marble imagery, and the same self-hosted terrain:
 
 - [CesiumJS](cesium.html) — 3D globe, no Cesium ion token
 - [MapLibre GL + deck.gl](maplibre.html) — terrain, glowing path, burn polygon
@@ -24,9 +24,11 @@ npm run preview
 npm run bench         # headless Chrome, writes public/data/bench.json and screenshots
 ```
 
-## Deploy later
+## Not deployable
 
-Do not deploy until Cuong approves DNS and the Cloudflare config. There is no deploy workflow. The site is Workers static assets only (`wrangler.jsonc` has `assets.directory` and no Worker script).
+`wrangler.jsonc` was renamed to `wrangler.jsonc.not-deployed` so Wrangler does not pick this folder up. This prototype is not a production Worker. Do not rename that file back and do not deploy it. Production deploy runs from `pipeline/` only.
+
+Do not deploy until Cuong approves DNS and the Cloudflare config. There is no deploy workflow. The site is Workers static assets only (`wrangler.jsonc.not-deployed` has `assets.directory` and no Worker script).
 
 ```bash
 npm run build

@@ -58,7 +58,8 @@ test("source does not call Cesium ion or Esri imagery", async () => {
 });
 
 test("wrangler is static assets only and this prototype is not the production deploy", async () => {
-  const wrangler = await readFile("wrangler.jsonc", "utf8");
+  await assert.rejects(readFile("wrangler.jsonc", "utf8"));
+  const wrangler = await readFile("wrangler.jsonc.not-deployed", "utf8");
   assert.match(wrangler, /"directory": "\.\/dist"/);
   assert.doesNotMatch(wrangler, /"d1_databases"|"r2_buckets"|"kv_namespaces"|"routes"|"secrets"/);
   assert.doesNotMatch(wrangler, /firetrace\.orangecloud\.vn/);

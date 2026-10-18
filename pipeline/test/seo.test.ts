@@ -193,12 +193,18 @@ describe("server-rendered pages", () => {
       expect(html, pathname).not.toMatch(/hreflang="en"/);
       expect(validateGraph(graphs(html), false), pathname).toEqual([]);
     }
+    const about = await (await text("/about")).text();
+    expect(about).toContain("Đây không phải dịch vụ cảnh báo chính thức");
+    expect(about).toContain("This is not an official warning service");
+    expect(about).toContain("We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).");
+    expect(about).toContain("Fire Information for Resource Management System (FIRMS)");
+    expect(about).toContain("© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap");
+    expect(about).toContain("114 (cứu hỏa / fire)");
     const haNoi = await (await text("/tinh/ha-noi")).text();
     expect(haNoi).toContain("Thành phố Hà Nội");
     expect(haNoi).toContain("Ha Noi City");
     expect(haNoi).toContain("Nghị quyết 202/2025/QH15");
     const home = await (await text("/")).text();
-    const about = await (await text("/about")).text();
     const idOf = (html: string, type: string) => {
       const graph = graphs(html) as { "@type"?: string; "@id"?: string }[];
       return graph.find((node) => node["@type"] === type)?.["@id"];

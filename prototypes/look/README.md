@@ -37,11 +37,11 @@ MapLibre + deck.gl was chosen for this draft because Terrarium elevation works w
 
 | Use | Source | Licence |
 |---|---|---|
-| Satellite imagery | [EOxCloudless 2021](https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2021_3857/default/g/{z}/{y}/{x}.jpg) WMTS | Non-commercial: [CC BY-NC-SA 4.0](https://cloudless.eox.at/documentation/license). Commercial use needs an EOX licence. Contains modified Copernicus Sentinel data 2021. |
+| Satellite imagery | NASA GIBS Blue Marble Next Generation, January 2004 | Open data via GIBS. Show the GIBS acknowledgement. |
 | 3D terrain and hillshade | [AWS Terrain Tiles](https://registry.opendata.aws/terrain-tiles/), Terrarium PNG, no key | Vietnam coverage in this view is mostly SRTM (public domain, USGS/NASA), with GMTED2010 and ETOPO1 in the mosaic. Attribute as required by [Tilezen](https://github.com/tilezen/joerd/blob/master/docs/attribution.md). |
 | Contours | Traced locally from those same tiles (`npm run terrain`) | Same as the DEM. |
 
-Do not ship the EOX tiles in a commercial product until that licence is cleared. A commercially open imagery mosaic is future work.
+The satellite layer is NASA GIBS Blue Marble. Do not switch it to a non-commercial mosaic.
 
 ## Sample vs unwired
 

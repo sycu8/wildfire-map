@@ -32,7 +32,7 @@ export const STRINGS = {
     recommend: "Đề xuất",
     seeSpike: "Lý do và số đo nằm trong SPIKE.md.",
     ncNote:
-      "Ảnh nền EOX Sentinel-2 cloudless là CC BY-NC-SA 4.0, chưa dùng được cho site thương mại.",
+      "Ảnh nền là NASA GIBS Blue Marble, tháng 1 năm 2004, dữ liệu mở.",
   },
   en: {
     brand: "WILDFIRE",
@@ -67,7 +67,7 @@ export const STRINGS = {
     recommend: "Recommendation",
     seeSpike: "The reasons and the measurements are in SPIKE.md.",
     ncNote:
-      "The EOX Sentinel-2 cloudless basemap is CC BY-NC-SA 4.0 and is not cleared for a commercial site.",
+      "The basemap is NASA GIBS Blue Marble, January 2004, open data.",
   },
 };
 

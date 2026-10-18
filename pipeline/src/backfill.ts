@@ -1,4 +1,4 @@
-import { assignProvinceCodes, type ProvinceIndex } from "./admin/provinces.ts";
+import { assignProvinceCodes, provinceCodeAt, type ProvinceIndex } from "./admin/provinces.ts";
 import { REMOTE_BACKFILL_INGESTED_AT } from "./backfill/remote.ts";
 import { CLUSTER } from "./config.ts";
 import { clusterDetections } from "./cluster/cluster.ts";
@@ -7,6 +7,7 @@ import { eventsToGeoJson, eventDetailGeoJson } from "./export/geojson.ts";
 import { r2Keys } from "./export/keys.ts";
 import { detectionTiles } from "./export/tiles.ts";
 import { backfillSqlFiles, fwiDailyInsertSql, fwiStateInsertSql, type SqlFile } from "./export/sql.ts";
+import { isAreaSearchFallback } from "./firms/catchup.ts";
 import { sourceFromFilename } from "./firms/catalog.ts";
 import { parseFirmsCsv } from "./firms/parse.ts";
 import type { Detection, EventDailyStat, FireEvent, FwiCellState, FwiDailyRow, NoonWeather } from "./types.ts";
@@ -43,7 +44,16 @@ export interface NamedCsv {
 }
 
 export interface BackfillSummary {
-  files: { name: string; source: string; kept: number; droppedNonVegetation: number; duplicates: number; rejected: number }[];
+  files: {
+    name: string;
+    source: string;
+    kept: number;
+    droppedNonVegetation: number;
+    /** Area-search rows outside the Vietnam polygon. Country CSVs do not use this. */
+    droppedOutsideVietnam: number;
+    duplicates: number;
+    rejected: number;
+  }[];
   detections: number;
   events: number;
   skippedFiles: string[];
@@ -92,12 +102,21 @@ export function buildBackfill(
       continue;
     }
     const parsed = parseFirmsCsv(input.text, source, { vegetationOnly: options.vegetationOnly ?? true });
+    const clip = Boolean(options.provinces) && isAreaSearchFallback(input.name);
     let kept = 0;
     let duplicates = parsed.duplicates;
+    let droppedOutsideVietnam = 0;
     for (const detection of parsed.detections) {
       if (seen.has(detection.id)) {
         duplicates++;
         continue;
+      }
+      if (clip && options.provinces) {
+        detection.province = provinceCodeAt(options.provinces, detection.lon, detection.lat);
+        if (detection.province == null) {
+          droppedOutsideVietnam++;
+          continue;
+        }
       }
       seen.add(detection.id);
       detections.push(detection);
@@ -108,6 +127,7 @@ export function buildBackfill(
       source,
       kept,
       droppedNonVegetation: parsed.droppedNonVegetation,
+      droppedOutsideVietnam,
       duplicates,
       rejected: parsed.rejected.length,
     });
@@ -118,7 +138,8 @@ export function buildBackfill(
   const daily: EventDailyStat[] = [];
   for (const event of clustered.events) {
     const members = event.detection_ids.map((id) => byId.get(id)).filter((row): row is Detection => row != null);
-    daily.push(...dailyStats(event, members));
+    const counted = options.provinces ? members.filter((member) => member.province != null) : members;
+    daily.push(...dailyStats(event, counted));
   }
   summary.detections = detections.length;
   summary.events = clustered.events.length;

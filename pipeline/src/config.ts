@@ -117,8 +117,14 @@ export const PIXEL_SIZE_M = {
   MODIS: 1000,
 } as const;
 
-/** Inclusive date span allowed on the detection, heat, and stats queries. */
+/** Inclusive date span allowed on detection and heat queries. */
 export const API_MAX_RANGE_DAYS = 366;
+
+/**
+ * Inclusive span for `/api/stats`. Five years from 2021-01-01 is about 2,100
+ * days; 2,200 leaves a little room. That query reads `event_daily_stats`.
+ */
+export const API_MAX_STATS_RANGE_DAYS = 2_200;
 
 export const API_DEFAULT_LIMIT = 5_000;
 

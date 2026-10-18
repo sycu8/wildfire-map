@@ -18,6 +18,7 @@ const metaFixture = loadFixture("meta.json");
 
 let detectionUrl = "";
 let heatUrl = "";
+let statsUrl = "";
 
 test.beforeEach(async ({ page }, info) => {
   if (info.title.includes("guided tour")) return;
@@ -49,7 +50,10 @@ function mockApi(page: Page): Promise<void[]> {
         },
       }),
     ),
-    page.route("**/api/stats**", (route) => route.fulfill({ json: statsFixture })),
+    page.route("**/api/stats**", (route) => {
+      statsUrl = route.request().url();
+      return route.fulfill({ json: statsFixture });
+    }),
     page.route("**/api/meta", (route) => route.fulfill({ json: metaFixture })),
   ]);
 }
@@ -283,6 +287,14 @@ test("empty api is an empty state, not sample data", async ({ page }) => {
   await expect(page.getByTestId("island-pair")).toBeHidden();
 });
 
+test("a rejected range does not say to check the network", async ({ page }) => {
+  await page.route("**/api/**", (route) => route.fulfill({ status: 400, json: { error: "invalid_range", param: "to" } }));
+  await page.goto("/");
+  await expect(page.getByTestId("status")).toHaveText(copy.vi.errorRange);
+  await expect(page.getByTestId("status")).not.toContainText("mạng");
+  await expect(page.getByTestId("demo-banner")).toBeHidden();
+});
+
 test("failed api does not fall back to demo data", async ({ page }) => {
   await page.route("**/api/**", (route) => route.fulfill({ status: 503, body: "down" }));
   await page.goto("/");
@@ -428,6 +440,42 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
   await expect(page.getByTestId("tour-next")).toHaveText(copy.en.tourNext);
   await page.getByTestId("tour-skip").click();
   await expect(tour).toBeHidden();
+});
+
+test("five year preset starts in 2021 and the disclaimer is on the map", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
+  await expect(page.getByTestId("about-link")).toHaveText(copy.vi.aboutLink);
+  const year = new Date().getUTCFullYear();
+  await page.getByTestId("preset-5y").click();
+  await expect.poll(() => statsUrl).toContain("from=2021-01-01");
+  await expect.poll(() => detectionUrl).toContain(`from=${year}-01-01`);
+  await expect.poll(() => detectionUrl).not.toContain("from=2021-01-01");
+  await expect(page.getByTestId("cursor-note")).toContainText(String(year));
+  await page.getByTestId("cursor").evaluate((element) => {
+    const input = element as HTMLInputElement;
+    input.value = "0";
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await expect.poll(() => detectionUrl).toContain("from=2021-01-01");
+  await expect.poll(() => detectionUrl).toContain("to=2021-12-31");
+  await expect(page.getByTestId("cursor-note")).toContainText("2021");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
+});
+
+test("about page explains the map in both languages", async ({ page }) => {
+  await page.goto("/about");
+  await expect(page.getByTestId("about")).toBeVisible();
+  await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
+  await expect(page.getByTestId("about-sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.getByTestId("about-contact")).toContainText("không phải dịch vụ cảnh báo chính thức");
+  await expect(page.getByTestId("about-contact")).toContainText("114 (cứu hỏa / fire)");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("about")).toContainText(copy.en.aboutWhat);
+  await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
+  await expect(page.getByTestId("home-link")).toHaveAttribute("href", "/");
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {
