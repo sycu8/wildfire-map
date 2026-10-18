@@ -341,6 +341,7 @@ describe("read API", () => {
     expect(hoangSa).toMatchObject({ id: "hoang-sa", parent_id: "48", count: 1, frp_sum: 3, frp_max: 3 });
     expect(body.provinces.find((province) => province.code === "truong-sa")).toMatchObject({ parent_id: "56", count: 0 });
     expect(body.provinces.find((province) => province.province_code === "01")).toMatchObject({ count: 0, in_scope: false });
+    expect(body).toMatchObject({ totals_from: "detections" });
   });
 
   it("serves the pipeline province GeoJSON with in_scope", async () => {

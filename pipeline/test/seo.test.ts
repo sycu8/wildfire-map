@@ -200,6 +200,7 @@ describe("server-rendered pages", () => {
     expect(about).toContain("Fire Information for Resource Management System (FIRMS)");
     expect(about).toContain("© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap");
     expect(about).toContain("114 (cứu hỏa / fire)");
+    expect(about).toContain('data-hydrate="page"');
     const haNoi = await (await text("/tinh/ha-noi")).text();
     expect(haNoi).toContain("Thành phố Hà Nội");
     expect(haNoi).toContain("Ha Noi City");

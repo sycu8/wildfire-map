@@ -129,6 +129,7 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-preset="5y" data-testid="preset-5y" data-i18n="y5"></button>
             ${infoButton("window", true)}
           </div>
+          <p class="stats-fallback" data-testid="stats-fallback" hidden></p>
           <div class="lang" role="group" data-tour="lang" data-i18n-aria="langLabel">
             <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
             <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
@@ -299,6 +300,7 @@ export function start(root: HTMLElement): void {
     cursor: must<HTMLInputElement>("[data-testid='cursor']"),
     cursorLabel: must<HTMLElement>("[data-testid='cursor-label']"),
     cursorNote: must<HTMLElement>("[data-testid='cursor-note']"),
+    statsFallback: must<HTMLElement>("[data-testid='stats-fallback']"),
     playhead: must<HTMLInputElement>("[data-testid='playhead']"),
     playheadLabel: must<HTMLElement>("[data-testid='playhead-label']"),
     play: must<HTMLButtonElement>("[data-testid='play']"),
@@ -639,6 +641,9 @@ export function start(root: HTMLElement): void {
       ui.cursorNote.hidden = scrub;
       ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
     }
+    const countedBySpot = preset === "5y" && bundle?.stats.totalsFrom === "detections";
+    ui.statsFallback.hidden = !countedBySpot;
+    ui.statsFallback.textContent = countedBySpot ? text("fallbackTotals") : "";
     if (drawingColumns) {
       ui.notice.hidden = false;
       ui.notice.textContent = text("showingColumns").replaceAll("{total}", String(fullCount));

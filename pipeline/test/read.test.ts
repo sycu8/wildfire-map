@@ -77,7 +77,7 @@ describe("D1 reads", () => {
 
   it("attributes a long window to the detection province, using the day index", async () => {
     const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql", "0006_daily_stats_day.sql", "0007_province_daily_stats.sql"]) {
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql", "0006_daily_stats_day.sql", "0008_province_daily_stats.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
     }
     db.exec(`INSERT INTO detections (
@@ -94,7 +94,7 @@ describe("D1 reads", () => {
     db.exec(`INSERT INTO event_daily_stats (event_id, day, detection_count, max_frp, sum_frp, est_area_ha) VALUES
       ('e1', '2021-06-01', 5, 6, 12, 1)`);
     db.exec(`INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp) VALUES
-      ('hoang-sa', '2021-06-01', 1, 8, 8)`);
+      ('hoang-sa', '2021-06-01', 139, 8, 139)`);
     const plan = db.prepare(
       `EXPLAIN QUERY PLAN
        SELECT province
@@ -104,16 +104,31 @@ describe("D1 reads", () => {
     ).all("2021-01-01", "2027-01-01") as { detail: string }[];
     expect(plan.map((row) => row.detail).join("\n")).toContain("idx_province_daily_stats_day");
     const read = new D1FireRead(asD1(db));
-    const hoangSa = [{ province_code: "hoang-sa", count: 1, frp_sum: 8, frp_max: 8 }];
-    expect(await read.counts("2021-06-01T00:00:00Z", "2021-06-02T00:00:00Z")).toEqual(hoangSa);
-    expect(await read.counts("2021-01-01T00:00:00Z", "2027-01-01T00:00:00Z")).toEqual(hoangSa);
+    const fromDetections = [{ province_code: "hoang-sa", count: 1, frp_sum: 8, frp_max: 8 }];
+    const fromRollup = [{ province_code: "hoang-sa", count: 139, frp_sum: 139, frp_max: 8 }];
+    const shortStart = "2021-06-01T00:00:00Z";
+    const shortEnd = "2021-06-02T00:00:00Z";
+    const longStart = "2021-01-01T00:00:00Z";
+    const longEnd = "2027-01-01T00:00:00Z";
+    expect(await read.counts(shortStart, shortEnd)).toEqual(fromDetections);
+    expect(await read.totalsFrom(longStart, longEnd)).toBe("detections");
+    expect(await read.counts(longStart, longEnd)).toEqual(fromDetections);
+    db.exec(`INSERT INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '2021-01-01', '2022-01-01')`);
+    expect(await read.counts(longStart, longEnd)).toEqual(fromDetections);
+    db.exec(`INSERT OR REPLACE INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '2021-01-01', '2027-01-01')`);
+    expect(await read.totalsFrom(longStart, longEnd)).toBe("daily");
+    expect(await read.counts(longStart, longEnd)).toEqual(fromRollup);
+    expect(await read.counts(shortStart, shortEnd)).toEqual(fromDetections);
+    db.exec("DELETE FROM province_daily_coverage");
+    expect(await read.counts(longStart, longEnd)).toEqual(fromDetections);
     db.exec("DELETE FROM province_daily_stats");
-    expect(await read.counts("2021-01-01T00:00:00Z", "2027-01-01T00:00:00Z")).toEqual(hoangSa);
+    db.exec(`INSERT INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '2021-01-01', '2027-01-01')`);
+    expect(await read.counts(longStart, longEnd)).toEqual([]);
   });
 
   it("leaves a detection with no Vietnam province out of points and totals", async () => {
     const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0003_province.sql", "0005_heat_index.sql", "0006_daily_stats_day.sql", "0007_province_daily_stats.sql"]) {
+    for (const name of ["0001_init.sql", "0003_province.sql", "0005_heat_index.sql", "0006_daily_stats_day.sql", "0008_province_daily_stats.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
     }
     const insert = db.prepare(

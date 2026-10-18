@@ -480,6 +480,7 @@ test("preview about shows the map shell", async ({ page }) => {
 });
 
 test("a stats or meta failure shows updating, not an error", async ({ page }) => {
+  test.setTimeout(90_000);
   let statsHits = 0;
   let metaHits = 0;
   await mockApi(page);
@@ -492,14 +493,29 @@ test("a stats or meta failure shows updating, not an error", async ({ page }) =>
     return route.fulfill({ status: 503, headers: { "Retry-After": "30" }, body: "busy" });
   });
   await page.goto("/");
-  await expect(page.getByTestId("status")).toHaveText(copy.vi.updating);
+  await expect(page.getByTestId("status")).toHaveText(copy.vi.updating, { timeout: 45_000 });
   await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
   await expect(page.getByTestId("demo-banner")).toBeHidden();
   await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
-  expect(statsHits).toBeGreaterThanOrEqual(3);
-  expect(metaHits).toBeGreaterThanOrEqual(3);
+  expect(statsHits).toBe(5);
+  expect(metaHits).toBe(5);
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("status")).toHaveText(copy.en.updating);
+});
+
+test("a detection fallback labels the five year total", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/stats**", (route) => {
+    const stats = structuredClone(statsFixture) as { totals_from?: string };
+    stats.totals_from = "detections";
+    return route.fulfill({ json: stats });
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("stats-fallback")).toBeHidden();
+  await page.getByTestId("preset-5y").click();
+  await expect(page.getByTestId("stats-fallback")).toHaveText(copy.vi.fallbackTotals);
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("stats-fallback")).toHaveText(copy.en.fallbackTotals);
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {

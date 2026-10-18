@@ -34,32 +34,27 @@ async function readJson(url: string): Promise<unknown> {
   return response.json() as Promise<unknown>;
 }
 
+/** Waits between retries. 16 seconds is the cap. */
+const BACKOFF_MS = [2_000, 4_000, 8_000, 16_000];
+
 /**
  * Stats and meta can 500 while a remote SQL file is loading.
- * Retry with a short backoff, then continue without that body.
- * A long Retry-After does not stall the map past the backoff step.
+ * Retry after 2, 4, 8, and 16 seconds, then continue without that body.
  */
 async function readSoft(url: string): Promise<unknown | null> {
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    let response: Response | null = null;
+  for (let attempt = 0; attempt <= BACKOFF_MS.length; attempt += 1) {
     try {
-      response = await fetch(url);
+      const response = await fetch(url);
       if (response.ok) return response.json() as Promise<unknown>;
       if (response.status !== 500 && response.status !== 503) throw new ApiError(response.status, url);
     } catch (error) {
       if (error instanceof ApiError) throw error;
-      response = null;
     }
-    if (attempt < 2) await wait(backoffMs(attempt, response));
+    const delay = BACKOFF_MS[attempt];
+    if (delay == null) break;
+    await wait(delay);
   }
   return null;
-}
-
-function backoffMs(attempt: number, response: Response | null): number {
-  const step = 250 * 2 ** attempt;
-  const header = response?.headers.get("retry-after")?.trim() ?? "";
-  if (/^\d+$/.test(header)) return Math.min(Number(header) * 1000, step);
-  return step;
 }
 
 function wait(ms: number): Promise<void> {

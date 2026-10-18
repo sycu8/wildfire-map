@@ -123,7 +123,8 @@ export const API_MAX_RANGE_DAYS = 366;
 /**
  * Inclusive span for `/api/stats`. The map asks for five years ending today,
  * about 1,800 days. 2,200 is the safety cap, including a fixed start in 2021
- * that the map no longer requests. A long window reads `province_daily_stats`.
+ * that the map no longer requests. A long window reads `province_daily_stats`
+ * only when `province_daily_coverage` covers that window.
  */
 export const API_MAX_STATS_RANGE_DAYS = 2_200;
 

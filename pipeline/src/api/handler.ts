@@ -115,10 +115,11 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
       deps.api.counts(bounds.start, bounds.end),
       deps.api.lastUpdated(),
       deps.api.provincesSince(since),
+      deps.api.totalsFrom ? deps.api.totalsFrom(bounds.start, bounds.end) : Promise.resolve("detections" as const),
     ]);
   const loaded = await readOrRetry(read);
   if (loaded === "unavailable") return unavailable("stats_unavailable");
-  const [counts, lastUpdated, scoped] = loaded;
+  const [counts, lastUpdated, scoped, totalsFrom] = loaded;
   const byCode = new Map<string, ProvinceCount>();
   for (const row of counts) {
     const key = row.province_code == null || row.province_code === "" ? "" : row.province_code;
@@ -185,6 +186,7 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     unassigned_frp: unassignedFrp,
     unassigned_frp_max: unassignedMax,
     last_updated: lastUpdated,
+    totals_from: totalsFrom,
     provinces,
   });
 }

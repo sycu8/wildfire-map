@@ -1,5 +1,5 @@
 import { SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES, SQL_ROWS_PER_STATEMENT, SQL_STATEMENTS_PER_FILE } from "../config.ts";
-import { displacedDailyStatsSql } from "./vietnam-stats.ts";
+import { clearProvinceCoverageSql, displacedDailyStatsSql } from "./vietnam-stats.ts";
 import { latE4, lonE4 } from "../ids.ts";
 import type { Detection, EventDailyStat, FireEvent } from "../types.ts";
 
@@ -485,7 +485,7 @@ WHERE updated_at = (SELECT updated_at FROM fire_events_load LIMIT 1)
 ${wipe}DROP TABLE IF EXISTS event_daily_stats_load;
 DROP TABLE IF EXISTS event_detections_load;
 DROP TABLE IF EXISTS fire_events_load;
-`;
+${clearProvinceCoverageSql()}`;
 }
 
 function rebatchDetections(rows: readonly Detection[], ingestedAt: string, rowsPer: number): string[] {

@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { displacedDailyStatsSql, eventDetectionCountSql, rebuildBatches, rebuildDailyStatsSql } from "../src/export/vietnam-stats.ts";
+import { clearProvinceCoverageSql, coverageMarkerSql, displacedDailyStatsSql, eventDetectionCountSql, rebuildBatches, rebuildDailyStatsSql, rebuildFinalSql, vietnamDay } from "../src/export/vietnam-stats.ts";
+import { eventSwapSql } from "../src/export/sql.ts";
 import { fixturePath } from "./helpers.ts";
 
 function openDb(): DatabaseSync {
@@ -98,6 +99,7 @@ describe("Vietnam daily-stats rebuild", () => {
     expect(db.prepare("SELECT province, day, detection_count, sum_frp FROM province_daily_stats ORDER BY day, province").all()).toEqual(
       provinces,
     );
+    expect(sql).not.toContain("province_daily_coverage");
     expect(rebuildBatches("2021-01-01", "2021-02-15", 31).map((batch) => [batch.from, batch.to])).toEqual([
       ["2021-01-01", "2021-02-01"],
       ["2021-02-01", "2021-02-15"],
@@ -156,5 +158,30 @@ describe("Vietnam daily-stats rebuild", () => {
     expect(counts()).toEqual(once);
     expect(db.prepare("SELECT COUNT(*) AS n FROM detections").get()).toEqual({ n: 1 });
     expect(db.prepare("SELECT COUNT(*) AS n FROM fire_events").get()).toEqual({ n: 3 });
+  });
+
+  it("marks a full rebuild and lets a backfill clear that marker", () => {
+    expect(vietnamDay(Date.parse("2026-10-18T17:30:00Z"))).toBe("2026-10-19");
+    const batch = rebuildDailyStatsSql("2021-01-01", "2021-02-01");
+    expect(batch).not.toContain("province_daily_coverage");
+    expect(eventDetectionCountSql()).not.toContain("province_daily_coverage");
+    const finalSql = rebuildFinalSql("2021-01-01", "2026-10-19");
+    expect(finalSql).toContain("INSERT OR REPLACE INTO province_daily_coverage");
+    expect(finalSql).toContain("'2021-01-01', '2026-10-19'");
+    const db = openDb();
+    db.exec(finalSql);
+    expect(db.prepare("SELECT start_day, end_day FROM province_daily_coverage").get()).toEqual({
+      start_day: "2021-01-01",
+      end_day: "2026-10-19",
+    });
+    const swap = eventSwapSql(false);
+    expect(swap).toContain("DELETE FROM province_daily_coverage");
+    expect(swap).not.toContain("INSERT OR REPLACE INTO province_daily_coverage");
+    db.exec(clearProvinceCoverageSql());
+    expect(db.prepare("SELECT COUNT(*) AS n FROM province_daily_coverage").get()).toEqual({ n: 0 });
+    const cron = readFileSync(fixturePath("src/store/d1.ts"), "utf8");
+    expect(cron).not.toMatch(/INSERT\s+(OR\s+REPLACE\s+)?INTO\s+province_daily_coverage/i);
+    expect(cron).not.toContain("coverageMarkerSql");
+    expect(coverageMarkerSql("2021-01-01", "2026-10-19")).toContain("INSERT OR REPLACE INTO province_daily_coverage");
   });
 });

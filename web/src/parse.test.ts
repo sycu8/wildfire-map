@@ -69,6 +69,11 @@ test("ranges are calendar days the API accepts", () => {
   const later = rangeFor("5y", Date.parse("2027-01-11T00:00:00Z"));
   assert.equal(later.from, "2022-01-11");
   assert.equal(later.to, "2027-01-11");
+  const evening = Date.parse("2026-10-18T17:30:00Z");
+  const vietnam = rangeFor("5y", evening);
+  assert.equal(vietnam.from, "2021-10-19");
+  assert.equal(vietnam.to, "2026-10-19");
+  assert.equal(rangeFor("5y", Date.parse("2024-02-29T02:00:00Z")).from, "2019-03-01");
   assert.equal(parseStatsQuery(new URLSearchParams(later)).ok, true);
 });
 

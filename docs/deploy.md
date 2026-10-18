@@ -61,7 +61,7 @@ Do not run this workflow from a pull request. Do not pass `--remote` locally unl
 
 ## Rebuild daily stats after merge
 
-The 2026 area search stored detections with no province, and 22 cron events still have daily stats that count 62 detections again on 2026-10-16 through 2026-10-18. Public reads already ignore `province IS NULL`. Deploy applies migration `0007_province_daily_stats.sql` before the Worker. Five-year totals read `province_daily_stats` after that table has rows. Tech Assistant rebuilds both daily tables, and the stored event detection counts, after this change is on `main`. The script does not delete detections and does not deploy.
+The 2026 area search stored detections with no province, and 22 cron events still have daily stats that count 62 detections again on 2026-10-16 through 2026-10-18. Public reads already ignore `province IS NULL`. Deploy applies migration `0008_province_daily_stats.sql` before the Worker. Five-year totals read `province_daily_stats` only after the last SQL file writes `province_daily_coverage` for the whole window. A table with some days and no marker is not used. Tech Assistant rebuilds both daily tables, the stored event detection counts, and that marker, after this change is on `main`. The script does not delete detections and does not deploy. The default end day is the next calendar day in Asia/Ho_Chi_Minh.
 
 From `pipeline/`:
 
@@ -69,7 +69,7 @@ From `pipeline/`:
 npm run rebuild:daily-stats
 ```
 
-That writes one SQL file per 31-day window, from `2021-01-01` through tomorrow UTC (exclusive), under `out/sql/rebuild-daily-stats/`, then one last file that updates `fire_events.detection_count`. `order.txt` lists them in that order. Each day file creates `province_daily_stats` if needed, deletes `event_daily_stats` and `province_daily_stats` for its days, and inserts them again from detections whose `province` is not null. A detection on two events counts on the event with the latest `updated_at`. Province rows group by `detections.province`, so a five-year total uses the same province as a one-year total. The last file sets each event's `detection_count` to its winning Vietnam members (0 when none remain). It does not delete the event. Hoàng Sa and Trường Sa stay.
+That writes one SQL file per 31-day window, from `2021-01-01` through the day after today in Asia/Ho_Chi_Minh (exclusive), under `out/sql/rebuild-daily-stats/`, then one last file that updates `fire_events.detection_count` and writes `province_daily_coverage`. `order.txt` lists them in that order. Each day file creates `province_daily_stats` if needed, deletes `event_daily_stats` and `province_daily_stats` for its days, and inserts them again from detections whose `province` is not null. A day file does not write the coverage marker. A detection on two events counts on the event with the latest `updated_at`. Province rows group by `detections.province`, so a five-year total uses the same province as a one-year total. The last file sets each event's `detection_count` to its winning Vietnam members (0 when none remain) and marks the rollup complete from `--from` through `--to`. It does not delete the event. Hoàng Sa and Trường Sa stay. A later backfill deletes that marker so the map counts detections until the next full rebuild. The cron refreshes the days it writes and does not set the marker.
 
 Apply the files in order, against the remote database:
 

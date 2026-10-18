@@ -7,7 +7,19 @@
  * short series so D1 does not need a trig function. GADM is not used.
  */
 
+import { publicDetectionWhere } from "../store/public-sql.ts";
+
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
+
+/** Calendar day in Vietnam. UTC midnight is still that same morning in UTC+7. */
+export function vietnamDay(ms: number): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(ms);
+}
 
 export function assertDay(day: string): string {
   if (!DAY.test(day)) throw new Error(`day must be YYYY-MM-DD, got ${day}`);
@@ -66,11 +78,45 @@ SELECT d.province,
        MAX(d.frp) AS max_frp,
        COALESCE(SUM(d.frp), 0) AS sum_frp
 FROM detections AS d
-WHERE d.province IS NOT NULL
+WHERE ${publicDetectionWhere("d")}
   AND d.acq_datetime_utc >= '${from}'
   AND d.acq_datetime_utc < '${to}'
 GROUP BY d.province, day;
 `;
+}
+
+const COVERAGE_TABLE = `CREATE TABLE IF NOT EXISTS province_daily_coverage (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  start_day TEXT NOT NULL,
+  end_day TEXT NOT NULL
+);`;
+
+/**
+ * The one marker that says a full rebuild covered `[fromDay, endDay)`.
+ * Day batches and the cron must not call this.
+ */
+export function coverageMarkerSql(fromDay: string, endDay: string): string {
+  const from = assertDay(fromDay);
+  const to = assertDay(endDay);
+  if (to <= from) throw new Error("coverage window must be non-empty");
+  return `-- Mark the province rollup complete for ${from} inclusive through ${to} exclusive.
+-- Only a full rebuild writes this row. A cron day fill must not.
+${COVERAGE_TABLE}
+INSERT OR REPLACE INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '${from}', '${to}');
+`;
+}
+
+/** Backfill changes detections, so the previous full-rebuild marker is no longer true. */
+export function clearProvinceCoverageSql(): string {
+  return `-- Drop the completeness marker. The long read falls back to detections until the next full rebuild.
+${COVERAGE_TABLE}
+DELETE FROM province_daily_coverage;
+`;
+}
+
+/** Detection-count correction plus the completeness marker. Apply after every day batch. */
+export function rebuildFinalSql(fromDay: string, endDay: string): string {
+  return `${eventDetectionCountSql()}\n${coverageMarkerSql(fromDay, endDay)}`;
 }
 
 /**
@@ -95,7 +141,7 @@ SET detection_count = (
     FROM event_detections AS ed
     JOIN fire_events AS e ON e.id = ed.event_id
     JOIN detections AS d ON d.id = ed.detection_id
-    WHERE d.province IS NOT NULL
+    WHERE ${publicDetectionWhere("d")}
   ) AS winners
   WHERE winners.rn = 1 AND winners.event_id = fire_events.id
 );
@@ -139,7 +185,7 @@ WITH picked AS (
     FROM event_detections ed
     JOIN fire_events e ON e.id = ed.event_id
     JOIN detections d ON d.id = ed.detection_id
-    WHERE d.province IS NOT NULL
+    WHERE ${publicDetectionWhere("d")}
       AND ${extra}
   )
   WHERE rn = 1
