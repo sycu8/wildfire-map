@@ -2,6 +2,7 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildBackfill } from "../src/backfill.ts";
+import { downloadNoaaArchive } from "../src/firms/archive.ts";
 import { ARCHIVE_DATASETS } from "../src/firms/catalog.ts";
 import { BACKFILL_START_YEAR, USER_AGENT } from "../src/config.ts";
 
@@ -11,6 +12,7 @@ const { values } = parseArgs({
     out: { type: "string", default: "out" },
     download: { type: "boolean", default: false },
     "keep-non-vegetation": { type: "boolean", default: false },
+    "include-noaa": { type: "boolean", default: true },
   },
 });
 
@@ -20,20 +22,10 @@ const outDir = values.out;
 if (values.download) {
   await mkdir(inputDir, { recursive: true });
   const yearNow = new Date().getUTCFullYear();
+  const publicDatasets = ARCHIVE_DATASETS.filter((dataset) => values["include-noaa"] || !dataset.id.includes("NOAA"));
   for (let year = BACKFILL_START_YEAR; year <= yearNow; year++) {
-    for (const dataset of ARCHIVE_DATASETS) {
-      if (!dataset.countryUrl) {
-        console.log(
-          JSON.stringify({
-            level: "warn",
-            event: "archive_not_public",
-            source: dataset.id,
-            year,
-            note: dataset.note,
-          }),
-        );
-        continue;
-      }
+    for (const dataset of publicDatasets) {
+      if (!dataset.countryUrl) continue;
       const url = dataset.countryUrl(year);
       const destination = join(inputDir, dataset.filename(year));
       const response = await fetch(url, { headers: { "user-agent": USER_AGENT } });
@@ -53,6 +45,19 @@ if (values.download) {
       console.log(JSON.stringify({ level: "info", event: "archive_downloaded", source: dataset.id, year }));
     }
   }
+  if (values["include-noaa"]) {
+    const archive = await downloadNoaaArchive({
+      token: process.env.EARTHDATA_TOKEN,
+      yearFrom: BACKFILL_START_YEAR,
+      yearTo: yearNow,
+      fetch,
+    });
+    for (const file of archive.saved) {
+      await writeFile(join(inputDir, file.filename), file.body);
+    }
+  } else {
+    console.log(JSON.stringify({ level: "info", event: "noaa_backfill_disabled", reason: "include-noaa is false" }));
+  }
 }
 
 const names = await readdir(inputDir).catch(() => [] as string[]);
@@ -71,7 +76,10 @@ if (csvNames.length === 0) {
   const inputs = await Promise.all(
     csvNames.map(async (name) => ({ name, text: await readFile(join(inputDir, name), "utf8") })),
   );
-  const { files, summary } = buildBackfill(inputs, { vegetationOnly: !values["keep-non-vegetation"] });
+  const { files, summary } = buildBackfill(inputs, {
+    vegetationOnly: !values["keep-non-vegetation"],
+    includeNoaa: values["include-noaa"],
+  });
   for (const file of files) {
     const path = join(outDir, file.relativePath);
     await mkdir(dirname(path), { recursive: true });

@@ -1,4 +1,4 @@
-import { SQL_ROWS_PER_STATEMENT, SQL_STATEMENTS_PER_FILE } from "../config.ts";
+import { SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES, SQL_ROWS_PER_STATEMENT, SQL_STATEMENTS_PER_FILE } from "../config.ts";
 import { latE4, lonE4 } from "../ids.ts";
 import type { Detection, EventDailyStat, FireEvent } from "../types.ts";
 
@@ -350,25 +350,187 @@ function insertBatches(
   rowsPer = SQL_ROWS_PER_STATEMENT,
 ): string[] {
   const statements: string[] = [];
-  for (let i = 0; i < rows.length; i += rowsPer) {
-    const slice = rows.slice(i, i + rowsPer);
-    const values = slice
-      .map((row) => `  (${row.map((value) => sqlValue(value)).join(", ")})`)
-      .join(",\n");
-    statements.push(`${verb} INTO ${table} (${columns.join(", ")})\nVALUES\n${values};`);
+  let index = 0;
+  while (index < rows.length) {
+    let count = Math.min(rowsPer, rows.length - index);
+    let sql = statementFor(table, columns, rows.slice(index, index + count), verb);
+    while (count > 1 && utf8Size(sql) > SQL_MAX_STATEMENT_BYTES) {
+      count = Math.max(1, Math.floor(count / 2));
+      sql = statementFor(table, columns, rows.slice(index, index + count), verb);
+    }
+    if (utf8Size(sql) > SQL_MAX_STATEMENT_BYTES) {
+      throw new Error(`SQL statement for ${table} exceeds ${SQL_MAX_STATEMENT_BYTES} bytes`);
+    }
+    statements.push(sql);
+    index += count;
   }
   return statements;
 }
 
-function chunkFiles(prefix: string, statements: readonly string[], perFile: number, banner: string): SqlFile[] {
+function statementFor(
+  table: string,
+  columns: readonly string[],
+  rows: readonly (readonly (string | number | null)[])[],
+  verb: "INSERT OR IGNORE" | "INSERT OR REPLACE",
+): string {
+  const values = rows
+    .map((row) => `  (${row.map((value) => sqlValue(value)).join(", ")})`)
+    .join(",\n");
+  return `${verb} INTO ${table} (${columns.join(", ")})\nVALUES\n${values};`;
+}
+
+export function utf8Size(text: string): number {
+  return new TextEncoder().encode(text).byteLength;
+}
+
+/** Group statements into files that stay under the D1 statement and file caps. */
+export function packSqlFiles(prefix: string, statements: readonly string[], banner: string, perFile = SQL_STATEMENTS_PER_FILE): SqlFile[] {
   if (statements.length === 0) {
     return [{ relativePath: `${prefix}_0001.sql`, contents: `${banner}\n-- no rows\n` }];
   }
   const files: SqlFile[] = [];
-  for (let i = 0; i < statements.length; i += perFile) {
+  let batch: string[] = [];
+  let bytes = utf8Size(banner) + 1;
+  const flush = (): void => {
+    if (batch.length === 0) return;
     const part = String(files.length + 1).padStart(4, "0");
-    const body = statements.slice(i, i + perFile).join("\n");
-    files.push({ relativePath: `${prefix}_${part}.sql`, contents: `${banner}\n${body}\n` });
+    files.push({ relativePath: `${prefix}_${part}.sql`, contents: `${banner}\n${batch.join("\n")}\n` });
+    batch = [];
+    bytes = utf8Size(banner) + 1;
+  };
+  for (const statement of statements) {
+    const size = utf8Size(statement);
+    if (size > SQL_MAX_STATEMENT_BYTES) {
+      throw new Error(`SQL statement exceeds ${SQL_MAX_STATEMENT_BYTES} bytes`);
+    }
+    const wouldExceed = batch.length >= perFile || (batch.length > 0 && bytes + size + 1 > SQL_MAX_FILE_BYTES);
+    if (wouldExceed) flush();
+    batch.push(statement);
+    bytes += size + 1;
   }
+  flush();
   return files;
+}
+
+function chunkFiles(prefix: string, statements: readonly string[], perFile: number, banner: string): SqlFile[] {
+  return packSqlFiles(prefix, statements, banner, perFile);
+}
+
+export interface BackfillImportEstimate {
+  detections: number;
+  events: number;
+  daily: number;
+  detection_files: number;
+  event_files: number;
+  membership_files: number;
+  daily_files: number;
+  /** SQL files, not counting order.txt. */
+  sql_files: number;
+  sql_bytes: number;
+  bytes_per_detection_statement: number;
+  max_statement_bytes: number;
+  max_file_bytes: number;
+}
+
+/**
+ * File count and size for a full backfill import, using the same chunking as
+ * `backfillSqlFiles`. Row text is measured from one real INSERT, then scaled.
+ * Events and daily stats are assumed to be one row per event (a lower bound
+ * on daily rows when an event spans more than one UTC day).
+ */
+export function estimateBackfillImport(detections: number, events: number, daily = events): BackfillImportEstimate {
+  const detectionBytes = bytesPerRow(detectionInsertSql(repeat(sampleDetection(), SQL_ROWS_PER_STATEMENT), "2026-10-18T00:00:00.000Z")[0]);
+  const eventBytes = bytesPerRow(eventInsertSql(repeat(sampleEvent(), SQL_ROWS_PER_STATEMENT), "2026-10-18T00:00:00.000Z")[0]);
+  const memberBytes = bytesPerRow(membershipInsertSql(repeat(sampleEvent(), SQL_ROWS_PER_STATEMENT))[0]);
+  const dailyBytes = bytesPerRow(
+    dailyInsertSql(
+      repeat(
+        { event_id: sampleEvent().id, day: "2024-03-01", detection_count: 1, max_frp: 10, sum_frp: 10, est_area_ha: 14.0625 },
+        SQL_ROWS_PER_STATEMENT,
+      ),
+    )[0],
+  );
+  const detectionPlan = scalePlan(detections, detectionBytes);
+  const eventPlan = scalePlan(events, eventBytes);
+  const memberPlan = scalePlan(detections, memberBytes);
+  const dailyPlan = scalePlan(daily, dailyBytes);
+  return {
+    detections,
+    events,
+    daily,
+    detection_files: detectionPlan.files,
+    event_files: eventPlan.files,
+    membership_files: memberPlan.files,
+    daily_files: dailyPlan.files,
+    sql_files: detectionPlan.files + eventPlan.files + memberPlan.files + dailyPlan.files,
+    sql_bytes: detectionPlan.bytes + eventPlan.bytes + memberPlan.bytes + dailyPlan.bytes,
+    bytes_per_detection_statement: detectionBytes * SQL_ROWS_PER_STATEMENT,
+    max_statement_bytes: SQL_MAX_STATEMENT_BYTES,
+    max_file_bytes: SQL_MAX_FILE_BYTES,
+  };
+}
+
+function bytesPerRow(statement: string): number {
+  return utf8Size(statement) / SQL_ROWS_PER_STATEMENT;
+}
+
+function repeat<T>(row: T, count: number): T[] {
+  return Array.from({ length: count }, () => row);
+}
+
+function scalePlan(rows: number, bytesPerRow: number): { files: number; bytes: number } {
+  if (rows <= 0) return { files: 1, bytes: 0 };
+  const rowsPer = SQL_ROWS_PER_STATEMENT;
+  const statements = Math.ceil(rows / rowsPer);
+  const bytesPerStatement = bytesPerRow * rowsPer + 1;
+  let files = 0;
+  let remaining = statements;
+  let total = 0;
+  while (remaining > 0) {
+    let count = Math.min(SQL_STATEMENTS_PER_FILE, remaining);
+    while (count > 1 && count * bytesPerStatement > SQL_MAX_FILE_BYTES) count--;
+    files++;
+    total += count * bytesPerStatement;
+    remaining -= count;
+  }
+  return { files, bytes: total };
+}
+
+function sampleDetection(): Detection {
+  return {
+    id: "det_N_20240301T000000Z_160000_1080000",
+    satellite: "N",
+    instrument: "VIIRS",
+    acq_datetime_utc: "2024-03-01T00:00:00Z",
+    lat: 16,
+    lon: 108,
+    frp: 10,
+    confidence: "n",
+    brightness: 330,
+    daynight: "D",
+    source: "VIIRS_SNPP_SP",
+    type: 0,
+    scan: 0.4,
+    track: 0.4,
+    version: "2.0NRT",
+    brightness_2: 290,
+  };
+}
+
+function sampleEvent(): FireEvent {
+  return {
+    id: "evt_0123456789abcdef",
+    start: "2024-03-01T00:00:00Z",
+    end: "2024-03-01T06:00:00Z",
+    centroid: { lat: 16.002, lon: 108.001 },
+    bbox: { west: 108, south: 16, east: 108.008, north: 16.008 },
+    detection_count: 2,
+    max_frp: 20,
+    sum_frp: 30,
+    est_area_ha: 14.0625,
+    province: null,
+    detection_ids: ["det_N_20240301T000000Z_160000_1080000"],
+    cluster_eps_km: 1.5,
+    cluster_eps_hours: 36,
+  };
 }

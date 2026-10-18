@@ -32,6 +32,11 @@ export interface Detection {
   version: string | null;
   /** VIIRS bright_ti5 or MODIS bright_t31. */
   brightness_2: number | null;
+  /**
+   * ESA WorldCover 2021 class at this point. Null until the offline sampler runs.
+   * 40 is cropland.
+   */
+  landcover_class?: number | null;
 }
 
 export interface BBox {
@@ -57,8 +62,17 @@ export interface FireEvent {
    * See `estAreaHa` in cluster/stats.ts.
    */
   est_area_ha: number;
-  /** Null until an approved Vietnam boundary source is wired. */
+  /**
+   * Null until Cuong approves a boundary source that includes Hoàng Sa and Trường Sa.
+   * District is the same: it stays null. Do not fill either from an unapproved dataset.
+   */
   province: string | null;
+  /** Share of sampled members in WorldCover forest classes 10 and 95. Null if unsampled. */
+  forest_fraction?: number | null;
+  /** Majority WorldCover class across sampled members. Ties take the lower class code. */
+  dominant_landcover?: number | null;
+  /** 1 when the event is a cropland (class 40) burn. Null if unsampled. */
+  cropland_burn?: number | null;
   detection_ids: string[];
   cluster_eps_km: number;
   cluster_eps_hours: number;

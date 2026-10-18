@@ -1,4 +1,4 @@
-import { CRON_FIRMS, FIRMS_DAY_RANGE, NRT_SOURCES, STAC_EVENTS_PER_RUN } from "../config.ts";
+import { CRON_FIRMS, FIRMS_DAY_RANGE, STAC_EVENTS_PER_RUN, nrtSources } from "../config.ts";
 import { clusterDetections } from "../cluster/cluster.ts";
 import { dailyStats } from "../cluster/stats.ts";
 import { eventDetailGeoJson, eventsToGeoJson } from "../export/geojson.ts";
@@ -31,12 +31,15 @@ export async function runFirmsIncremental(args: {
   fetch: typeof fetch;
   mapKey: string | undefined;
   now?: Date;
+  /** Default true: VIIRS S-NPP, NOAA-20, NOAA-21, and MODIS. */
+  includeNoaa?: boolean;
 }): Promise<FirmsJobResult> {
   const now = args.now ?? new Date();
+  const sources = nrtSources(args.includeNoaa !== false);
   const base: FirmsJobResult = {
     cron: CRON_FIRMS,
     skipped: false,
-    sourcesAttempted: NRT_SOURCES.length,
+    sourcesAttempted: sources.length,
     sourcesFailed: [],
     parsed: 0,
     inserted: 0,
@@ -52,7 +55,7 @@ export async function runFirmsIncremental(args: {
   }
 
   const fresh: Detection[] = [];
-  for (const source of NRT_SOURCES) {
+  for (const source of sources) {
     try {
       const csv = await fetchFirmsAreaCsv(args.fetch, args.mapKey, source, FIRMS_DAY_RANGE);
       const parsed = parseFirmsCsv(csv, source, { vegetationOnly: true });
@@ -70,7 +73,7 @@ export async function runFirmsIncremental(args: {
       log("error", "firms_source_failed", { source, message });
     }
   }
-  if (base.sourcesFailed.length === NRT_SOURCES.length) {
+  if (sources.length > 0 && base.sourcesFailed.length === sources.length) {
     throw new Error("all FIRMS sources failed");
   }
 

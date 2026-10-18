@@ -100,4 +100,20 @@ describe("offline backfill", () => {
       .sort();
     expect(eventKeysAgain).toEqual(eventKeys);
   });
+
+  it("leaves NOAA files out when includeNoaa is false", () => {
+    const names = [
+      "fixtures/firms/viirs-snpp_2024_Vietnam.csv",
+      "fixtures/firms/modis_2024_Vietnam.csv",
+      "fixtures/firms/viirs-noaa20_2024_Vietnam.csv",
+      "fixtures/firms/viirs-noaa21_2024_Vietnam.csv",
+    ];
+    const inputs = names.map((name) => ({ name, text: readFileSync(fixturePath(name), "utf8") }));
+    const { summary } = buildBackfill(inputs, { includeNoaa: false, ingestedAt: "2026-10-18T00:00:00.000Z" });
+    expect(summary.skippedFiles.sort()).toEqual([
+      "fixtures/firms/viirs-noaa20_2024_Vietnam.csv",
+      "fixtures/firms/viirs-noaa21_2024_Vietnam.csv",
+    ]);
+    expect(summary.detections).toBe(5);
+  });
 });

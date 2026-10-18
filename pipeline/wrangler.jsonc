@@ -17,10 +17,14 @@
       "head_sampling_rate": 1
     }
   },
-  // 0 */3 * * *  FIRMS NRT pull (8 times/day × 4 sources).
-  // 0 18 * * *   01:00 Asia/Ho_Chi_Minh, daily FWI forecast.
+  // 0 */3 * * *  FIRMS NRT pull (8 times/day × 4 sources when FIRMS_INCLUDE_NOAA is true).
+  // 0 18 * * *   01:00 Asia/Ho_Chi_Minh. The FWI job no-ops unless OPEN_METEO_ENABLED is true.
   "triggers": {
     "crons": ["0 */3 * * *", "0 18 * * *"]
+  },
+  "vars": {
+    "OPEN_METEO_ENABLED": "false",
+    "FIRMS_INCLUDE_NOAA": "true"
   },
   // Placeholder database_id. Do not create the database from this config.
   // Replace the id after Cuong approves `vn_wildfire`, then apply migrations.

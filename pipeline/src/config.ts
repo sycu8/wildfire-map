@@ -35,16 +35,20 @@ export const BACKFILL_START_YEAR = 2021;
 /** FIRMS area API allows DAY_RANGE 1..5. One UTC day matches the 3-hour cron. */
 export const FIRMS_DAY_RANGE = 1;
 
-export const NRT_SOURCES = [
-  "VIIRS_SNPP_NRT",
-  "VIIRS_NOAA20_NRT",
-  "VIIRS_NOAA21_NRT",
-  "MODIS_NRT",
-] as const;
+/** Always pulled. NOAA-20/21 are added when FIRMS_INCLUDE_NOAA is on (the default). */
+export const NRT_SOURCES_CORE = ["VIIRS_SNPP_NRT", "MODIS_NRT"] as const;
+
+export const NRT_SOURCES_NOAA = ["VIIRS_NOAA20_NRT", "VIIRS_NOAA21_NRT"] as const;
+
+export const NRT_SOURCES = [...NRT_SOURCES_CORE, ...NRT_SOURCES_NOAA] as const;
 
 export type NrtSource = (typeof NRT_SOURCES)[number];
 
-/** Every 3 hours. 8 runs × 4 sources = 32 FIRMS transactions/day. */
+export function nrtSources(includeNoaa: boolean): readonly NrtSource[] {
+  return includeNoaa ? NRT_SOURCES : NRT_SOURCES_CORE;
+}
+
+/** Every 3 hours. With NOAA on: 8 runs × 4 sources = 32 FIRMS transactions/day. */
 export const CRON_FIRMS = "0 */3 * * *";
 
 /** 18:00 UTC = 01:00 Asia/Ho_Chi_Minh, after the previous local noon. */
@@ -85,6 +89,24 @@ export const FIRMS_AREA_ENDPOINT = "https://firms.modaps.eosdis.nasa.gov/api/are
 
 export const SQL_ROWS_PER_STATEMENT = 40;
 export const SQL_STATEMENTS_PER_FILE = 200;
+/**
+ * D1 platform limits (Enterprise included): a statement is at most 100 KB and
+ * one `wrangler d1 execute --file` import is at most 5 GB. Stay under both.
+ */
+export const SQL_MAX_STATEMENT_BYTES = 90_000;
+export const SQL_MAX_FILE_BYTES = 8_000_000;
+
+/** Written on every FWI grid that was computed from Open-Meteo weather. */
+export const OPEN_METEO_ATTRIBUTION =
+  "Weather data by Open-Meteo.com (https://open-meteo.com/), CC BY 4.0";
+
+/** ESA WorldCover 2021 v200, 10 m, EPSG:4326. One pixel is 1/12000 degree. */
+export const WORLDCOVER_PIXEL_DEG = 1 / 12_000;
+export const WORLDCOVER_TILE_DEG = 3;
+export const WORLDCOVER_MAP_VERSION = "v200/2021";
+/** Tree cover and mangroves count as forest. Cropland is class 40. */
+export const WORLDCOVER_FOREST_CLASSES = [10, 95] as const;
+export const WORLDCOVER_CROPLAND_CLASS = 40;
 
 /** Active-fire pixel footprint used for est_area_ha. Not a burned-area product. */
 export const PIXEL_SIZE_M = {

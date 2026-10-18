@@ -2,7 +2,19 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildFwiHistory, type HistoryDay } from "../src/backfill.ts";
+import { openMeteoEnabled } from "../src/flags.ts";
 import type { NoonWeather } from "../src/types.ts";
+
+if (!openMeteoEnabled(process.env.OPEN_METEO_ENABLED)) {
+  console.warn(
+    JSON.stringify({
+      level: "warn",
+      event: "open_meteo_skipped",
+      reason: "OPEN_METEO_ENABLED",
+      hint: "Set OPEN_METEO_ENABLED=true to compute FWI from Open-Meteo noon files. Default is off.",
+    }),
+  );
+} else {
 
 const { values } = parseArgs({
   options: {
@@ -43,4 +55,5 @@ if (names.length === 0) {
   console.log(
     JSON.stringify({ level: "info", event: "fwi_history_wrote", out: values.out, days: days.length, cells: states.length }),
   );
+}
 }

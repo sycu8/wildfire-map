@@ -2,6 +2,7 @@ import {
   CRON_FWI,
   FWI_FORECAST_DAYS,
   LOCAL_UTC_OFFSET_HOURS,
+  OPEN_METEO_ATTRIBUTION,
   OPEN_METEO_BATCH_SIZE,
 } from "../config.ts";
 import { r2Keys } from "../export/keys.ts";
@@ -19,6 +20,8 @@ export interface FwiGridFile {
   kind: "forecast" | "era5";
   resolution_deg: 0.25;
   timezone: "Asia/Ho_Chi_Minh";
+  /** Open-Meteo CC BY 4.0. Present on every exported FWI grid. */
+  attribution: string;
   /** True when any cell in this file was still on the Canadian startup codes. */
   spin_up: boolean;
   fields: ["cell_id", "lon", "lat", "temp_c", "rh_pct", "wind_kmh", "precip_mm", "ffmc", "dmc", "dc", "isi", "bui", "fwi", "class"];
@@ -32,6 +35,8 @@ export interface FwiJobResult {
   days: number;
   skipped_gap: number;
   spin_up_cells: number;
+  skipped: boolean;
+  reason?: string;
 }
 
 export function localDate(utc: Date, offsetHours = LOCAL_UTC_OFFSET_HOURS): string {
@@ -46,6 +51,7 @@ export function gridFile(day: string, issued: string, rows: readonly FwiDailyRow
     kind: rows[0]?.kind ?? "forecast",
     resolution_deg: 0.25,
     timezone: "Asia/Ho_Chi_Minh",
+    attribution: OPEN_METEO_ATTRIBUTION,
     spin_up: spinUp,
     fields: [
       "cell_id",
@@ -95,9 +101,24 @@ export async function runFwiForecast(args: {
   fetch: typeof fetch;
   now?: Date;
   cells?: readonly GridCell[];
+  /** Default false. The cron passes true only when OPEN_METEO_ENABLED is on. */
+  enabled?: boolean;
 }): Promise<FwiJobResult> {
   const now = args.now ?? new Date();
   const issued = localDate(now);
+  if (!args.enabled) {
+    log("warn", "open_meteo_skipped", { reason: "OPEN_METEO_ENABLED" });
+    return {
+      cron: CRON_FWI,
+      issued,
+      cells: 0,
+      days: 0,
+      skipped_gap: 0,
+      spin_up_cells: 0,
+      skipped: true,
+      reason: "OPEN_METEO_ENABLED",
+    };
+  }
   const horizonEnd = addDays(issued, FWI_FORECAST_DAYS - 1);
   const cells = args.cells ?? VIETNAM_GRID;
   const states = new Map((await args.store.getFwiStates()).map((state) => [state.cell_id, state]));
@@ -158,6 +179,7 @@ export async function runFwiForecast(args: {
     await args.objects.putJson(r2Keys.weatherNoon(day), {
       date: day,
       timezone: "Asia/Ho_Chi_Minh",
+      attribution: OPEN_METEO_ATTRIBUTION,
       cells: rows.map((row) => ({
         cell_id: row.cell_id,
         lat: row.lat,
@@ -184,5 +206,6 @@ export async function runFwiForecast(args: {
     days: producedDays.size,
     skipped_gap: skippedGap,
     spin_up_cells: spinUpCells,
+    skipped: false,
   };
 }

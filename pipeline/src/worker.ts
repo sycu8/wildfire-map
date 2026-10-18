@@ -1,4 +1,5 @@
 import { CRON_FIRMS, CRON_FWI } from "./config.ts";
+import { firmsIncludeNoaa, openMeteoEnabled } from "./flags.ts";
 import { runFirmsIncremental } from "./jobs/firms.ts";
 import { runFwiForecast } from "./jobs/fwi.ts";
 import { log } from "./log.ts";
@@ -13,6 +14,10 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
     log("warn", "unknown_cron", { cron });
     return { ignored: true, cron };
   }
+  if (cron === CRON_FWI && !openMeteoEnabled(env.OPEN_METEO_ENABLED)) {
+    log("warn", "open_meteo_skipped", { reason: "OPEN_METEO_ENABLED" });
+    return { skipped: true, reason: "OPEN_METEO_ENABLED", cron };
+  }
   const store = new D1FireStore(env.DB);
   const objects = new R2ObjectStore(env.ASSETS);
   if (cron === CRON_FIRMS) {
@@ -21,10 +26,11 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
       objects,
       fetch,
       mapKey: env.FIRMS_MAP_KEY,
+      includeNoaa: firmsIncludeNoaa(env.FIRMS_INCLUDE_NOAA),
       now,
     });
   }
-  return runFwiForecast({ store, objects, fetch, now });
+  return runFwiForecast({ store, objects, fetch, now, enabled: true });
 }
 
 export default {

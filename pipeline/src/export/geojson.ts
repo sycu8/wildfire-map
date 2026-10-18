@@ -29,6 +29,9 @@ export function eventsToGeoJson(events: readonly FireEvent[]): GeoJsonFeatureCol
         est_area_ha: round4(event.est_area_ha),
         est_area_method: "active_fire_pixel_footprint_v1",
         province: event.province,
+        forest_fraction: event.forest_fraction ?? null,
+        dominant_landcover: event.dominant_landcover ?? null,
+        cropland_burn: event.cropland_burn ?? null,
         bbox_west: event.bbox.west,
         bbox_south: event.bbox.south,
         bbox_east: event.bbox.east,
@@ -72,6 +75,7 @@ export function eventDetailGeoJson(event: FireEvent, detections: readonly Detect
         brightness: detection.brightness,
         daynight: detection.daynight,
         source: detection.source,
+        landcover_class: detection.landcover_class ?? null,
       },
     });
   }

@@ -11,6 +11,17 @@ export const r2Keys = {
   fwiForecast: (issued: string, valid: string): string => `fwi/forecast/${issued}/${valid}.json`,
   weatherNoon: (day: string): string => `weather/noon/${day}.json`,
   stac: (eventId: string): string => `imagery/stac/${eventId}.json`,
+  /**
+   * Not written by this pipeline. Later self-hosted Copernicus DEM GLO-30,
+   * Terrarium RGB, on R2.
+   */
+  terrainTile: (z: number, x: number, y: number): string =>
+    `terrain/copernicus-dem-glo30/terrarium/${z}/${x}/${y}.png`,
+  /**
+   * Not written by this pipeline. Later self-hosted Sentinel-2 mosaic from
+   * Element84 Earth Search. Distinct from imagery/stac/{event_id}.json.
+   */
+  sentinelMosaic: (z: number, x: number, y: number): string => `imagery/sentinel2/mosaic/${z}/${x}/${y}.webp`,
 };
 
 /** Detection tiles are written at these zooms. z0–z5 would be country-sized. */

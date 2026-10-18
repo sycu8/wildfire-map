@@ -50,7 +50,7 @@ export class D1FireStore implements FireStore {
   async loadClusterInputs(sinceIso: string): Promise<ClusterLoad> {
     const query = `SELECT d.id, d.satellite, d.instrument, d.acq_datetime_utc, d.lat, d.lon,
         d.frp, d.confidence, d.brightness, d.daynight, d.source, d.type, d.scan, d.track,
-        d.version, d.brightness_2, ed.event_id AS event_id
+        d.version, d.brightness_2, d.landcover_class, ed.event_id AS event_id
       FROM detections d
       LEFT JOIN event_detections ed ON ed.detection_id = d.id
       WHERE d.acq_datetime_utc >= ?1
@@ -73,6 +73,7 @@ export class D1FireStore implements FireStore {
   }
 
   async replaceEvents(args: ReplaceEventsArgs): Promise<void> {
+    const kept = await this.landcoverByEvent([...args.touchedEventIds, ...args.events.map((event) => event.id)]);
     const statements: D1PreparedStatement[] = [];
     for (const id of args.touchedEventIds) {
       statements.push(this.db.prepare("DELETE FROM event_daily_stats WHERE event_id = ?").bind(id));
@@ -84,9 +85,11 @@ export class D1FireStore implements FireStore {
     }
     const eventSql = `INSERT OR REPLACE INTO fire_events (
       id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
-      detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+      detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours,
+      forest_fraction, dominant_landcover, cropland_burn, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
     for (const event of args.events) {
+      const previous = kept.get(event.id);
       statements.push(
         this.db.prepare(eventSql).bind(
           event.id,
@@ -105,6 +108,9 @@ export class D1FireStore implements FireStore {
           event.province,
           event.cluster_eps_km,
           event.cluster_eps_hours,
+          event.forest_fraction ?? previous?.forest_fraction ?? null,
+          event.dominant_landcover ?? previous?.dominant_landcover ?? null,
+          event.cropland_burn ?? previous?.cropland_burn ?? null,
           args.updatedAt,
         ),
       );
@@ -135,7 +141,8 @@ export class D1FireStore implements FireStore {
     const response = await this.db
       .prepare(
         `SELECT id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
-                detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours
+                detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours,
+                forest_fraction, dominant_landcover, cropland_burn
          FROM fire_events
          WHERE start < ?1 AND end >= ?2
          ORDER BY start, id`,
@@ -150,7 +157,8 @@ export class D1FireStore implements FireStore {
       .prepare(
         `SELECT e.id, e.start, e.end, e.centroid_lat, e.centroid_lon, e.bbox_west, e.bbox_south,
                 e.bbox_east, e.bbox_north, e.detection_count, e.max_frp, e.sum_frp, e.est_area_ha,
-                e.province, e.cluster_eps_km, e.cluster_eps_hours
+                e.province, e.cluster_eps_km, e.cluster_eps_hours,
+                e.forest_fraction, e.dominant_landcover, e.cropland_burn
          FROM fire_events e
          LEFT JOIN event_detail d ON d.event_id = e.id
          WHERE d.stac_json IS NULL
@@ -256,6 +264,29 @@ export class D1FireStore implements FireStore {
     await this.runBatch(statements);
   }
 
+  private async landcoverByEvent(ids: readonly string[]): Promise<Map<string, Pick<FireEvent, "forest_fraction" | "dominant_landcover" | "cropland_burn">>> {
+    const unique = [...new Set(ids)];
+    const kept = new Map<string, Pick<FireEvent, "forest_fraction" | "dominant_landcover" | "cropland_burn">>();
+    for (const chunk of chunks(unique, 50)) {
+      if (chunk.length === 0) continue;
+      const placeholders = chunk.map(() => "?").join(", ");
+      const response = await this.db
+        .prepare(
+          `SELECT id, forest_fraction, dominant_landcover, cropland_burn FROM fire_events WHERE id IN (${placeholders})`,
+        )
+        .bind(...chunk)
+        .all<{ id: string; forest_fraction: number | null; dominant_landcover: number | null; cropland_burn: number | null }>();
+      for (const row of response.results ?? []) {
+        kept.set(row.id, {
+          forest_fraction: row.forest_fraction,
+          dominant_landcover: row.dominant_landcover,
+          cropland_burn: row.cropland_burn,
+        });
+      }
+    }
+    return kept;
+  }
+
   private async runBatch(statements: D1PreparedStatement[]): Promise<void> {
     for (const chunk of chunks(statements, 50)) {
       if (chunk.length > 0) await this.db.batch(chunk);
@@ -280,6 +311,7 @@ interface DetectionRow {
   track: number | null;
   version: string | null;
   brightness_2: number | null;
+  landcover_class: number | null;
   event_id?: string | null;
 }
 
@@ -300,6 +332,9 @@ interface EventRow {
   province: string | null;
   cluster_eps_km: number;
   cluster_eps_hours: number;
+  forest_fraction: number | null;
+  dominant_landcover: number | null;
+  cropland_burn: number | null;
 }
 
 interface FwiStateRow {
@@ -338,6 +373,7 @@ function rowToDetection(row: DetectionRow): Detection {
     track: row.track,
     version: row.version,
     brightness_2: row.brightness_2,
+    landcover_class: row.landcover_class,
   };
 }
 
@@ -358,6 +394,9 @@ function rowToEvent(row: EventRow): FireEvent {
     sum_frp: row.sum_frp,
     est_area_ha: row.est_area_ha,
     province: row.province,
+    forest_fraction: row.forest_fraction,
+    dominant_landcover: row.dominant_landcover,
+    cropland_burn: row.cropland_burn,
     detection_ids: [],
     cluster_eps_km: row.cluster_eps_km,
     cluster_eps_hours: row.cluster_eps_hours,

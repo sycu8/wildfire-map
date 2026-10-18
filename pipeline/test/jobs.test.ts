@@ -16,6 +16,8 @@ describe("worker surface", () => {
     expect(missing.status).toBe(404);
     const ignored = await runScheduled("1 2 3 4 5", {} as Env);
     expect(ignored).toEqual({ ignored: true, cron: "1 2 3 4 5" });
+    const fwi = await runScheduled(CRON_FWI, {} as Env);
+    expect(fwi).toEqual({ skipped: true, reason: "OPEN_METEO_ENABLED", cron: CRON_FWI });
   });
 });
 
@@ -112,18 +114,34 @@ describe("FWI forecast job", () => {
     };
     const store = new MemoryFireStore();
     const objects = new MemoryObjectStore();
+    const skippedFetch = vi.fn<typeof fetch>();
+    const skipped = await runFwiForecast({
+      store: new MemoryFireStore(),
+      objects: new MemoryObjectStore(),
+      fetch: skippedFetch,
+      now: issuedAt,
+      cells: [cell],
+    });
+    expect(skipped.skipped).toBe(true);
+    expect(skipped.reason).toBe("OPEN_METEO_ENABLED");
+    expect(skippedFetch).not.toHaveBeenCalled();
+
     const result = await runFwiForecast({
       store,
       objects,
       fetch: fetchImpl,
       now: issuedAt,
       cells: [cell],
+      enabled: true,
     });
     expect(result.cron).toBe(CRON_FWI);
     expect(result.days).toBe(7);
     expect(result.spin_up_cells).toBe(1);
     expect(result.skipped_gap).toBe(0);
     expect(objects.objects.has("fwi/grids/2026-10-18.json")).toBe(true);
+    const grid = JSON.parse(objects.objects.get("fwi/grids/2026-10-18.json") ?? "{}") as { attribution?: string };
+    expect(grid.attribution).toContain("Open-Meteo");
+    expect(grid.attribution).toContain("CC BY 4.0");
     expect(objects.objects.has("fwi/forecast/2026-10-18/2026-10-24.json")).toBe(true);
     expect(objects.objects.has("weather/noon/2026-10-18.json")).toBe(true);
     const state = store.fwiState.get(cell.id);
@@ -136,6 +154,7 @@ describe("FWI forecast job", () => {
       fetch: fetchImpl,
       now: issuedAt,
       cells: [cell],
+      enabled: true,
     });
     expect(again.days).toBe(0);
     expect(store.fwiState.get(cell.id)?.day).toBe("2026-10-24");

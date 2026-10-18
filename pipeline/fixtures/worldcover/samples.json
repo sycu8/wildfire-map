@@ -1,0 +1,12 @@
+{
+  "schema": "vn-wildfire-worldcover-samples-v1",
+  "note": "Synthetic class codes for the committed FIRMS fixtures. Not a clip of the ESA map.",
+  "samples": [
+    { "lat": 16.0, "lon": 108.0, "class": 10 },
+    { "lat": 16.008, "lon": 108.0, "class": 10 },
+    { "lat": 16.004, "lon": 108.004, "class": 10 },
+    { "lat": 16.2, "lon": 108.0, "class": 40 },
+    { "lat": 10.8, "lon": 106.7, "class": 40 },
+    { "lat": 22.0, "lon": 105.0, "class": 10 }
+  ]
+}

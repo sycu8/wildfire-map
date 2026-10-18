@@ -7,7 +7,7 @@ import { detectionTiles } from "./export/tiles.ts";
 import { backfillSqlFiles, fwiDailyInsertSql, fwiStateInsertSql, type SqlFile } from "./export/sql.ts";
 import { sourceFromFilename } from "./firms/catalog.ts";
 import { parseFirmsCsv } from "./firms/parse.ts";
-import type { Detection, EventDailyStat, FwiCellState, FwiDailyRow, NoonWeather } from "./types.ts";
+import type { Detection, EventDailyStat, FireEvent, FwiCellState, FwiDailyRow, NoonWeather } from "./types.ts";
 import { stepCell } from "./fwi/series.ts";
 import { isSpinUp } from "./fwi/series.ts";
 import { gridFile } from "./jobs/fwi.ts";
@@ -36,8 +36,10 @@ export function buildBackfill(
     vegetationOnly?: boolean;
     rowsPerStatement?: number;
     statementsPerFile?: number;
+    /** Default true: S-NPP, NOAA-20, NOAA-21, and MODIS. */
+    includeNoaa?: boolean;
   } = {},
-): { files: OutputFile[]; summary: BackfillSummary } {
+): { files: OutputFile[]; summary: BackfillSummary; detections: Detection[]; events: FireEvent[] } {
   const ingestedAt = options.ingestedAt ?? new Date().toISOString();
   const summary: BackfillSummary = { files: [], detections: 0, events: 0, skippedFiles: [] };
   const detections: Detection[] = [];
@@ -45,6 +47,10 @@ export function buildBackfill(
   for (const input of inputs) {
     const source = sourceFromFilename(input.name);
     if (!source) {
+      summary.skippedFiles.push(input.name);
+      continue;
+    }
+    if (options.includeNoaa === false && source.includes("NOAA")) {
       summary.skippedFiles.push(input.name);
       continue;
     }
@@ -115,7 +121,7 @@ export function buildBackfill(
       ...summary,
     }),
   );
-  return { files, summary };
+  return { files, summary, detections, events: clustered.events };
 }
 
 export interface HistoryDay {
