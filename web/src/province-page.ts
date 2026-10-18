@@ -336,6 +336,19 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
           : [],
       },
       labels: [],
+      layers: {
+        imagery: true,
+        burn: true,
+        progression: true,
+        front: true,
+        contours: true,
+        labels: true,
+        hotspots: true,
+        provinces: true,
+      },
+      lang,
+      playhead: 1,
+      scar: null,
     };
     adapter.setViewState(view);
     if (page.center && page.zoom != null) adapter.flyTo({ center: page.center, zoom: page.zoom });

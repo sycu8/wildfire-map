@@ -179,7 +179,7 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await expect(page.getByTestId("firms")).toHaveText(copy.en.firms);
   await expect(page.locator("[data-code='hoang-sa']")).toContainText("Hoang Sa Special Zone (Da Nang)");
   await expect(page.locator("[data-code='hoang-sa']")).toContainText("1 point");
-  await expect(page.locator(".place-label", { hasText: "Hoang Sa Special Zone (Da Nang)" })).toBeVisible();
+  await expect(page.locator(".pill[data-province='hoang-sa']")).toHaveText("Hoang Sa Special Zone (Da Nang)");
   await page.getByTestId("mode-artistic").click();
   await page.getByTestId("credit-toggle").click();
   await expect(page.getByTestId("credit-body")).toContainText(copy.en.artisticLead);
