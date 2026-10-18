@@ -182,6 +182,19 @@ export function provinceGraph(page: ProvincePage): SchemaNode[] {
   );
 }
 
+export function articlesIndexGraph(): SchemaNode[] {
+  return shared(
+    "/bai-viet",
+    [
+      { name: "FireTrace", path: "/" },
+      { name: "Bài viết", path: "/bai-viet" },
+    ],
+    "Việt Nam",
+    null,
+    aboutFaqs(),
+  );
+}
+
 export function articleGraph(article: Article): SchemaNode[] {
   const path = `/bai-viet/${article.slug}`;
   const url = canonicalUrl(path);

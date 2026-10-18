@@ -123,6 +123,7 @@ describe("public SEO files", () => {
     expect(locs).toEqual(sitemapPaths(bundledArticles).map((pathname) => canonicalUrl(pathname)));
     expect(locs).toContain(`${CANONICAL_ORIGIN}/`);
     expect(locs).toContain(`${CANONICAL_ORIGIN}/about`);
+    expect(locs).toContain(`${CANONICAL_ORIGIN}/bai-viet`);
     expect(locs.filter((loc) => loc.includes("/tinh/"))).toHaveLength(36);
     for (const slug of [
       "cach-doc-firetrace",
@@ -163,6 +164,32 @@ describe("public SEO files", () => {
     expect(html).not.toContain("[cần kiểm chứng]");
     const article = html.slice(html.indexOf("<article>"), html.indexOf("</article>"));
     expect(article).not.toContain("**");
+    expect(article).toContain('<a href="https://www.earthdata.nasa.gov/data/tools/firms/faq">');
+    expect(article).not.toMatch(/\[[a-z0-9]+(?:-[a-z0-9]+)*\]/);
+    expect(article).not.toContain("`");
+    expect(html).toContain("overflow-wrap: anywhere");
+    expect(validateGraph(graphs(html), true)).toEqual([]);
+  });
+
+  it("lists every article at /bai-viet without an Article node", async () => {
+    const response = await text("/bai-viet");
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('href="/bai-viet"');
+    expect(html).toContain("overflow-wrap: anywhere");
+    for (const slug of [
+      "cach-doc-firetrace",
+      "cap-du-bao-chay-rung",
+      "diem-nhiet-ve-tinh",
+      "khi-o-gan-chay-rung",
+      "mua-chay-rung",
+      "nguon-du-lieu-va-gioi-han",
+    ]) {
+      expect(html).toContain(`href="/bai-viet/${slug}"`);
+    }
+    expect(validateGraph(graphs(html), false)).toEqual([]);
+    const graph = graphs(html) as { "@type"?: string }[];
+    expect(graph.some((node) => node["@type"] === "Article")).toBe(false);
   });
 });
 

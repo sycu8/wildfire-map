@@ -1,6 +1,6 @@
 import type { Article } from "./articles.ts";
 import { DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml, ogCardForPath, ogImageUrl } from "./copy.ts";
-import { aboutFaqs, aboutGraph, articleGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
+import { aboutFaqs, aboutGraph, articleGraph, articlesIndexGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
 import { provincesByName, type ProvincePage } from "./provinces.ts";
 
 export interface SpaTags {
@@ -30,12 +30,12 @@ const BRAND_HEAD = `<meta name="theme-color" content="#f3f0e8" media="(prefers-c
 const CSS = `<style>
 body.seo-page { margin: 0; background: #f3f0e8; color: #1c1917; font: 18px/1.55 "Be Vietnam Pro", "Segoe UI", sans-serif; }
 body.seo-page, body.seo-page #app { height: auto; min-height: 100%; }
-body.seo-page a { color: #9a3412; }
+body.seo-page a { color: #9a3412; overflow-wrap: anywhere; }
 body.seo-page .seo { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
-body.seo-page .seo header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+body.seo-page .seo header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: baseline; }
 body.seo-page .seo header a.brand { display: inline-flex; flex-direction: row; align-items: center; gap: 0.5rem; }
 body.seo-page .logo { width: 32px; height: 32px; display: block; }
-body.seo-page .seo nav { display: flex; gap: 1rem; }
+body.seo-page .seo nav { display: flex; flex-wrap: wrap; gap: 1rem; }
 body.seo-page .seo h1 { font-size: 2rem; line-height: 1.2; margin: 1rem 0 0.5rem; }
 body.seo-page .disclaimer { background: #fff7ed; border-left: 4px solid #c2410c; padding: 0.75rem 1rem; }
 body.seo-page .seo-provinces { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.35rem 1rem; padding: 0; list-style: none; }
@@ -90,7 +90,7 @@ function crumbs(items: readonly { name: string; path: string }[]): string {
 
 function shell(main: string): string {
   const mark = `<picture><source srcset="/brand/mark-dark.svg" media="(prefers-color-scheme: dark)" /><img class="logo" src="/brand/mark.svg" alt="" width="32" height="32" /></picture>`;
-  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/about">Giới thiệu / About</a></nav></header>${main}`;
+  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/bai-viet">Bài viết / Articles</a><a href="/about">Giới thiệu / About</a></nav></header>${main}`;
 }
 
 export function homeBody(): string {
@@ -153,8 +153,32 @@ export function provinceBody(page: ProvincePage): string {
   `);
 }
 
+/** Citation ids stay in the markdown for the publish check. The page shows links, not `[id]` or backticks. */
 function inline(text: string): string {
-  return escapeHtml(text).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  const cleaned = text.replace(/`([^`]*)`/g, "$1").replace(/\s*\[[a-z0-9]+(?:-[a-z0-9]+)*\](?!\()/g, "");
+  const pattern = /(\[[^\]]+\]\(https?:\/\/[^)\s]+\)|https?:\/\/[^\s<]+|\/bai-viet\/[a-z0-9-]+|\*\*[^*]+\*\*)/g;
+  let html = "";
+  let last = 0;
+  for (const match of cleaned.matchAll(pattern)) {
+    const index = match.index ?? 0;
+    html += escapeHtml(cleaned.slice(last, index));
+    html += renderToken(match[0]);
+    last = index + match[0].length;
+  }
+  return html + escapeHtml(cleaned.slice(last));
+}
+
+function renderToken(token: string): string {
+  const linked = /^\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)$/.exec(token);
+  if (linked) return anchor(linked[2], linked[1]);
+  if (token.startsWith("**") && token.endsWith("**")) return `<strong>${escapeHtml(token.slice(2, -2))}</strong>`;
+  if (token.startsWith("/bai-viet/")) return anchor(token, token);
+  const href = token.replace(/[.,;:)]+$/, "");
+  return anchor(href, href) + escapeHtml(token.slice(href.length));
+}
+
+function anchor(href: string, label: string): string {
+  return `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
 }
 
 function paragraphs(text: string): string {
@@ -247,6 +271,34 @@ export function provinceDocument(page: ProvincePage, tags: SpaTags): DocumentMod
     ogType: "website",
     body: provinceBody(page),
     graph: provinceGraph(page),
+    tags,
+  };
+}
+
+export function articlesIndexDocument(articles: readonly Article[], tags: SpaTags): DocumentModel {
+  const items = articles
+    .map(
+      (article) =>
+        `<li><a href="/bai-viet/${escapeHtml(article.slug)}">${escapeHtml(article.titleVi)}</a> / ${escapeHtml(article.titleEn)}</li>`,
+    )
+    .join("");
+  return {
+    title: `Bài viết / Articles — ${SITE_NAME}`,
+    description: `Các bài về điểm nhiệt, mùa cháy, và giới hạn của dữ liệu. Articles on hotspots, fire season, and the limits of the data. ${DISCLAIMER}`,
+    path: "/bai-viet",
+    hydrate: "page",
+    status: 200,
+    ogType: "website",
+    body: shell(`
+      ${crumbs([
+        { name: "FireTrace", path: "/" },
+        { name: "Bài viết", path: "/bai-viet" },
+      ])}
+      <h1>Bài viết / Articles</h1>
+      ${disclaimer()}
+      <ul>${items}</ul>
+    `),
+    graph: articlesIndexGraph(),
     tags,
   };
 }

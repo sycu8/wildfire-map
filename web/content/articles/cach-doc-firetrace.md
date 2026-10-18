@@ -27,7 +27,7 @@ Khi có quá nhiều điểm để vẽ từng điểm, bản đồ chuyển san
 
 Bản đồ có nhãn đồng hồ UTC+7. FIRMS giải thích UTC là giờ chuẩn khoa học, lấy mốc ở kinh tuyến gốc. Bài này không nói từng mốc giờ trên điểm đã được đổi sang UTC+7, vì nhãn đồng hồ và cột giờ của dữ liệu là hai việc khác nhau. [firetrace] [firms-faq]
 
-Khi bản đồ ghi chỉ số thời tiết cháy của Canada, đó là chỉ số mô hình. Nó không phải cấp dự báo cháy rừng từ cấp I đến cấp V. Bài về các cấp đó nằm ở `/bai-viet/cap-du-bao-chay-rung`. [firetrace]
+Khi bản đồ ghi chỉ số thời tiết cháy của Canada, đó là chỉ số mô hình. Nó không phải cấp dự báo cháy rừng từ cấp I đến cấp V. Bài về các cấp đó nằm ở /bai-viet/cap-du-bao-chay-rung. [firetrace]
 
 Có nút đổi giữa tiếng Việt và tiếng Anh. Bấm một tỉnh trong danh sách, hoặc một điểm trên bản đồ, để xem chi tiết của điểm đó. [firetrace]
 
@@ -52,7 +52,7 @@ Heat on the map has the technical name FRP. The map text says a higher number me
 
 The map shows a clock label of UTC+7. FIRMS explains UTC as the scientific time standard, with its reference on the prime meridian. This article does not say that every time printed on a dot has been converted to UTC+7, because the clock label and the time column in the data are two different things. [firetrace] [firms-faq]
 
-When the map names the Canadian fire-weather index, that figure is a model index. It is not forest-fire forecast level I through V. The article on those levels is at `/bai-viet/cap-du-bao-chay-rung`. [firetrace]
+When the map names the Canadian fire-weather index, that figure is a model index. It is not forest-fire forecast level I through V. The article on those levels is at /bai-viet/cap-du-bao-chay-rung. [firetrace]
 
 A button switches between Vietnamese and English. Click a province in the list, or a dot on the map, to see that dot's details. [firetrace]
 
