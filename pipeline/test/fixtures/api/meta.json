@@ -99,9 +99,9 @@
     {
       "id": "thach-2017",
       "name": "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017",
-      "title": "Forest-type susceptibility and historical fire counts for Sơn La",
+      "title": "Forest-type susceptibility and historical fire record for Sơn La",
       "licence": "Cited facts only. Figures and maps are not copied.",
-      "attribution": "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017). VNU Journal of Science: Earth and Environmental Sciences 33(3):53–66. https://doi.org/10.25073/2588-1094/vnuees.4088 Table 2 is the forest-type susceptibility scale for Sơn La (1 lowest, 5 highest). Table 5 counts fires by district for 2011–2015. The 2001–2015 total in the same paper is 327 fires and 1,005.9 ha. Figures and maps from the paper are not reproduced."
+      "attribution": "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017). VNU Journal of Science: Earth and Environmental Sciences 33(3):53–66. https://doi.org/10.25073/2588-1094/vnuees.4088 The paper describes forest-type fire susceptibility in Sơn La, including the classes in Table 2, and a historical fire record for the province. It is not a list of map points. Figures and maps from the paper are not reproduced."
     },
     {
       "id": "fwi",
@@ -121,7 +121,7 @@
     "Hersbach, H., Bell, B., Berrisford, P., Biavati, G., Horányi, A., Muñoz Sabater, J., Nicolas, J., Peubey, C., Radu, R., Rozum, I., Schepers, D., Simmons, A., Soci, C., Dee, D., Thépaut, J-N. (2023): ERA5 hourly data on single levels from 1940 to present. Copernicus Climate Change Service (C3S) Climate Data Store (CDS). DOI: 10.24381/cds.adbb2d47 (https://doi.org/10.24381/cds.adbb2d47). ECMWF Reanalysis data (ERA5), © European Centre for Medium-Range Weather Forecasts (ECMWF), retrieved via the Copernicus Climate Data Store. Licensed under CC BY 4.0. Contains modified Copernicus Climate Change Service information 2023. Neither the European Commission nor ECMWF is responsible for any use that may be made of the Copernicus information or data it contains.",
     "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).",
     "Weather from the NASA Langley Research Center POWER Project, funded through the NASA Earth Science Directorate. https://power.larc.nasa.gov/",
-    "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017). VNU Journal of Science: Earth and Environmental Sciences 33(3):53–66. https://doi.org/10.25073/2588-1094/vnuees.4088 Table 2 is the forest-type susceptibility scale for Sơn La (1 lowest, 5 highest). Table 5 counts fires by district for 2011–2015. The 2001–2015 total in the same paper is 327 fires and 1,005.9 ha. Figures and maps from the paper are not reproduced.",
+    "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017). VNU Journal of Science: Earth and Environmental Sciences 33(3):53–66. https://doi.org/10.25073/2588-1094/vnuees.4088 The paper describes forest-type fire susceptibility in Sơn La, including the classes in Table 2, and a historical fire record for the province. It is not a list of map points. Figures and maps from the paper are not reproduced.",
     "Van Wagner & Pickett 1985 (Forestry Technical Report 33), Van Wagner 1987 (Report 35), day-length tables Lawson & Armitage 2008."
   ],
   "province_scope": "A province is in_scope when it has at least one detection in the last 5 years."

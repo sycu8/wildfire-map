@@ -217,7 +217,7 @@ export class D1FireRead implements FireRead {
 
   /**
    * Five-year province totals from per-event UTC days. `endDay` is exclusive.
-   * Sums public_detection_count when migration 0009 is present. A null public
+   * Sums public_detection_count when migration 0010 is present. A null public
    * count stays out of the total. detection_count is not a fallback.
    */
   private async countsFromDaily(fromDay: string, endDay: string): Promise<ProvinceCount[]> {

@@ -1,8 +1,8 @@
 /**
  * Fill detections.filter_reason and label.
  *
- * The firms cron does not do this. Run it after migration 0008 and before
- * `npm run rebuild:daily-stats`. The rebuild writes the 0009 public columns
+ * The firms cron does not do this. Run it after migration 0009 and before
+ * `npm run rebuild:daily-stats`. The rebuild writes the 0010 public columns
  * from this reason, so this script does not update event_daily_stats.
  * Stop it at any month and run it again: progress is the next month.
  * A month that is already classified writes no rows.
@@ -20,7 +20,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
-import { bundledProvinceIndex } from "../src/boundaries/bundled.ts";
+import { bundledProvinceIndex, provinceCatalogError } from "../src/boundaries/bundled.ts";
 import { FILTER_RECOMPUTE_SINCE } from "../src/jobs/firms.ts";
 import { sqliteD1 } from "../src/migrate/sqlite-d1.ts";
 import { D1FireStore, type FilterWrite } from "../src/store/d1.ts";
@@ -39,8 +39,9 @@ for (let i = 0; i < args.length; i++) {
 }
 if (dryRun) {
   const provinces = bundledProvinceIndex.provinces.length;
-  if (provinces < 34) {
-    console.error("province catalog did not load");
+  const catalogError = provinceCatalogError(provinces);
+  if (catalogError) {
+    console.error(catalogError);
     process.exit(1);
   }
   console.log(JSON.stringify({ event: "fill_filter_dry_run", provinces }));
@@ -54,12 +55,12 @@ if (!dbPath) {
 }
 
 const progressPath = `${dbPath}.filter-fill.json`;
-const db = new DatabaseSync(dbPath);
+const db = new DatabaseSync(dbPath, sqlOut ? { readOnly: true } : {});
 const names = new Set(
   (db.prepare("PRAGMA table_info(detections)").all() as { name: string }[]).map((row) => row.name),
 );
 if (!names.has("filter_reason") || !names.has("label")) {
-  console.error("detections.filter_reason is missing. Apply migrations/0008_filter_reason.sql first.");
+  console.error("detections.filter_reason is missing. Apply migrations/0009_filter_reason.sql first.");
   process.exit(1);
 }
 
@@ -109,8 +110,30 @@ function updateStatement(row: FilterWrite): string {
   return `UPDATE detections SET filter_reason = ${sqlText(row.filter_reason)}, label = ${sqlText(row.label)} WHERE id = ${sqlText(row.id)};`;
 }
 
+function writeSqlOut(dir: string, rows: string[]): void {
+  mkdirSync(dir, { recursive: true });
+  const paths: string[] = [];
+  const batches: string[][] = [];
+  for (let index = 0; index < rows.length; index += 400) batches.push(rows.slice(index, index + 400));
+  if (batches.length === 0) batches.push(["-- no rows"]);
+  batches.forEach((batch, index) => {
+    const name = `${String(index + 1).padStart(4, "0")}.sql`;
+    const relative = join(dir, name);
+    const banner = `-- Fill detections.filter_reason and label. Does not update event_daily_stats.\n`;
+    writeFileSync(relative, `${banner}${batch.join("\n")}\n`);
+    paths.push(relative);
+  });
+  const order = join(dir, "order.txt");
+  writeFileSync(order, `${paths.join("\n")}\n`);
+  console.log(JSON.stringify({ event: "fill_filter_sql_wrote", files: paths.length, updates: rows.length, order }));
+}
+
 const span = db.prepare("SELECT MAX(acq_datetime_utc) AS end FROM detections").get() as { end: string | null };
 if (!span.end) {
+  if (sqlOut) {
+    writeSqlOut(sqlOut, []);
+    process.exit(0);
+  }
   console.log("no detections");
   process.exit(0);
 }
@@ -140,23 +163,9 @@ if (sqlOut || saved.statsAfter == null || from) {
 }
 
 if (sqlOut) {
-  mkdirSync(sqlOut, { recursive: true });
-  const paths: string[] = [];
-  const batches: string[][] = [];
-  for (let index = 0; index < statements.length; index += 400) batches.push(statements.slice(index, index + 400));
-  if (batches.length === 0) batches.push(["-- no rows"]);
-  batches.forEach((batch, index) => {
-    const name = `${String(index + 1).padStart(4, "0")}.sql`;
-    const relative = join(sqlOut, name);
-    const banner = `-- Fill detections.filter_reason and label. Does not update event_daily_stats.\n`;
-    writeFileSync(relative, `${banner}${batch.join("\n")}\n`);
-    paths.push(relative);
-  });
-  const order = join(sqlOut, "order.txt");
-  writeFileSync(order, `${paths.join("\n")}\n`);
-  console.log(JSON.stringify({ event: "fill_filter_sql_wrote", files: paths.length, updates: statements.length, order }));
+  writeSqlOut(sqlOut, statements);
   process.exit(0);
 }
 
 writeProgress({ nextMonth: null, statsAfter: null, done: true });
-console.log("filter_reason filled. Next, after migration 0009: npm run rebuild:daily-stats");
+console.log("filter_reason filled. Next, after migration 0010: npm run rebuild:daily-stats");

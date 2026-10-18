@@ -16,8 +16,8 @@ describe("D1 SQL", () => {
     const db = new DatabaseSync(":memory:");
     db.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
     db.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
-    db.exec(readFileSync(fixturePath("migrations/0008_filter_reason.sql"), "utf8"));
-    db.exec(readFileSync(fixturePath("migrations/0009_public_daily_stats.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0010_public_daily_stats.sql"), "utf8"));
     const names = [
       "fixtures/firms/viirs-snpp_2024_Vietnam.csv",
       "fixtures/firms/modis_2024_Vietnam.csv",

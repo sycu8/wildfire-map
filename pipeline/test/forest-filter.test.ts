@@ -354,8 +354,9 @@ describe("forest filter rules", () => {
     const burning = result.publicPoints.find((point) => point.label === "agricultural_burning");
     expect(burning?.id).toBe(field.id);
     expect(result.publicPoints.find((point) => point.id === forest.id)?.label).toBe("heat");
-    expect(susceptibilityFor("14", 10)?.score).toBeNull();
-    expect(susceptibilityFor("14", 40)?.score).toBe(3);
+    expect(susceptibilityFor("14", 10)?.type_vi).toBeNull();
+    expect(susceptibilityFor("14", 40)?.type_vi).toBe("nương rẫy");
+    expect(susceptibilityFor("14", 40)).not.toHaveProperty("score");
     expect(susceptibilityFor("48", 40)).toBeNull();
     expect(JSON.stringify(result.summary)).not.toContain("21.3");
   });
@@ -551,26 +552,36 @@ describe("public D1 filter", () => {
       label: string;
       label_vi: string;
       label_en: string;
-      forest_susceptibility: { score: number; type_vi: string; doi: string; scale: { score: number }[] };
-      historical_record: { fires_2001_2015: number; burned_ha_2001_2015: number; districts_2011_2015: { name: string; fires: number }[] };
+      forest_susceptibility: { type_vi: string; doi: string; scale: { vi: string; en: string }[] };
+      historical_record: { vi: string; en: string; authors: string; doi: string };
     };
     expect(swidden.id).toBe("swidden");
     expect(swidden.label).toBe("agricultural_burning");
     expect(swidden.label_vi).toBe("Đốt nương rẫy");
     expect(swidden.label_en).toBe("Agricultural burning");
-    expect(swidden.forest_susceptibility.score).toBe(3);
+    expect(swidden.forest_susceptibility).not.toHaveProperty("score");
     expect(swidden.forest_susceptibility.type_vi).toBe("nương rẫy");
     expect(swidden.forest_susceptibility.doi).toBe(THACH_DOI);
-    expect(swidden.forest_susceptibility.scale.map((rung) => rung.score)).toEqual([1, 3, 5]);
-    expect(swidden.historical_record.fires_2001_2015).toBe(327);
-    expect(swidden.historical_record.burned_ha_2001_2015).toBe(1005.9);
-    expect(swidden.historical_record.districts_2011_2015).toEqual([
-      { name: "Bắc Yên", fires: 24 },
-      { name: "Thuận Châu", fires: 16 },
-      { name: "Sốp Cộp", fires: 15 },
-      { name: "Mường La", fires: 15 },
+    expect(swidden.forest_susceptibility.scale.map((rung) => rung.vi)).toEqual([
+      "rừng lá rộng thường xanh giàu (IIIa)",
+      "nương rẫy",
+      "tre, nứa, Loi, rừng phục hồi (NR), rừng trồng thông hoặc keo (RT)",
     ]);
+    expect(swidden.forest_susceptibility.scale.every((rung) => !("score" in rung))).toBe(true);
+    expect(swidden.historical_record).toEqual({
+      vi: "Không phải điểm trên bản đồ. Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017) mô tả mức dễ cháy và ghi nhận lịch sử cháy ở Sơn La.",
+      en: "Not map points. Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017) describe fire susceptibility and a historical record for Sơn La.",
+      authors: "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh",
+      doi: THACH_DOI,
+    });
+    const paperCounts = /327|1005\.9|1,005\.9|1\.005,9|Table 5|Bảng 5|Bắc Yên|Thuận Châu|Sốp Cộp/;
+    expect(JSON.stringify(swidden.historical_record)).not.toMatch(paperCounts);
+    expect(JSON.stringify(swidden.forest_susceptibility)).not.toMatch(paperCounts);
     expect(JSON.stringify(swidden.historical_record)).not.toMatch(/"lat"|"lon"/);
+    const metaResponse = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), { api: read, openMeteo: "false" });
+    expect(metaResponse.status).toBe(200);
+    const meta = await metaResponse.json();
+    expect(JSON.stringify(meta)).not.toMatch(paperCounts);
     const hidden = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/hainan"), { api: read });
     expect(hidden.status).toBe(404);
     const missing = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/nope"), { api: read });
@@ -668,7 +679,7 @@ describe("public D1 filter", () => {
       },
     };
     expect(await storeFilterReasons(runner, rows)).toEqual({ stored: false, updated: 0 });
-    db.exec(readFileSync(fixturePath("migrations/0008_filter_reason.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8"));
     expect(await storeFilterReasons(runner, rows)).toEqual({ stored: true, updated: 2 });
     const stored = db.prepare("SELECT id, filter_reason, label FROM detections ORDER BY id").all() as {
       id: string;
@@ -683,7 +694,7 @@ describe("public D1 filter", () => {
 
   it("reads filter_reason from the index and aggregates the requested range in one scan", async () => {
     const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0008_filter_reason.sql"]) {
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
     }
     const insert = db.prepare(
@@ -756,7 +767,7 @@ describe("public D1 filter", () => {
 
   it("plans a public read on idx_detections_filter_reason_time", () => {
     const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0008_filter_reason.sql"]) {
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
     }
     db.prepare(
@@ -786,7 +797,7 @@ describe("public D1 filter", () => {
 describe("five-year filter recompute", () => {
   it("classifies 2021–2025 in month batches and leaves seasonal burning public", async () => {
     const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0008_filter_reason.sql"]) {
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
     }
     const insert = db.prepare(
@@ -843,7 +854,7 @@ describe("five-year filter recompute", () => {
 
   it("does not rewrite history when the cron ingests nothing or only a new cell-day", async () => {
     const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0008_filter_reason.sql"]) {
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
     }
     const insert = db.prepare(
@@ -883,7 +894,7 @@ describe("five-year filter recompute", () => {
 
   it("fills one month and writes nothing the second time", async () => {
     const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0008_filter_reason.sql"]) {
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
     }
     db.prepare(
@@ -905,7 +916,7 @@ describe("five-year filter recompute", () => {
 
   it("classifies the first and last instant of a month in that month", async () => {
     const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0008_filter_reason.sql"]) {
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
     }
     const insert = db.prepare(
@@ -942,7 +953,7 @@ describe("five-year filter recompute", () => {
 describe("empty filter reason", () => {
   it("keeps a blank filter_reason on the public map", async () => {
     const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0003_province.sql", "0008_filter_reason.sql"]) {
+    for (const name of ["0001_init.sql", "0003_province.sql", "0009_filter_reason.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
     }
     const insert = db.prepare(
@@ -961,10 +972,10 @@ describe("empty filter reason", () => {
 });
 
 describe("guarded migrations", () => {
-  it("applies 0008 again after a partial failure", () => {
+  it("applies 0009 again after a partial failure", () => {
     const db = new DatabaseSync(":memory:");
     db.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
-    const sql = readFileSync(fixturePath("migrations/0008_filter_reason.sql"), "utf8");
+    const sql = readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8");
     db.exec("ALTER TABLE detections ADD COLUMN filter_reason TEXT");
     applyGuardedSql(db, sql);
     applyGuardedSql(db, sql);
@@ -978,7 +989,7 @@ describe("guarded migrations", () => {
     );
     expect(indexes).toContain("idx_detections_filter_reason");
     expect(indexes).toContain("idx_detections_filter_reason_time");
-    const daily = readFileSync(fixturePath("migrations/0009_public_daily_stats.sql"), "utf8");
+    const daily = readFileSync(fixturePath("migrations/0010_public_daily_stats.sql"), "utf8");
     applyGuardedSql(db, daily);
     applyGuardedSql(db, daily);
     const dailyColumns = new Set(

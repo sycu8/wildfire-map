@@ -52,7 +52,7 @@ export function rebuildDailyStatsSql(fromDay: string, endDay: string): string {
   if (to <= from) throw new Error("rebuild window must be non-empty");
   return `-- Rebuild event_daily_stats for ${from} inclusive through ${to} exclusive.
 -- Vietnam detections only (province IS NOT NULL). Hoàng Sa and Trường Sa stay.
--- public_* counts those same rows whose filter_reason is null or empty. Requires 0008 and 0009.
+-- public_* counts those same rows whose filter_reason is null or empty. Requires 0009 and 0010.
 -- public_max_frp is 0 when that day has no public FRP, never NULL.
 -- One detection counts on one event. Detections are not deleted.
 DELETE FROM event_daily_stats WHERE day >= '${from}' AND day < '${to}';

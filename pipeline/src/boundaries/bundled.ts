@@ -30,6 +30,16 @@ function loadIndex(): ProvinceIndex {
   return index;
 }
 
+/** Mainland units plus Hoàng Sa and Trường Sa. The dry-run refuses any other count. */
+export const EXPECTED_PROVINCE_COUNT = 36;
+
+export function provinceCatalogError(count: number): string | null {
+  if (count !== EXPECTED_PROVINCE_COUNT) {
+    return `province catalog must list exactly ${EXPECTED_PROVINCE_COUNT} provinces, got ${count}`;
+  }
+  return null;
+}
+
 /** Fails the isolate if the committed file is not the 34-unit catalog. */
 export const bundledProvinceIndex: ProvinceIndex = {
   get provinces() {

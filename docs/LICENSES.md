@@ -20,7 +20,7 @@ GADM is not used. geoBoundaries gbOpen Vietnam ADM1 is the 2008 64-unit layer (`
 | Canadian Forest Fire Weather Index | Equations only (Van Wagner & Pickett 1985; Van Wagner 1987; day length from Lawson & Armitage 2008). No report text is copied | Published Forestry Canada method | Yes | Cite the reports in documentation. No data attribution line | https://cfs.nrcan.gc.ca/publications?id=19927 |
 | NASA GIBS | Before/after true-color thumbnails when a Sentinel-2 pick is not stored. VIIRS corrected reflectance, WMS. Not a Google, Esri, or Bing tile | NASA public domain. Do not imply NASA endorsement | Yes, with the acknowledgement | Yes | https://nasa-gibs.github.io/gibs-api-docs/ |
 | NASA POWER | Daily temperature, humidity, wind, and precipitation at a fire, cached | NASA public domain. Do not imply NASA endorsement | Yes, with the acknowledgement | Yes | https://power.larc.nasa.gov/ |
-| Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017 | Sơn La forest-type susceptibility scale (Table 2) and the historical fire counts (Table 5 and the 2001–2015 total). No figures or maps are copied | Journal article. Facts and weights are cited. The figures and maps stay with the publisher | Cite the paper. Do not reproduce the figures or maps | Yes | https://doi.org/10.25073/2588-1094/vnuees.4088 |
+| Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017 | Sơn La forest-type susceptibility classes (Table 2) and a historical fire record for the province. No figures, maps, or the paper's counts are copied | Journal article. The class names are cited. The figures and maps stay with the publisher | Cite the paper. Do not reproduce the figures or maps | Yes | https://doi.org/10.25073/2588-1094/vnuees.4088 |
 
 ### ODbL share-alike for the province file
 

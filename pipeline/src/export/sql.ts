@@ -66,7 +66,7 @@ export function detectionInsertSql(rows: readonly Detection[], ingestedAt: strin
 /**
  * Full-set recompute. INSERT OR IGNORE does not refresh a row that already
  * exists, and a single insert chunk cannot see a year of the same cell.
- * Apply this after the detection inserts, including after migration 0008.
+ * Apply this after the detection inserts, including after migration 0009.
  */
 export function filterReasonUpdateSql(rows: readonly Detection[], persistent?: ReadonlySet<string>): string[] {
   if (rows.length === 0) return [];

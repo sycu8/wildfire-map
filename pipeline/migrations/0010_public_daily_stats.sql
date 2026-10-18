@@ -1,6 +1,6 @@
 -- Public (filtered) totals on event_daily_stats.
--- Numbered 0009. 0008 is filter_reason. 0006 is #14's day index and 0007 is
--- #21 province notices.
+-- Numbered 0010. 0009 is filter_reason. 0008_province_daily_stats.sql is #27.
+-- 0006 is #14's day index and 0007 is #21 province notices.
 -- Five-year /api/stats sums these columns. It does not sum detection_count,
 -- which still counts every member, including rows the map hides.
 -- The event swap and npm run rebuild:daily-stats write them from detections

@@ -269,8 +269,8 @@ describe("backfill province SQL", () => {
     const db = new DatabaseSync(":memory:");
     db.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
     db.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
-    db.exec(readFileSync(fixturePath("migrations/0008_filter_reason.sql"), "utf8"));
-    db.exec(readFileSync(fixturePath("migrations/0009_public_daily_stats.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0010_public_daily_stats.sql"), "utf8"));
     const order = built.files.find((file) => file.relativePath === "sql/order.txt");
     const paths = order!.contents
       .split("\n")

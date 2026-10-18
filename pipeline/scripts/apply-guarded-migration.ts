@@ -4,7 +4,7 @@
  * SQLite has no ADD COLUMN IF NOT EXISTS. This skips an ALTER whose column
  * is already present and still runs CREATE INDEX IF NOT EXISTS.
  *
- *   npm run migrate:guarded -- --db path/to/vn_wildfire.sqlite migrations/0008_filter_reason.sql
+ *   npm run migrate:guarded -- --db path/to/vn_wildfire.sqlite migrations/0009_filter_reason.sql
  *
  * Local file only. It does not call wrangler and it does not touch remote D1.
  */
@@ -21,7 +21,7 @@ for (let i = 0; i < args.length; i++) {
   else if (arg) files.push(arg);
 }
 if (!dbPath || files.length === 0) {
-  console.error("usage: npm run migrate:guarded -- --db path.sqlite migrations/0008_filter_reason.sql");
+  console.error("usage: npm run migrate:guarded -- --db path.sqlite migrations/0009_filter_reason.sql");
   process.exit(1);
 }
 

@@ -93,7 +93,7 @@ export function dataSources(openMeteoOn: boolean): SourceCredit[] {
     {
       id: "thach-2017",
       name: "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017",
-      title: "Forest-type susceptibility and historical fire counts for Sơn La",
+      title: "Forest-type susceptibility and historical fire record for Sơn La",
       licence: "Cited facts only. Figures and maps are not copied.",
       attribution: THACH_ATTRIBUTION,
     },

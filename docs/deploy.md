@@ -38,13 +38,13 @@ Pull-request CI (`.github/workflows/ci.yml`) typechecks, runs tests, and bundles
 
 ## Forest filter and daily stats, after merge
 
-Merging this change onto `main` edits `pipeline/src/backfill/stream.ts`. That path is in `.github/workflows/backfill.yml`, so the merge starts Backfill on its own. The workflow applies D1 migrations first (so 0008 and 0009 land if they are not already there) and then loads the backfill, including about 670k `filter_reason` updates and the event swap. The swap writes `public_detection_count`, `public_sum_frp`, and `public_max_frp` from `filter_reason`. It stores 0 when a day has no public detection. It does not leave those columns NULL.
+Merging this change onto `main` edits `pipeline/src/backfill/stream.ts`. That path is in `.github/workflows/backfill.yml`, so the merge starts Backfill on its own. The workflow applies D1 migrations first (so 0009 and 0010 land if they are not already there) and then loads the backfill, including about 670k `filter_reason` updates and the event swap. The swap writes `public_detection_count`, `public_sum_frp`, and `public_max_frp` from `filter_reason`. It stores 0 when a day has no public detection. It does not leave those columns NULL.
 
 Do not start that workflow from a pull request. This pull request does not apply migrations, does not run the fill or the rebuild, and does not dispatch Backfill.
 
 After the merge, from `pipeline/`, in this order:
 
-1. Wait until the Backfill run for the merge commit is green. A red run is not a cue to start the fill.
+1. Wait until the Backfill run for the merge commit is green. A red run is not a cue to start the fill. A green check is not enough on its own. Under the guard on #25, a run whose `github.sha` is not the current `main` HEAD prints `Skipping backfill: github.sha … is not the current main HEAD …` and does not load, and the workflow can still finish green. The ledger also skips detection chunks already marked `ok`. Open the log and confirm that run imported rows before the fill.
 
    Check the columns the workflow should have added:
 
@@ -55,28 +55,56 @@ After the merge, from `pipeline/`, in this order:
 
    Expect `filter_reason`, `label`, `public_detection_count`, `public_sum_frp`, and `public_max_frp`.
 
-2. If that run finished green and a name from step 1 is missing, apply the missing file. Skip a file whose columns are already there. `0008_filter_reason.sql` adds `detections.filter_reason` and `label`. `0009_public_daily_stats.sql` adds the three public day columns. Five-year totals sum `public_*`. They do not fall back to `detection_count`.
+2. If that run finished green and a name from step 1 is missing, apply the missing file. Skip a file whose columns are already there. `0009_filter_reason.sql` adds `detections.filter_reason` and `label`. `0010_public_daily_stats.sql` adds the three public day columns. Five-year totals sum `public_*`. They do not fall back to `detection_count`.
 
    ```bash
-   npx wrangler d1 execute vn_wildfire --remote --file=migrations/0008_filter_reason.sql
-   npx wrangler d1 execute vn_wildfire --remote --file=migrations/0009_public_daily_stats.sql
+   npx wrangler d1 execute vn_wildfire --remote --file=migrations/0009_filter_reason.sql
+   npx wrangler d1 execute vn_wildfire --remote --file=migrations/0010_public_daily_stats.sql
    ```
 
-   If a file stops on `duplicate column name`, SQLite has no `ADD COLUMN IF NOT EXISTS`. The indexes in 0008 use `CREATE INDEX IF NOT EXISTS`. Re-apply locally with the guarded script, which skips a column that is already there, then apply only the statements that are still missing on the remote database:
+   If a file stops on `duplicate column name`, SQLite has no `ADD COLUMN IF NOT EXISTS`. The indexes in 0009 use `CREATE INDEX IF NOT EXISTS`. Re-apply locally with the guarded script, which skips a column that is already there, then apply only the statements that are still missing on the remote database:
 
    ```bash
-   npm run migrate:guarded -- --db path/to/vn_wildfire.sqlite migrations/0008_filter_reason.sql
+   npm run migrate:guarded -- --db path/to/vn_wildfire.sqlite migrations/0009_filter_reason.sql
    ```
 
    That guarded command is local only. Run the same two `pragma_table_info` queries again before the fill.
 
-3. Fill `filter_reason` on the remote database. The classifier reads a local sqlite copy of the detections (the same rows the remote database holds) and writes SQL. It does not connect to D1 and it does not modify that sqlite.
+3. Fill `filter_reason` on the remote database, then export the GeoJSON and tiles. The classifier reads a local sqlite copy of the detections (the same rows the remote database holds) and writes SQL. It does not connect to D1 and it does not modify that sqlite. `set -euo pipefail` is on, and each command records its own exit code, because a failure inside `while read` must stop the loop.
 
    ```bash
-   npm run fill-filter -- --db path/to/vn_wildfire.sqlite --sql-out out/sql/fill-filter
+   set -euo pipefail
+   status=0
+   npm run fill-filter -- --db path/to/vn_wildfire.sqlite --sql-out out/sql/fill-filter || status=$?
+   if [ "$status" -ne 0 ]; then
+     echo "fill-filter export failed" >&2
+     exit "$status"
+   fi
    while IFS= read -r file; do
-     npx wrangler d1 execute vn_wildfire --remote --file="$file"
+     status=0
+     npx wrangler d1 execute vn_wildfire --remote --file="$file" || status=$?
+     if [ "$status" -ne 0 ]; then
+       echo "fill apply stopped: $file" >&2
+       exit "$status"
+     fi
    done < out/sql/fill-filter/order.txt
+   ```
+
+   The Backfill writes year GeoJSON and detection tiles under `out/r2/` and does not upload them. After the fill SQL above has been applied, upload those objects into the existing bucket `vn-wildfire-assets`. Do not create a bucket. Keys keep the layout already in that bucket (`fires/geojson/years/{year}.geojson`, `fires/tiles/{year}/{z}/{x}/{y}.json`, `fires/manifest.json`). A pull request does not run this upload.
+
+   ```bash
+   set -euo pipefail
+   test -d out/r2
+   find out/r2 -type f | sort > out/r2-upload.txt
+   while IFS= read -r file; do
+     key="${file#out/r2/}"
+     status=0
+     npx wrangler r2 object put "vn-wildfire-assets/${key}" --file="$file" || status=$?
+     if [ "$status" -ne 0 ]; then
+       echo "export stopped: ${key}" >&2
+       exit "$status"
+     fi
+   done < out/r2-upload.txt
    ```
 
    `order.txt` lists the batch files. A second run of the generator emits no updates when the local copy already has the same reason and label. `--dry-run` only checks that plain `tsx` can load the script.
@@ -107,13 +135,24 @@ After the merge, from `pipeline/`, in this order:
 4. Rebuild `event_daily_stats`, then apply the files:
 
    ```bash
-   npm run rebuild:daily-stats
+   set -euo pipefail
+   status=0
+   npm run rebuild:daily-stats || status=$?
+   if [ "$status" -ne 0 ]; then
+     echo "rebuild export failed" >&2
+     exit "$status"
+   fi
    while IFS= read -r file; do
-     npx wrangler d1 execute vn_wildfire --remote --file="$file"
+     status=0
+     npx wrangler d1 execute vn_wildfire --remote --file="$file" || status=$?
+     if [ "$status" -ne 0 ]; then
+       echo "rebuild apply stopped: $file" >&2
+       exit "$status"
+     fi
    done < out/sql/rebuild-daily-stats/order.txt
    ```
 
-   The script writes one SQL file per 31-day window, from `2021-01-01` through tomorrow UTC (exclusive), under `out/sql/rebuild-daily-stats/`. `order.txt` lists them. Each file deletes `event_daily_stats` for its days and inserts them again. `detection_count` is detections whose `province` is not null. `public_detection_count`, `public_sum_frp`, and `public_max_frp` are those same rows whose `filter_reason` is null or empty, and they are 0 rather than NULL when a day has no public detection. A detection on two events counts on the event with the latest `updated_at`. Hoàng Sa and Trường Sa stay. The files require 0008 and 0009.
+   The script writes one SQL file per 31-day window, from `2021-01-01` through tomorrow UTC (exclusive), under `out/sql/rebuild-daily-stats/`. `order.txt` lists them. Each file deletes `event_daily_stats` for its days and inserts them again. `detection_count` is detections whose `province` is not null. `public_detection_count`, `public_sum_frp`, and `public_max_frp` are those same rows whose `filter_reason` is null or empty, and they are 0 rather than NULL when a day has no public detection. A detection on two events counts on the event with the latest `updated_at`. Hoàng Sa and Trường Sa stay. The files require 0009 and 0010.
 
    ```sql
    SELECT COALESCE(SUM(s.detection_count), 0) AS vietnam_total,

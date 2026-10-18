@@ -1,7 +1,7 @@
 import { classifyDetections, type ClassifiedInput, type FilterReason, type FireLabel } from "./public.ts";
 
 /**
- * Writes filter_reason and label when migration 0008 is present.
+ * Writes filter_reason and label when migration 0009 is present.
  * A missing column is a no-op so the public API does not depend on it.
  */
 export interface ReasonSql {

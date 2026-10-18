@@ -1,6 +1,6 @@
 -- Audit columns for the public forest filter.
--- Numbered 0008. 0006_daily_stats_day.sql is #14 and 0007_province_notices.sql
--- is #21. Main stops at 0005_heat_index.sql.
+-- Numbered 0009. 0006_daily_stats_day.sql is #14, 0007_province_notices.sql
+-- is #21, and 0008_province_daily_stats.sql is #27. Main stops at 0005_heat_index.sql.
 -- Additive only: two nullable columns and indexes. No drops, no table rewrite.
 -- Public reads search the time index twice: `filter_reason IS NULL`, then
 -- `filter_reason = ''`. An OR of those two scans the index. A known province
