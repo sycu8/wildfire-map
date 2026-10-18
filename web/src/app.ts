@@ -73,14 +73,13 @@ export function start(root: HTMLElement): void {
     <main class="shell">
       <header class="topbar">
         <div class="brand">
-          <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="8" fill="#1c1917"/>
-            <circle cx="16" cy="16" r="5" fill="#c2410c"/>
-          </svg>
-          <div>
-            <h1>FireTrace</h1>
-            <p class="subtitle" data-i18n="subtitle"></p>
-          </div>
+          <h1>
+            <picture>
+              <source srcset="/brand/wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
+              <img class="wordmark" src="/brand/wordmark-light.svg" alt="FireTrace" width="125" height="32" />
+            </picture>
+          </h1>
+          <p class="subtitle" data-i18n="subtitle"></p>
         </div>
         <div class="controls">
           <div class="group" role="group" data-tour="mode" data-i18n-aria="modeLabel">

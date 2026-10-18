@@ -3,6 +3,7 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
+import { frpFill, heatRange, palette } from "../brand/palette.ts";
 import { FIRE_COLUMN_CAP, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
 import { columnHeightMeters, columnIntensity, glowRadiusMeters } from "./columns.ts";
 import { flattenTerrariumSea } from "./sea-level.ts";
@@ -33,11 +34,7 @@ function padding(): maplibregl.PaddingOptions {
 }
 
 function frpColor(frp: number | null): [number, number, number, number] {
-  const value = frp ?? 0;
-  if (value >= 50) return [122, 36, 12, 235];
-  if (value >= 20) return [194, 65, 12, 225];
-  if (value >= 8) return [234, 88, 12, 215];
-  return [251, 146, 60, 205];
+  return frpFill(frp);
 }
 
 function satelliteStyle(options: MapAdapterOptions): maplibregl.StyleSpecification {
@@ -284,13 +281,13 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       id: "provinces-fill",
       type: "fill",
       source: "provinces",
-      paint: { "fill-color": "#1c1917", "fill-opacity": 0.05 },
+      paint: { "fill-color": palette.ink, "fill-opacity": 0.05 },
     });
     map.addLayer({
       id: "provinces-line",
       type: "line",
       source: "provinces",
-      paint: { "line-color": "#7c2d12", "line-width": 2, "line-opacity": 0.9 },
+      paint: { "line-color": palette.accentStrong, "line-width": 2, "line-opacity": 0.9 },
     });
   }
 
@@ -334,8 +331,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     map.setPaintProperty("provinces-fill", "fill-color", [
       "case",
       ["==", ["get", "code"], selected],
-      "#c2410c",
-      "#1c1917",
+      palette.heat[4],
+      palette.ink,
     ]);
     map.setPaintProperty("provinces-fill", "fill-opacity", [
       "case",
@@ -564,14 +561,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       radiusPixels: zoom < 6 ? 28 : 18,
       intensity: zoom < 7.5 ? 1 : 0.35,
       threshold: 0.08,
-      colorRange: [
-        [255, 237, 213],
-        [254, 215, 170],
-        [251, 146, 60],
-        [234, 88, 12],
-        [154, 52, 18],
-        [122, 36, 12],
-      ],
+      colorRange: heatRange.map((rgb) => [...rgb]),
     });
     const points = new this.Scatter({
       id: "fires",

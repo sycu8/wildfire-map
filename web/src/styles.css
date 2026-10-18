@@ -1,16 +1,4 @@
-:root {
-  color-scheme: light;
-  --bg: #f3f0e8;
-  --card: #fffcf7;
-  --line: #e3dcd0;
-  --ink: #1c1917;
-  --muted: #4f463c;
-  --label: #3c332b;
-  --accent: #9a3412;
-  --track: #efe6d8;
-  font-family: "Be Vietnam Pro", "Noto Sans", sans-serif;
-  font-synthesis: none;
-}
+@import "./brand/tokens.css";
 
 * { box-sizing: border-box; }
 
@@ -55,12 +43,12 @@ button { cursor: pointer; }
   align-items: center;
   gap: 10px 16px;
   padding: 8px 12px;
-  background: #f6f3ec;
+  background: var(--ft-bg-elevated);
   border-bottom: 1px solid var(--line);
 }
 
-.brand { display: flex; align-items: center; gap: 10px; }
-.logo { width: 32px; height: 32px; flex: none; }
+.brand { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+.wordmark { height: 32px; width: auto; display: block; }
 
 h1 {
   margin: 0;
@@ -91,7 +79,7 @@ h1 {
   padding: 0 14px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--ft-surface);
   color: var(--ink);
   font-weight: 600;
   font-size: 14px;
@@ -100,7 +88,7 @@ h1 {
 .chip[aria-pressed="true"] {
   background: var(--ink);
   border-color: var(--ink);
-  color: #fff;
+  color: var(--ft-on-ink);
 }
 
 .chip:disabled {
@@ -110,8 +98,8 @@ h1 {
 
 .demo-banner {
   margin: 0;
-  background: #7c2d12;
-  color: #fff;
+  background: var(--ft-accent-strong);
+  color: var(--ft-on-ink);
   border-radius: 999px;
   padding: 8px 12px;
   font-size: 13px;
@@ -125,8 +113,8 @@ h1 {
   align-items: center;
   gap: 4px;
   padding: 4px 8px 4px 14px;
-  background: #fff6eb;
-  color: #7c2d12;
+  background: var(--ft-tint);
+  color: var(--ft-accent-strong);
 }
 
 .firms {
@@ -143,7 +131,7 @@ h1 {
   padding: 0 10px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: #fff;
+  background: var(--ft-surface);
   color: var(--accent);
   font-weight: 700;
   line-height: 1;
@@ -159,7 +147,7 @@ h1 {
 #map {
   flex: 1;
   min-width: 0;
-  background: #c9d5c8;
+  background: var(--ft-land);
 }
 
 .map-credit {
@@ -176,7 +164,7 @@ h1 {
   min-height: 44px;
   border-radius: 999px;
   border: 1px solid var(--line);
-  background: rgba(255, 252, 247, 0.96);
+  background: var(--ft-card);
   color: var(--ink);
   font-weight: 700;
 }
@@ -187,7 +175,7 @@ h1 {
   max-width: min(260px, calc(100vw - 24px));
   max-height: 7.5rem;
   overflow: auto;
-  background: rgba(255, 252, 247, 0.96);
+  background: var(--ft-card);
   color: var(--ink);
   font-size: 12px;
   line-height: 1.35;
@@ -217,7 +205,7 @@ h1 {
 
 .summary p, .status, .empty, .notice, .detail p { margin: 0 0 8px; }
 
-.notice { color: #7c2d12; font-size: 14px; line-height: 1.4; }
+.notice { color: var(--ft-accent-strong); font-size: 14px; line-height: 1.4; }
 
 .fresh, .totals, .legend, .island-pair h2, .slider-label, .detail-head {
   display: flex;
@@ -240,7 +228,7 @@ h2 { margin: 12px 0 8px; font-size: 16px; }
 .chart-label { font-size: 14px; font-weight: 600; }
 
 .detail {
-  background: #fff6eb;
+  background: var(--ft-tint);
   border-radius: 12px;
   padding: 10px;
   margin-bottom: 8px;
@@ -277,7 +265,7 @@ input[type="range"] {
   width: 14px;
   height: 14px;
   border-radius: 999px;
-  background: #c2410c;
+  background: var(--ft-heat-5);
 }
 
 .province {
@@ -291,12 +279,12 @@ input[type="range"] {
   text-align: left;
   border: 1px solid var(--line);
   border-radius: 12px;
-  background: #fff;
+  background: var(--ft-surface);
 }
 
 .province[aria-pressed="true"] {
-  border-color: #c2410c;
-  background: #fff1e8;
+  border-color: var(--ft-heat-5);
+  background: var(--ft-tint-strong);
 }
 
 .bar-track {
@@ -310,15 +298,15 @@ input[type="range"] {
 .bar-track span {
   display: block;
   height: 100%;
-  background: #c2410c;
+  background: var(--ft-heat-5);
 }
 
 .island-pair {
   margin-top: 8px;
   padding: 8px;
-  border: 1px solid #e7cbb8;
+  border: 1px solid var(--ft-line-warm);
   border-radius: 14px;
-  background: #fff8f3;
+  background: var(--ft-tint-soft);
 }
 
 .island-pair h2 { margin-top: 0; }
@@ -367,18 +355,18 @@ input[type="range"] {
 .place-label {
   background: var(--card);
   color: var(--ink);
-  border: 1px solid #c2410c;
+  border: 1px solid var(--ft-heat-5);
   border-radius: 999px;
   padding: 3px 8px;
-  font: 600 13px/1.2 "Be Vietnam Pro", sans-serif;
+  font: 600 13px/1.2 var(--ft-font);
   white-space: nowrap;
 }
 
-.place-label.selected { background: #fff1e8; }
+.place-label.selected { background: var(--ft-tint-strong); }
 
 @keyframes glow {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(194, 65, 12, 0.12); }
-  50% { box-shadow: 0 0 0 8px rgba(194, 65, 12, 0.28); }
+  0%, 100% { box-shadow: 0 0 0 0 rgba(217, 95, 14, 0.12); }
+  50% { box-shadow: 0 0 0 8px rgba(217, 95, 14, 0.28); }
 }
 
 .pulse { animation: glow 1.6s ease-in-out infinite; }

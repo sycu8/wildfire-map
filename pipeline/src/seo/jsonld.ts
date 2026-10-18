@@ -5,7 +5,7 @@ import {
   DISCLAIMER,
   FIRMS_DATASET_URL,
   FIRMS_LICENSE_URL,
-  OG_IMAGE_URL,
+  ogImageUrl,
   SITE_NAME,
   canonicalUrl,
 } from "./copy.ts";
@@ -196,7 +196,7 @@ export function articleGraph(article: Article): SchemaNode[] {
     dateModified: article.updated,
     mainEntityOfPage: url,
     articleBody: `${article.bodyVi}\n\n${article.bodyEn}`,
-    image: OG_IMAGE_URL,
+    image: ogImageUrl("article"),
     author: { "@type": "Organization", name: SITE_NAME, url: canonicalUrl("/") },
     publisher: { "@id": `${CANONICAL_ORIGIN}/#organization` },
   };

@@ -1,0 +1,86 @@
+/* FireTrace tokens. Hex values are locked to src/brand/palette.ts. */
+
+:root {
+  color-scheme: light;
+  --ft-font: "Be Vietnam Pro", "Noto Sans", sans-serif;
+  font-family: var(--ft-font);
+  font-synthesis: none;
+
+  --ft-bg: #f3f0e8;
+  --ft-bg-elevated: #f6f3ec;
+  --ft-card: #fffcf7;
+  --ft-surface: #ffffff;
+  --ft-tint: #fff6eb;
+  --ft-tint-strong: #fff1e8;
+  --ft-tint-soft: #fff8f3;
+  --ft-track: #efe6d8;
+  --ft-line: #e3dcd0;
+  --ft-line-warm: #e7cbb8;
+  --ft-ink: #1c1917;
+  --ft-label: #3c332b;
+  --ft-muted: #4f463c;
+  --ft-on-ink: #ffffff;
+  --ft-accent: #9a3412;
+  --ft-accent-strong: #7c2d12;
+  --ft-land: #c9d5c8;
+
+  --ft-heat-1: #fff7bc;
+  --ft-heat-2: #fee391;
+  --ft-heat-3: #fec44f;
+  --ft-heat-4: #fe9929;
+  --ft-heat-5: #d95f0e;
+  --ft-heat-6: #993404;
+
+  --bg: var(--ft-bg);
+  --card: var(--ft-card);
+  --line: var(--ft-line);
+  --ink: var(--ft-ink);
+  --muted: var(--ft-muted);
+  --label: var(--ft-label);
+  --accent: var(--ft-accent);
+  --track: var(--ft-track);
+}
+
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ft-bg: #1c1917;
+  --ft-bg-elevated: #231f1c;
+  --ft-card: #292524;
+  --ft-surface: #312c28;
+  --ft-tint: #3a2c24;
+  --ft-tint-strong: #4a3428;
+  --ft-tint-soft: #332822;
+  --ft-track: #3f3832;
+  --ft-line: #8d7f74;
+  --ft-line-warm: #a67a58;
+  --ft-ink: #f6f3ec;
+  --ft-label: #efe6da;
+  --ft-muted: #d2c6b8;
+  --ft-on-ink: #1c1917;
+  --ft-accent: #fe9929;
+  --ft-accent-strong: #fdba74;
+  --ft-land: #3d4a40;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ft-bg: #1c1917;
+    --ft-bg-elevated: #231f1c;
+    --ft-card: #292524;
+    --ft-surface: #312c28;
+    --ft-tint: #3a2c24;
+    --ft-tint-strong: #4a3428;
+    --ft-tint-soft: #332822;
+    --ft-track: #3f3832;
+    --ft-line: #8d7f74;
+    --ft-line-warm: #a67a58;
+    --ft-ink: #f6f3ec;
+    --ft-label: #efe6da;
+    --ft-muted: #d2c6b8;
+    --ft-on-ink: #1c1917;
+    --ft-accent: #fe9929;
+    --ft-accent-strong: #fdba74;
+    --ft-land: #3d4a40;
+  }
+}
