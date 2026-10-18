@@ -7,8 +7,7 @@ The workflow, from `pipeline/` unless noted:
 1. `npm ci`
 2. `npm test`
 3. Build `web/` when `web/package.json` exists. Until that frontend is on `main`, the step copies `pipeline/public/coming-soon.html` to `web/dist/index.html`. That page is a short Vietnamese "Sắp ra mắt" notice, not a blank document.
-4. `npx wrangler d1 migrations apply vn_wildfire --remote`
-5. `npx wrangler deploy`
+4. `npx tsx scripts/hold-import-lock.ts acquire --role deploy`, then `npx wrangler d1 migrations apply vn_wildfire --remote`, then `npx wrangler deploy`. The release step runs when the acquire step ran, including after a later failure.
 
 Deploy does not run `wrangler secret put`. Setting `FIRMS_MAP_KEY` on every deploy would replace a good secret with an empty one whenever the GitHub secret is unset. Set the Worker secret once, from a machine that is already logged in to this account, and do not put the value in git:
 
@@ -42,12 +41,12 @@ A queued run can start after `main` has moved. The job fetches `refs/heads/main`
 
 From `pipeline/` the job:
 
-1. Takes the shared D1 import lock with `npx tsx scripts/hold-import-lock.ts acquire`. The row is `pipeline_runs` `job` `d1-import`, `source` `lock`, `detail` `backfill:run:<GITHUB_RUN_ID>`.
-2. Applies D1 migrations on `vn_wildfire` with `--remote`, so `pipeline_runs` exists before the load. The lock is already held, so a rebuild cannot start during that migration.
+1. Takes the shared D1 import lock with `npx tsx scripts/hold-import-lock.ts acquire`. The job sets `GH_TOKEN` from `github.token` and the workflow permission `actions: read`, so that step can list Backfill and Deploy runs. The row is `pipeline_runs` `job` `d1-import`, `source` `lock`, `detail` `backfill:run:<GITHUB_RUN_ID>`. A SELECT for that row uses `wrangler d1 execute --remote --json --command`. A remote `--file` import does not return SELECT rows.
+2. Applies D1 migrations on `vn_wildfire` with `--remote`, so `pipeline_runs` exists before the load. The lock is already held, so a rebuild cannot start during that migration. Deploy takes the same lock, with `detail` `deploy:run:<GITHUB_RUN_ID>`, before its own migration.
 3. Runs `npm run backfill:remote -- --remote`. The dispatch input `include_noaa` defaults to false. When it is true, the job runs `npm run backfill:remote -- --remote --include-noaa` instead. With `--remote`, that script takes the same lock before it downloads CSVs or builds SQL. The workflow already holds `backfill:run:<GITHUB_RUN_ID>`, so the script leaves the row in place.
 4. Releases the lock with `npx tsx scripts/hold-import-lock.ts release` when the acquire step ran, including when a later step failed. A manual `--remote` run that took the lock itself releases it when that process stops. The lock therefore covers migrations, download, build, and import.
 
-A queued job keeps the workflow file from the commit that queued it. After `git checkout --detach`, that file runs against the new tree. `queue: max` starts the next run only after this one finishes, so the same commit can be loaded twice, once by the old file and once by the new file. The ledger skips a chunk whose hash is already `ok`. When this commit is not `origin/main` and the run list shows another active run (queued, waiting, requested, or in progress) whose `head_sha` is that `origin/main` commit, the job prints `::error::` and exits non-zero instead of starting the first of those two loads. When the list cannot be read, the job prints `::notice title=Backfill run list unavailable::` and continues. An unknown list does not fail the moved run. That would hide the load.
+A queued job keeps the workflow file from the commit that queued it. After `git checkout --detach`, that file runs against the new tree. `queue: max` starts the next run only after this one finishes, so the same commit can be loaded twice, once by the old file and once by the new file. The ledger skips a chunk whose hash is already `ok`. When this commit is not `origin/main` and an older active run (queued, waiting, requested, pending, or in progress) has that `origin/main` `head_sha`, this newer run prints `::error::` and exits non-zero. An older run is not failed because a newer run is queued. When the list cannot be read, the job prints `::notice title=Backfill run list unavailable::` and continues. An unknown list does not fail the moved run. That would hide the load.
 
 That script regenerates the backfill. Public country CSVs cover 2021–2025 (VIIRS S-NPP and MODIS). A year from 2026 onward is not requested as a country CSV, because those URLs return 404; the log line is `country_csv_skipped`. NOAA-20 and NOAA-21 are downloaded only when `include_noaa` is true. The archive step still needs `EARTHDATA_TOKEN` and only covers through 2025. A missing token logs `earthdata_archive_skipped` and the public files still load. The loader reads each country CSV one line at a time and writes D1 SQL in bounded chunks. Detection tiles and the year GeoJSON are written one zoom of one year at a time under `out/r2/`; that job does not upload them. The workflow sets `NODE_OPTIONS=--max-old-space-size=6144` as a margin around that working set. Detection SQL is `INSERT OR IGNORE`, so a later NOAA run does not duplicate or rewrite the S-NPP and MODIS rows already stored. The event swap deletes events that share this load's `updated_at` and are not in the new clustering, so either `include_noaa` mode replaces the other. Cron events keep a different `updated_at` and stay.
 
@@ -73,46 +72,32 @@ npm run rebuild:daily-stats
 
 That writes one SQL file per 31-day window, from `2021-01-01` through tomorrow UTC (exclusive), under `out/sql/rebuild-daily-stats/`. `order.txt` lists them. Each file deletes `event_daily_stats` for its days and inserts them again from detections whose `province` is not null. A detection on two events counts on the event with the latest `updated_at`. Hoàng Sa and Trường Sa stay.
 
-Apply with the same script. It uses the D1 import lock that the remote backfill also writes (`pipeline_runs` row `job` `d1-import`, `source` `lock`). `--apply` checks Backfill runs whose status is `queued`, `waiting`, `requested`, or `in_progress`. It refuses, and does not execute the SQL, when any of these is true:
+Apply with the same script. It uses the D1 import lock that the remote backfill and Deploy also write (`pipeline_runs` row `job` `d1-import`, `source` `lock`). The lock read is `wrangler d1 execute vn_wildfire --remote --json --command "SELECT status, detail, started_at FROM pipeline_runs WHERE job = 'd1-import' AND source = 'lock' ORDER BY id DESC LIMIT 1"`. A remote `--file` import returns a summary row and no SELECT rows, so it cannot be used for that read. `--apply` checks Backfill and Deploy runs whose status is `queued`, `waiting`, `requested`, `pending`, or `in_progress`. It refuses, and does not execute the SQL, when any of these is true:
 
-- Backfill status is null or unknown. That includes no `GITHUB_TOKEN` or `GH_TOKEN`, and `gh` missing or not logged in. The only opt-out is `--i-checked-no-backfill`. That flag prints a warning on stderr and logs `rebuild_apply_unchecked_backfill`. It does not bypass a known active run, a held or unreadable lock, or a long-running import.
-- a Backfill workflow run is queued, waiting, requested, or in progress
+- Backfill or Deploy status is null or unknown. That includes no `GITHUB_TOKEN` or `GH_TOKEN`, and `gh` missing or not logged in. The only opt-out is `--i-checked-no-backfill`. That flag prints a warning on stderr and logs `rebuild_apply_unchecked_backfill`. It does not bypass a known active run, a held or unreadable lock, a long-running import, or a lock that is at least 2 hours old. Takeover needs a known status with zero active runs.
+- a Backfill or Deploy workflow run is queued, waiting, requested, pending, or in progress
 - the lock row cannot be parsed (an unreadable payload is held, not free)
-- the latest lock `status` is `running` and the row is younger than 2 hours, or it is older than 2 hours while a Backfill run is still active or the status check is unknown
+- the latest lock `status` is `running` for another owner and the row is younger than 2 hours, or it is at least 2 hours old while a writer run is still active or the status check is unknown
 - D1 answers `Currently processing a long-running import`
 
 ```bash
 npm run rebuild:daily-stats -- --apply
 ```
 
-A refusal prints `Refusing to apply event_daily_stats.` and exits non-zero. The workflow takes the lock before migrations. A `--remote` backfill takes it again before downloads when this process does not already hold `backfill:run:<GITHUB_RUN_ID>`, and releases it when the process stops. `--apply` takes it before the first stats file and releases it after the last file in `order.txt`. The compare-and-set update matches only when that latest row is not already `running`. Do not apply with a bare `wrangler d1 execute --file` loop. That bypasses the lock.
+A refusal prints `Refusing to apply event_daily_stats.` and exits non-zero. Backfill and Deploy take the lock before migrations. A `--remote` backfill takes it again before downloads when this process does not already hold `backfill:run:<GITHUB_RUN_ID>`, and releases it when the process stops. `--apply` takes it before the first stats file and releases it after the last file in `order.txt`, and also on SIGINT, SIGTERM, and SIGHUP. A manual run's owner is `user@host:pid:timestamp`. A second `--apply` refuses while that owner still holds the lock. The compare-and-set update matches only when the latest row is not already `running`, and the process then reads the row back with `--command` and continues only when `detail` is its own owner. `meta.changes` alone does not count as acquired. Do not apply with a bare `wrangler d1 execute --file` loop. That bypasses the lock.
 
-A killed run can leave the row at `status` `running`. Do not hand-edit that row while a Backfill run is queued, waiting, requested, or in progress. Wait until `started_at` is older than 2 hours and the Actions tab shows no active Backfill run, then run `--apply` again. The script marks that stale row `failed` and takes the lock. Use `--i-checked-no-backfill` only when GitHub cannot be queried and you have already checked that tab yourself. Passing the flag while a run is actually active does not make the apply succeed: a known active run still refuses.
+A killed run can leave the row at `status` `running`. Do not hand-edit that row while a Backfill or Deploy run is queued, waiting, requested, pending, or in progress. The acquire log prints the owner id. From `pipeline/`:
 
-During the backfill, that same long-running import error is retried after 30s, 60s, 120s, and 240s. The fifth attempt does not wait again. The job then fails, so the missed chunk stays red.
+```bash
+npm run lock:release -- --owner <id>
+```
+
+That releases a running lock whose `detail` is `<id>`. If the row is held by a different owner, the command refuses until you pass `--force`. `--i-checked-no-backfill` does not take over a lock that is at least 2 hours old. Takeover runs only when the GitHub check returns zero active Backfill and Deploy runs. Then `--apply` marks the stale row `failed` and takes the lock.
+
+During the backfill, a transient remote execute, including `Currently processing a long-running import`, is retried after 30s, 60s, 120s, and 240s. The fifth attempt does not wait again. The job then fails, so the missed chunk stays red.
 
 Run `--apply` a second time. The second run replaces the same rows. Detection counts for 2026-10-16 through 2026-10-18 must match the first run, and `detections` must be unchanged.
 
 Do not run this from a pull request. Do not delete rows from `detections`.
-
-## After #13, #16, and #27 merge
-
-Those pull requests are not on `main`. When they are rebased onto this branch, resolve the apply steps as follows. Do not put a bare `--file` loop back.
-
-#27 appends one last file to `out/sql/rebuild-daily-stats/order.txt`. That file updates `fire_events.detection_count` and writes `province_daily_coverage`. Keep the file. `--apply` loads every path in `order.txt`, including that last file, while the import lock is held. Delete #27's comment `This does not connect to D1. Tech Assistant applies the files after merge.` With `--apply`, the script connects to D1.
-
-```bash
-npm run rebuild:daily-stats -- --apply
-```
-
-#13 and #16 document a `while read` loop over `out/sql/fill-filter/order.txt` and another over `out/sql/rebuild-daily-stats/order.txt`. Replace both with `--apply`. The fill-filter command is:
-
-```bash
-npm run fill-filter -- --apply
-```
-
-Do not apply fill-filter with a bare wrangler --file loop. Use npm run fill-filter -- --apply so the D1 import lock and the Backfill status check run first.
-
-#13 and #16 also show `wrangler d1 execute --file` for `migrations/0008_filter_reason.sql` and `migrations/0009_public_daily_stats.sql`. Leave those on `npx wrangler d1 migrations apply vn_wildfire --remote` inside Deploy and Backfill, which take the import lock first. Do not add a hand-written `--file` command for them. #16 carries the same loops as #13. Drop them the same way. Verification queries that use a single `--command` stay one statement each. They are not apply loops.
 
 `OPEN_METEO_ENABLED` stays `"false"`. Open-Meteo is disabled and is not a production source. Forecast weather is the pipeline's ECMWF open-data path.

@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { mkdirSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import { join } from "node:path";
 import { parseArgs, promisify } from "node:util";
 import {
@@ -8,9 +9,12 @@ import {
   acquireImportLock,
   decideRebuildApply,
   lockDetail,
+  manualRunOwner,
+  onProcessSignal,
   otherActiveBackfillCount,
-  readImportLock,
+  readImportLockSelect,
   releaseLockSql,
+  wranglerD1ExecuteArgs,
 } from "../src/backfill/import-lock.ts";
 import { isRemoteD1Execute, withWranglerRetry, wranglerFailureText } from "../src/backfill/wrangler-retry.ts";
 import { BACKFILL_START_YEAR } from "../src/config.ts";
@@ -68,7 +72,10 @@ if (values.apply) {
 }
 
 async function applyRebuild(files: string[]): Promise<void> {
-  const detail = lockDetail("rebuild-daily-stats", process.env.GITHUB_RUN_ID ?? null);
+  const runId = process.env.GITHUB_RUN_ID;
+  const detail = runId
+    ? lockDetail("rebuild-daily-stats", runId)
+    : manualRunOwner({ user: os.userInfo().username, host: os.hostname(), pid: process.pid, nowMs: Date.now() });
   const allowUnchecked = values["i-checked-no-backfill"];
   const runs = await otherActiveBackfillCount({
     repo: process.env.GITHUB_REPOSITORY || "sycu8/wildfire-map",
@@ -102,7 +109,7 @@ async function applyRebuild(files: string[]): Promise<void> {
     lockText = error instanceof Error ? error.message : String(error);
   }
   const decision = decideRebuildApply({
-    lock: readImportLock(lockText),
+    lock: readImportLockSelect(lockText),
     importOutput,
     otherActiveBackfillRuns: runs,
     allowUncheckedBackfill: allowUnchecked,
@@ -126,14 +133,23 @@ async function applyRebuild(files: string[]): Promise<void> {
   }
 
   let held: "acquired" | "already-ours" | null = null;
+  let released = false;
   let exitCode = 0;
+  const releaseHeld = async (status: "ok" | "failed"): Promise<void> => {
+    if (released || held !== "acquired") return;
+    released = true;
+    const sql = releaseLockSql(detail, status, new Date().toISOString());
+    await wrangler(wranglerD1ExecuteArgs(sql, writeLockFile(sql)));
+  };
+  onProcessSignal(() => releaseHeld("failed"));
   try {
     held = await acquireImportLock({
       execSql: execLockSql,
       detail,
       nowMs: Date.now(),
-      otherActiveBackfillRuns: runs == null ? 0 : runs,
+      otherActiveBackfillRuns: runs,
     });
+    console.log(JSON.stringify({ event: "import_lock_acquire", outcome: held, owner: detail }));
     for (const file of files) {
       await wrangler(["d1", "execute", "vn_wildfire", "--remote", `--file=${file}`]);
     }
@@ -142,20 +158,11 @@ async function applyRebuild(files: string[]): Promise<void> {
     exitCode = 1;
     console.error(error instanceof Error ? error.message : "apply failed");
   } finally {
-    if (held === "acquired") {
-      try {
-        await wrangler([
-          "d1",
-          "execute",
-          "vn_wildfire",
-          "--remote",
-          "--json",
-          `--file=${writeLockFile(releaseLockSql(detail, exitCode === 0 ? "ok" : "failed", new Date().toISOString()))}`,
-        ]);
-      } catch (error) {
-        exitCode = 1;
-        console.error(error instanceof Error ? error.message : "could not release the D1 import lock");
-      }
+    try {
+      await releaseHeld(exitCode === 0 ? "ok" : "failed");
+    } catch (error) {
+      exitCode = 1;
+      console.error(error instanceof Error ? error.message : "could not release the D1 import lock");
     }
   }
   if (exitCode !== 0) process.exit(exitCode);
@@ -173,7 +180,8 @@ function writeLockFile(sql: string): string {
 }
 
 async function execLockSql(sql: string): Promise<string> {
-  return wranglerOnce(["d1", "execute", "vn_wildfire", "--remote", "--json", `--file=${writeLockFile(sql)}`]);
+  const path = writeLockFile(sql);
+  return wranglerOnce(wranglerD1ExecuteArgs(sql, path));
 }
 
 async function wranglerOnce(args: string[]): Promise<string> {

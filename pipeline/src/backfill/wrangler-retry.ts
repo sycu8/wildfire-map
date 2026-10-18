@@ -1,7 +1,5 @@
 /** Retries for `wrangler d1 execute --remote`. Upload and 5xx failures are transient. SQL errors are not. */
 export const WRANGLER_REMOTE_ATTEMPTS = 5;
-export const WRANGLER_RETRY_BASE_MS = 5_000;
-export const WRANGLER_RETRY_MAX_MS = 60_000;
 
 export function isRemoteD1Execute(args: readonly string[]): boolean {
   return args[0] === "d1" && args[1] === "execute" && args.includes("--remote");
@@ -26,15 +24,14 @@ export function retryDelayIndex(failedAttempt: number): number {
 }
 
 /**
- * Delay after a failed attempt, or null when that schedule has no further wait.
- * A long-running import waits 30s, 60s, 120s, then 240s. Attempt 5 has no slot.
- * Other transient failures wait 5s, 10s, 20s, 40s, capped at 60s.
+ * Delay after a failed attempt, or null when the schedule has no further wait.
+ * Every transient remote failure, including a long-running import, waits
+ * 30s, 60s, 120s, then 240s. Attempt 5 has no slot.
  */
 export function wranglerRetryDelayMs(failedAttempt: number, output = ""): number | null {
+  void output;
   const index = retryDelayIndex(failedAttempt);
-  if (isLongRunningImport(output)) return LONG_IMPORT_RETRY_DELAYS_MS[index] ?? null;
-  const doubled = WRANGLER_RETRY_BASE_MS * 2 ** Math.min(index, 8);
-  return Math.min(WRANGLER_RETRY_MAX_MS, doubled);
+  return LONG_IMPORT_RETRY_DELAYS_MS[index] ?? null;
 }
 
 export function wranglerFailureText(error: unknown): string {

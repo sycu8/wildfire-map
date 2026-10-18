@@ -6,24 +6,78 @@ import { isLongRunningImport } from "./wrangler-retry.ts";
 export const IMPORT_LOCK_JOB = "d1-import";
 export const IMPORT_LOCK_SOURCE = "lock";
 
-/** A running lock older than this can be taken only when no Backfill run is active. */
+/** A running lock at least this old can be taken only when writer status is known and zero runs are active. */
 export const IMPORT_LOCK_TTL_MS = 2 * 60 * 60 * 1000;
 
-export const BACKFILL_ACTIVE_STATUSES = ["in_progress", "queued", "waiting", "requested"] as const;
+export const ACTIVE_RUN_STATUSES = ["in_progress", "queued", "waiting", "requested", "pending"] as const;
+
+export const WATCHED_WORKFLOWS = ["backfill.yml", "deploy.yml"] as const;
 
 export const IMPORT_LOCK_QUERY =
   "SELECT status, detail, started_at FROM pipeline_runs WHERE job = 'd1-import' AND source = 'lock' ORDER BY id DESC LIMIT 1";
 
+export const SELECT_RETURNED_NO_ROWS =
+  "SELECT returned no rows. Read it with wrangler d1 execute --remote --json --command. A --file import does not return the query rows.";
+
 export const UNCHECKED_BACKFILL_WARNING =
-  "WARNING: --i-checked-no-backfill: GitHub Backfill status was not checked. You said no Backfill run is queued, waiting, requested, or in progress. This apply will continue.";
+  "WARNING: --i-checked-no-backfill: GitHub Backfill and Deploy status was not checked. You said no run is queued, waiting, requested, pending, or in progress. This apply will continue. A lock older than 2 hours is not taken over.";
 
 export const FILL_FILTER_LOOP_WARNING =
   "Do not apply fill-filter with a bare wrangler --file loop. Use npm run fill-filter -- --apply so the D1 import lock and the Backfill status check run first.";
 
-export type ImportLockOwner = "backfill" | "rebuild-daily-stats";
+export type ImportLockOwner = "backfill" | "deploy" | "rebuild-daily-stats";
 
-export function lockDetail(owner: ImportLockOwner, runId: string | null): string {
-  return runId ? `${owner}:run:${runId}` : owner;
+export const LOCK_RELEASE_SIGNALS = ["SIGINT", "SIGTERM", "SIGHUP"] as const;
+
+export function lockDetail(owner: ImportLockOwner, runId: string): string {
+  return `${owner}:run:${runId}`;
+}
+
+/** One owner per manual process: `user@host:pid:timestamp`. */
+export function manualRunOwner(parts: { user: string; host: string; pid: number; nowMs: number }): string {
+  const user = ownerToken(parts.user);
+  const host = ownerToken(parts.host);
+  if (!Number.isInteger(parts.pid) || parts.pid < 0) throw new Error("pid must be a non-negative integer");
+  return `${user}@${host}:${parts.pid}:${new Date(parts.nowMs).toISOString()}`;
+}
+
+function ownerToken(value: string): string {
+  const cleaned = value.replaceAll(/[\r\n]/g, "").trim();
+  return cleaned.length > 0 ? cleaned : "unknown";
+}
+
+/** A SELECT is read with `--command`. Writes stay on `--file`. */
+export function isSelectSql(sql: string): boolean {
+  const stripped = sql.replace(/\/\*[\s\S]*?\*\//g, " ").replace(/--[^\n]*/g, " ").trim();
+  return /^select\b/i.test(stripped);
+}
+
+export function wranglerD1ExecuteArgs(sql: string, filePath: string): string[] {
+  const args = ["d1", "execute", "vn_wildfire", "--remote", "--json"];
+  if (isSelectSql(sql)) {
+    args.push("--command", sql);
+    return args;
+  }
+  args.push(`--file=${filePath}`);
+  return args;
+}
+
+/**
+ * Wrangler 4.151.1 remote `--file` JSON is an import summary. It has a results
+ * row, and that row is not the SELECT. `--command` returns the query rows.
+ */
+export function isRemoteFileImportSummary(text: string): boolean {
+  const parsed = parseWranglerJsonArray(text);
+  if (!Array.isArray(parsed)) return false;
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const results = (item as { results?: unknown }).results;
+    if (!Array.isArray(results)) continue;
+    for (const row of results) {
+      if (row && typeof row === "object" && "Total queries executed" in row) return true;
+    }
+  }
+  return false;
 }
 
 export interface ImportLockRow {
@@ -33,6 +87,15 @@ export interface ImportLockRow {
 }
 
 export type ImportLockRead = { parsed: true; row: ImportLockRow | null } | { parsed: false };
+
+/**
+ * A SELECT must return query rows. Wrangler 4.151.1 remote `--file` returns an
+ * import summary instead, and that is not a free lock.
+ */
+export function readImportLockSelect(text: string): ImportLockRead {
+  if (isRemoteFileImportSummary(text)) throw new Error(SELECT_RETURNED_NO_ROWS);
+  return readImportLock(text);
+}
 
 /** An unparsable payload is locked. An empty result list is a free lock. */
 export function readImportLock(text: string): ImportLockRead {
@@ -59,19 +122,16 @@ export function readImportLock(text: string): ImportLockRead {
   return { parsed: true, row: null };
 }
 
-export function wranglerChanges(text: string): number | null {
-  const parsed = parseWranglerJsonArray(text);
-  if (!Array.isArray(parsed)) return null;
-  for (const item of parsed) {
-    if (!item || typeof item !== "object") continue;
-    const changes = (item as { meta?: { changes?: unknown } }).meta?.changes;
-    if (typeof changes === "number") return changes;
-  }
-  return null;
+export function workflowRunsUrl(
+  repo: string,
+  workflow: (typeof WATCHED_WORKFLOWS)[number],
+  status: (typeof ACTIVE_RUN_STATUSES)[number],
+): string {
+  return `https://api.github.com/repos/${repo}/actions/workflows/${workflow}/runs?status=${status}&per_page=100`;
 }
 
-export function backfillRunsUrl(repo: string, status: (typeof BACKFILL_ACTIVE_STATUSES)[number]): string {
-  return `https://api.github.com/repos/${repo}/actions/workflows/backfill.yml/runs?status=${status}&per_page=100`;
+export function backfillRunsUrl(repo: string, status: (typeof ACTIVE_RUN_STATUSES)[number]): string {
+  return workflowRunsUrl(repo, "backfill.yml", status);
 }
 
 type RunListResponse = { ok: boolean; status: number; json: () => Promise<unknown> };
@@ -91,23 +151,27 @@ export async function listBackfillRuns(input: {
     const bodies: unknown[] = [];
     if (input.token) {
       const fetchImpl = input.fetchImpl ?? fetch;
-      for (const status of BACKFILL_ACTIVE_STATUSES) {
-        const response = await fetchImpl(backfillRunsUrl(input.repo, status), {
-          headers: {
-            Authorization: `Bearer ${input.token}`,
-            Accept: "application/vnd.github+json",
-            "User-Agent": "vn-wildfire-pipeline",
-          },
-        });
-        if (!response.ok) return null;
-        bodies.push(await response.json());
+      for (const workflow of WATCHED_WORKFLOWS) {
+        for (const status of ACTIVE_RUN_STATUSES) {
+          const response = await fetchImpl(workflowRunsUrl(input.repo, workflow, status), {
+            headers: {
+              Authorization: `Bearer ${input.token}`,
+              Accept: "application/vnd.github+json",
+              "User-Agent": "vn-wildfire-pipeline",
+            },
+          });
+          if (!response.ok) return null;
+          bodies.push(await response.json());
+        }
       }
     } else if (input.ghApi) {
-      for (const status of BACKFILL_ACTIVE_STATUSES) {
-        const text = await input.ghApi(
-          `repos/${input.repo}/actions/workflows/backfill.yml/runs?status=${status}&per_page=100`,
-        );
-        bodies.push(JSON.parse(text));
+      for (const workflow of WATCHED_WORKFLOWS) {
+        for (const status of ACTIVE_RUN_STATUSES) {
+          const text = await input.ghApi(
+            `repos/${input.repo}/actions/workflows/${workflow}/runs?status=${status}&per_page=100`,
+          );
+          bodies.push(JSON.parse(text));
+        }
       }
     } else {
       return null;
@@ -160,15 +224,20 @@ export function runsFromGithubBody(body: unknown): BackfillRunRef[] | null {
 }
 
 export function countOtherActiveRuns(runs: readonly BackfillRunRef[], ownRunId: string | null): number {
-  const active = new Set<string>(BACKFILL_ACTIVE_STATUSES);
+  const active = new Set<string>(ACTIVE_RUN_STATUSES);
   return runs.filter((run) => active.has(run.status) && String(run.id) !== ownRunId).length;
 }
 
-/** Another active run whose head is this commit. Used when a queued workflow file checks out a newer tree. */
-export function otherActiveRunForSha(runs: readonly BackfillRunRef[], ownRunId: string | null, sha: string): number | null {
-  const active = new Set<string>(BACKFILL_ACTIVE_STATUSES);
-  const hit = runs.find((run) => active.has(run.status) && run.headSha === sha && String(run.id) !== ownRunId);
-  return hit ? hit.id : null;
+/**
+ * An older active run for this commit. The newer run stops.
+ * A newer id must not fail the older run.
+ */
+export function olderActiveRunForSha(runs: readonly BackfillRunRef[], ownRunId: string | null, sha: string): number | null {
+  const own = Number(ownRunId);
+  if (!Number.isFinite(own)) return null;
+  const active = new Set<string>(ACTIVE_RUN_STATUSES);
+  const older = runs.find((run) => active.has(run.status) && run.headSha === sha && run.id < own);
+  return older ? older.id : null;
 }
 
 export function casUpdateLockSql(detail: string, nowIso: string): string {
@@ -242,7 +311,7 @@ export function planImportLockAcquire(input: {
     return {
       action: "refuse",
       message:
-        "Refusing to take over a stale D1 import lock. Takeover needs the lock to be older than 2h and no Backfill run queued, waiting, requested, or in progress.",
+        "Refusing to take over a stale D1 import lock. Takeover needs the lock to be at least 2h old and a known status with zero Backfill or Deploy runs queued, waiting, requested, pending, or in progress.",
     };
   }
   return { action: "takeover", cutoffIso: new Date(input.nowMs - IMPORT_LOCK_TTL_MS).toISOString() };
@@ -261,7 +330,7 @@ export async function acquireImportLock(deps: {
   nowMs: number;
   otherActiveBackfillRuns: number | null;
 }): Promise<"acquired" | "already-ours"> {
-  const read = readImportLock(await deps.execSql(IMPORT_LOCK_QUERY));
+  const read = await readLockRow(deps.execSql);
   const plan = planImportLockAcquire({
     read,
     detail: deps.detail,
@@ -274,16 +343,69 @@ export async function acquireImportLock(deps: {
   if (plan.action === "takeover") {
     await deps.execSql(failStaleLockSql(nowIso, plan.cutoffIso));
   }
-  const updated = await deps.execSql(casUpdateLockSql(deps.detail, nowIso));
-  const updatedChanges = wranglerChanges(updated);
-  if (updatedChanges === 1) return "acquired";
-  if (updatedChanges === null) {
-    throw new Error("Refusing to take the D1 import lock. The compare-and-set result could not be read, so it is treated as held.");
-  }
-  const inserted = await deps.execSql(insertLockIfFreeSql(deps.detail, nowIso));
-  const insertedChanges = wranglerChanges(inserted);
-  if (insertedChanges === 1) return "acquired";
+  await deps.execSql(casUpdateLockSql(deps.detail, nowIso));
+  if ((await confirmOwner(deps.execSql, deps.detail)) === "ours") return "acquired";
+  await deps.execSql(insertLockIfFreeSql(deps.detail, nowIso));
+  if ((await confirmOwner(deps.execSql, deps.detail)) === "ours") return "acquired";
   throw new Error("Refusing to take the D1 import lock. Another writer holds it.");
+}
+
+async function readLockRow(execSql: (sql: string) => Promise<string>): Promise<ImportLockRead> {
+  return readImportLockSelect(await execSql(IMPORT_LOCK_QUERY));
+}
+
+/** The row we just wrote is ours only when a later SELECT says so. `meta.changes` is not enough. */
+async function confirmOwner(execSql: (sql: string) => Promise<string>, detail: string): Promise<"ours" | "not-ours"> {
+  const read = await readLockRow(execSql);
+  if (!read.parsed) {
+    throw new Error("Refusing to take the D1 import lock. The lock row could not be read after the write, so it is treated as held.");
+  }
+  if (read.row?.status === "running" && read.row.detail === detail) return "ours";
+  return "not-ours";
+}
+
+export function planLockRelease(input: {
+  read: ImportLockRead;
+  owner: string;
+  force: boolean;
+}): { action: "none" } | { action: "release"; detail: string } | { action: "refuse"; message: string } {
+  if (!input.read.parsed) {
+    return {
+      action: "refuse",
+      message: "Refusing to release the D1 import lock. The lock row could not be read, so it is treated as held.",
+    };
+  }
+  if (!input.read.row || input.read.row.status !== "running") return { action: "none" };
+  if (input.read.row.detail === input.owner) return { action: "release", detail: input.owner };
+  if (!input.force) {
+    const who = input.read.row.detail ?? "an unknown owner";
+    return {
+      action: "refuse",
+      message: `Refusing to release the D1 import lock. It is held by ${who}. Re-run with --force to release another owner.`,
+    };
+  }
+  return { action: "release", detail: input.read.row.detail ?? input.owner };
+}
+
+type SignalTarget = {
+  on: (event: string, listener: () => void) => void;
+  exit?: (code: number) => void;
+};
+
+export function onProcessSignal(release: () => Promise<void>, target: SignalTarget = signalProcess()): void {
+  let running = false;
+  const listener = (signal: string) => {
+    if (running) return;
+    running = true;
+    void release().finally(() => {
+      target.exit?.(signal === "SIGINT" ? 130 : signal === "SIGTERM" ? 143 : 129);
+    });
+  };
+  for (const signal of LOCK_RELEASE_SIGNALS) target.on(signal, () => listener(signal));
+}
+
+function signalProcess(): SignalTarget {
+  return process as unknown as SignalTarget;
 }
 
 export interface RebuildApplyDecision {
@@ -318,13 +440,13 @@ export function decideRebuildApply(input: {
   if (input.otherActiveBackfillRuns == null && !input.allowUncheckedBackfill) {
     return {
       refusal:
-        "Refusing to apply event_daily_stats. Backfill workflow status is unknown. Pass --i-checked-no-backfill only after you have checked that no Backfill run is queued, waiting, requested, or in progress.",
+        "Refusing to apply event_daily_stats. Backfill and Deploy workflow status is unknown. Pass --i-checked-no-backfill only after you have checked that no run is queued, waiting, requested, pending, or in progress.",
       warning: null,
     };
   }
   if (input.otherActiveBackfillRuns != null && input.otherActiveBackfillRuns > 0) {
     return {
-      refusal: `Refusing to apply event_daily_stats. A Backfill workflow run is active (${input.otherActiveBackfillRuns} queued, waiting, requested, or in progress). This command does not start another import.`,
+      refusal: `Refusing to apply event_daily_stats. A Backfill or Deploy workflow run is active (${input.otherActiveBackfillRuns} queued, waiting, requested, pending, or in progress). This command does not start another import.`,
       warning: null,
     };
   }
@@ -332,7 +454,7 @@ export function decideRebuildApply(input: {
     read: input.lock,
     detail: input.detail,
     nowMs: input.nowMs,
-    otherActiveBackfillRuns: input.allowUncheckedBackfill ? 0 : input.otherActiveBackfillRuns,
+    otherActiveBackfillRuns: input.otherActiveBackfillRuns,
   });
   if (plan.action === "refuse") {
     return { refusal: `Refusing to apply event_daily_stats. ${plan.message}`, warning: null };

@@ -1,13 +1,17 @@
 import { execFile } from "node:child_process";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
+import os from "node:os";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { provinceIndexFromGeoJson } from "../src/admin/provinces.ts";
 import {
   acquireImportLock,
   lockDetail,
+  manualRunOwner,
+  onProcessSignal,
   otherActiveBackfillCount,
   releaseLockSql,
+  wranglerD1ExecuteArgs,
 } from "../src/backfill/import-lock.ts";
 import {
   REMOTE_BACKFILL_INGESTED_AT,
@@ -34,9 +38,22 @@ const inputDir = "data/firms";
 const cacheDir = "data/firms-area";
 const outDir = "out";
 const now = new Date();
-const detail = lockDetail("backfill", process.env.GITHUB_RUN_ID ?? null);
+const runId = process.env.GITHUB_RUN_ID;
+const detail = runId
+  ? lockDetail("backfill", runId)
+  : manualRunOwner({ user: os.userInfo().username, host: os.hostname(), pid: process.pid, nowMs: Date.now() });
 let releaseOnExit = false;
+let released = false;
 let exitCode = 0;
+
+async function releaseHeld(status: "ok" | "failed"): Promise<void> {
+  if (released || !releaseOnExit) return;
+  released = true;
+  await withWranglerRetry(() => execLockSql(releaseLockSql(detail, status, new Date().toISOString())), { retry: true });
+  log("info", "import_lock_release", { status, owner: detail });
+}
+
+onProcessSignal(() => releaseHeld("failed"));
 
 try {
   if (remote) {
@@ -153,19 +170,13 @@ try {
   exitCode = 1;
   if (error instanceof Error) log("error", "backfill_remote_failed", { message: error.message });
 } finally {
-  if (releaseOnExit) {
-    try {
-      await withWranglerRetry(
-        () => execLockSql(releaseLockSql(detail, exitCode === 0 ? "ok" : "failed", new Date().toISOString())),
-        { retry: true },
-      );
-      log("info", "import_lock_release", { status: exitCode === 0 ? "ok" : "failed", detail });
-    } catch (error) {
-      exitCode = 1;
-      log("error", "import_lock_release_failed", {
-        message: error instanceof Error ? error.message : "could not release the D1 import lock",
-      });
-    }
+  try {
+    await releaseHeld(exitCode === 0 ? "ok" : "failed");
+  } catch (error) {
+    exitCode = 1;
+    log("error", "import_lock_release_failed", {
+      message: error instanceof Error ? error.message : "could not release the D1 import lock",
+    });
   }
 }
 
@@ -246,9 +257,12 @@ async function wrangler(args: string[]): Promise<string> {
 
 async function execLockSql(sql: string): Promise<string> {
   const path = join(outDir, "sql/_lock.sql");
-  await mkdir(dirname(path), { recursive: true });
-  await writeFile(path, sql);
-  return wranglerOnce(["d1", "execute", "vn_wildfire", "--remote", "--json", `--file=${path}`]);
+  const args = wranglerD1ExecuteArgs(sql, path);
+  if (args.some((arg) => arg.startsWith("--file="))) {
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, sql);
+  }
+  return wranglerOnce(args);
 }
 
 async function runSql(sql: string): Promise<void> {

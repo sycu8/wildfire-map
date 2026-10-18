@@ -42,6 +42,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
+      GH_TOKEN: ${{ github.token }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: "4c15704ef706b9c8954cd6f9feb678d8"
       FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
@@ -80,12 +81,12 @@ jobs:
           echo "::notice title=Backfill workflow file::This job keeps the workflow file from ${GITHUB_SHA} after checking out ${main_sha}. A later run of the new workflow file can load that same tree. The ledger skips an identical chunk list."
           other_id=""
           list_failed=0
-          for status in in_progress queued waiting requested; do
+          for status in in_progress queued waiting requested pending; do
             if ! body="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backfill.yml/runs?status=${status}&per_page=100")"; then
               list_failed=1
               break
             fi
-            if ! id="$(printf '%s' "$body" | jq -r --arg sha "$main_sha" --arg self "$GITHUB_RUN_ID" '[.workflow_runs[]? | select(.head_sha == $sha and ((.id | tostring) != $self)) | .id] | first // empty')"; then
+            if ! id="$(printf '%s' "$body" | jq -r --arg sha "$main_sha" --arg self "$GITHUB_RUN_ID" '[.workflow_runs[]? | select(.head_sha == $sha and ((.id | tonumber) < ($self | tonumber))) | .id] | first // empty')"; then
               list_failed=1
               break
             fi
@@ -97,7 +98,7 @@ jobs:
           if [ "$list_failed" -eq 1 ]; then
             echo "::notice title=Backfill run list unavailable::Could not list Backfill runs. Continuing with the checkout. An unknown list is not treated as a second load."
           elif [ -n "$other_id" ]; then
-            echo "::error::Another Backfill run ${other_id} is active for origin/main ${main_sha} (queued, waiting, requested, or in progress). This queued workflow file will not load that tree as well."
+            echo "::error::An older Backfill run ${other_id} is active for origin/main ${main_sha}. This newer run stops so the older run is not failed."
             exit 1
           fi
           if ! git checkout --detach "${main_sha}"; then
