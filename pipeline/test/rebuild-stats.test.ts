@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { clearProvinceCoverageSql, coverageMarkerSql, displacedDailyStatsSql, eventDetectionCountSql, rebuildBatches, rebuildDailyStatsSql, rebuildFinalSql, vietnamDay } from "../src/export/vietnam-stats.ts";
+import { clearProvinceCoverageSql, coverageMarkerSql, displacedDailyStatsSql, eventDetectionCountSql, extendCoverageEndSql, rebuildBatches, rebuildDailyStatsSql, rebuildFinalSql, vietnamDay } from "../src/export/vietnam-stats.ts";
+import { publicWhere, vietnamScopeWhere } from "../src/store/public-sql.ts";
 import { eventSwapSql } from "../src/export/sql.ts";
 import { fixturePath } from "./helpers.ts";
 
@@ -182,6 +183,36 @@ describe("Vietnam daily-stats rebuild", () => {
     const cron = readFileSync(fixturePath("src/store/d1.ts"), "utf8");
     expect(cron).not.toMatch(/INSERT\s+(OR\s+REPLACE\s+)?INTO\s+province_daily_coverage/i);
     expect(cron).not.toContain("coverageMarkerSql");
+    expect(cron).toContain("extendCoverageEndSql");
+    expect(cron).toContain("this.db.batch(dayStatements)");
     expect(coverageMarkerSql("2021-01-01", "2026-10-19")).toContain("INSERT OR REPLACE INTO province_daily_coverage");
+    expect(publicWhere("d")).toBe(vietnamScopeWhere("d"));
+    expect(publicWhere("detections")).toBe("detections.province IS NOT NULL");
+  });
+
+  it("moves coverage end_day across contiguous cron days and leaves a gap", () => {
+    const db = openDb();
+    db.exec(coverageMarkerSql("2021-01-01", "2026-10-19"));
+    const twoDays = extendCoverageEndSql(["2026-10-19", "2026-10-20"]);
+    expect(twoDays).not.toMatch(/start_day\s*=/);
+    expect(twoDays).toContain("UPDATE province_daily_coverage");
+    expect(twoDays).not.toContain("INSERT");
+    db.exec("BEGIN");
+    db.exec(twoDays);
+    db.exec("COMMIT");
+    expect(db.prepare("SELECT start_day, end_day FROM province_daily_coverage").get()).toEqual({
+      start_day: "2021-01-01",
+      end_day: "2026-10-21",
+    });
+    db.exec("DELETE FROM province_daily_coverage");
+    db.exec(coverageMarkerSql("2021-01-01", "2026-10-19"));
+    db.exec(extendCoverageEndSql(["2020-12-31", "2026-10-20"]));
+    expect(db.prepare("SELECT start_day, end_day FROM province_daily_coverage").get()).toEqual({
+      start_day: "2021-01-01",
+      end_day: "2026-10-19",
+    });
+    db.exec("DELETE FROM province_daily_coverage");
+    db.exec(extendCoverageEndSql(["2026-10-19", "2026-10-20"]));
+    expect(db.prepare("SELECT COUNT(*) AS n FROM province_daily_coverage").get()).toEqual({ n: 0 });
   });
 });

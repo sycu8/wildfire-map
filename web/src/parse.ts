@@ -259,10 +259,6 @@ function presetSpan(preset: Exclude<Preset, "5y">): number {
   return 365 * 86_400_000;
 }
 
-function utcDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
-}
-
 /** Calendar day in Vietnam (UTC+7). */
 function vietnamDay(ms: number): string {
   return new Intl.DateTimeFormat("en-CA", {
@@ -273,10 +269,18 @@ function vietnamDay(ms: number): string {
   }).format(ms);
 }
 
-/** Calendar days for the stats query. `to` is an inclusive day. Five years ends on the Vietnam day. */
+function shiftDay(day: string, days: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
+}
+
+/** Calendar days for the stats query. `to` is the Vietnam day. `from` counts back from that day. */
 export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: string } {
-  if (preset === "5y") return { from: yearsBack(now, 5), to: vietnamDay(now) };
-  return { from: utcDay(now - presetSpan(preset)), to: utcDay(now) };
+  const to = vietnamDay(now);
+  if (preset === "5y") return { from: yearsBack(now, 5), to };
+  if (preset === "1y") return { from: yearsBack(now, 1), to };
+  const back = preset === "24h" ? 1 : preset === "7d" ? 7 : 30;
+  return { from: shiftDay(to, -back), to };
 }
 
 /**

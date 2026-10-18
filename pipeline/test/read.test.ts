@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { coverageMarkerSql, extendCoverageEndSql } from "../src/export/vietnam-stats.ts";
 import { D1FireRead } from "../src/store/read.ts";
 import { fixturePath } from "./helpers.ts";
 
@@ -71,7 +72,12 @@ describe("D1 reads", () => {
         ('backfill', 'coverage', '2026-10-18T00:00:00Z', '2026-10-18T04:00:00Z', 'partial', '{}')`,
     );
     expect(await read.lastUpdated()).toBe("2026-01-02T00:05:00Z");
-    db.exec("DELETE FROM pipeline_runs WHERE status = 'ok'");
+    db.exec(
+      `INSERT INTO pipeline_runs (job, source, started_at, finished_at, status, detail) VALUES
+        ('fwi', 'fwi', '2026-10-19T00:00:00Z', '2026-10-19T00:10:00Z', 'ok', null)`,
+    );
+    expect(await read.lastUpdated()).toBe("2026-01-02T00:05:00Z");
+    db.exec("DELETE FROM pipeline_runs WHERE status = 'ok' AND job != 'fwi'");
     expect(await read.lastUpdated()).toBeNull();
   });
 
@@ -124,6 +130,43 @@ describe("D1 reads", () => {
     db.exec("DELETE FROM province_daily_stats");
     db.exec(`INSERT INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '2021-01-01', '2027-01-01')`);
     expect(await read.counts(longStart, longEnd)).toEqual([]);
+  });
+
+  it("keeps the daily path two cron days after a rebuild and falls back on a gap", async () => {
+    const db = new DatabaseSync(":memory:");
+    for (const name of ["0001_init.sql", "0003_province.sql", "0008_province_daily_stats.sql"]) {
+      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    }
+    db.exec(`INSERT INTO detections (
+      id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence, daynight, source, ingested_at, province
+    ) VALUES (
+      'raw', 'N', 'VIIRS', '2021-06-01T00:00:00Z', 16.83, 112.34, 168300, 1123400, 8, 'n', 'D', 'VIIRS_SNPP_SP', '2021-06-01T00:00:00Z', 'hoang-sa'
+    )`);
+    db.exec(`INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp) VALUES
+      ('hoang-sa', '2021-06-01', 139, 8, 139)`);
+    db.exec(coverageMarkerSql("2021-01-01", "2026-10-19"));
+    const read = new D1FireRead(asD1(db));
+    const fromDetections = [{ province_code: "hoang-sa", count: 1, frp_sum: 8, frp_max: 8 }];
+    const fromRollup = [{ province_code: "hoang-sa", count: 139, frp_sum: 139, frp_max: 8 }];
+    const longStart = "2021-01-01T00:00:00Z";
+    const twoDaysLater = "2026-10-21T00:00:00Z";
+    expect(await read.totalsFrom(longStart, twoDaysLater)).toBe("detections");
+    expect(await read.counts(longStart, twoDaysLater)).toEqual(fromDetections);
+    db.exec(extendCoverageEndSql(["2026-10-19", "2026-10-20"]));
+    expect(db.prepare("SELECT start_day, end_day FROM province_daily_coverage").get()).toEqual({
+      start_day: "2021-01-01",
+      end_day: "2026-10-21",
+    });
+    expect(await read.totalsFrom(longStart, twoDaysLater)).toBe("daily");
+    expect(await read.counts(longStart, twoDaysLater)).toEqual(fromRollup);
+    db.exec("UPDATE province_daily_coverage SET end_day = '2026-10-19' WHERE id = 1");
+    db.exec(extendCoverageEndSql(["2026-10-20"]));
+    expect(db.prepare("SELECT start_day, end_day FROM province_daily_coverage").get()).toEqual({
+      start_day: "2021-01-01",
+      end_day: "2026-10-19",
+    });
+    expect(await read.totalsFrom(longStart, twoDaysLater)).toBe("detections");
+    expect(await read.counts(longStart, twoDaysLater)).toEqual(fromDetections);
   });
 
   it("leaves a detection with no Vietnam province out of points and totals", async () => {

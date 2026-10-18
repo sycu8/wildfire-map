@@ -74,6 +74,15 @@ test("ranges are calendar days the API accepts", () => {
   assert.equal(vietnam.from, "2021-10-19");
   assert.equal(vietnam.to, "2026-10-19");
   assert.equal(rangeFor("5y", Date.parse("2024-02-29T02:00:00Z")).from, "2019-03-01");
+  assert.equal(rangeFor("24h", evening).from, "2026-10-18");
+  assert.equal(rangeFor("24h", evening).to, "2026-10-19");
+  assert.equal(rangeFor("7d", evening).from, "2026-10-12");
+  assert.equal(rangeFor("7d", evening).to, "2026-10-19");
+  assert.equal(rangeFor("30d", evening).from, "2026-09-19");
+  assert.equal(rangeFor("30d", evening).to, "2026-10-19");
+  assert.equal(rangeFor("1y", evening).from, "2025-10-19");
+  assert.equal(rangeFor("1y", evening).to, "2026-10-19");
+  assert.deepEqual(mapWindow("7d", 1, evening), rangeFor("7d", evening));
   assert.equal(parseStatsQuery(new URLSearchParams(later)).ok, true);
 });
 

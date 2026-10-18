@@ -7,7 +7,7 @@
  * short series so D1 does not need a trig function. GADM is not used.
  */
 
-import { publicDetectionWhere } from "../store/public-sql.ts";
+import { publicWhere } from "../store/public-sql.ts";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -78,7 +78,7 @@ SELECT d.province,
        MAX(d.frp) AS max_frp,
        COALESCE(SUM(d.frp), 0) AS sum_frp
 FROM detections AS d
-WHERE ${publicDetectionWhere("d")}
+WHERE ${publicWhere("d")}
   AND d.acq_datetime_utc >= '${from}'
   AND d.acq_datetime_utc < '${to}'
 GROUP BY d.province, day;
@@ -93,16 +93,42 @@ const COVERAGE_TABLE = `CREATE TABLE IF NOT EXISTS province_daily_coverage (
 
 /**
  * The one marker that says a full rebuild covered `[fromDay, endDay)`.
- * Day batches and the cron must not call this.
+ * Day batches must not call this. The cron may only advance `end_day`.
  */
 export function coverageMarkerSql(fromDay: string, endDay: string): string {
   const from = assertDay(fromDay);
   const to = assertDay(endDay);
   if (to <= from) throw new Error("coverage window must be non-empty");
   return `-- Mark the province rollup complete for ${from} inclusive through ${to} exclusive.
--- Only a full rebuild writes this row. A cron day fill must not.
+-- Only a full rebuild inserts this row. The cron updates end_day and leaves start_day.
 ${COVERAGE_TABLE}
 INSERT OR REPLACE INTO province_daily_coverage (id, start_day, end_day) VALUES (1, '${from}', '${to}');
+`;
+}
+
+/**
+ * Advance `end_day` over refreshed days that continue the marker without a gap.
+ * `end_day` is exclusive. A day before it, or a hole, does not move the row.
+ * No marker row means the UPDATE changes nothing. `start_day` is not assigned.
+ * Run this in the same transaction as the province day writes.
+ */
+export function extendCoverageEndSql(days: readonly string[]): string {
+  const refreshed = [...new Set(days.filter((day) => DAY.test(day)))].sort();
+  if (refreshed.length === 0) return "";
+  const have = new Set(refreshed);
+  const clauses: string[] = [];
+  for (const end of refreshed) {
+    let cursor = end;
+    while (have.has(cursor)) cursor = addUtcDays(cursor, 1);
+    if (cursor === end) continue;
+    clauses.push(`WHEN end_day = '${end}' THEN '${cursor}'`);
+  }
+  if (clauses.length === 0) return "";
+  return `-- Move coverage end_day forward over refreshed days that touch the marker.
+-- start_day stays. A gap, or no marker row, leaves the table unchanged.
+UPDATE province_daily_coverage
+SET end_day = CASE ${clauses.join(" ")} ELSE end_day END
+WHERE id = 1;
 `;
 }
 
@@ -141,7 +167,7 @@ SET detection_count = (
     FROM event_detections AS ed
     JOIN fire_events AS e ON e.id = ed.event_id
     JOIN detections AS d ON d.id = ed.detection_id
-    WHERE ${publicDetectionWhere("d")}
+    WHERE ${publicWhere("d")}
   ) AS winners
   WHERE winners.rn = 1 AND winners.event_id = fire_events.id
 );
@@ -185,7 +211,7 @@ WITH picked AS (
     FROM event_detections ed
     JOIN fire_events e ON e.id = ed.event_id
     JOIN detections d ON d.id = ed.detection_id
-    WHERE ${publicDetectionWhere("d")}
+    WHERE ${publicWhere("d")}
       AND ${extra}
   )
   WHERE rn = 1

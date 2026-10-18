@@ -1,7 +1,8 @@
 import { latE4, lonE4 } from "../ids.ts";
 import type { BeforeAfterImagery, Detection, FireEvent, FwiCellState, FwiDailyRow } from "../types.ts";
 import { r2Keys } from "../export/keys.ts";
-import { publicDetectionWhere } from "./public-sql.ts";
+import { extendCoverageEndSql } from "../export/vietnam-stats.ts";
+import { publicWhere } from "./public-sql.ts";
 import type { ClusterLoad, FireStore, ReplaceEventsArgs } from "./types.ts";
 
 /**
@@ -170,17 +171,18 @@ export class D1FireStore implements FireStore {
           .bind(stat.event_id, stat.day, stat.detection_count, stat.max_frp, stat.sum_frp, stat.est_area_ha),
       );
     }
-    for (const day of new Set(args.daily.map((stat) => stat.day))) {
+    const dayStatements: D1PreparedStatement[] = [];
+    const refreshedDays = [...new Set(args.daily.map((stat) => stat.day))];
+    for (const day of refreshedDays) {
       const next = nextUtcDay(day);
-      // A cron day is a partial fill. It must not write province_daily_coverage.
-      statements.push(this.db.prepare("DELETE FROM province_daily_stats WHERE day = ?").bind(day));
-      statements.push(
+      dayStatements.push(this.db.prepare("DELETE FROM province_daily_stats WHERE day = ?").bind(day));
+      dayStatements.push(
         this.db
           .prepare(
             `INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp)
              SELECT province, ?1, COUNT(*), MAX(frp), COALESCE(SUM(frp), 0)
              FROM detections
-             WHERE ${publicDetectionWhere("")}
+             WHERE ${publicWhere("")}
                AND acq_datetime_utc >= ?2
                AND acq_datetime_utc < ?3
              GROUP BY province`,
@@ -188,7 +190,13 @@ export class D1FireStore implements FireStore {
           .bind(day, `${day}T00:00:00Z`, `${next}T00:00:00Z`),
       );
     }
+    // Contiguous days move end_day. A gap, or no marker, does not insert one.
+    // One batch so the day rows and end_day commit or roll back together.
+    // start_day is not assigned.
+    const extend = extendCoverageEndSql(refreshedDays);
+    if (extend) dayStatements.push(this.db.prepare(extend));
     await this.runBatch(statements);
+    if (dayStatements.length > 0) await this.db.batch(dayStatements);
   }
 
   async listEventsOverlappingYear(year: number): Promise<FireEvent[]> {

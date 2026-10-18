@@ -1,6 +1,6 @@
 import type { BBoxQuery } from "../api/validate.ts";
 import { API_MAX_RANGE_DAYS } from "../config.ts";
-import { publicDetectionWhere } from "./public-sql.ts";
+import { publicWhere } from "./public-sql.ts";
 
 export interface FirePoint {
   lat: number;
@@ -97,10 +97,10 @@ interface FireSqlRow {
 /**
  * Public map and totals. A null province is outside every Vietnam polygon
  * (Laos, Cambodia, Thailand, open sea). Hoàng Sa and Trường Sa have codes
- * and stay. Rows are not deleted. `publicDetectionWhere` is the one predicate
- * #13 extends with `filter_reason IS NULL`.
+ * and stay. Rows are not deleted. `publicWhere` composes `vietnamScopeWhere`.
+ * #13 adds `filter_reason IS NULL` in `publicWhere` only.
  */
-const IN_VIETNAM = publicDetectionWhere("");
+const IN_VIETNAM = publicWhere("");
 
 export class D1FireRead implements FireRead {
   constructor(private readonly db: D1Database) {}
@@ -188,7 +188,7 @@ export class D1FireRead implements FireRead {
                 COALESCE(SUM(frp), 0) AS frp_sum,
                 MAX(frp) AS frp_max
          FROM detections
-         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicDetectionWhere("detections")}
+         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("detections")}
          GROUP BY province`,
       )
       .bind(start, end)
@@ -230,7 +230,7 @@ export class D1FireRead implements FireRead {
     const runs = await this.db
       .prepare(
         `SELECT finished_at AS last_updated FROM pipeline_runs
-         WHERE status = 'ok'
+         WHERE status = 'ok' AND job != 'fwi'
          ORDER BY finished_at DESC, id DESC
          LIMIT 1`,
       )
@@ -243,7 +243,7 @@ export class D1FireRead implements FireRead {
       .prepare(
         `SELECT DISTINCT province AS province_code
          FROM detections
-         WHERE ${publicDetectionWhere("")} AND acq_datetime_utc >= ?1`,
+         WHERE ${publicWhere("")} AND acq_datetime_utc >= ?1`,
       )
       .bind(start)
       .all<{ province_code: string }>();
