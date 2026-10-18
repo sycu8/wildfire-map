@@ -3,8 +3,8 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseFireScar } from "../parse.ts";
 import { decodeDem, sampleDem, suppressSeaSpecks } from "./dem.ts";
-import { fireDiscRadius, overviewDiscPixels, separatedHeatRadius } from "./heat.ts";
-import { hotspotLabel, provinceAt } from "./labels.ts";
+import { fireDiscRadius, overviewDiscPixels, rawSpacingCap, separatedHeatRadius, shownDiscRadius } from "./heat.ts";
+import { hotspotLabel, provinceAt, provinceFirePills } from "./labels.ts";
 import { STATIC_MAP_NOTE } from "../map/static-adapter.ts";
 import { clusterSpots, convexHull, timeSeries } from "./events.ts";
 import { easeInOutCubic, terrariumHeight, tileXY } from "./geo.ts";
@@ -112,6 +112,16 @@ test("raw fire discs stay visible at the overview", () => {
   assert.equal(fireDiscRadius(1), fireDiscRadius(1));
   assert.ok(separatedHeatRadius(close) <= 1_200);
   assert.ok(fireDiscRadius(1) >= 10_000);
+  assert.equal(shownDiscRadius(12, 0), fireDiscRadius(12));
+  assert.equal(shownDiscRadius(12, 9_000), 9_000);
+  const crowded = [];
+  for (let lat = 10.5; lat <= 21.5; lat += 0.22) {
+    for (let lon = 103.5; lon <= 109; lon += 0.22) crowded.push({ lon, lat });
+  }
+  const cap = rawSpacingCap(crowded, 560);
+  assert.ok(cap > 0 && cap < fireDiscRadius(0.4), `dense cap ${cap}`);
+  assert.ok(overviewDiscPixels(cap, 560) >= 6, `dense px ${overviewDiscPixels(cap, 560)}`);
+  assert.equal(rawSpacingCap([{ lon: 106, lat: 16 }, { lon: 108, lat: 21 }], 560), 0);
 });
 
 test("a year pill names the province and counts fires", () => {
@@ -138,13 +148,76 @@ test("a year pill names the province and counts fires", () => {
     ],
   };
   assert.equal(provinceAt(provinces, 108.4, 16), "48");
-  const vi = hotspotLabel({ year: true, name: "Đà Nẵng", heat: 5576, count: 860, lang: "vi" });
-  const en = hotspotLabel({ year: true, name: "Da Nang", heat: 5576, count: 860, lang: "en" });
-  assert.equal(vi, "Đà Nẵng · 860 điểm");
-  assert.equal(en, "Da Nang · 860 points");
+  const vi = hotspotLabel({ name: "Đà Nẵng", count: 860, lang: "vi" });
+  const en = hotspotLabel({ name: "Da Nang", count: 860, lang: "en" });
+  assert.equal(vi, "Đà Nẵng · 860 điểm cháy");
+  assert.equal(en, "Da Nang · 860 detections");
   assert.equal(vi.includes("5576"), false);
-  assert.equal(hotspotLabel({ year: false, name: "Đà Nẵng", heat: 12, count: 1, lang: "vi" }), "Đà Nẵng · 12 độ nóng");
-  assert.equal(hotspotLabel({ year: false, name: "Da Nang", heat: 12, count: 1, lang: "en" }), "Da Nang · 12 heat");
+  assert.equal(hotspotLabel({ name: "Da Nang", count: 1, lang: "en" }), "Da Nang · 1 detection");
+  assert.equal(en.includes("độ nóng") || en.includes("heat"), false);
+});
+
+test("pills merge to one per province and keep the busiest", () => {
+  const pills = provinceFirePills(
+    [
+      { lon: 108.1, lat: 12.6, count: 400, provinceCode: "33" },
+      { lon: 108.4, lat: 12.9, count: 120, provinceCode: "33" },
+      { lon: 108.2, lat: 16, count: 80, provinceCode: "48" },
+      { lon: 106, lat: 21, count: 10, provinceCode: "01" },
+      { lon: 105, lat: 20, count: 5, provinceCode: "02" },
+    ],
+    3,
+  );
+  assert.deepEqual(
+    pills.map((pill) => pill.code),
+    ["33", "48", "01"],
+  );
+  assert.equal(pills[0]?.count, 520);
+  assert.equal(pills[0]?.lon, 108.1);
+  assert.equal(hotspotLabel({ name: "Đắk Lắk", count: pills[0]?.count ?? 0, lang: "vi" }), "Đắk Lắk · 520 điểm cháy");
+});
+
+test("a cell just outside a border follows the outline, not the centroid", () => {
+  const provinces = {
+    type: "FeatureCollection" as const,
+    features: [
+      {
+        type: "Feature" as const,
+        id: "near",
+        properties: { code: "near", name_vi: "Gần", name_en: "Near" },
+        geometry: {
+          type: "Polygon",
+          coordinates: [
+            [
+              [100, 16],
+              [107, 15.5],
+              [107, 16.5],
+              [100, 16],
+            ],
+          ],
+        },
+      },
+      {
+        type: "Feature" as const,
+        id: "far",
+        properties: { code: "far", name_vi: "Xa", name_en: "Far" },
+        geometry: {
+          type: "Polygon",
+          coordinates: [
+            [
+              [108.2, 15.8],
+              [108.6, 15.8],
+              [108.6, 16.2],
+              [108.2, 16.2],
+              [108.2, 15.8],
+            ],
+          ],
+        },
+      },
+    ],
+  };
+  assert.equal(provinceAt(provinces, 107.15, 16), "near");
+  assert.equal(provinceAt(provinces, 103, 16.1), "near");
 });
 
 test("static fallback names the missing 3D map in both languages", () => {

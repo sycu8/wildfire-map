@@ -625,7 +625,7 @@ body.seo-page .disclaimer {
     overflow: visible;
   }
   .brand { order: 1; flex: 0 0 auto; min-width: 0; }
-  .wordmark { height: 20px; width: auto; max-width: none; }
+  .wordmark { height: 24px; width: auto; max-width: none; }
   .subtitle { display: none; }
   .header-end { order: 2; gap: 4px; }
   .header-end .lang { gap: 4px; }

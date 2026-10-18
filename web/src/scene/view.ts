@@ -3,8 +3,8 @@ import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
 import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
-import { fireDiscRadius, separatedHeatRadius } from "./heat.ts";
-import { hotspotLabel, provinceAt, provinceLabel } from "./labels.ts";
+import { rawSpacingCap, separatedHeatRadius, shownDiscRadius } from "./heat.ts";
+import { hotspotLabel, provinceAt, provinceFirePills, provinceLabel } from "./labels.ts";
 import { clusterSpots, growRing, type FireEvent, type Spot } from "./events.ts";
 import {
   DEM_EAST,
@@ -499,8 +499,8 @@ export class FireScene {
     const columns = this.drawsColumns(spots);
     this.columnSpots = columns ? spots : [];
     this.heatSpots = columns ? [] : spots;
-    const yearCells = this.view?.preset === "1y" && Boolean(this.view.heat?.length);
-    this.heatRadius = yearCells ? separatedHeatRadius(this.heatSpots) : 0;
+    const binned = Boolean(this.view?.heat?.length) && !columns;
+    this.heatRadius = binned ? separatedHeatRadius(spots) : rawSpacingCap(spots, this.container.clientHeight || 560);
     this.disposeInstances(this.columnMesh);
     this.columnMesh = null;
     this.disposeInstances(this.heatMesh);
@@ -514,7 +514,7 @@ export class FireScene {
       depthWrite: false,
     });
     material.toneMapped = false;
-    if (!columns) material.opacity = 0.82;
+    if (!columns) material.blending = THREE.AdditiveBlending;
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -576,7 +576,7 @@ export class FireScene {
     this.heatSpots.forEach((spot, index) => {
       const metres = sampleDem(this.grid, spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
-      const radius = this.heatRadius > 0 ? this.heatRadius : fireDiscRadius(intensity);
+      const radius = shownDiscRadius(intensity, this.heatRadius);
       const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + 60);
       dummy.position.set(p.x, p.y, p.z);
       dummy.scale.set(radius, 80, radius);
@@ -979,39 +979,21 @@ export class FireScene {
       items.push({ key: label.code, lon: label.lon, lat: label.lat, text: label.text, code: label.code, fire: false });
     }
     const lang = this.view?.lang ?? "vi";
-    for (const event of this.events.slice(0, 6)) {
-      const spot = hottest(event);
-      if (!spot) continue;
-      const name = provinceLabel(this.view?.provinces, event.provinceCode, lang);
-      const count = event.spots.reduce((sum, item) => sum + (item.count ?? 1), 0);
-      const heatValue = Math.max(event.frpMax, spot.frp ?? 0);
+    const limit = window.innerWidth <= 760 ? 3 : 6;
+    const counted = this.events.flatMap((event) => event.spots);
+    for (const pill of provinceFirePills(counted, limit)) {
+      const name = provinceLabel(this.view?.provinces, pill.code, lang);
       items.push({
-        key: `f-${event.id}`,
-        lon: spot.lon,
-        lat: spot.lat,
-        text: hotspotLabel({
-          year: this.view?.preset === "1y" && Boolean(this.view.heat?.length),
-          name,
-          heat: heatValue,
-          count,
-          lang,
-        }),
-        code: event.provinceCode,
+        key: `f-${pill.code}`,
+        lon: pill.lon,
+        lat: pill.lat,
+        text: hotspotLabel({ name, count: pill.count, lang }),
+        code: pill.code,
         fire: true,
       });
-      if (this.view?.selected === event.provinceCode && event.spots.length > 1) {
-        const first = event.spots[0];
-        items.push({
-          key: `s-${event.id}`,
-          lon: first.lon,
-          lat: first.lat,
-          text: lang === "vi" ? `Bắt đầu ${shortDate(first.time, lang)}` : `Start ${shortDate(first.time, lang)}`,
-          code: event.provinceCode,
-          fire: true,
-        });
-      }
     }
     while (this.pills.children.length > items.length) this.pills.lastElementChild?.remove();
+    const blockers = pillBlockers(this.container);
     items.slice(0, 14).forEach((item, index) => {
       let node = this.pills.children[index] as HTMLButtonElement | undefined;
       if (!node) {
@@ -1031,11 +1013,13 @@ export class FireScene {
       const metres = sampleDem(this.grid, item.lon, item.lat);
       const p = project(item.lon, item.lat, metres * EXAG * this.flatten);
       const vector = new THREE.Vector3(p.x, p.y, p.z).project(this.camera);
-      const visible = vector.z < 1;
       const x = (vector.x * 0.5 + 0.5) * this.container.clientWidth;
       const y = (-vector.y * 0.5 + 0.5) * this.container.clientHeight;
-      node.hidden = !visible || x < -40 || y < -40 || x > this.container.clientWidth + 40 || y > this.container.clientHeight + 40;
-      node.style.transform = `translate(${x}px, ${y}px) translate(-50%, -120%)`;
+      if (vector.z >= 1 || x < -30 || y < -30 || x > this.container.clientWidth + 30 || y > this.container.clientHeight + 30) {
+        node.hidden = true;
+        return;
+      }
+      settlePill(node, x, y, this.container, blockers);
     });
   }
 
@@ -1358,17 +1342,71 @@ function toSpots(state: MapViewState): Spot[] {
   return fires.filter((spot) => Number.isFinite(spot.lon) && Number.isFinite(spot.lat));
 }
 
-function hottest(event: FireEvent): Spot | null {
-  return event.spots.reduce<Spot | null>((best, spot) => ((spot.frp ?? 0) > (best?.frp ?? -1) ? spot : best), null);
+const PILL_BLOCKERS = [".dock", ".compare", ".island-inset", ".map-credit", ".panel", ".topbar", ".firms-row", ".disclaimer", ".legend"];
+
+function pillBlockers(container: HTMLElement): DOMRect[] {
+  const map = container.getBoundingClientRect();
+  const rects: DOMRect[] = [];
+  for (const node of document.querySelectorAll(PILL_BLOCKERS.join(","))) {
+    if (!(node instanceof HTMLElement) || node.hidden) continue;
+    const style = getComputedStyle(node);
+    if (style.display === "none" || style.visibility === "hidden") continue;
+    const rect = node.getBoundingClientRect();
+    if (rect.width < 2 || rect.height < 2) continue;
+    if (rect.right < map.left || rect.left > map.right || rect.bottom < map.top || rect.top > map.bottom) continue;
+    rects.push(new DOMRect(rect.x - 4, rect.y - 4, rect.width + 8, rect.height + 8));
+  }
+  return rects;
 }
 
-function shortDate(time: number, lang: "vi" | "en"): string {
-  if (!Number.isFinite(time)) return "";
-  return new Intl.DateTimeFormat(lang === "vi" ? "vi-VN" : "en-GB", {
-    day: "numeric",
-    month: "short",
-    timeZone: "Asia/Ho_Chi_Minh",
-  }).format(new Date(time));
+/** Keep a pill inside the map and off the header, dock, legend, and panel. */
+function settlePill(node: HTMLElement, x: number, y: number, container: HTMLElement, blockers: DOMRect[]): void {
+  const map = container.getBoundingClientRect();
+  let px = x;
+  let py = y;
+  node.hidden = false;
+  for (let attempt = 0; attempt < 8; attempt += 1) {
+    node.style.transform = `translate(${px}px, ${py}px) translate(-50%, -120%)`;
+    const box = node.getBoundingClientRect();
+    let dx = 0;
+    let dy = 0;
+    if (box.left < map.left + 2) dx += map.left + 2 - box.left;
+    if (box.right > map.right - 2) dx += map.right - 2 - box.right;
+    if (box.top < map.top + 2) dy += map.top + 2 - box.top;
+    if (box.bottom > map.bottom - 2) dy += map.bottom - 2 - box.bottom;
+    const shifted = new DOMRect(box.x + dx, box.y + dy, box.width, box.height);
+    for (const block of blockers) {
+      if (!rectsOverlap(shifted, block)) continue;
+      const push = minimumPush(shifted, block);
+      dx += push.dx;
+      dy += push.dy;
+      break;
+    }
+    px += dx;
+    py += dy;
+    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) break;
+  }
+  node.style.transform = `translate(${px}px, ${py}px) translate(-50%, -120%)`;
+  const final = node.getBoundingClientRect();
+  const inside = final.left >= map.left - 1 && final.top >= map.top - 1 && final.right <= map.right + 1 && final.bottom <= map.bottom + 1;
+  const covered = blockers.some((block) => rectsOverlap(final, block));
+  const drifted = Math.hypot(px - x, py - y) > 120;
+  node.hidden = !inside || covered || drifted;
+}
+
+function rectsOverlap(a: DOMRect, b: DOMRect): boolean {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
+
+function minimumPush(box: DOMRect, block: DOMRect): { dx: number; dy: number } {
+  const options = [
+    { dx: block.left - box.right, dy: 0 },
+    { dx: block.right - box.left, dy: 0 },
+    { dx: 0, dy: block.top - box.bottom },
+    { dx: 0, dy: block.bottom - box.top },
+  ];
+  options.sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
+  return options[0] ?? { dx: 0, dy: 0 };
 }
 
 function outerRings(geometry: { type: string; coordinates: unknown }): number[][][] {

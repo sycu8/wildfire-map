@@ -180,7 +180,7 @@ export function start(root: HTMLElement): void {
               <button type="button" class="chip" data-testid="play" data-i18n="play"></button>
               <button type="button" class="chip" data-testid="fire-tour" data-i18n="fireTour"></button>
               <span data-testid="playhead-label"></span>
-              ${infoButton("timeline", false)}
+              ${infoButton("timeline", true)}
               <button type="button" class="chip" data-testid="dock-toggle" data-i18n="dockToggle"></button>
             </div>
             <div class="dock-charts">
@@ -224,7 +224,6 @@ export function start(root: HTMLElement): void {
             <section class="detail" data-testid="detail" hidden>
               <div class="detail-head">
                 <h2 id="detail-title" tabindex="-1"></h2>
-                ${infoButton("confidence", false)}
                 <button type="button" class="chip" data-testid="detail-close" data-i18n="close"></button>
               </div>
               <p data-testid="detail-metrics"></p>
@@ -234,7 +233,6 @@ export function start(root: HTMLElement): void {
             <div class="slider" data-tour="timeline">
               <div class="slider-label" id="cursor-name">
                 <span data-i18n="until"></span>
-                ${infoButton("timeline", true)}
               </div>
               <input id="cursor" data-testid="cursor" type="range" min="0" max="100" value="100" aria-labelledby="cursor-name" />
               <span data-testid="cursor-label"></span>
