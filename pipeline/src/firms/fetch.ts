@@ -6,8 +6,9 @@ export async function fetchFirmsAreaCsv(
   mapKey: string,
   source: string,
   dayRange: number,
+  date?: string,
 ): Promise<string> {
-  const url = firmsAreaUrl(mapKey, source, dayRange);
+  const url = firmsAreaUrl(mapKey, source, dayRange, date);
   const response = await fetchImpl(url, {
     headers: { "user-agent": USER_AGENT, accept: "text/csv" },
   });

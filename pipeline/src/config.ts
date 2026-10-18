@@ -87,6 +87,9 @@ export const USER_AGENT = "vn-wildfire-pipeline/0.1 (+https://github.com/sycu8/w
 
 export const FIRMS_AREA_ENDPOINT = "https://firms.modaps.eosdis.nasa.gov/api/area/csv";
 
+/** CSV of product id and the dates FIRMS actually has. The key is a path segment. */
+export const FIRMS_AVAILABILITY_ENDPOINT = "https://firms.modaps.eosdis.nasa.gov/api/data_availability/csv";
+
 export const SQL_ROWS_PER_STATEMENT = 40;
 export const SQL_STATEMENTS_PER_FILE = 200;
 /**
@@ -113,3 +116,34 @@ export const PIXEL_SIZE_M = {
   VIIRS: 375,
   MODIS: 1000,
 } as const;
+
+/** Inclusive date span allowed on the detection, heat, and stats queries. */
+export const API_MAX_RANGE_DAYS = 366;
+
+export const API_DEFAULT_LIMIT = 5_000;
+
+/** Hard cap so a 30-day window can take the newest rows without a 20k dump. */
+export const API_MAX_LIMIT = 10_000;
+
+/** Grid size in degrees for GET /api/heat. */
+export const HEAT_CELLS = [0.1, 0.25, 0.5] as const;
+
+export const HEAT_DEFAULT_CELL = 0.25;
+
+/** Provinces with at least one detection in this window are in_scope. */
+export const PROVINCE_SCOPE_YEARS = 5;
+
+/** Same sentence as docs/LICENSES.md. Do not shorten it. */
+export const FIRMS_ATTRIBUTION =
+  "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).";
+
+/** Same sentence as docs/LICENSES.md. */
+export const WORLDCOVER_ATTRIBUTION =
+  "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium";
+
+/** Same sentence as docs/LICENSES.md. The map adds the mosaic year when it knows it. */
+export const SENTINEL_ATTRIBUTION = "Contains modified Copernicus Sentinel data";
+
+/** Same sentence as docs/LICENSES.md. Shown when terrain tiles are served. */
+export const DEM_ATTRIBUTION =
+  "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The Copernicus DEM is provided without warranty of any kind, either express or implied, including fitness for a particular purpose. Neither the European Union nor ESA nor the data providers are liable for any use of the Copernicus DEM.";

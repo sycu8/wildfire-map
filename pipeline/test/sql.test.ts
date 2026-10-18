@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { buildBackfill } from "../src/backfill.ts";
+import { REMOTE_BACKFILL_INGESTED_AT } from "../src/backfill/remote.ts";
 import { SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES } from "../src/config.ts";
 import { estimateBackfillImport, sqlString, utf8Size } from "../src/export/sql.ts";
 import { fixturePath, readFixture } from "./helpers.ts";
@@ -37,6 +38,10 @@ describe("D1 SQL", () => {
     const detections = db.prepare("SELECT COUNT(*) AS n FROM detections").get() as { n: number };
     const events = db.prepare("SELECT COUNT(*) AS n FROM fire_events").get() as { n: number };
     const members = db.prepare("SELECT COUNT(*) AS n FROM event_detections").get() as { n: number };
+    const detectionFile = files.find((item) => item.relativePath.includes("sql/detections"));
+    expect(detectionFile?.contents).toContain("INSERT OR IGNORE INTO detections");
+    expect(detectionFile?.contents).not.toContain("ON CONFLICT");
+    expect(files.some((item) => item.relativePath.startsWith("sql/events"))).toBe(true);
     expect(detections.n).toBe(7);
     expect(events.n).toBe(4);
     expect(members.n).toBe(7);
@@ -94,6 +99,46 @@ describe("D1 SQL", () => {
     );
     for (const file of sample.files.filter((item) => item.relativePath.endsWith(".sql"))) {
       expect(utf8Size(file.contents)).toBeLessThanOrEqual(SQL_MAX_FILE_BYTES);
+    }
+  });
+
+  it("keeps a stable SQL hash and prefers standard processing over an NRT copy", () => {
+    const text = readFixture("fixtures/firms/viirs-snpp_2024_Vietnam.csv");
+    const inputs = [
+      { name: "viirs-snpp-nrt_2024_Vietnam.csv", text },
+      { name: "viirs-snpp_2024_Vietnam.csv", text },
+    ];
+    const once = buildBackfill(inputs, { ingestedAt: REMOTE_BACKFILL_INGESTED_AT });
+    const twice = buildBackfill(inputs, { ingestedAt: REMOTE_BACKFILL_INGESTED_AT });
+    expect(twice.files.map((file) => file.contents)).toEqual(once.files.map((file) => file.contents));
+    expect(once.files.some((file) => file.contents.includes(REMOTE_BACKFILL_INGESTED_AT))).toBe(true);
+    expect(once.detections.every((row) => row.source === "VIIRS_SNPP_SP")).toBe(true);
+    expect(once.detections.length).toBeGreaterThan(0);
+  });
+
+  it("keeps the same chunk sha256 when ingestedAt falls back to the clock", async () => {
+    const text = readFixture("fixtures/firms/viirs-snpp_2024_Vietnam.csv");
+    const inputs = [{ name: "viirs-snpp_2024_Vietnam.csv", text }];
+    const digest = async (files: { contents: string }[]): Promise<string[]> => {
+      const hashes: string[] = [];
+      for (const file of files) {
+        const bytes = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(file.contents));
+        hashes.push([...new Uint8Array(bytes)].map((byte) => byte.toString(16).padStart(2, "0")).join(""));
+      }
+      return hashes;
+    };
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date("2026-10-18T00:00:00.000Z"));
+      const once = buildBackfill(inputs);
+      vi.setSystemTime(new Date("2026-10-18T00:00:01.000Z"));
+      const twice = buildBackfill(inputs);
+      expect(await digest(twice.files)).toEqual(await digest(once.files));
+      expect(once.files.some((file) => file.contents.includes(REMOTE_BACKFILL_INGESTED_AT))).toBe(true);
+      expect(once.files.some((file) => file.contents.includes("2026-10-18T00:00:00.000Z"))).toBe(false);
+      expect(once.files.some((file) => file.contents.includes("2026-10-18T00:00:01.000Z"))).toBe(false);
+    } finally {
+      vi.useRealTimers();
     }
   });
 });

@@ -1,0 +1,113 @@
+import { boundaryFileResponse, isBoundaryPath } from "../boundaries/public.ts";
+import { isTilePath, tileResponse, type TileBucket } from "../tiles/route.ts";
+import { applyCors, corsDecision } from "./cors.ts";
+import { cacheSeconds, isApiPath, json, routeApi, type ApiDeps } from "./handler.ts";
+
+export interface ResponseCache {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+}
+
+export interface AssetFetcher {
+  fetch(request: Request): Promise<Response>;
+}
+
+export interface HttpDeps extends ApiDeps {
+  cache?: ResponseCache | null;
+  assets?: AssetFetcher | null;
+  tiles?: TileBucket | null;
+}
+
+/**
+ * Public read API, map tiles from R2, and /health. Other paths go to the
+ * WEB static-assets binding. /tiles/* never falls through to the SPA.
+ */
+export async function handleRequest(request: Request, deps: HttpDeps): Promise<Response> {
+  const url = new URL(request.url);
+  if (isTilePath(url.pathname)) return handleTiles(request, deps);
+  if (isBoundaryPath(url.pathname)) return handleBoundary(request, url.pathname);
+  if (!isApiPath(url.pathname) && url.pathname !== "/health") {
+    if (deps.assets) return deps.assets.fetch(request);
+    return json({ error: "not_found" }, 404);
+  }
+
+  const cors = corsDecision(request);
+  if (!cors.allow) return json({ error: "cross_origin" }, 403);
+
+  if (request.method === "OPTIONS") {
+    const headers = new Headers({ Allow: "GET, HEAD, OPTIONS" });
+    applyCors(headers, cors);
+    return new Response(null, { status: 204, headers });
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return withCors(json({ error: "method_not_allowed" }, 405), cors);
+  }
+  if (url.pathname === "/health") {
+    return withCors(json({ ok: true, service: "vn-wildfire" }), cors);
+  }
+
+  const seconds = cacheSeconds(url.pathname);
+  const response = await cached(request, deps.cache ?? null, () => routeApi(url, deps), (status) =>
+    status === 200 ? `public, max-age=${seconds}` : "no-store",
+  );
+  return withCors(response, cors);
+}
+
+async function handleBoundary(request: Request, pathname: string): Promise<Response> {
+  const cors = corsDecision(request);
+  if (!cors.allow) return json({ error: "cross_origin" }, 403);
+  if (request.method === "OPTIONS") {
+    const headers = new Headers({ Allow: "GET, HEAD, OPTIONS" });
+    applyCors(headers, cors);
+    return new Response(null, { status: 204, headers });
+  }
+  if (request.method !== "GET" && request.method !== "HEAD") {
+    return withCors(json({ error: "method_not_allowed" }, 405), cors);
+  }
+  return withCors(boundaryFileResponse(pathname), cors);
+}
+
+async function handleTiles(request: Request, deps: HttpDeps): Promise<Response> {
+  const cors = corsDecision(request);
+  if (!cors.allow) return json({ error: "cross_origin" }, 403);
+  if (request.method === "OPTIONS") {
+    const headers = new Headers({ Allow: "GET, HEAD, OPTIONS" });
+    applyCors(headers, cors);
+    return new Response(null, { status: 204, headers });
+  }
+  const response = await cached(
+    request,
+    deps.cache ?? null,
+    () => tileResponse(request, deps.tiles ?? null),
+    (status) => (status === 200 ? null : status === 404 ? null : "no-store"),
+  );
+  return withCors(response, cors);
+}
+
+async function cached(
+  request: Request,
+  cache: ResponseCache | null,
+  produce: () => Promise<Response>,
+  cacheControl: (status: number) => string | null,
+): Promise<Response> {
+  const key = new Request(request.url, { method: "GET" });
+  if (cache && request.method === "GET") {
+    const hit = await cache.match(key);
+    if (hit) return hit;
+  }
+  const produced = await produce();
+  const headers = new Headers(produced.headers);
+  const override = cacheControl(produced.status);
+  if (override) headers.set("Cache-Control", override);
+  const response = new Response(produced.body, { status: produced.status, headers });
+  if (cache && request.method === "GET" && (response.status === 200 || response.status === 404)) {
+    await cache.put(key, response.clone());
+  }
+  return response;
+}
+
+function withCors(response: Response, cors: ReturnType<typeof corsDecision>): Response {
+  const headers = new Headers(response.headers);
+  applyCors(headers, cors);
+  return new Response(response.body, { status: response.status, headers });
+}

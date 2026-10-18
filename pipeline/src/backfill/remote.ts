@@ -1,0 +1,149 @@
+import { sqlString } from "../export/sql.ts";
+
+export interface SqlChunk {
+  path: string;
+  sha256: string;
+}
+
+export interface RecordedRun {
+  source: string;
+  detail: string | null;
+  status: string;
+}
+
+export function chunkDetail(generation: string, sha256: string): string {
+  return `${generation}:${sha256}`;
+}
+
+/**
+ * Stable stamp written into backfill SQL. A fresh `new Date()` would change
+ * every chunk hash, so a second identical run would never skip a chunk.
+ */
+export const REMOTE_BACKFILL_INGESTED_AT = "2021-01-01T00:00:00.000Z";
+
+/**
+ * Detection files skip when this sha256 already succeeded. The generation
+ * prefix is optional for those files, so an unchanged detection file stays
+ * skipped after a later file changes the generation.
+ *
+ * Events, membership, daily stats, and the swap skip only inside this
+ * generation. Those files often keep the same bytes while a new detection
+ * changes what they must publish, so a later backfill has to apply them again.
+ */
+export function pendingChunks(
+  chunks: readonly SqlChunk[],
+  generation: string,
+  done: readonly RecordedRun[],
+): SqlChunk[] {
+  return chunks.filter((chunk) => !isChunkDone(done, chunk, generation));
+}
+
+export function isChunkDone(done: readonly RecordedRun[], chunk: SqlChunk, generation: string): boolean {
+  const prefixed = chunkDetail(generation, chunk.sha256);
+  return done.some((row) => {
+    if (row.status !== "ok" || row.source !== chunk.path || row.detail == null) return false;
+    // Staging and the swap are per generation. Detections stay skippable by hash.
+    if (!chunk.path.startsWith("sql/detections_")) return row.detail === prefixed;
+    return row.detail === chunk.sha256 || row.detail === prefixed || row.detail.endsWith(`:${chunk.sha256}`);
+  });
+}
+
+export function progressSql(chunk: SqlChunk, generation: string, started: string, finished: string, status: "ok" | "failed"): string {
+  return `INSERT INTO pipeline_runs (job, source, started_at, finished_at, status, detail)
+VALUES ('backfill', ${sqlString(chunk.path)}, ${sqlString(started)}, ${sqlString(finished)}, ${sqlString(status)}, ${sqlString(chunkDetail(generation, chunk.sha256))});
+`;
+}
+
+export interface CoverageGap {
+  source: string;
+  date: string;
+  day_range: number;
+}
+
+export function coverageSql(
+  from: string,
+  to: string,
+  generation: string,
+  started: string,
+  finished: string,
+  missing: readonly CoverageGap[] = [],
+): string {
+  const partial = missing.length > 0;
+  const detail = JSON.stringify({ from, to, partial, missing, generation });
+  return `INSERT INTO pipeline_runs (job, source, started_at, finished_at, status, detail)
+VALUES ('backfill', 'coverage', ${sqlString(started)}, ${sqlString(finished)}, ${sqlString(partial ? "partial" : "ok")}, ${sqlString(detail)});
+`;
+}
+
+/**
+ * Pull the JSON array out of wrangler d1 execute --json output.
+ * Wrangler pretty-prints that array (`[\n  {`), so a search for `[{` misses it.
+ */
+export function rowsFromWranglerJson(text: string): RecordedRun[] {
+  const parsed = parseWranglerJsonArray(text);
+  if (parsed == null) return [];
+  if (!Array.isArray(parsed)) return [];
+  const rows: RecordedRun[] = [];
+  for (const item of parsed) {
+    if (!item || typeof item !== "object") continue;
+    const results = (item as { results?: unknown }).results;
+    if (!Array.isArray(results)) continue;
+    for (const row of results) {
+      if (!row || typeof row !== "object") continue;
+      const record = row as Record<string, unknown>;
+      rows.push({
+        source: typeof record.source === "string" ? record.source : "",
+        detail: typeof record.detail === "string" ? record.detail : null,
+        status: typeof record.status === "string" ? record.status : "",
+      });
+    }
+  }
+  return rows;
+}
+
+/** First `[` whose next non-whitespace character is `{`, through the matching `]`. */
+function parseWranglerJsonArray(text: string): unknown {
+  let start = -1;
+  for (let index = 0; index < text.length; index++) {
+    if (text[index] !== "[") continue;
+    let next = index + 1;
+    while (next < text.length && /\s/.test(text[next])) next++;
+    if (text[next] === "{") {
+      start = index;
+      break;
+    }
+  }
+  if (start < 0) return undefined;
+  const end = balancedJsonEnd(text, start);
+  if (end < 0) return undefined;
+  try {
+    return JSON.parse(text.slice(start, end));
+  } catch {
+    return undefined;
+  }
+}
+
+function balancedJsonEnd(text: string, start: number): number {
+  let depth = 0;
+  let quote = false;
+  let escape = false;
+  for (let index = start; index < text.length; index++) {
+    const char = text[index];
+    if (quote) {
+      if (escape) escape = false;
+      else if (char === "\\") escape = true;
+      else if (char === '"') quote = false;
+      continue;
+    }
+    if (char === '"') {
+      quote = true;
+      continue;
+    }
+    if (char === "[" || char === "{") depth++;
+    else if (char === "]" || char === "}") {
+      depth--;
+      if (depth === 0) return index + 1;
+    }
+  }
+  return -1;
+}

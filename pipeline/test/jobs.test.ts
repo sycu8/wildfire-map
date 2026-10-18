@@ -12,8 +12,8 @@ describe("worker surface", () => {
   it("answers /health and ignores an unknown cron", async () => {
     const health = await worker.fetch(new Request("https://pipeline.test/health"));
     expect(health.status).toBe(200);
-    expect(await health.json()).toEqual({ ok: true, service: "vn-wildfire-pipeline" });
-    const missing = await worker.fetch(new Request("https://pipeline.test/api/fires"));
+    expect(await health.json()).toEqual({ ok: true, service: "vn-wildfire" });
+    const missing = await worker.fetch(new Request("https://pipeline.test/no-such-page"));
     expect(missing.status).toBe(404);
     const ignored = await runScheduled("1 2 3 4 5", {} as Env);
     expect(ignored).toEqual({ ignored: true, cron: "1 2 3 4 5" });
@@ -81,6 +81,10 @@ describe("FIRMS incremental job", () => {
       });
       expect(result.inserted).toBe(3);
       expect(result.events).toBeGreaterThan(0);
+      const stored = [...store.detections.values()];
+      expect(stored).toHaveLength(3);
+      expect(stored.every((row) => row.province === "48")).toBe(true);
+      expect([...store.events.values()].every((event) => event.province === "48")).toBe(true);
       expect(result.imageryLookups).toBeGreaterThan(0);
       expect(objects.objects.has("fires/geojson/years/2024.geojson")).toBe(true);
       expect(objects.objects.has("fires/manifest.json")).toBe(true);

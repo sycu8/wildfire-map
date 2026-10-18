@@ -53,6 +53,7 @@ declare module "node:sqlite" {
     prepare(sql: string): {
       get(...args: unknown[]): Record<string, unknown> | undefined;
       all(...args: unknown[]): Record<string, unknown>[];
+      run(...args: unknown[]): void;
     };
   }
 }

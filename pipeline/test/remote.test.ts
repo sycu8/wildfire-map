@@ -1,0 +1,84 @@
+import { describe, expect, it } from "vitest";
+import { coverageSql, pendingChunks, progressSql, rowsFromWranglerJson } from "../src/backfill/remote.ts";
+
+const generation = "abc";
+const chunks = [
+  { path: "sql/detections_0001.sql", sha256: "one" },
+  { path: "sql/events_0001.sql", sha256: "two" },
+];
+
+describe("remote backfill resume", () => {
+  it("skips detection files by hash across generations, and staging files only inside one generation", () => {
+    const done = [
+      { source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" },
+      { source: "sql/events_0001.sql", detail: "abc:two", status: "ok" },
+    ];
+    expect(pendingChunks(chunks, generation, done).map((chunk) => chunk.path)).toEqual([]);
+    // Same events bytes, recorded under an older generation, must be applied again.
+    expect(pendingChunks(chunks, "next-generation", done).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
+    const failed = [
+      { source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" },
+      { source: "sql/events_0001.sql", detail: "abc:two", status: "failed" },
+    ];
+    expect(pendingChunks(chunks, generation, failed).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
+  });
+
+  it("skips every chunk on a second identical run, and resumes at chunk 6 of 12", () => {
+    const twelve = Array.from({ length: 12 }, (_, index) => ({
+      path: `sql/detections_${String(index + 1).padStart(4, "0")}.sql`,
+      sha256: `hash-${index + 1}`,
+    }));
+    const finished = twelve.map((chunk) => ({
+      source: chunk.path,
+      detail: `generation:${chunk.sha256}`,
+      status: "ok",
+    }));
+    expect(pendingChunks(twelve, "generation", finished)).toEqual([]);
+    const killed = finished.slice(0, 5);
+    expect(pendingChunks(twelve, "generation", killed).map((chunk) => chunk.path)).toEqual(
+      twelve.slice(5).map((chunk) => chunk.path),
+    );
+  });
+
+  it("reads wrangler --json rows and writes progress SQL", () => {
+    const text = `wrangler note\n[{"results":[{"source":"sql/detections_0001.sql","detail":"abc:one","status":"ok"}],"success":true}]\n`;
+    expect(rowsFromWranglerJson(text)).toEqual([
+      { source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" },
+    ]);
+    expect(rowsFromWranglerJson("no json")).toEqual([]);
+    // wrangler 4.151.1 pretty-prints --json, so the array is "[\n  {" not "[{".
+    const pretty = `[
+  {
+    "results": [
+      {
+        "source": "sql/detections_0001.sql",
+        "detail": "abc:one",
+        "status": "ok"
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]
+`;
+    const done = rowsFromWranglerJson(`wrangler note\n${pretty}done\n`);
+    expect(done).toEqual([{ source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" }]);
+    expect(pendingChunks(chunks, generation, done).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
+    const progress = progressSql(chunks[0], generation, "2026-10-18T00:00:00.000Z", "2026-10-18T00:01:00.000Z", "ok");
+    expect(progress).toContain("INSERT INTO pipeline_runs");
+    expect(progress).toContain("'backfill'");
+    expect(progress).toContain("'sql/detections_0001.sql'");
+    expect(progress).toContain("'abc:one'");
+    const coverage = coverageSql("2021-01-01", "2026-10-18", generation, "2026-10-18T00:00:00.000Z", "2026-10-18T01:00:00.000Z");
+    expect(coverage).toContain("'coverage'");
+    expect(coverage).toContain("'ok'");
+    expect(coverage).toContain('"partial":false');
+    const partial = coverageSql("2021-01-01", "2026-10-18", generation, "2026-10-18T00:00:00.000Z", "2026-10-18T01:00:00.000Z", [
+      { source: "VIIRS_NOAA21_NRT", date: "2026-10-16", day_range: 3 },
+    ]);
+    expect(partial).toContain("'partial'");
+    expect(partial).toContain("VIIRS_NOAA21_NRT");
+  });
+});

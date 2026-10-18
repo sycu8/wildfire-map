@@ -4,6 +4,8 @@ Offline backfill and a Cloudflare Worker cron that load NASA FIRMS active-fire d
 
 The Cloudflare account for this project is Enterprise. This pipeline does not create databases, buckets, or Worker versions.
 
+The public Worker is `vn-wildfire` on `chayrung.orangecloud.vn`. It serves the JSON API, `web/dist`, and R2 map tiles. Province geometry is the file this pipeline already commits (`boundaries/vietnam_provinces_34.geojson`). FIRMS history stays the country-CSV backfill below. There is no second boundary file and no second backfill. API, deploy, and tile details: [`docs/api.md`](../docs/api.md), [`docs/deploy.md`](../docs/deploy.md).
+
 ## Data shapes
 
 `Detection` is one FIRMS row: `id`, `satellite`, `instrument`, `acq_datetime_utc`, `lat`, `lon`, `frp`, `confidence`, `brightness`, `daynight`, `source`, and optional `landcover_class` (ESA WorldCover code) and `province` (Decision 19/2025/QĐ-TTg code). The id is `det_{satellite}_{stamp}_{latE4}_{lonE4}` with coordinates rounded to 1e-4° (about 11 m).
@@ -67,11 +69,12 @@ npm run backfill -- --no-include-noaa --input data/firms --out out
 npx wrangler d1 execute vn_wildfire --local --file=migrations/0001_init.sql
 npx wrangler d1 execute vn_wildfire --local --file=migrations/0002_landcover.sql
 npx wrangler d1 execute vn_wildfire --local --file=migrations/0003_province.sql
+npx wrangler d1 execute vn_wildfire --local --file=migrations/0004_pipeline_runs.sql
 # then each path in out/sql/order.txt
 npx wrangler d1 execute vn_wildfire --local --file=out/sql/detections_0001.sql
 ```
 
-Do not pass `--remote` from this change. The database id in `wrangler.jsonc` is a placeholder and the database has not been created.
+Do not pass `--remote` from a pull request. The live database is `vn_wildfire` (`347ebc72-fd60-4ae8-b782-5ba604f5d4d3`). Remote migration apply is the deploy workflow on `main`, after this branch's base has merged.
 
 For all four satellites, 2021 through now, the plan's country-file measurements put detections at about **0.8–1.0 million** rows. S-NPP plus MODIS alone is about 450,000. Treating a typical event as about two detections (most fires are 1–3 pixels) gives about **0.4–0.5 million** events. The SQL planner, using the same chunk size as the backfill, then expects:
 
@@ -82,7 +85,9 @@ For all four satellites, 2021 through now, the plan's country-file measurements 
 
 That is detections, events, membership, and one daily-stat row per event. An event that spans several UTC days adds more `event_daily_stats` rows and a few more files. GeoJSON and compact tiles are written beside the SQL, under `out/r2/`, for a later upload. This repo does not create the bucket and does not upload.
 
-A full backfill stages `fire_events`, `event_detections`, and `event_daily_stats`, then swaps those rows into the live tables in one transaction. It does not delete live events that are absent from the file, and it does not delete `event_detail` or `news_links`. Pass `--reset-events` only when that wipe is intended. A detection insert does not add a second row for the same id. If the stored `province` is still null, the new statement fills it (`ON CONFLICT(id) DO UPDATE SET province = COALESCE(detections.province, excluded.province)`). The swap updates cluster columns and keeps `forest_fraction`, `dominant_landcover`, and `cropland_burn`. The cron does not recompute province. Replacing an event keeps the stored province when the new cluster row has none.
+A full backfill stages `fire_events`, `event_detections`, and `event_daily_stats`, then swaps those rows into the live tables in one transaction. It does not delete live events that are absent from the file, and it does not delete `event_detail` or `news_links`. Pass `--reset-events` only when that wipe is intended. A detection insert is `INSERT OR IGNORE` on the primary key and on `UNIQUE (satellite, acq_datetime_utc, lat_e4, lon_e4)`. The first row wins, including its province. The swap updates cluster columns and keeps `forest_fraction`, `dominant_landcover`, and `cropland_burn`. The cron does not recompute province. Replacing an event keeps the stored province when the new cluster row has none.
+
+Remote D1 is loaded by `.github/workflows/backfill.yml` (`npm run backfill:remote -- --remote` from this directory). That run does not pass `--reset-events`. It regenerates these SQL chunks, including the 2026 area-API catch-up, clusters events, and records each chunk in `pipeline_runs`. See `docs/deploy.md`. Do not pass `--remote` from a pull request.
 
 ## WorldCover
 
@@ -112,13 +117,13 @@ Resolutions 36/2026/QH16 and 39/2026/QH16 later made Quảng Ninh and Bắc Ninh
 
 Geometry is OpenStreetMap, licence ODbL 1.0 ([copyright](https://www.openstreetmap.org/copyright), [legal code](https://opendatacommons.org/licenses/odbl/1-0/)). The committed file is a Derivative Database. Share-alike applies to that GeoJSON: it stays under ODbL, which this repo does by publishing it. Share-alike does not apply to the Worker, the FIRMS tables, or the other layers, as long as they stay separate. A rendered map can use another licence; the boundary file is still this one. GADM is not used. geoBoundaries gbOpen Vietnam is the 2008 64-unit layer, so it is not this 34-unit file.
 
-The 34 polygons are the OSM `admin_level=4` relations listed in `OSM_PROVINCE_RELATIONS` (Overpass on 2026-10-18). `scripts/build-provinces.ts` downloads each relation as GeoJSON from `polygons.openstreetmap.fr`. Relation [2417005](https://www.openstreetmap.org/relation/2417005) (`name:vi` = Quần đảo Hoàng Sa) is not inside the Đà Nẵng relation (that relation stops near 109°E), so the script unions it into code 48. Trường Sa is already inside the Khánh Hòa relation, east to about 114.86°E. The point 117.34°E, 10.71°N is not inside that relation; the eastern check is 114.655°E, 8.857°N, which is. Names and `old_provinces` come from Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg, not from the OSM `name` tag. OSM already tags Quảng Ninh, Bắc Ninh, and Đồng Nai as Thành phố; the properties here keep the 1 July 2025 catalog names.
+The 34 polygons are the OSM `admin_level=4` relations listed in `OSM_PROVINCE_RELATIONS` (Overpass on 2026-10-18). `scripts/build-provinces.ts` downloads each relation as GeoJSON from `polygons.openstreetmap.fr`. Relation [2417005](https://www.openstreetmap.org/relation/2417005) (`name:vi` = Quần đảo Hoàng Sa) is not inside the Đà Nẵng relation. `scripts/clip-coasts.ts` keeps those parts, and the Trường Sa parts already inside Khánh Hòa, as their own features `hoang-sa` (parent `48`) and `truong-sa` (parent `56`). Other provincial rings are clipped to Natural Earth 1:10m land (buffered by 0.03°) so territorial sea is removed, then each province's own offshore islands are unioned back. Archipelago rings are not clipped. Names and `old_provinces` come from Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg, not from the OSM `name` tag. OSM already tags Quảng Ninh, Bắc Ninh, and Đồng Nai as Thành phố; the properties here keep the 1 July 2025 catalog names.
 
 Processing, in `scripts/build-provinces.ts`:
 
 - Read or download each province GeoJSON (cached under `data/province-source/`, gitignored).
 - Douglas-Peucker at 0.002° (about 220 m) on rings whose centroid is west of 110.5°.
-- Rings east of 110.5° (the Hoàng Sa and Trường Sa islets) are rounded to 5 decimals and kept, so a point on an islet still falls in Đà Nẵng or Khánh Hòa. Open water between islets stays null. These are land polygons, not a maritime claim line.
+- Rings east of 110.5° (the Hoàng Sa and Trường Sa islets) are rounded to 5 decimals and kept as the `hoang-sa` and `truong-sa` features. A point on an islet is that id, not Đà Nẵng or Khánh Hòa. Open water between islets stays null.
 
 ```bash
 npm run build-provinces
@@ -233,7 +238,7 @@ The clearest scene wins. Ties prefer the latest scene before the fire and the ea
 
 ## D1 schema
 
-Binding `DB`, database name `vn_wildfire`, placeholder `database_id` `00000000-0000-0000-0000-000000000000`.
+Binding `DB`, database name `vn_wildfire`, `database_id` `347ebc72-fd60-4ae8-b782-5ba604f5d4d3`. Account `4c15704ef706b9c8954cd6f9feb678d8`.
 
 `migrations/0001_init.sql`:
 
@@ -251,6 +256,8 @@ Binding `DB`, database name `vn_wildfire`, placeholder `database_id` `00000000-0
 `migrations/0002_landcover.sql` adds `detections.landcover_class`, and `fire_events.forest_fraction`, `dominant_landcover`, `cropland_burn`.
 
 `migrations/0003_province.sql` adds `detections.province` (the Decision 19 code) and indexes on `detections.province` and `fire_events.province`. `fire_events.province` already exists in `0001`.
+
+`migrations/0004_pipeline_runs.sql` records one row per FIRMS or FWI cron invocation for `GET /api/meta`. It does not store the map key.
 
 ## R2 layout
 
@@ -277,7 +284,14 @@ Terrain and imagery basemap tiles are **not** downloaded by this pipeline. They 
 | `terrain/copernicus-dem-glo30/terrarium/{z}/{x}/{y}.png` | Copernicus DEM GLO-30, Terrarium RGB |
 | `imagery/sentinel2/mosaic/{z}/{x}/{y}.webp` | Sentinel-2 L2A mosaic via Element84 Earth Search |
 
-`imagery/stac/` is the per-event lookup already produced here. The mosaic keys are a later basemap.
+`imagery/stac/` is the per-event lookup already produced here. The mosaic keys above are not what the map requests.
+
+The public Worker reads these prefixes instead. A missing object is HTTP 404. The Worker does not download the bytes.
+
+| Request | R2 key |
+| --- | --- |
+| `GET /tiles/sentinel/{z}/{x}/{y}` or `.../{y}.jpg` | `tiles/sentinel/{z}/{x}/{y}` or `tiles/sentinel/{z}/{x}/{y}.jpg` |
+| `GET /tiles/terrain/{z}/{x}/{y}` or `.../{y}.png` | `tiles/terrain/{z}/{x}/{y}` or `tiles/terrain/{z}/{x}/{y}.png` |
 
 ## Clustering
 

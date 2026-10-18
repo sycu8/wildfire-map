@@ -1,4 +1,5 @@
 import { assignProvinceCodes, type ProvinceIndex } from "./admin/provinces.ts";
+import { REMOTE_BACKFILL_INGESTED_AT } from "./backfill/remote.ts";
 import { CLUSTER } from "./config.ts";
 import { clusterDetections } from "./cluster/cluster.ts";
 import { dailyStats } from "./cluster/stats.ts";
@@ -12,6 +13,11 @@ import type { Detection, EventDailyStat, FireEvent, FwiCellState, FwiDailyRow, N
 import { stepCell } from "./fwi/series.ts";
 import { isSpinUp } from "./fwi/series.ts";
 import { gridFile } from "./jobs/fwi.ts";
+
+function rankSource(filename: string): number {
+  const source = sourceFromFilename(filename) ?? "";
+  return source.includes("NRT") ? 1 : 0;
+}
 
 export interface NamedCsv {
   name: string;
@@ -50,11 +56,14 @@ export function buildBackfill(
     resetEvents?: boolean;
   } = {},
 ): { files: OutputFile[]; summary: BackfillSummary; detections: Detection[]; events: FireEvent[] } {
-  const ingestedAt = options.ingestedAt ?? new Date().toISOString();
+  // A clock stamp changes every chunk hash, so a second identical run never skips.
+  const ingestedAt = options.ingestedAt ?? REMOTE_BACKFILL_INGESTED_AT;
   const summary: BackfillSummary = { files: [], detections: 0, events: 0, skippedFiles: [] };
   const detections: Detection[] = [];
   const seen = new Set<string>();
-  for (const input of inputs) {
+  // Standard processing is parsed first. The same detection id from NRT is dropped.
+  const ordered = [...inputs].sort((left, right) => rankSource(left.name) - rankSource(right.name) || left.name.localeCompare(right.name));
+  for (const input of ordered) {
     const source = sourceFromFilename(input.name);
     if (!source) {
       summary.skippedFiles.push(input.name);

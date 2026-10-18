@@ -1,20 +1,22 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
-  "name": "vn-wildfire-pipeline",
+  "name": "vn-wildfire",
+  "account_id": "4c15704ef706b9c8954cd6f9feb678d8",
   "main": "src/worker.ts",
   "compatibility_date": "2026-10-18",
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": true,
-  // Cron volume is a handful of runs per day, so keep every log and trace.
+  // Logs stay on. Traces stay off: FIRMS puts MAP_KEY in the request path, and
+  // Workers traces record that URL.
   "observability": {
     "enabled": true,
     "logs": {
       "enabled": true,
       "head_sampling_rate": 1
     },
-      "traces": {
-        "enabled": false
-      }
+    "traces": {
+      "enabled": false
+    }
   },
   // 0 */3 * * *  FIRMS NRT pull (8 times/day × 4 sources when FIRMS_INCLUDE_NOAA is true).
   // 0 18 * * *   01:00 Asia/Ho_Chi_Minh. FWI reads ECMWF/ERA5 noon grids already in R2.
@@ -26,17 +28,30 @@
     "OPEN_METEO_ENABLED": "false",
     "FIRMS_INCLUDE_NOAA": "true"
   },
-  // Placeholder database_id. Do not create the database from this config.
-  // Replace the id after Cuong approves `vn_wildfire`, then apply migrations.
+  // Public site. No Cloudflare Access in front of this hostname.
+  "routes": [{ "pattern": "chayrung.orangecloud.vn", "custom_domain": true }],
+  // Frontend build from web/. Binding is WEB because R2 already uses ASSETS.
+  // /api/*, /health, and /tiles/* run the Worker first so a missing tile is a
+  // 404 from R2, not the SPA shell.
+  "assets": {
+    "directory": "../web/dist",
+    "binding": "WEB",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api", "/api/*", "/health", "/tiles/*", "/data/*"]
+  },
+  // Text import of the province GeoJSON already committed by the data pipeline.
+  "rules": [{ "type": "Text", "globs": ["**/*.geojson"], "fallthrough": true }],
+  // database_id is the live vn_wildfire database. Migrations are applied by
+  // .github/workflows/deploy.yml, not by a local wrangler command in this change.
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "vn_wildfire",
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "347ebc72-fd60-4ae8-b782-5ba604f5d4d3",
       "migrations_dir": "migrations"
     }
   ],
-  // Binding only. The bucket vn-wildfire-assets is not created by this repo.
+  // Bucket vn-wildfire-assets already exists. This config does not create it.
   "r2_buckets": [
     {
       "binding": "ASSETS",

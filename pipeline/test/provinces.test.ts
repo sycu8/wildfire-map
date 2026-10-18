@@ -174,33 +174,55 @@ describe("committed province boundaries", () => {
   const geojson = JSON.parse(readFixture("boundaries/vietnam_provinces_34.geojson")) as unknown;
   const index = provinceIndexFromGeoJson(geojson);
 
-  it("has the 34 July 2025 units, with Hoàng Sa in Đà Nẵng and Trường Sa in Khánh Hòa", () => {
-    expect(index.provinces).toHaveLength(34);
-    expect(new Set(index.provinces.map((province) => province.code)).size).toBe(34);
+  it("has the 34 July 2025 units plus Hoàng Sa and Trường Sa as their own areas", () => {
+    expect(index.provinces).toHaveLength(36);
     expect(provinceCodeAt(index, 105.854, 21.028)).toBe("01");
     expect(provinceCodeAt(index, 108.202, 16.067)).toBe("48");
-    expect(provinceCodeAt(index, 112.3086, 16.8352)).toBe("48");
-    expect(provinceCodeAt(index, 111.6116, 16.4729)).toBe("48");
-    expect(provinceCodeAt(index, 111.92, 8.646)).toBe("56");
-    expect(provinceCodeAt(index, 114.655, 8.857)).toBe("56");
+    expect(provinceCodeAt(index, 112.3086, 16.8352)).toBe("hoang-sa");
+    expect(provinceCodeAt(index, 111.6116, 16.4729)).toBe("hoang-sa");
+    expect(provinceCodeAt(index, 111.92, 8.646)).toBe("truong-sa");
+    expect(provinceCodeAt(index, 114.655, 8.857)).toBe("truong-sa");
     expect(provinceCodeAt(index, 106.698, 10.776)).toBe("79");
     expect(provinceCodeAt(index, 112, 16.5)).toBeNull();
+    expect(provinceCodeAt(index, 113, 10)).toBeNull();
     const daNang = index.provinces.find((province) => province.code === "48");
     const khanhHoa = index.provinces.find((province) => province.code === "56");
+    const hoangSa = index.provinces.find((province) => province.code === "hoang-sa");
+    const truongSa = index.provinces.find((province) => province.code === "truong-sa");
     const caoBang = index.provinces.find((province) => province.code === "04");
-    expect(daNang?.archipelago).toBe("Hoàng Sa");
+    expect(daNang?.archipelago).toBeNull();
+    expect(daNang?.east).toBeLessThan(110);
     expect(daNang?.old_provinces).toEqual(["Đà Nẵng", "Quảng Nam"]);
-    expect(khanhHoa?.archipelago).toBe("Trường Sa");
+    expect(khanhHoa?.archipelago).toBeNull();
+    expect(khanhHoa?.east).toBeLessThan(110.5);
     expect(khanhHoa?.old_provinces).toEqual(["Ninh Thuận", "Khánh Hòa"]);
+    expect(hoangSa).toMatchObject({ parent_id: "48", archipelago: "Hoàng Sa" });
+    expect(truongSa).toMatchObject({ parent_id: "56", archipelago: "Trường Sa" });
     expect(caoBang?.old_provinces).toEqual([]);
-    expect(new TextEncoder().encode(readFixture("boundaries/vietnam_provinces_34.geojson")).byteLength).toBeLessThan(2_000_000);
+    expect(new TextEncoder().encode(readFixture("boundaries/vietnam_provinces_34.geojson")).byteLength).toBeLessThan(1_500_000);
+  });
+
+  it("assigns the offshore islands a land-mask clip would drop", () => {
+    const islands = [
+      ["Lý Sơn", 109.117, 15.383, "51"],
+      ["Bạch Long Vĩ", 107.733, 20.133, "31"],
+      ["Cồn Cỏ", 107.34, 17.16, "44"],
+      ["Thổ Chu", 103.467, 9.3, "91"],
+      ["Nam Du", 104.367, 9.683, "91"],
+      ["Hòn Khoai", 104.833, 8.433, "96"],
+      ["Cù Lao Chàm", 108.517, 15.95, "48"],
+      ["Hòn Mê", 105.917, 19.367, "38"],
+    ] as const;
+    for (const [name, lon, lat, code] of islands) {
+      expect(provinceCodeAt(index, lon, lat), name).toBe(code);
+    }
   });
 
   it("repairs every unit to a valid multipolygon, including Đà Nẵng and Khánh Hòa", () => {
     const collection = JSON.parse(readFixture("boundaries/vietnam_provinces_34.geojson")) as {
       features: { properties: { code: string }; geometry: { type: string; coordinates: unknown } }[];
     };
-    expect(collection.features).toHaveLength(34);
+    expect(collection.features).toHaveLength(36);
     const invalid = collection.features.flatMap((feature) => {
       const result = validityOf(feature.geometry);
       return result.valid ? [] : [`${feature.properties.code} ${result.reason}`];
