@@ -6,6 +6,7 @@ import {
   isRemoteD1Execute,
   isTransientWranglerFailure,
   withWranglerRetry,
+  retryDelayIndex,
   wranglerRetryDelayMs,
 } from "../src/backfill/wrangler-retry.ts";
 import { fixturePath } from "./helpers.ts";
@@ -41,6 +42,9 @@ describe("wrangler remote retry", () => {
     expect(wranglerRetryDelayMs(2, "Currently processing a long-running import")).toBe(60_000);
     expect(wranglerRetryDelayMs(3, "Currently processing a long-running import")).toBe(120_000);
     expect(wranglerRetryDelayMs(4, "Currently processing a long-running import")).toBe(240_000);
+    expect(wranglerRetryDelayMs(5, "Currently processing a long-running import")).toBeNull();
+    expect(retryDelayIndex(1)).toBe(0);
+    expect(LONG_IMPORT_RETRY_DELAYS_MS[retryDelayIndex(1)]).toBe(30_000);
     expect(LONG_IMPORT_RETRY_DELAYS_MS).toEqual([30_000, 60_000, 120_000, 240_000]);
     expect(isTransientWranglerFailure("Error: 429 Too Many Requests")).toBe(true);
     expect(isTransientWranglerFailure("D1_ERROR: no such table: fire_events")).toBe(false);
@@ -139,6 +143,26 @@ describe("wrangler remote retry", () => {
     ).rejects.toThrow(/long-running import/);
     expect(calls).toBe(5);
     expect(delays).toEqual([30_000, 60_000, 120_000, 240_000]);
+
+    let extraCalls = 0;
+    const extraDelays: number[] = [];
+    await expect(
+      withWranglerRetry(
+        async () => {
+          extraCalls++;
+          throw new Error(message);
+        },
+        {
+          retry: true,
+          attempts: WRANGLER_REMOTE_ATTEMPTS + 1,
+          sleep: async (ms) => {
+            extraDelays.push(ms);
+          },
+        },
+      ),
+    ).rejects.toThrow(/long-running import/);
+    expect(extraCalls).toBe(5);
+    expect(extraDelays).toEqual([30_000, 60_000, 120_000, 240_000]);
   });
 
   it("wraps every remote d1 execute in the loader", () => {

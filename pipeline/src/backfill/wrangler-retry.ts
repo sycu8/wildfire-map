@@ -15,17 +15,25 @@ export function isLongRunningImport(output: string): boolean {
 }
 
 /**
- * Delay after a failed attempt.
- * A long-running import waits 30s, 60s, 120s, then 240s.
+ * 1-based index of a failed attempt. The first failure is 1 and uses slot 0
+ * of every schedule. There is no delay after the last attempt.
+ */
+export function retryDelayIndex(failedAttempt: number): number {
+  if (!Number.isInteger(failedAttempt) || failedAttempt < 1) {
+    throw new Error(`retry attempt must be a 1-based integer, got ${failedAttempt}`);
+  }
+  return failedAttempt - 1;
+}
+
+/**
+ * Delay after a failed attempt, or null when that schedule has no further wait.
+ * A long-running import waits 30s, 60s, 120s, then 240s. Attempt 5 has no slot.
  * Other transient failures wait 5s, 10s, 20s, 40s, capped at 60s.
  */
-export function wranglerRetryDelayMs(failedAttempt: number, output = ""): number {
-  if (isLongRunningImport(output)) {
-    const index = Math.min(Math.max(0, failedAttempt - 1), LONG_IMPORT_RETRY_DELAYS_MS.length - 1);
-    return LONG_IMPORT_RETRY_DELAYS_MS[index];
-  }
-  const shift = Math.max(0, failedAttempt - 1);
-  const doubled = WRANGLER_RETRY_BASE_MS * 2 ** Math.min(shift, 8);
+export function wranglerRetryDelayMs(failedAttempt: number, output = ""): number | null {
+  const index = retryDelayIndex(failedAttempt);
+  if (isLongRunningImport(output)) return LONG_IMPORT_RETRY_DELAYS_MS[index] ?? null;
+  const doubled = WRANGLER_RETRY_BASE_MS * 2 ** Math.min(index, 8);
   return Math.min(WRANGLER_RETRY_MAX_MS, doubled);
 }
 
@@ -96,6 +104,7 @@ export async function withWranglerRetry<T>(
       const again = options.retry && attempt < attempts && isTransientWranglerFailure(text);
       if (!again) throw error;
       const delayMs = wranglerRetryDelayMs(attempt, text);
+      if (delayMs == null) throw error;
       options.onRetry?.({ attempt, delayMs });
       await sleep(delayMs);
     }

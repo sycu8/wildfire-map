@@ -12,6 +12,7 @@ on:
       - .github/workflows/backfill.yml
       - pipeline/scripts/backfill.ts
       - pipeline/scripts/load-remote-backfill.ts
+      - pipeline/scripts/hold-import-lock.ts
       - pipeline/src/backfill.ts
       - pipeline/src/backfill/**
   workflow_dispatch:
@@ -23,6 +24,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 # Same group as deploy. A migration and a backfill must not overlap.
 # queue: max keeps a pending backfill when the next deploy is queued.
@@ -56,6 +58,8 @@ jobs:
           fetch-depth: 1
           persist-credentials: true
       - name: Run against the current main HEAD
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
           if ! git fetch --no-tags --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"; then
@@ -73,6 +77,29 @@ jobs:
             exit 0
           fi
           echo "::notice title=Backfill moved with main::Queued backfill ${GITHUB_SHA} is not origin/main ${main_sha}. Checking out origin/main and running the backfill there."
+          echo "::notice title=Backfill workflow file::This job keeps the workflow file from ${GITHUB_SHA} after checking out ${main_sha}. A later run of the new workflow file can load that same tree. The ledger skips an identical chunk list."
+          other_id=""
+          list_failed=0
+          for status in in_progress queued waiting requested; do
+            if ! body="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backfill.yml/runs?status=${status}&per_page=100")"; then
+              list_failed=1
+              break
+            fi
+            if ! id="$(printf '%s' "$body" | jq -r --arg sha "$main_sha" --arg self "$GITHUB_RUN_ID" '[.workflow_runs[]? | select(.head_sha == $sha and ((.id | tostring) != $self)) | .id] | first // empty')"; then
+              list_failed=1
+              break
+            fi
+            if [ -n "$id" ] && [ "$id" != "null" ]; then
+              other_id="$id"
+              break
+            fi
+          done
+          if [ "$list_failed" -eq 1 ]; then
+            echo "::notice title=Backfill run list unavailable::Could not list Backfill runs. Continuing with the checkout. An unknown list is not treated as a second load."
+          elif [ -n "$other_id" ]; then
+            echo "::error::Another Backfill run ${other_id} is active for origin/main ${main_sha} (queued, waiting, requested, or in progress). This queued workflow file will not load that tree as well."
+            exit 1
+          fi
           if ! git checkout --detach "${main_sha}"; then
             echo "::error::Could not check out origin/main ${main_sha}. The queued backfill did not run."
             exit 1
@@ -84,6 +111,9 @@ jobs:
           cache-dependency-path: pipeline/package-lock.json
       - name: Install
         run: npm ci
+      - name: Take the D1 import lock
+        id: import-lock
+        run: npx tsx scripts/hold-import-lock.ts acquire
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply vn_wildfire --remote
       - name: Load backfill into remote D1
@@ -92,3 +122,11 @@ jobs:
       - name: Load backfill into remote D1 with NOAA
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.include_noaa == 'true'
         run: npm run backfill:remote -- --remote --include-noaa
+      - name: Release the D1 import lock
+        if: always() && steps.import-lock.outcome != 'skipped'
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            npx tsx scripts/hold-import-lock.ts release --status ok
+          else
+            npx tsx scripts/hold-import-lock.ts release --status failed
+          fi
