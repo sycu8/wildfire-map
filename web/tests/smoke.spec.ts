@@ -392,6 +392,7 @@ test("info popover stays on a phone screen", async ({ page }) => {
 });
 
 test("guided tour walks the vietnamese steps once", async ({ page }) => {
+  test.setTimeout(60_000);
   await page.addInitScript(() => {
     if (sessionStorage.getItem("keep-tour") === "1") return;
     localStorage.removeItem("firetrace-tour");

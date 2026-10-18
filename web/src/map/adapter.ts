@@ -63,4 +63,6 @@ export interface WildfireMapAdapter {
   flyTo(target: CameraTarget): void;
   onSelectProvince(handler: (code: string) => void): void;
   whenReady(): Promise<void>;
+  /** One-time flyover. A second call does nothing. The app waits until the tour closes. */
+  playIntro(): void;
 }

@@ -253,7 +253,9 @@ export function start(root: HTMLElement): void {
   });
   document.addEventListener(
     "scroll",
-    () => {
+    (event) => {
+      const target = event.target;
+      if (target instanceof Element && target.closest(".maplibregl-map")) return;
       if (tourOpen) placeTour(false);
       if (infoKey) placePopover();
     },
@@ -848,6 +850,7 @@ export function start(root: HTMLElement): void {
     ui.tourRing.hidden = true;
     if (remember) markTour();
     root.querySelector<HTMLButtonElement>("[data-testid='help']")?.focus();
+    adapter?.playIntro();
   }
 
   function paintTour(focus: boolean): void {
@@ -876,10 +879,10 @@ export function start(root: HTMLElement): void {
     const rect = target.getBoundingClientRect();
     const pad = 4;
     ui.tourRing.hidden = false;
-    ui.tourRing.style.top = `${rect.top - pad}px`;
-    ui.tourRing.style.left = `${rect.left - pad}px`;
-    ui.tourRing.style.width = `${rect.width + pad * 2}px`;
-    ui.tourRing.style.height = `${rect.height + pad * 2}px`;
+    ui.tourRing.style.top = `${Math.round(rect.top - pad)}px`;
+    ui.tourRing.style.left = `${Math.round(rect.left - pad)}px`;
+    ui.tourRing.style.width = `${Math.round(rect.width + pad * 2)}px`;
+    ui.tourRing.style.height = `${Math.round(rect.height + pad * 2)}px`;
     const box = ui.tour.getBoundingClientRect();
     const width = box.width || Math.min(300, window.innerWidth - 16);
     const height = box.height || 180;
@@ -889,8 +892,8 @@ export function start(root: HTMLElement): void {
     let left = rect.left;
     if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
     if (left < 8) left = 8;
-    ui.tour.style.top = `${top}px`;
-    ui.tour.style.left = `${left}px`;
+    ui.tour.style.top = `${Math.round(top)}px`;
+    ui.tour.style.left = `${Math.round(left)}px`;
   }
 
   function must<T extends Element>(selector: string): T {

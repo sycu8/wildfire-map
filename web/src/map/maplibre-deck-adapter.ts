@@ -22,6 +22,12 @@ function reducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** The first-visit tour sits on top of the map. The flyover waits until it closes. */
+function tourIsOpen(): boolean {
+  const tour = document.querySelector("[data-testid='tour']");
+  return tour instanceof HTMLElement && !tour.hidden;
+}
+
 function padding(): maplibregl.PaddingOptions {
   const mobile = window.matchMedia("(max-width: 760px)").matches;
   if (!mobile) return { top: 24, right: 16, bottom: 16, left: 12 };
@@ -184,7 +190,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     this.bindPointer();
     this.syncData();
     this.flushFly();
-    this.startIntro();
+    if (!tourIsOpen()) this.startIntro();
     void this.ensureDeck();
     this.resolveReady();
   }
@@ -221,6 +227,10 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   }
 
   /** Optional fly-in. A tap cancels it. Reduced motion keeps the pitched frame with no animation. */
+  playIntro(): void {
+    this.startIntro();
+  }
+
   private startIntro(): void {
     const map = this.map;
     if (!map || this.introStarted || !this.options.terrainTiles || reducedMotion()) return;
