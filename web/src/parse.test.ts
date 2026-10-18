@@ -1,8 +1,18 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
 import test from "node:test";
+import { fileURLToPath } from "node:url";
 import { GIBS_ACKNOWLEDGEMENT, sentinelAttribution } from "./attribution.ts";
 import { resolveSatellite } from "./config.ts";
-import { centroid, filterByCursor, parseFires, parseStats, rangeFor, splitProvinces, type FirePoint, type ProvinceFeature } from "./parse.ts";
+import { SATELLITE_VIEW_MAX_ZOOM } from "./config.ts";
+import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, parseDetections, parseFires, parseHeat, parseMeta, parseStats, rangeFor, splitProvinces, type FirePoint, type ProvinceFeature } from "./parse.ts";
+
+const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "../tests/fixtures/api");
+
+function fixture(name: string): unknown {
+  return JSON.parse(readFileSync(join(fixtureDir, name), "utf8"));
+}
 
 test("sentinel attribution sentence", () => {
   assert.equal(sentinelAttribution("2026"), "Contains modified Copernicus Sentinel data 2026");
@@ -21,15 +31,26 @@ test("parse fires keeps valid rows only", () => {
   assert.equal(fires[0].frp, 12);
 });
 
-test("stats read totals and last_updated", () => {
+test("stats read frp_sum and leave missing heat empty", () => {
   const stats = parseStats({
     last_updated: "2026-10-18T03:00:00Z",
-    totals: { count: 4, frp: 20 },
-    provinces: [{ province_code: "HN", count: 4, frp: 20 }],
+    total: 4,
+    total_frp: 20,
+    provinces: [
+      { province_code: "01", count: 4, frp_sum: 20, frp_max: 9 },
+      { province_code: "hoang-sa", count: 1, parent_id: "48" },
+    ],
   });
-  assert.equal(stats.lastUpdated, "2026-10-18T03:00:00Z");
   assert.equal(stats.totalCount, 4);
-  assert.equal(stats.provinces[0].code, "HN");
+  assert.equal(stats.totalFrp, 20);
+  assert.equal(stats.provinces[0].frp, 20);
+  assert.equal(stats.provinces[0].frpMax, 9);
+  assert.equal(stats.provinces[1].frp, null);
+  assert.equal(stats.provinces[1].frpMax, null);
+  assert.equal(stats.provinces[1].parentId, "48");
+  const missing = parseStats({ total: 2, provinces: [{ code: "01", count: 2 }] });
+  assert.equal(missing.totalFrp, null);
+  assert.equal(missing.provinces[0].frp, null);
 });
 
 test("ranges are calendar days the API accepts", () => {
@@ -41,6 +62,32 @@ test("ranges are calendar days the API accepts", () => {
   const year = rangeFor("1y", now);
   const span = (Date.parse(`${year.to}T00:00:00Z`) - Date.parse(`${year.from}T00:00:00Z`)) / 86_400_000;
   assert.ok(span <= 366 && span >= 364);
+});
+
+test("satellite view stops around zoom 10", () => {
+  assert.equal(SATELLITE_VIEW_MAX_ZOOM, 10);
+});
+
+test("detections keep a null FRP and report truncation", () => {
+  const page = parseDetections({
+    total: 17764,
+    truncated: true,
+    cols: ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code"],
+    rows: [[16.1, 108.2, null, "n", "N", "2024-03-14T18:00:00Z", "48"]],
+  });
+  assert.equal(page.total, 17764);
+  assert.equal(page.truncated, true);
+  assert.equal(page.fires[0].frp, null);
+  const bins = parseHeat({
+    bins: [{ lon: 108.2, lat: 16.1, count: 40, frp_sum: 120.5, frp_max: 18 }],
+  });
+  assert.equal(bins[0].count, 40);
+  assert.equal(bins[0].frpSum, 120.5);
+  const meta = parseMeta({
+    sources: [],
+    freshness: { latest_detection_utc: "2024-03-14T18:40:00Z" },
+  });
+  assert.equal(meta.latestDetection, "2024-03-14T18:40:00Z");
 });
 
 test("satellite defaults to GIBS and the mosaic keeps the Copernicus sentence", () => {
@@ -63,24 +110,58 @@ test("cursor keeps fires up to the cut", () => {
   assert.deepEqual(shown.map((item) => item.time), ["2026-10-02T00:00:00Z"]);
 });
 
-test("Hoàng Sa is listed immediately before Trường Sa", () => {
+test("Hoàng Sa is listed immediately before Trường Sa from backend geometry", () => {
   const provinces: ProvinceFeature[] = [
-    { code: "HN", nameVi: "Hà Nội", nameEn: "Hanoi", geometry: { type: "Point", coordinates: [105.8, 21] } },
-    { code: "TS", nameVi: "Trường Sa", nameEn: "Trường Sa", geometry: { type: "Point", coordinates: [114, 10] } },
-    { code: "HS", nameVi: "Hoàng Sa", nameEn: "Hoàng Sa", geometry: { type: "Point", coordinates: [112, 16.5] } },
+    { code: "01", nameVi: "Hà Nội", nameEn: "Hanoi", geometry: { type: "Point", coordinates: [105.8, 21] } },
+    { code: "truong-sa", nameVi: "Trường Sa", nameEn: "Trường Sa", geometry: { type: "Point", coordinates: [114, 10] } },
+    { code: "hoang-sa", nameVi: "Hoàng Sa", nameEn: "Hoàng Sa", geometry: { type: "Point", coordinates: [112, 16.5] } },
   ];
   const split = splitProvinces(provinces);
-  assert.deepEqual(split.islands.map((item) => item.nameVi), ["Hoàng Sa", "Trường Sa"]);
-  assert.deepEqual(split.main.map((item) => item.code), ["HN"]);
+  assert.deepEqual(split.islands.map((item) => item.code), ["hoang-sa", "truong-sa"]);
+  assert.deepEqual(split.main.map((item) => item.code), ["01"]);
+  const [lon, lat] = centroid(split.islands[1].geometry);
+  assert.equal(lon, 114);
+  assert.equal(lat, 10);
 });
 
-test("missing islands fall back to labelled places", () => {
-  const split = splitProvinces([]);
-  assert.equal(split.islands[0].nameVi, "Hoàng Sa");
-  assert.equal(split.islands[1].nameVi, "Trường Sa");
-  const [lon, lat] = centroid(split.islands[1].geometry);
-  assert.ok(lon > 113 && lon < 116);
-  assert.ok(lat > 8 && lat < 12);
+test("checked-in API fixtures match the detections contract", () => {
+  const detections = parseDetections(fixture("detections.json"));
+  assert.equal(detections.truncated, true);
+  assert.equal(detections.total, 17764);
+  assert.equal(detections.fires.length, 2);
+  assert.equal(detections.fires[0].provinceCode, "hoang-sa");
+  assert.ok(Date.parse(detections.fires[0].time) > Date.parse(detections.fires[1].time));
+  const heat = parseHeat(fixture("heat.json"));
+  assert.equal(heat.length, 2);
+  assert.equal(heat[0].frpSum, 40.5);
+  assert.equal(heat[0].frpMax, 13.2);
+  assert.ok(HEAT_CELLS.includes(HEAT_CELL));
+  const stats = parseStats(fixture("stats.json"));
+  assert.equal(stats.totalCount, 4);
+  assert.equal(stats.totalFrp, 16.5);
+  const hoang = stats.provinces.find((row) => row.code === "hoang-sa");
+  const truong = stats.provinces.find((row) => row.code === "truong-sa");
+  const danang = stats.provinces.findIndex((row) => row.code === "48");
+  const khanhhoa = stats.provinces.findIndex((row) => row.code === "56");
+  assert.equal(hoang?.parentId, "48");
+  assert.equal(hoang?.frp, 3);
+  assert.equal(hoang?.frpMax, 3);
+  assert.equal(truong?.parentId, "56");
+  assert.equal(stats.provinces[danang + 1]?.code, "hoang-sa");
+  assert.equal(stats.provinces[khanhhoa + 1]?.code, "truong-sa");
+  const meta = parseMeta(fixture("meta.json"));
+  assert.equal(meta.latestDetection, "2024-02-21T07:25:00Z");
+  const boundaries = meta.sources.map((source) => source.attribution).join(" ");
+  assert.match(boundaries, /\/data\/provinces\.geojson/);
+  assert.match(boundaries, /\/data\/provinces_with_fires\.geojson/);
+});
+
+test("missing islands are not replaced with boxes", () => {
+  const split = splitProvinces([
+    { code: "48", nameVi: "Đà Nẵng", nameEn: "Da Nang", geometry: { type: "Point", coordinates: [108.2, 16] } },
+  ]);
+  assert.deepEqual(split.islands, []);
+  assert.deepEqual(split.main.map((item) => item.code), ["48"]);
 });
 
 function fire(time: string): FirePoint {

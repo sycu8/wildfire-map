@@ -3,8 +3,15 @@ export type MapMode = "satellite" | "artistic";
 export type MapFire = {
   lon: number;
   lat: number;
-  frp: number;
+  frp: number | null;
   provinceCode: string;
+};
+
+export type MapHeatBin = {
+  lon: number;
+  lat: number;
+  count: number;
+  frp: number | null;
 };
 
 export type MapLabel = {
@@ -29,6 +36,7 @@ export type MapViewState = {
   flat: boolean;
   selected: string | null;
   fires: MapFire[];
+  heat: MapHeatBin[] | null;
   provinces: ProvinceCollection;
   labels: MapLabel[];
 };

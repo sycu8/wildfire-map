@@ -1,5 +1,9 @@
-import maplibregl from "maplibre-gl";
+import * as maplibregl from "maplibre-gl";
 import "maplibre-gl/dist/maplibre-gl.css";
+import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
+
+maplibregl.setWorkerUrl(maplibreWorkerUrl);
+import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
 import type { CameraTarget, MapAdapterOptions, MapViewState, WildfireMapAdapter } from "./adapter.ts";
 
 type DeckOverlay = { setProps(props: Record<string, unknown>): void };
@@ -11,15 +15,15 @@ function reducedMotion(): boolean {
 
 function padding(): maplibregl.PaddingOptions {
   const mobile = window.matchMedia("(max-width: 760px)").matches;
-  return mobile
-    ? { top: 36, right: 12, bottom: 220, left: 12 }
-    : { top: 36, right: 16, bottom: 16, left: 12 };
+  if (!mobile) return { top: 24, right: 16, bottom: 16, left: 12 };
+  return { top: 12, right: 8, bottom: Math.round(window.innerHeight * 0.26), left: 8 };
 }
 
-function frpColor(frp: number): [number, number, number, number] {
-  if (frp >= 50) return [122, 36, 12, 235];
-  if (frp >= 20) return [194, 65, 12, 225];
-  if (frp >= 8) return [234, 88, 12, 215];
+function frpColor(frp: number | null): [number, number, number, number] {
+  const value = frp ?? 0;
+  if (value >= 50) return [122, 36, 12, 235];
+  if (value >= 20) return [194, 65, 12, 225];
+  if (value >= 8) return [234, 88, 12, 215];
   return [251, 146, 60, 205];
 }
 
@@ -76,7 +80,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       bearing: -14,
       maxPitch: 68,
       minZoom: 3.4,
-      maxZoom: 12,
+      maxZoom: SATELLITE_VIEW_MAX_ZOOM,
       maxBounds: [
         [100, 6],
         [120, 24.5],
@@ -85,6 +89,13 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       fadeDuration: 0,
     });
     this.map.setPadding(padding());
+    this.map.fitBounds(
+      [
+        [102, 6.5],
+        [117.5, 23.5],
+      ],
+      { padding: padding(), animate: false, maxZoom: 5.2 },
+    );
     this.map.on("error", (event) => {
       const message = event.error?.message ?? "";
       if (/tile|ajax|terrain|sentinel|gibs|Failed to fetch/i.test(message)) return;
@@ -116,6 +127,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const previous = this.view?.mode;
     this.view = state;
     if (!this.map || !this.booted) return;
+    this.map?.setMaxZoom(state.mode === "satellite" ? SATELLITE_VIEW_MAX_ZOOM : 14);
     if (previous && previous !== state.mode) {
       this.useStyle(state.mode === "artistic" ? this.options.artisticStyle : satelliteStyle(this.options));
       return;
@@ -155,6 +167,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private decorate(): void {
     if (!this.map) return;
     this.booted = true;
+    this.markFrame();
     this.addTerrain();
     this.addProvinces();
     this.bindPointer();
@@ -284,6 +297,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       if (!marker) {
         const element = document.createElement("div");
         element.className = "place-label";
+        element.setAttribute("role", "img");
         marker = new maplibregl.Marker({ element, anchor: "bottom" })
           .setLngLat([label.lon, label.lat])
           .addTo(map);
@@ -292,6 +306,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       marker.setLngLat([label.lon, label.lat]);
       const element = marker.getElement();
       element.textContent = label.text;
+      element.setAttribute("aria-label", label.text);
       const selected = view.selected === label.code;
       element.classList.toggle("selected", selected);
       element.classList.toggle("pulse", selected && !reducedMotion());
@@ -350,15 +365,41 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     this.overlayAttached = true;
   }
 
+  private markFrame(): void {
+    const map = this.map;
+    if (!map) return;
+    const bounds = map.getBounds();
+    const container = map.getContainer();
+    container.dataset.north = bounds.getNorth().toFixed(2);
+    container.dataset.south = bounds.getSouth().toFixed(2);
+    container.dataset.viewMaxZoom = String(map.getMaxZoom());
+    const canvas = map.getCanvas();
+    const label = container.getAttribute("aria-label");
+    if (label) canvas.setAttribute("aria-label", label);
+    const nodes = container.querySelectorAll<HTMLElement>("canvas, [tabindex]");
+    let seen = false;
+    for (const node of nodes) {
+      if (node === canvas) {
+        node.tabIndex = 0;
+        seen = true;
+        continue;
+      }
+      if (seen && node.tabIndex >= 0) node.tabIndex = -1;
+    }
+  }
+
   private syncDeck(): void {
     if (!this.overlay || !this.Scatter || !this.Heat || !this.map || !this.view) return;
-    const fires = this.view.fires;
+    const bins = this.view.heat;
+    const fires = bins?.length
+      ? bins.map((bin) => ({ lon: bin.lon, lat: bin.lat, frp: bin.frp ?? bin.count, provinceCode: "" }))
+      : this.view.fires;
     const zoom = this.map.getZoom();
     const heatLayer = new this.Heat({
       id: "heat",
       data: fires,
       getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
-      getWeight: (fire: { frp: number }) => Math.max(0.4, fire.frp),
+      getWeight: (fire: { frp: number | null }) => Math.max(0.4, fire.frp ?? 0.4),
       radiusPixels: zoom < 6 ? 28 : 18,
       intensity: zoom < 7.5 ? 1 : 0.35,
       threshold: 0.08,
@@ -373,13 +414,13 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     });
     const points = new this.Scatter({
       id: "fires",
-      data: fires,
+      data: bins?.length ? [] : fires,
       pickable: true,
       stroked: true,
       getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
       getFillColor: (fire: { frp: number }) => frpColor(fire.frp),
       getLineColor: [255, 252, 247, 230],
-      getRadius: (fire: { frp: number }) => 900 + fire.frp * 50,
+      getRadius: (fire: { frp: number | null }) => 900 + (fire.frp ?? 0) * 50,
       radiusUnits: "meters",
       radiusMinPixels: zoom < 6 ? 2 : 4,
       radiusMaxPixels: 16,

@@ -1,6 +1,6 @@
 import { loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION } from "./attribution.ts";
-import { ARTISTIC_STYLE, GIBS_LAYER_NOTE, isDemoMode, reliefTiles, satelliteView } from "./config.ts";
+import { ARTISTIC_STYLE, isDemoMode, reliefTiles, satelliteView } from "./config.ts";
 import { copy, loadLang, saveLang, type CopyKey, type Lang } from "./i18n.ts";
 import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import {
@@ -14,12 +14,37 @@ import {
   type ProvinceFeature,
 } from "./parse.ts";
 
-const PRESETS: { id: Preset; key: CopyKey }[] = [
-  { id: "24h", key: "h24" },
-  { id: "7d", key: "d7" },
-  { id: "30d", key: "d30" },
-  { id: "1y", key: "y1" },
+const TOUR_KEY = "firetrace-tour";
+
+const INFO = {
+  frp: { body: "infoFrp", label: "infoFrpLabel" },
+  detection: { body: "infoDetection", label: "infoDetectionLabel" },
+  window: { body: "infoWindow", label: "infoWindowLabel" },
+  mode: { body: "infoMode", label: "infoModeLabel" },
+  islands: { body: "infoIslands", label: "infoIslandsLabel" },
+  fresh: { body: "infoFresh", label: "infoFreshLabel" },
+  confidence: { body: "infoConfidence", label: "infoConfidenceLabel" },
+  timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
+} as const;
+
+type InfoId = keyof typeof INFO;
+
+const TOUR_STEPS: { target: string; title: CopyKey; body: CopyKey }[] = [
+  { target: "[data-tour='mode']", title: "tourModeTitle", body: "tourModeBody" },
+  { target: "[data-tour='relief']", title: "tourReliefTitle", body: "tourReliefBody" },
+  { target: "[data-tour='window']", title: "tourWindowTitle", body: "tourWindowBody" },
+  { target: "[data-tour='timeline']", title: "tourTimelineTitle", body: "tourTimelineBody" },
+  { target: "[data-tour='lang']", title: "tourLangTitle", body: "tourLangBody" },
+  { target: "[data-tour='list']", title: "tourListTitle", body: "tourListBody" },
+  { target: "[data-tour='info']", title: "tourInfoTitle", body: "tourInfoBody" },
 ];
+
+function infoButton(id: InfoId, testId: boolean): string {
+  const spec = INFO[id];
+  const test = testId ? ` data-testid="info-${id}"` : "";
+  const tour = id === "detection" ? ` data-tour="info"` : "";
+  return `<button type="button" class="info" data-info="${id}" data-i18n-aria="${spec.label}" aria-expanded="false" aria-haspopup="dialog"${test}${tour}><span aria-hidden="true">ⓘ</span></button>`;
+}
 
 export function start(root: HTMLElement): void {
   let lang = loadLang();
@@ -32,11 +57,18 @@ export function start(root: HTMLElement): void {
   let bundle: Bundle | null = null;
   let request = 0;
   let adapter: WildfireMapAdapter | null = null;
+  let queuedFly: { center: [number, number]; zoom: number } | null = null;
   let moveFocus = false;
+  let creditOpen = false;
+  let infoKey: InfoId | null = null;
+  let infoAnchor: HTMLElement | null = null;
+  let tourOpen = false;
+  let tourStep = 0;
+  let tourBooted = false;
 
   root.innerHTML = `
-    <a class="skip" data-testid="skip" href="#map"></a>
-    <div class="shell">
+    <a class="skip" data-testid="skip" href="#map" data-i18n="skip"></a>
+    <main class="shell">
       <header class="topbar">
         <div class="brand">
           <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
@@ -49,58 +81,86 @@ export function start(root: HTMLElement): void {
           </div>
         </div>
         <div class="controls">
-          <div class="group" role="group">
+          <div class="group" role="group" data-tour="mode" data-i18n-aria="modeLabel">
             <button type="button" class="chip" data-mode="satellite" data-testid="mode-satellite" data-i18n="satellite"></button>
             <button type="button" class="chip" data-mode="artistic" data-testid="mode-artistic" data-i18n="artistic"></button>
+            ${infoButton("mode", true)}
+          </div>
+          <div class="group" role="group" data-tour="relief" data-i18n-aria="reliefLabel">
             <button type="button" class="chip" data-testid="flat" data-i18n="relief"></button>
           </div>
-          <div class="group" role="group">
-            ${PRESETS.map((item) => `<button type="button" class="chip" data-preset="${item.id}" data-i18n="${item.key}"></button>`).join("")}
+          <div class="group" role="group" data-tour="window" data-i18n-aria="windowLabel">
+            <button type="button" class="chip" data-preset="24h" data-i18n="h24"></button>
+            <button type="button" class="chip" data-preset="7d" data-i18n="d7"></button>
+            <button type="button" class="chip" data-preset="30d" data-i18n="d30"></button>
+            <button type="button" class="chip" data-preset="1y" data-i18n="y1"></button>
+            ${infoButton("window", true)}
           </div>
-          <div class="lang" role="group" aria-label="Language">
-            <button type="button" class="chip" data-lang="vi" data-testid="lang-vi">VI</button>
-            <button type="button" class="chip" data-lang="en" data-testid="lang-en">EN</button>
+          <div class="lang" role="group" data-tour="lang" data-i18n-aria="langLabel">
+            <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
+            <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
           </div>
+          <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
           <p class="demo-banner" data-testid="demo-banner" hidden>
             <span class="demo-long" data-i18n="demoLong"></span>
             <span class="demo-short" data-i18n="demoShort"></span>
           </p>
         </div>
       </header>
-      <p class="firms" data-testid="firms" data-i18n="firms"></p>
+      <div class="firms-row">
+        <p class="firms" data-testid="firms" data-i18n="firms"></p>
+        ${infoButton("detection", true)}
+        ${infoButton("confidence", true)}
+      </div>
       <div class="stage">
         <div id="map" tabindex="-1"></div>
-        <p class="map-credit" data-testid="credit"></p>
+        <div class="map-credit" data-testid="credit">
+          <button type="button" class="credit-toggle" data-testid="credit-toggle" data-i18n-aria="creditLabel" aria-expanded="false">©</button>
+          <p class="credit-body" data-testid="credit-body" hidden></p>
+        </div>
         <aside class="panel" data-testid="sheet">
           <button type="button" class="sheet-toggle" data-testid="sheet-toggle"></button>
           <div class="panel-body">
             <div class="summary">
-              <p><span data-i18n="updated"></span> <time data-testid="updated"></time></p>
-              <p class="totals"><span data-i18n="total"></span> <strong data-testid="total"></strong> · <span data-i18n="frp"></span> <strong data-testid="total-frp"></strong></p>
+              <p class="fresh">
+                <span data-i18n="updated"></span>
+                ${infoButton("fresh", true)}
+                <time data-testid="updated"></time>
+              </p>
+              <p class="totals">
+                <span data-i18n="total"></span> <strong data-testid="total"></strong>
+                <span data-testid="total-heat" hidden> · <span data-i18n="heat"></span> <strong data-testid="total-frp"></strong></span>
+              </p>
             </div>
+            <p class="notice" data-testid="truncation" hidden></p>
             <p class="status" data-testid="status" role="status"></p>
             <p class="empty" data-testid="empty" hidden></p>
             <section class="detail" data-testid="detail" hidden>
               <div class="detail-head">
                 <h2 id="detail-title" tabindex="-1"></h2>
+                ${infoButton("confidence", false)}
                 <button type="button" class="chip" data-testid="detail-close" data-i18n="close"></button>
               </div>
               <p data-testid="detail-metrics"></p>
               <ul data-testid="detail-fires"></ul>
             </section>
-            <label class="slider">
-              <span data-i18n="range"></span>
-              <input id="cursor" data-testid="cursor" type="range" min="0" max="100" value="100" />
+            <div class="slider" data-tour="timeline">
+              <div class="slider-label" id="cursor-name">
+                <span data-i18n="updated"></span>
+                ${infoButton("timeline", true)}
+              </div>
+              <input id="cursor" data-testid="cursor" type="range" min="0" max="100" value="100" aria-labelledby="cursor-name" />
               <span data-testid="cursor-label"></span>
-            </label>
-            <div class="legend" aria-hidden="true">
-              <span class="swatch pulse" data-testid="glow"></span>
-              <span class="chart-label">FRP</span>
             </div>
-            <h2 class="list-title" data-i18n="list"></h2>
+            <div class="legend">
+              <span class="swatch pulse" data-testid="glow"></span>
+              <span data-i18n="heat"></span>
+              ${infoButton("frp", true)}
+            </div>
+            <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
             <div data-testid="province-list"></div>
             <section class="island-pair" data-testid="island-pair">
-              <h2 data-i18n="islands"></h2>
+              <h2><span data-i18n="islands"></span>${infoButton("islands", true)}</h2>
               <div data-testid="island-buttons"></div>
             </section>
             <details class="sources">
@@ -110,15 +170,32 @@ export function start(root: HTMLElement): void {
           </div>
         </aside>
       </div>
+    </main>
+    <div class="popover" id="popover" data-testid="popover" role="dialog" hidden>
+      <p data-testid="popover-body"></p>
+      <button type="button" class="chip" data-testid="popover-close" data-i18n="close"></button>
     </div>
+    <div class="tour" id="tour" data-testid="tour" role="dialog" aria-modal="true" aria-labelledby="tour-title" hidden>
+      <p class="tour-step" data-testid="tour-step"></p>
+      <h2 id="tour-title" data-testid="tour-title"></h2>
+      <p data-testid="tour-body"></p>
+      <div class="tour-actions">
+        <button type="button" class="chip" data-testid="tour-back" data-i18n="tourBack"></button>
+        <button type="button" class="chip" data-testid="tour-skip" data-i18n="tourSkip"></button>
+        <button type="button" class="chip" data-testid="tour-next"></button>
+      </div>
+    </div>
+    <div class="tour-ring" data-testid="tour-ring" hidden></div>
   `;
 
   const ui = {
     banner: must<HTMLElement>("[data-testid='demo-banner']"),
     status: must<HTMLElement>("[data-testid='status']"),
     empty: must<HTMLElement>("[data-testid='empty']"),
+    notice: must<HTMLElement>("[data-testid='truncation']"),
     updated: must<HTMLTimeElement>("[data-testid='updated']"),
     total: must<HTMLElement>("[data-testid='total']"),
+    totalHeat: must<HTMLElement>("[data-testid='total-heat']"),
     totalFrp: must<HTMLElement>("[data-testid='total-frp']"),
     detail: must<HTMLElement>("[data-testid='detail']"),
     detailTitle: must<HTMLElement>("#detail-title"),
@@ -127,12 +204,23 @@ export function start(root: HTMLElement): void {
     list: must<HTMLElement>("[data-testid='province-list']"),
     islands: must<HTMLElement>("[data-testid='island-buttons']"),
     sources: must<HTMLElement>("[data-testid='sources']"),
-    credit: must<HTMLElement>("[data-testid='credit']"),
+    creditBody: must<HTMLElement>("[data-testid='credit-body']"),
+    creditToggle: must<HTMLButtonElement>("[data-testid='credit-toggle']"),
     sheet: must<HTMLElement>("[data-testid='sheet']"),
     sheetToggle: must<HTMLButtonElement>("[data-testid='sheet-toggle']"),
     cursor: must<HTMLInputElement>("[data-testid='cursor']"),
     cursorLabel: must<HTMLElement>("[data-testid='cursor-label']"),
     map: must<HTMLElement>("#map"),
+    popover: must<HTMLElement>("[data-testid='popover']"),
+    popoverBody: must<HTMLElement>("[data-testid='popover-body']"),
+    popoverClose: must<HTMLButtonElement>("[data-testid='popover-close']"),
+    tour: must<HTMLElement>("[data-testid='tour']"),
+    tourStep: must<HTMLElement>("[data-testid='tour-step']"),
+    tourTitle: must<HTMLElement>("[data-testid='tour-title']"),
+    tourBody: must<HTMLElement>("[data-testid='tour-body']"),
+    tourBack: must<HTMLButtonElement>("[data-testid='tour-back']"),
+    tourNext: must<HTMLButtonElement>("[data-testid='tour-next']"),
+    tourRing: must<HTMLElement>("[data-testid='tour-ring']"),
   };
 
   applyStatic();
@@ -148,14 +236,23 @@ export function start(root: HTMLElement): void {
     adapter?.resize();
     render();
   });
-  document.addEventListener("keydown", (event) => {
-    if (event.key !== "Escape" || !selected) return;
-    selected = null;
-    render();
-    pushMap();
+  document.addEventListener("keydown", onKeydown);
+  document.addEventListener("click", onDocumentClick);
+  window.addEventListener("resize", () => {
+    if (tourOpen) placeTour(false);
+    if (infoKey) placePopover();
   });
+  document.addEventListener(
+    "scroll",
+    () => {
+      if (tourOpen) placeTour(false);
+      if (infoKey) placePopover();
+    },
+    true,
+  );
 
   requestAnimationFrame(() => {
+    bootTour();
     void (async () => {
       const module = await import("./map/maplibre-deck-adapter.ts");
       const satellite = satelliteView();
@@ -177,6 +274,8 @@ export function start(root: HTMLElement): void {
         render();
         pushMap();
       });
+      if (queuedFly) adapter.flyTo(queuedFly);
+      queuedFly = null;
       pushMap();
     })();
   });
@@ -189,10 +288,15 @@ export function start(root: HTMLElement): void {
 
   function applyStatic(): void {
     document.documentElement.lang = lang;
-    document.title = lang === "vi" ? "FireTrace — Điểm nóng vệ tinh" : "FireTrace — Satellite heat detections";
+    document.title = text("pageTitle");
+    document.querySelector("meta[name='description']")?.setAttribute("content", text("pageDescription"));
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n]")) {
       const key = node.dataset.i18n as CopyKey | undefined;
-      if (key) node.textContent = text(key);
+      if (key && key in copy.vi) node.textContent = text(key);
+    }
+    for (const node of root.querySelectorAll<HTMLElement>("[data-i18n-aria]")) {
+      const key = node.dataset.i18nAria as CopyKey | undefined;
+      if (key && key in copy.vi) node.setAttribute("aria-label", text(key));
     }
     ui.map.setAttribute("aria-label", text("mapLabel"));
     ui.sheet.setAttribute("aria-label", text("panelLabel"));
@@ -220,22 +324,36 @@ export function start(root: HTMLElement): void {
     pushMap();
   }
 
+  function cursorRange(): { fromMs: number; toMs: number } {
+    const range = rangeMillis(preset);
+    const latest = Date.parse(bundle?.meta.latestDetection ?? "");
+    const toMs = Number.isFinite(latest) ? Math.min(range.toMs, latest) : range.toMs;
+    return { fromMs: range.fromMs, toMs: Math.max(range.fromMs, toMs) };
+  }
+
   function visibleFires(): FirePoint[] {
     if (!bundle) return [];
-    const range = rangeMillis(preset);
+    const range = cursorRange();
     return filterByCursor(bundle.fires, range.fromMs, range.toMs, cursor);
   }
 
-  function metrics(code: string, fires: FirePoint[]): { count: number; frp: number } {
+  function sumFrp(values: (number | null)[]): number | null {
+    const known = values.filter((value): value is number => value != null);
+    if (!known.length) return null;
+    return known.reduce((sum, value) => sum + value, 0);
+  }
+
+  function metrics(code: string, fires: FirePoint[]): { count: number; frp: number | null } {
     if (bundle && !bundle.demo && cursor >= 0.999) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
-      if (row) return { count: row.count, frp: row.frp };
+      if (row) {
+        if (row.frp != null) return { count: row.count, frp: row.frp };
+        const rows = fires.filter((fire) => fire.provinceCode === code);
+        return { count: row.count, frp: sumFrp(rows.map((fire) => fire.frp)) };
+      }
     }
     const rows = fires.filter((fire) => fire.provinceCode === code);
-    return {
-      count: rows.length,
-      frp: rows.reduce((sum, fire) => sum + fire.frp, 0),
-    };
+    return { count: rows.length, frp: sumFrp(rows.map((fire) => fire.frp)) };
   }
 
   function selectedProvince(): ProvinceFeature | null {
@@ -254,7 +372,12 @@ export function start(root: HTMLElement): void {
     const max = Math.max(1, ...counts);
     const useApiTotals = Boolean(bundle && !bundle.demo && cursor >= 0.999);
     const totalCount = useApiTotals && bundle ? bundle.stats.totalCount : fires.length;
-    const totalFrp = useApiTotals && bundle ? bundle.stats.totalFrp : fires.reduce((sum, fire) => sum + fire.frp, 0);
+    const totalFrp =
+      useApiTotals && bundle && bundle.stats.totalFrp != null
+        ? bundle.stats.totalFrp
+        : sumFrp(fires.map((fire) => fire.frp));
+    const shownCount = bundle?.fires.length ?? 0;
+    const fullCount = bundle?.total ?? shownCount;
 
     applyStatic();
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
@@ -275,34 +398,58 @@ export function start(root: HTMLElement): void {
       flatButton.textContent = flat ? text("relief") : text("flat");
     }
 
-    ui.credit.textContent = mode === "satellite" ? satelliteView().attribution : ARTISTIC_ATTRIBUTION;
-    ui.updated.textContent = formatStamp(bundle?.stats.lastUpdated ?? null, lang);
-    ui.updated.dateTime = bundle?.stats.lastUpdated ?? "";
+    ui.creditBody.textContent = mode === "satellite" ? satelliteView().attribution : ARTISTIC_ATTRIBUTION;
+    ui.creditBody.hidden = !creditOpen;
+    ui.creditToggle.setAttribute("aria-expanded", String(creditOpen));
+    const updatedAt = bundle?.meta.latestDetection ?? null;
+    ui.updated.textContent = formatStamp(updatedAt, lang);
+    ui.updated.dateTime = updatedAt ?? "";
     ui.total.textContent = String(totalCount);
-    ui.totalFrp.textContent = Math.round(totalFrp).toString();
+    ui.totalHeat.hidden = !hasHeat(totalFrp);
+    ui.totalFrp.textContent = hasHeat(totalFrp) ? String(Math.round(totalFrp)) : "";
     ui.empty.textContent = text("empty");
-    ui.empty.hidden = !(bundle && ui.status.dataset.state === "" && fires.length === 0);
+    ui.empty.hidden = !(bundle && ui.status.dataset.state === "" && totalCount === 0);
+    if (bundle?.truncated) {
+      ui.notice.hidden = false;
+      ui.notice.textContent = text("showingLatest")
+        .replaceAll("{shown}", String(shownCount))
+        .replaceAll("{total}", String(fullCount));
+    } else {
+      ui.notice.hidden = true;
+      ui.notice.textContent = "";
+    }
     ui.sheetToggle.textContent = collapsed ? text("sheetOpen") : text("sheetClose");
     ui.sheetToggle.setAttribute("aria-expanded", String(!collapsed));
 
-    const range = rangeMillis(preset);
-    const from = range.fromMs;
-    const to = range.toMs;
-    const cut = new Date(from + (to - from) * cursor).toISOString();
+    const range = cursorRange();
+    const cut = new Date(range.fromMs + (range.toMs - range.fromMs) * cursor).toISOString();
     ui.cursorLabel.textContent = formatStamp(cut, lang);
     ui.cursor.setAttribute("aria-valuetext", ui.cursorLabel.textContent);
 
     ui.list.replaceChildren(...ranked.map((province) => row(province, fires, max)));
     ui.islands.replaceChildren(...islands.map((province) => row(province, fires, max)));
+    const islandPair = root.querySelector<HTMLElement>("[data-testid='island-pair']");
+    if (islandPair) islandPair.hidden = islands.length === 0;
     renderDetail(fires);
     renderSources();
+    syncInfo();
+    if (tourOpen) paintTour(false);
 
     if (focusedCode) {
       root.querySelector<HTMLElement>(`[data-code="${CSS.escape(focusedCode)}"]`)?.focus();
-    } else if (moveFocus && selected) {
+    } else if (moveFocus && selected && !tourOpen && !infoKey) {
       ui.detailTitle.focus();
       moveFocus = false;
     }
+  }
+
+  function pointsLabel(count: number): string {
+    return count === 1 ? text("point") : text("points");
+  }
+
+  function heatText(frp: number | null): string {
+    if (!hasHeat(frp)) return "";
+    return `${Math.round(frp)} ${text("heat")}`;
   }
 
   function row(province: ProvinceFeature, fires: FirePoint[], max: number): HTMLButtonElement {
@@ -317,7 +464,10 @@ export function start(root: HTMLElement): void {
     name.textContent = lang === "vi" ? province.nameVi : province.nameEn;
     const meta = document.createElement("span");
     meta.className = "chart-meta";
-    meta.textContent = `${value.count} ${text("points")} · ${Math.round(value.frp)} ${text("frp")}`;
+    const heat = heatText(value.frp);
+    meta.textContent = heat
+      ? `${value.count} ${pointsLabel(value.count)} · ${heat}`
+      : `${value.count} ${pointsLabel(value.count)}`;
     const track = document.createElement("span");
     track.className = "bar-track";
     const bar = document.createElement("span");
@@ -339,7 +489,10 @@ export function start(root: HTMLElement): void {
     }
     const value = metrics(province.code, fires);
     ui.detailTitle.textContent = lang === "vi" ? province.nameVi : province.nameEn;
-    ui.detailMetrics.textContent = `${value.count} ${text("points")} · ${Math.round(value.frp)} ${text("frp")}`;
+    const heat = heatText(value.frp);
+    ui.detailMetrics.textContent = heat
+      ? `${value.count} ${pointsLabel(value.count)} · ${heat}`
+      : `${value.count} ${pointsLabel(value.count)}`;
     const recent = fires
       .filter((fire) => fire.provinceCode === province.code)
       .slice()
@@ -348,7 +501,8 @@ export function start(root: HTMLElement): void {
     ui.detailFires.replaceChildren(
       ...recent.map((fire) => {
         const item = document.createElement("li");
-        item.textContent = `${formatStamp(fire.time, lang)} · ${text("frp")} ${fire.frp.toFixed(1)} · ${text("sat")} ${fire.satellite} · ${text("confidence")} ${fire.confidence}`;
+        const heatPart = fire.frp != null && hasHeat(fire.frp) ? `${text("heat")} ${fire.frp.toFixed(1)} · ` : "";
+        item.textContent = `${formatStamp(fire.time, lang)} · ${heatPart}${text("sat")} ${fire.satellite} · ${text("confidence")} ${fire.confidence}`;
         return item;
       }),
     );
@@ -360,7 +514,7 @@ export function start(root: HTMLElement): void {
     const lines = [
       ...(mode === "satellite"
         ? satellite.kind === "gibs"
-          ? [satellite.attribution, GIBS_LAYER_NOTE]
+          ? [satellite.attribution, text("gibsNote")]
           : [satellite.attribution]
         : [ARTISTIC_ATTRIBUTION]),
       relief?.synthetic ? text("reliefDemo") : relief ? text("reliefLive") : text("reliefOff"),
@@ -388,7 +542,12 @@ export function start(root: HTMLElement): void {
 
   function fly(province: ProvinceFeature): void {
     const [lon, lat] = centroid(province.geometry);
-    adapter?.flyTo({ center: [lon, lat], zoom: isIsland(province) ? 5.8 : 7.2 });
+    const target = { center: [lon, lat] as [number, number], zoom: isIsland(province) ? 5.8 : 7.2 };
+    if (!adapter) {
+      queuedFly = target;
+      return;
+    }
+    adapter.flyTo(target);
   }
 
   function pushMap(): void {
@@ -398,12 +557,18 @@ export function start(root: HTMLElement): void {
       mode,
       flat,
       selected,
-      fires: fires.map((fire) => ({
-        lon: fire.lon,
-        lat: fire.lat,
-        frp: fire.frp,
-        provinceCode: fire.provinceCode,
-      })),
+      heat:
+        bundle?.truncated && bundle.heat?.length
+          ? bundle.heat.map((bin) => ({ lon: bin.lon, lat: bin.lat, count: bin.count, frp: bin.frpSum }))
+          : null,
+      fires: bundle?.truncated && bundle.heat?.length
+        ? []
+        : fires.map((fire) => ({
+            lon: fire.lon,
+            lat: fire.lat,
+            frp: fire.frp,
+            provinceCode: fire.provinceCode,
+          })),
       provinces: {
         type: "FeatureCollection",
         features: [...main, ...islands].map((province) => ({
@@ -431,6 +596,44 @@ export function start(root: HTMLElement): void {
     if (!(target instanceof HTMLElement)) return;
     const button = target.closest("button");
     if (!(button instanceof HTMLButtonElement)) return;
+    const info = button.dataset.info;
+    if (info && info in INFO) {
+      if (infoKey === info && infoAnchor === button) closeInfo();
+      else openInfo(info as InfoId, button);
+      return;
+    }
+    if (button.dataset.testid === "popover-close") {
+      closeInfo();
+      return;
+    }
+    if (button.dataset.testid === "tour-back") {
+      if (tourStep > 0) {
+        tourStep -= 1;
+        paintTour(true);
+      }
+      return;
+    }
+    if (button.dataset.testid === "tour-next") {
+      if (tourStep >= TOUR_STEPS.length - 1) closeTour(true);
+      else {
+        tourStep += 1;
+        paintTour(true);
+      }
+      return;
+    }
+    if (button.dataset.testid === "tour-skip") {
+      closeTour(true);
+      return;
+    }
+    if (button.dataset.testid === "help") {
+      openTour();
+      return;
+    }
+    if (button.dataset.testid === "credit-toggle") {
+      creditOpen = !creditOpen;
+      render();
+      return;
+    }
     if (button.dataset.lang === "vi" || button.dataset.lang === "en") {
       lang = button.dataset.lang;
       saveLang(lang);
@@ -440,7 +643,12 @@ export function start(root: HTMLElement): void {
       mode = button.dataset.mode;
       render();
       pushMap();
-    } else if (button.dataset.preset === "24h" || button.dataset.preset === "7d" || button.dataset.preset === "30d" || button.dataset.preset === "1y") {
+    } else if (
+      button.dataset.preset === "24h" ||
+      button.dataset.preset === "7d" ||
+      button.dataset.preset === "30d" ||
+      button.dataset.preset === "1y"
+    ) {
       preset = button.dataset.preset;
       cursor = 1;
       ui.cursor.value = "100";
@@ -457,6 +665,165 @@ export function start(root: HTMLElement): void {
     }
   }
 
+  function onKeydown(event: KeyboardEvent): void {
+    if (event.key === "Tab") {
+      if (infoKey) trapTab(event, ui.popover);
+      else if (tourOpen) trapTab(event, ui.tour);
+      return;
+    }
+    if (event.key !== "Escape") return;
+    if (infoKey) {
+      closeInfo();
+      return;
+    }
+    if (tourOpen) {
+      closeTour(true);
+      return;
+    }
+    if (creditOpen) {
+      creditOpen = false;
+      render();
+      ui.creditToggle.focus();
+      return;
+    }
+    if (!selected) return;
+    selected = null;
+    render();
+    pushMap();
+  }
+
+  function onDocumentClick(event: Event): void {
+    if (!infoKey) return;
+    const target = event.target;
+    if (!(target instanceof Node)) return;
+    if (ui.popover.contains(target)) return;
+    if (target instanceof Element && target.closest("[data-info]")) return;
+    closeInfo();
+  }
+
+  function openInfo(id: InfoId, anchor: HTMLElement): void {
+    infoKey = id;
+    infoAnchor = anchor;
+    syncInfo();
+    ui.popoverClose.focus();
+  }
+
+  function closeInfo(): void {
+    const anchor = infoAnchor;
+    infoKey = null;
+    infoAnchor = null;
+    ui.popover.hidden = true;
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-info]")) {
+      button.setAttribute("aria-expanded", "false");
+    }
+    if (anchor?.isConnected) anchor.focus();
+  }
+
+  function syncInfo(): void {
+    for (const button of root.querySelectorAll<HTMLButtonElement>("[data-info]")) {
+      button.setAttribute("aria-expanded", String(infoKey !== null && button === infoAnchor));
+    }
+    if (!infoKey) {
+      ui.popover.hidden = true;
+      return;
+    }
+    const spec = INFO[infoKey];
+    ui.popoverBody.textContent = text(spec.body);
+    ui.popover.setAttribute("aria-label", text(spec.label));
+    ui.popover.hidden = false;
+    const anchor =
+      infoAnchor && infoAnchor.isConnected
+        ? infoAnchor
+        : root.querySelector<HTMLElement>(`[data-info="${infoKey}"]`);
+    if (!anchor) {
+      infoKey = null;
+      ui.popover.hidden = true;
+      return;
+    }
+    infoAnchor = anchor;
+    placePopover();
+  }
+
+  function placePopover(): void {
+    const anchor = infoAnchor;
+    if (!anchor) return;
+    const rect = anchor.getBoundingClientRect();
+    const box = ui.popover.getBoundingClientRect();
+    const width = box.width || Math.min(280, window.innerWidth - 16);
+    const height = box.height || 120;
+    let top = rect.bottom + 8;
+    if (top + height > window.innerHeight - 8) top = rect.top - height - 8;
+    if (top < 8) top = 8;
+    let left = rect.left;
+    if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+    if (left < 8) left = 8;
+    ui.popover.style.top = `${top}px`;
+    ui.popover.style.left = `${left}px`;
+  }
+
+  function bootTour(): void {
+    if (tourBooted) return;
+    tourBooted = true;
+    if (!tourSeen()) openTour();
+  }
+
+  function openTour(): void {
+    tourOpen = true;
+    tourStep = 0;
+    paintTour(true);
+  }
+
+  function closeTour(remember: boolean): void {
+    tourOpen = false;
+    ui.tour.hidden = true;
+    ui.tourRing.hidden = true;
+    if (remember) markTour();
+    root.querySelector<HTMLButtonElement>("[data-testid='help']")?.focus();
+  }
+
+  function paintTour(focus: boolean): void {
+    const step = TOUR_STEPS[tourStep];
+    if (!step) return;
+    ui.tour.hidden = false;
+    ui.tourStep.textContent = `${text("tourStep")} ${tourStep + 1}/${TOUR_STEPS.length}`;
+    ui.tourTitle.textContent = text(step.title);
+    ui.tourBody.textContent = text(step.body);
+    ui.tourBack.disabled = tourStep === 0;
+    ui.tourNext.textContent = tourStep === TOUR_STEPS.length - 1 ? text("tourDone") : text("tourNext");
+    placeTour(focus);
+    if (focus) ui.tourNext.focus();
+  }
+
+  function placeTour(scroll: boolean): void {
+    const step = TOUR_STEPS[tourStep];
+    const target = step ? root.querySelector<HTMLElement>(step.target) : null;
+    if (!target) {
+      ui.tourRing.hidden = true;
+      ui.tour.style.top = "16px";
+      ui.tour.style.left = "16px";
+      return;
+    }
+    if (scroll) target.scrollIntoView({ block: "nearest", inline: "nearest" });
+    const rect = target.getBoundingClientRect();
+    const pad = 4;
+    ui.tourRing.hidden = false;
+    ui.tourRing.style.top = `${rect.top - pad}px`;
+    ui.tourRing.style.left = `${rect.left - pad}px`;
+    ui.tourRing.style.width = `${rect.width + pad * 2}px`;
+    ui.tourRing.style.height = `${rect.height + pad * 2}px`;
+    const box = ui.tour.getBoundingClientRect();
+    const width = box.width || Math.min(300, window.innerWidth - 16);
+    const height = box.height || 180;
+    let top = rect.bottom + 10;
+    if (top + height > window.innerHeight - 8) top = rect.top - height - 10;
+    if (top < 8) top = 8;
+    let left = rect.left;
+    if (left + width > window.innerWidth - 8) left = window.innerWidth - width - 8;
+    if (left < 8) left = 8;
+    ui.tour.style.top = `${top}px`;
+    ui.tour.style.left = `${left}px`;
+  }
+
   function must<T extends Element>(selector: string): T {
     const node = root.querySelector(selector);
     if (!node) throw new Error(selector);
@@ -464,13 +831,50 @@ export function start(root: HTMLElement): void {
   }
 }
 
+function hasHeat(frp: number | null): frp is number {
+  return frp != null && Number.isFinite(frp) && frp > 0;
+}
+
+function tourSeen(): boolean {
+  try {
+    return localStorage.getItem(TOUR_KEY) === "1";
+  } catch {
+    return true;
+  }
+}
+
+function markTour(): void {
+  try {
+    localStorage.setItem(TOUR_KEY, "1");
+  } catch {
+    /* private mode */
+  }
+}
+
+function trapTab(event: KeyboardEvent, container: HTMLElement): void {
+  const items = [...container.querySelectorAll<HTMLElement>("button, [href], input, select, textarea")].filter(
+    (element) => !element.hasAttribute("disabled") && element.tabIndex !== -1,
+  );
+  if (!items.length) return;
+  const first = items[0];
+  const last = items[items.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+}
+
 function formatStamp(iso: string | null, lang: Lang): string {
   if (!iso) return "—";
   const date = new Date(iso);
   if (Number.isNaN(date.getTime())) return "—";
+  const zone = copy[lang].utc;
   return `${new Intl.DateTimeFormat(lang === "vi" ? "vi-VN" : "en-GB", {
     dateStyle: "medium",
     timeStyle: "short",
-    timeZone: "UTC",
-  }).format(date)} UTC`;
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(date)} ${zone}`;
 }

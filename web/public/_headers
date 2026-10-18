@@ -1,8 +1,5 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
-/terrain/*
-  Cache-Control: public, max-age=86400
-
 /licenses/*
   Cache-Control: public, max-age=86400

@@ -8,6 +8,9 @@ export const GIBS_TILES =
 
 export const GIBS_MAX_ZOOM = 8;
 
+/** Stop satellite zoom before z12, where the native z8 image is only a blur. */
+export const SATELLITE_VIEW_MAX_ZOOM = 10;
+
 export const GIBS_LAYER_NOTE =
   "NASA GIBS Blue Marble Next Generation, January 2004. Web Mercator matrix GoogleMapsCompatible_Level8, native zoom 8.";
 

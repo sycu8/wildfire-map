@@ -1,7 +1,7 @@
 export type FirePoint = {
   lat: number;
   lon: number;
-  frp: number;
+  frp: number | null;
   confidence: string;
   satellite: string;
   time: string;
@@ -23,13 +23,15 @@ export type ProvinceFeature = {
 export type ProvinceStat = {
   code: string;
   count: number;
-  frp: number;
+  frp: number | null;
+  frpMax: number | null;
+  parentId: string | null;
 };
 
 export type Stats = {
   lastUpdated: string | null;
   totalCount: number;
-  totalFrp: number;
+  totalFrp: number | null;
   provinces: ProvinceStat[];
 };
 
@@ -39,51 +41,71 @@ export type SourceLine = {
   attribution: string;
 };
 
+export type Meta = {
+  sources: SourceLine[];
+  latestDetection: string | null;
+};
+
+export type DetectionPage = {
+  fires: FirePoint[];
+  total: number;
+  truncated: boolean;
+};
+
+export type HeatBin = {
+  lon: number;
+  lat: number;
+  count: number;
+  frpSum: number | null;
+  frpMax: number | null;
+};
+
 export type Preset = "24h" | "7d" | "30d" | "1y";
 
-const FALLBACK_HS: ProvinceFeature = {
-  code: "HS",
-  nameVi: "Hoàng Sa",
-  nameEn: "Hoàng Sa",
-  geometry: {
-    type: "Polygon",
-    coordinates: [
-      [
-        [111.6, 16.85],
-        [112.55, 16.85],
-        [112.55, 16.15],
-        [111.6, 16.15],
-        [111.6, 16.85],
-      ],
-    ],
-  },
-};
+/** `/api/heat` cell sizes, in degrees. `0.25` is the API default. */
+export const HEAT_CELLS = ["0.1", "0.25", "0.5"] as const;
+export const HEAT_CELL = "0.25";
 
-const FALLBACK_TS: ProvinceFeature = {
-  code: "TS",
-  nameVi: "Trường Sa",
-  nameEn: "Trường Sa",
-  geometry: {
-    type: "Polygon",
-    coordinates: [
-      [
-        [113.4, 11.4],
-        [115.4, 11.4],
-        [115.4, 8.4],
-        [113.4, 8.4],
-        [113.4, 11.4],
-      ],
-    ],
-  },
-};
+type Ring = number[][];
+type Part = Ring[];
 
-export function isIsland(item: { code: string; nameVi: string }): boolean {
-  return item.code === "HS" || item.code === "TS" || /hoàng sa/i.test(item.nameVi) || /trường sa/i.test(item.nameVi);
+function optionalNumber(value: unknown): number | null {
+  if (value == null || value === "") return null;
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+}
+
+function knownSum(values: (number | null)[]): number | null {
+  const known = values.filter((value): value is number => value != null);
+  if (!known.length) return null;
+  return known.reduce((sum, value) => sum + value, 0);
+}
+
+function fireFrom(row: Record<string, unknown>): FirePoint | null {
+  const lat = Number(row.lat);
+  const lon = Number(row.lon);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
+  return {
+    lat,
+    lon,
+    frp: optionalNumber(row.frp),
+    confidence: String(row.confidence ?? ""),
+    satellite: String(row.satellite ?? ""),
+    time: String(row.acq_datetime_utc ?? row.time ?? ""),
+    provinceCode: String(row.province_code ?? row.provinceCode ?? ""),
+  };
 }
 
 export function parseFires(body: unknown): FirePoint[] {
   if (!body || typeof body !== "object") return [];
-  const record = body as { cols?: unknown; rows?: unknown };
+  const record = body as { cols?: unknown; rows?: unknown; detections?: unknown };
+  if (Array.isArray(record.detections)) {
+    return record.detections.flatMap((item) => {
+      if (!item || typeof item !== "object") return [];
+      const fire = fireFrom(item as Record<string, unknown>);
+      return fire ? [fire] : [];
+    });
+  }
   if (!Array.isArray(record.cols) || !Array.isArray(record.rows)) return [];
   const index = new Map(record.cols.map((col, i) => [String(col), i]));
   const need = ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code"];
@@ -92,20 +114,52 @@ export function parseFires(body: unknown): FirePoint[] {
   const fires: FirePoint[] = [];
   for (const row of record.rows) {
     if (!Array.isArray(row)) continue;
-    const lat = Number(at(row, "lat"));
-    const lon = Number(at(row, "lon"));
-    if (!Number.isFinite(lat) || !Number.isFinite(lon)) continue;
-    fires.push({
-      lat,
-      lon,
-      frp: Number(at(row, "frp")) || 0,
-      confidence: String(at(row, "confidence") ?? ""),
-      satellite: String(at(row, "satellite") ?? ""),
-      time: String(at(row, "acq_datetime_utc") ?? ""),
-      provinceCode: String(at(row, "province_code") ?? ""),
+    const fire = fireFrom({
+      lat: at(row, "lat"),
+      lon: at(row, "lon"),
+      frp: at(row, "frp"),
+      confidence: at(row, "confidence"),
+      satellite: at(row, "satellite"),
+      acq_datetime_utc: at(row, "acq_datetime_utc"),
+      province_code: at(row, "province_code"),
     });
+    if (fire) fires.push(fire);
   }
   return fires;
+}
+
+/** `/api/detections`: newest first, with the full total and a truncated flag. */
+export function parseDetections(body: unknown): DetectionPage {
+  const fires = parseFires(body);
+  if (!body || typeof body !== "object") return { fires, total: 0, truncated: false };
+  const record = body as { total?: unknown; truncated?: unknown };
+  const parsedTotal = optionalNumber(record.total);
+  const total = parsedTotal == null ? fires.length : parsedTotal;
+  const truncated = record.truncated === true || total > fires.length;
+  return { fires, total, truncated };
+}
+
+/** `/api/heat` grid bins. Missing heat is null, not zero. */
+export function parseHeat(body: unknown): HeatBin[] {
+  if (!body || typeof body !== "object") return [];
+  const raw = (body as { bins?: unknown }).bins;
+  if (!Array.isArray(raw)) return [];
+  const bins: HeatBin[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Record<string, unknown>;
+    const lon = Number(row.lon);
+    const lat = Number(row.lat);
+    if (!Number.isFinite(lon) || !Number.isFinite(lat)) continue;
+    bins.push({
+      lon,
+      lat,
+      count: Number(row.count) || 0,
+      frpSum: optionalNumber(row.frp_sum ?? row.frpSum),
+      frpMax: optionalNumber(row.frp_max ?? row.frpMax),
+    });
+  }
+  return bins;
 }
 
 export function parseProvinces(body: unknown): ProvinceFeature[] {
@@ -132,7 +186,7 @@ export function parseProvinces(body: unknown): ProvinceFeature[] {
 }
 
 export function parseStats(body: unknown): Stats {
-  const empty: Stats = { lastUpdated: null, totalCount: 0, totalFrp: 0, provinces: [] };
+  const empty: Stats = { lastUpdated: null, totalCount: 0, totalFrp: null, provinces: [] };
   if (!body || typeof body !== "object") return empty;
   const record = body as Record<string, unknown>;
   const provinces: ProvinceStat[] = [];
@@ -142,10 +196,13 @@ export function parseStats(body: unknown): Stats {
       const row = item as Record<string, unknown>;
       const code = String(row.province_code ?? row.code ?? "");
       if (!code) continue;
+      const parent = row.parent_id ?? row.parentId;
       provinces.push({
         code,
         count: Number(row.count ?? row.fires ?? 0) || 0,
-        frp: Number(row.frp ?? row.total_frp ?? 0) || 0,
+        frp: optionalNumber(row.frp_sum ?? row.frp),
+        frpMax: optionalNumber(row.frp_max ?? row.frpMax),
+        parentId: parent == null || parent === "" ? null : String(parent),
       });
     }
   }
@@ -155,8 +212,8 @@ export function parseStats(body: unknown): Stats {
   const totalCount =
     Number(record.total_count ?? record.total ?? totals.count ?? totals.fires ?? 0) ||
     provinces.reduce((sum, row) => sum + row.count, 0);
-  const totalFrp =
-    Number(record.total_frp ?? totals.frp ?? 0) || provinces.reduce((sum, row) => sum + row.frp, 0);
+  const listed = knownSum(provinces.map((row) => row.frp));
+  const totalFrp = optionalNumber(record.total_frp ?? record.frp_sum ?? totals.total_frp ?? totals.frp_sum) ?? listed;
   return {
     lastUpdated: typeof last === "string" ? last : null,
     totalCount,
@@ -165,21 +222,28 @@ export function parseStats(body: unknown): Stats {
   };
 }
 
-export function parseMeta(body: unknown): { sources: SourceLine[] } {
-  if (!body || typeof body !== "object") return { sources: [] };
-  const raw = (body as { sources?: unknown }).sources;
-  if (!Array.isArray(raw)) return { sources: [] };
+export function parseMeta(body: unknown): Meta {
+  const empty: Meta = { sources: [], latestDetection: null };
+  if (!body || typeof body !== "object") return empty;
+  const record = body as { sources?: unknown; freshness?: unknown };
   const sources: SourceLine[] = [];
-  for (const item of raw) {
-    if (!item || typeof item !== "object") continue;
-    const row = item as Record<string, unknown>;
+  if (Array.isArray(record.sources)) {
+    for (const item of record.sources) {
+      if (!item || typeof item !== "object") continue;
+      const row = item as Record<string, unknown>;
       sources.push({
         name: String(row.name ?? row.title ?? ""),
         licence: String(row.licence ?? row.license ?? ""),
         attribution: String(row.attribution ?? ""),
       });
+    }
   }
-  return { sources };
+  const freshness =
+    record.freshness && typeof record.freshness === "object"
+      ? (record.freshness as { latest_detection_utc?: unknown })
+      : {};
+  const latest = freshness.latest_detection_utc;
+  return { sources, latestDetection: typeof latest === "string" ? latest : null };
 }
 
 function presetSpan(preset: Preset): number {
@@ -193,7 +257,7 @@ function utcDay(ms: number): string {
   return new Date(ms).toISOString().slice(0, 10);
 }
 
-/** Calendar days for `/api/fires` and `/api/stats`. `to` is an inclusive UTC day. */
+/** Calendar days for the detection and stats queries. `to` is an inclusive UTC day. */
 export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: string } {
   const span = presetSpan(preset);
   return { from: utcDay(now - span), to: utcDay(now) };
@@ -212,40 +276,63 @@ export function filterByCursor(fires: FirePoint[], fromMs: number, toMs: number,
   });
 }
 
+function asParts(geometry: Geometry): Part[] {
+  if (geometry.type === "Polygon" && Array.isArray(geometry.coordinates)) return [geometry.coordinates as Part];
+  if (geometry.type === "MultiPolygon" && Array.isArray(geometry.coordinates)) {
+    return (geometry.coordinates as Part[]).filter((part) => Array.isArray(part) && Array.isArray(part[0]));
+  }
+  return [];
+}
+
+function ringCentroid(ring: Ring): [number, number] {
+  if (!ring.length) return [108.4, 16.2];
+  let x = 0;
+  let y = 0;
+  for (const pair of ring) {
+    x += Number(pair[0]) || 0;
+    y += Number(pair[1]) || 0;
+  }
+  return [x / ring.length, y / ring.length];
+}
+
 export function centroid(geometry: Geometry): [number, number] {
   if (geometry.type === "Point" && Array.isArray(geometry.coordinates)) {
     const pair = geometry.coordinates as number[];
     return [Number(pair[0]) || 108, Number(pair[1]) || 16];
   }
-  const ring =
-    geometry.type === "Polygon"
-      ? ((geometry.coordinates as number[][][])[0] ?? [])
-      : geometry.type === "MultiPolygon"
-        ? (((geometry.coordinates as number[][][][])[0] ?? [])[0] ?? [])
-        : [];
-  if (!ring.length) return [108.4, 16.2];
+  const rings = asParts(geometry).map((part) => part[0]).filter((ring) => ring?.length);
+  if (!rings.length) return [108.4, 16.2];
   let x = 0;
   let y = 0;
-  for (const pair of ring) {
-    x += pair[0];
-    y += pair[1];
+  for (const ring of rings) {
+    const center = ringCentroid(ring);
+    x += center[0];
+    y += center[1];
   }
-  return [x / ring.length, y / ring.length];
+  return [x / rings.length, y / rings.length];
 }
 
-function islandMatch(items: ProvinceFeature[], fallback: ProvinceFeature, name: RegExp): ProvinceFeature {
-  return items.find((item) => item.code === fallback.code || name.test(item.nameVi)) ?? fallback;
+function islandKind(item: { code: string; nameVi: string }): "hoang" | "truong" | null {
+  const code = item.code.trim().toLowerCase();
+  if (code === "hoang-sa" || code === "hs" || /hoàng sa/i.test(item.nameVi)) return "hoang";
+  if (code === "truong-sa" || code === "ts" || /trường sa/i.test(item.nameVi)) return "truong";
+  return null;
 }
 
+export function isIsland(item: { code: string; nameVi: string }): boolean {
+  return islandKind(item) != null;
+}
+
+/** Islands come only from backend features. No synthetic sea boxes. */
 export function splitProvinces(provinces: ProvinceFeature[]): {
   main: ProvinceFeature[];
-  islands: [ProvinceFeature, ProvinceFeature];
+  islands: ProvinceFeature[];
 } {
-  const hoangSa = islandMatch(provinces, FALLBACK_HS, /hoàng sa/i);
-  const truongSa = islandMatch(provinces, FALLBACK_TS, /trường sa/i);
-  const hidden = new Set([hoangSa.code, truongSa.code, hoangSa.nameVi.toLowerCase(), truongSa.nameVi.toLowerCase()]);
-  const main = provinces.filter(
-    (item) => item !== hoangSa && item !== truongSa && !hidden.has(item.code) && !hidden.has(item.nameVi.toLowerCase()) && !isIsland(item),
-  );
-  return { main, islands: [hoangSa, truongSa] };
+  const hoang = provinces.filter((item) => islandKind(item) === "hoang");
+  const truong = provinces.filter((item) => islandKind(item) === "truong");
+  const islands = new Set([...hoang, ...truong]);
+  return {
+    main: provinces.filter((item) => !islands.has(item)),
+    islands: [...hoang, ...truong],
+  };
 }

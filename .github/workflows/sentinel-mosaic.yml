@@ -23,6 +23,8 @@ jobs:
     env:
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: "4c15704ef706b9c8954cd6f9feb678d8"
+      MOSAIC_MAX_ZOOM: ${{ inputs.max_zoom }}
+      MOSAIC_PER_CELL: ${{ inputs.per_cell }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -41,7 +43,7 @@ jobs:
       - name: Build the mosaic and upload tiles/sentinel
         run: >-
           python basemap/build_sentinel_mosaic.py
-          --max-zoom "${{ inputs.max_zoom }}"
-          --per-cell "${{ inputs.per_cell }}"
+          --max-zoom "$MOSAIC_MAX_ZOOM"
+          --per-cell "$MOSAIC_PER_CELL"
           --upload
           --wrangler pipeline/node_modules/.bin/wrangler

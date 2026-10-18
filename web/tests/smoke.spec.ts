@@ -1,62 +1,72 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { GIBS_ACKNOWLEDGEMENT, ARTISTIC_ATTRIBUTION } from "../src/attribution.ts";
 import { copy } from "../src/i18n.ts";
 
+const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures/api");
+
+function loadFixture(name: string): unknown {
+  return JSON.parse(readFileSync(join(fixtureDir, name), "utf8"));
+}
+
+const detectionsFixture = loadFixture("detections.json");
+const heatFixture = loadFixture("heat.json");
+const statsFixture = loadFixture("stats.json");
+const metaFixture = loadFixture("meta.json");
+
+let detectionUrl = "";
+let heatUrl = "";
+
+test.beforeEach(async ({ page }, info) => {
+  if (info.title.includes("guided tour")) return;
+  await page.addInitScript(() => localStorage.setItem("firetrace-tour", "1"));
+});
+
 const cols = ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code"];
 
 function mockApi(page: Page): Promise<void[]> {
-  const now = Date.now();
   return Promise.all([
-    page.route("**/api/fires**", (route) =>
-      route.fulfill({
-        json: {
-          cols,
-          rows: [
-            [21.03, 105.85, 11, "nominal", "VIIRS", new Date(now - 3_600_000).toISOString(), "TT"],
-            [16.5, 112.0, 22, "high", "MODIS", new Date(now - 7_200_000).toISOString(), "HS"],
-            [9.9, 114.3, 8, "nominal", "VIIRS", new Date(now - 5_400_000).toISOString(), "TS"],
-          ],
-        },
-      }),
-    ),
+    page.route("**/api/detections**", (route) => {
+      detectionUrl = route.request().url();
+      return route.fulfill({ json: detectionsFixture });
+    }),
+    page.route("**/api/heat**", (route) => {
+      heatUrl = route.request().url();
+      return route.fulfill({ json: heatFixture });
+    }),
     page.route("**/api/provinces", (route) =>
       route.fulfill({
         json: {
           type: "FeatureCollection",
           features: [
-            box("TT", "Tỉnh Thử", "Test Province", 21.03, 105.85, 0.2),
-            box("HS", "Hoàng Sa", "Hoàng Sa", 16.5, 112.05, 0.3),
-            box("TS", "Trường Sa", "Trường Sa", 9.9, 114.35, 0.4),
+            place("48", "Đà Nẵng", "Da Nang", null, "city", 16.07, 108.22, 0.2),
+            place("hoang-sa", "Hoàng Sa", "Hoàng Sa", "48", "archipelago", 16.45, 111.61, 0.08),
+            place("56", "Khánh Hòa", "Khanh Hoa", null, "province", 12.25, 109.19, 0.2),
+            place("truong-sa", "Trường Sa", "Trường Sa", "56", "archipelago", 9.9, 114.35, 0.1),
           ],
         },
       }),
     ),
-    page.route("**/api/stats**", (route) =>
-      route.fulfill({
-        json: {
-          last_updated: "2026-10-18T03:00:00Z",
-          total_count: 3,
-          total_frp: 41,
-          provinces: [
-            { province_code: "TT", count: 1, frp: 11 },
-            { province_code: "HS", count: 1, frp: 22 },
-            { province_code: "TS", count: 1, frp: 8 },
-          ],
-        },
-      }),
-    ),
-    page.route("**/api/meta", (route) =>
-      route.fulfill({
-        json: { sources: [{ name: "NASA FIRMS", licence: "NASA", attribution: "NASA FIRMS" }] },
-      }),
-    ),
+    page.route("**/api/stats**", (route) => route.fulfill({ json: statsFixture })),
+    page.route("**/api/meta", (route) => route.fulfill({ json: metaFixture })),
   ]);
 }
 
-function box(code: string, nameVi: string, nameEn: string, lat: number, lon: number, size: number) {
+function place(
+  code: string,
+  nameVi: string,
+  nameEn: string,
+  parentId: string | null,
+  kind: string,
+  lat: number,
+  lon: number,
+  size: number,
+) {
   return {
     type: "Feature",
-    properties: { code, name_vi: nameVi, name_en: nameEn },
+    properties: { id: code, code, province_code: code, name_vi: nameVi, name_en: nameEn, parent_id: parentId, kind },
     geometry: {
       type: "Polygon",
       coordinates: [[
@@ -75,10 +85,29 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await page.goto("/");
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   await expect(page.getByTestId("firms")).toHaveText(copy.vi.firms);
-  await expect(page.getByTestId("credit")).toHaveText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.locator(".fresh")).toContainText(copy.vi.updated);
+  await expect(page.locator(".slider-label")).toContainText(copy.vi.updated);
+  const creditBox = await page.getByTestId("credit-toggle").boundingBox();
+  expect(creditBox && creditBox.width).toBeLessThan(80);
+  await expect(page.getByTestId("credit-body")).toBeHidden();
+  await page.getByTestId("credit-toggle").click();
+  await expect(page.getByTestId("credit-body")).toHaveText(GIBS_ACKNOWLEDGEMENT);
+  await page.getByText(copy.vi.sources, { exact: true }).click();
+  await expect(page.getByTestId("sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.getByTestId("sources")).toContainText("/data/provinces.geojson");
+  await expect(page.getByTestId("sources")).toContainText("/data/provinces_with_fires.geojson");
+  await expect(page.getByTestId("total-heat")).toContainText("17");
+  await expect(page.getByTestId("total-heat")).not.toContainText("FRP");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
-  await expect(page.getByTestId("updated")).toContainText("2026");
-  await expect(page.getByRole("button", { name: "Tỉnh Thử" })).toBeVisible();
+  await expect(page.getByTestId("updated")).toContainText("2024");
+  await expect(page.getByTestId("updated")).toContainText("UTC+7");
+  await expect(page.locator("main")).toHaveCount(1);
+  await expect(page.getByTestId("truncation")).toHaveText(copy.vi.showingLatest.replaceAll("{shown}", "2").replaceAll("{total}", "17764"));
+  expect(detectionUrl).toContain("limit=5000");
+  expect(heatUrl).toContain("cell=0.25");
+  await expect.poll(() => page.locator("#map").getAttribute("data-view-max-zoom")).toBe("10");
+  await expect.poll(async () => Number(await page.locator("#map").getAttribute("data-north"))).toBeGreaterThanOrEqual(22);
+  await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
   const names = await page.getByTestId("island-buttons").locator(".chart-label").allTextContents();
   expect(names).toEqual(["Hoàng Sa", "Trường Sa"]);
   const body = (await page.locator("body").innerText()).toLowerCase();
@@ -94,25 +123,80 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   expect(box?.height).toBeGreaterThanOrEqual(44);
   expect(box?.width).toBeGreaterThanOrEqual(44);
   await page.keyboard.press("Tab");
+  await expect(page.getByTestId("skip")).toHaveText(copy.vi.skip);
   await expect(page.getByTestId("skip")).toBeFocused();
   const outline = await page.getByTestId("skip").evaluate((element) => getComputedStyle(element).outlineStyle);
   expect(outline).not.toBe("none");
   await english.click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await expect(page.getByTestId("firms")).toHaveText(copy.en.firms);
+  await expect(page.locator("[data-code='hoang-sa']")).toContainText("1 point");
   await page.getByTestId("mode-artistic").click();
-  await expect(page.getByTestId("credit")).toHaveText(ARTISTIC_ATTRIBUTION);
+  await page.getByTestId("credit-toggle").click();
+  await expect(page.getByTestId("credit-body")).toHaveText(ARTISTIC_ATTRIBUTION);
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("credit-body")).toBeHidden();
   await page.getByTestId("mode-satellite").click();
-  await expect(page.getByTestId("credit")).toHaveText(GIBS_ACKNOWLEDGEMENT);
-  const province = page.getByRole("button", { name: "Test Province" });
+  await page.getByTestId("credit-toggle").click();
+  await expect(page.getByTestId("credit-body")).toHaveText(GIBS_ACKNOWLEDGEMENT);
+  await page.keyboard.press("Escape");
+  const province = page.getByRole("button", { name: "Da Nang" });
   const provinceBox = await province.boundingBox();
   expect(provinceBox?.height).toBeGreaterThanOrEqual(44);
   await province.click();
-  await expect(page.getByTestId("detail")).toContainText("Test Province");
+  await expect(page.getByTestId("detail")).toContainText("Da Nang");
   const sheet = await page.getByTestId("sheet").boundingBox();
   expect(sheet && sheet.x).toBeGreaterThan(700);
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("detail")).toBeHidden();
+});
+
+async function visibleMapShare(page: Page): Promise<number> {
+  return page.evaluate(() => {
+    const map = document.querySelector("#map");
+    const sheet = document.querySelector("[data-testid='sheet']");
+    if (!(map instanceof HTMLElement) || !(sheet instanceof HTMLElement)) return 0;
+    const mapBox = map.getBoundingClientRect();
+    const sheetBox = sheet.getBoundingClientRect();
+    return (sheetBox.y - mapBox.y) / window.innerHeight;
+  });
+}
+
+test("mobile map keeps most of the screen in both languages", async ({ page }) => {
+  await mockApi(page);
+  const sizes = [
+    { width: 390, height: 844 },
+    { width: 360, height: 740 },
+  ];
+  for (const size of sizes) {
+    await page.setViewportSize(size);
+    await page.goto("/");
+    await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
+    expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
+    await page.getByTestId("lang-en").click();
+    await expect(page.getByRole("button", { name: "Da Nang" })).toBeVisible();
+    expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
+    await page.getByTestId("lang-vi").click();
+  }
+});
+
+function box(code: string, nameVi: string, nameEn: string, lat: number, lon: number, size: number) {
+  return place(code, nameVi, nameEn, null, "province", lat, lon, size);
+}
+
+test("truncated fixture says showing X of Y and requests a heat cell", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  const notice = page.getByTestId("truncation");
+  await expect(notice).toHaveText("Đang hiện 2/17764.");
+  expect(detectionUrl).toContain("limit=5000");
+  expect(heatUrl).toContain("cell=0.25");
+  expect(heatUrl).not.toMatch(/cell=(?!0\.1|0\.25|0\.5)/);
+  await page.locator("[data-preset='30d']").click();
+  await expect(notice).toHaveText("Đang hiện 2/17764.");
+  expect(heatUrl).toContain("cell=0.25");
+  await page.getByTestId("lang-en").click();
+  await expect(notice).toHaveText("Showing 2 of 17764.");
 });
 
 test("mobile bottom sheet and smaller demo banner", async ({ page }) => {
@@ -133,7 +217,9 @@ test("mobile bottom sheet and smaller demo banner", async ({ page }) => {
 });
 
 test("empty api is an empty state, not sample data", async ({ page }) => {
-  await page.route("**/api/fires**", (route) => route.fulfill({ json: { cols, rows: [] } }));
+  await page.route("**/api/detections**", (route) =>
+    route.fulfill({ json: { total: 0, truncated: false, cols, rows: [] } }),
+  );
   await page.route("**/api/provinces", (route) =>
     route.fulfill({ json: { type: "FeatureCollection", features: [] } }),
   );
@@ -144,7 +230,7 @@ test("empty api is an empty state, not sample data", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
   await expect(page.getByTestId("empty")).toBeVisible();
-  await expect(page.getByTestId("island-pair")).toContainText("Trường Sa");
+  await expect(page.getByTestId("island-pair")).toBeHidden();
 });
 
 test("failed api does not fall back to demo data", async ({ page }) => {
@@ -154,12 +240,148 @@ test("failed api does not fall back to demo data", async ({ page }) => {
   await expect(page.getByTestId("status")).toHaveText(copy.vi.error);
 });
 
+test("hides heat when it is missing or zero", async ({ page }) => {
+  await page.route("**/api/detections**", (route) =>
+    route.fulfill({
+      json: {
+        total: 1,
+        truncated: false,
+        cols,
+        rows: [[21.03, 105.85, 0, "nominal", "VIIRS", new Date().toISOString(), "TT"]],
+      },
+    }),
+  );
+  await page.route("**/api/provinces", (route) =>
+    route.fulfill({
+      json: { type: "FeatureCollection", features: [box("TT", "Tỉnh Thử", "Test Province", 21.03, 105.85, 0.2)] },
+    }),
+  );
+  await page.route("**/api/stats**", (route) =>
+    route.fulfill({
+      json: {
+        last_updated: "2026-10-18T03:00:00Z",
+        total: 1,
+        provinces: [{ province_code: "TT", count: 1, frp_sum: 0 }],
+      },
+    }),
+  );
+  await page.route("**/api/meta", (route) => route.fulfill({ json: { sources: [] } }));
+  await page.goto("/");
+  await expect(page.getByTestId("total-heat")).toBeHidden();
+  const row = await page.getByRole("button", { name: "Tỉnh Thử" }).innerText();
+  expect(row).not.toContain("0");
+  expect(row).not.toContain("Độ nóng");
+  await page.getByRole("button", { name: "Tỉnh Thử" }).click();
+  const detail = await page.getByTestId("detail").innerText();
+  expect(detail).not.toContain("Độ nóng");
+  expect(detail).not.toContain("FRP");
+});
+
+test("info popovers explain terms in both languages", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  const pop = page.getByTestId("popover");
+  await page.getByTestId("info-frp").click();
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText(copy.vi.infoFrp);
+  await expect(page.getByTestId("info-frp")).toHaveAttribute("aria-label", copy.vi.infoFrpLabel);
+  await page.keyboard.press("Escape");
+  await expect(pop).toBeHidden();
+  await page.getByTestId("info-detection").click();
+  await page.locator("h1").click();
+  await expect(pop).toBeHidden();
+  await page.getByTestId("info-confidence").click();
+  await page.getByTestId("popover-close").click();
+  await expect(pop).toBeHidden();
+  await page.getByTestId("lang-en").click();
+  const ids = [
+    "info-frp",
+    "info-detection",
+    "info-window",
+    "info-mode",
+    "info-islands",
+    "info-fresh",
+    "info-confidence",
+    "info-timeline",
+  ] as const;
+  const keys = [
+    "infoFrp",
+    "infoDetection",
+    "infoWindow",
+    "infoMode",
+    "infoIslands",
+    "infoFresh",
+    "infoConfidence",
+    "infoTimeline",
+  ] as const;
+  for (let index = 0; index < ids.length; index += 1) {
+    await page.getByTestId(ids[index]).click();
+    await expect(pop).toContainText(copy.en[keys[index]]);
+    await expect(page.getByTestId(ids[index])).toHaveAttribute("aria-expanded", "true");
+    await page.keyboard.press("Escape");
+    await expect(pop).toBeHidden();
+  }
+});
+
+test("info popover stays on a phone screen", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockApi(page);
+  await page.goto("/");
+  await page.getByTestId("info-window").click();
+  const pop = page.getByTestId("popover");
+  await expect(pop).toBeVisible();
+  await expect(pop).toContainText(copy.vi.infoWindow);
+  const box = await pop.boundingBox();
+  expect(box).toBeTruthy();
+  expect(box!.x).toBeGreaterThanOrEqual(-1);
+  expect(box!.y).toBeGreaterThanOrEqual(-1);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(391);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(845);
+  await page.getByTestId("popover-close").click();
+  await expect(pop).toBeHidden();
+});
+
+test("guided tour walks the vietnamese steps once", async ({ page }) => {
+  await page.addInitScript(() => {
+    if (sessionStorage.getItem("keep-tour") === "1") return;
+    localStorage.removeItem("firetrace-tour");
+  });
+  await mockApi(page);
+  await page.goto("/");
+  const tour = page.getByTestId("tour");
+  await expect(tour).toBeVisible();
+  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourModeTitle);
+  await expect(page.getByTestId("tour-body")).toHaveText(copy.vi.tourModeBody);
+  await expect(page.getByTestId("tour-back")).toBeDisabled();
+  await expect(page.getByTestId("tour-step")).toHaveText("Bước 1/7");
+  for (let step = 1; step < 7; step += 1) {
+    await page.getByTestId("tour-next").click();
+    await expect(page.getByTestId("tour-step")).toHaveText(`Bước ${step + 1}/7`);
+  }
+  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourInfoTitle);
+  await expect(page.getByTestId("tour-next")).toHaveText(copy.vi.tourDone);
+  await page.getByTestId("tour-back").click();
+  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourListTitle);
+  await page.getByTestId("tour-next").click();
+  await page.getByTestId("tour-next").click();
+  await expect(tour).toBeHidden();
+  await page.evaluate(() => sessionStorage.setItem("keep-tour", "1"));
+  await page.reload();
+  await expect(tour).toBeHidden();
+  await page.getByTestId("lang-en").click();
+  await page.getByTestId("help").click();
+  await expect(page.getByTestId("tour-title")).toHaveText(copy.en.tourModeTitle);
+  await expect(page.getByTestId("tour-next")).toHaveText(copy.en.tourNext);
+  await page.getByTestId("tour-skip").click();
+  await expect(tour).toBeHidden();
+});
+
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockApi(page);
   await page.goto("/");
   const animation = await page.getByTestId("glow").evaluate((element) => getComputedStyle(element).animationName);
   expect(animation).toBe("none");
-  await page.getByRole("button", { name: "Tỉnh Thử" }).click();
+  await page.getByRole("button", { name: "Đà Nẵng" }).click();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.camera)).toBe("jump");
 });

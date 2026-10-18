@@ -1,7 +1,10 @@
-import { parseFires, parseMeta, parseProvinces, parseStats, rangeFor, type FirePoint } from "./parse.ts";
+import { parseFires, parseMeta, parseProvinces, parseStats, rangeFor, type FirePoint, type HeatBin } from "./parse.ts";
 
 export type Bundle = {
   fires: FirePoint[];
+  heat: HeatBin[] | null;
+  total: number;
+  truncated: boolean;
   provinces: ReturnType<typeof parseProvinces>;
   stats: ReturnType<typeof parseStats>;
   meta: ReturnType<typeof parseMeta>;
@@ -24,8 +27,8 @@ const places = [
   { code: "KH", nameVi: "Khánh Hòa", nameEn: "Khanh Hoa", lat: 12.25, lon: 109.19, box: 0.2 },
   { code: "SG", nameVi: "TP. Hồ Chí Minh", nameEn: "Ho Chi Minh City", lat: 10.78, lon: 106.7, box: 0.16 },
   { code: "CT", nameVi: "Cần Thơ", nameEn: "Can Tho", lat: 10.03, lon: 105.77, box: 0.12 },
-  { code: "HS", nameVi: "Hoàng Sa", nameEn: "Hoàng Sa", lat: 16.5, lon: 112.05, box: 0.25 },
-  { code: "TS", nameVi: "Trường Sa", nameEn: "Trường Sa", lat: 9.9, lon: 114.35, box: 0.4 },
+  { code: "hoang-sa", nameVi: "Hoàng Sa", nameEn: "Hoàng Sa", lat: 16.5, lon: 112.05, box: 0.08 },
+  { code: "truong-sa", nameVi: "Trường Sa", nameEn: "Trường Sa", lat: 9.9, lon: 114.35, box: 0.1 },
 ];
 
 function mulberry32(seed: number): () => number {
@@ -91,18 +94,19 @@ export function demoApi(now = Date.now()): ApiBodies {
     },
     stats: {
       last_updated: new Date(now - 15 * 60 * 1000).toISOString(),
-      total_count: rows.length,
-      total_frp: Math.round(rows.reduce((sum, row) => sum + Number(row[2]), 0)),
+      total: rows.length,
+      frp_sum: Math.round(rows.reduce((sum, row) => sum + Number(row[2]), 0)),
       provinces: [...counts.entries()].map(([code, value]) => ({
         province_code: code,
         count: value.count,
-        frp: Math.round(value.frp),
+        frp_sum: Math.round(value.frp),
       })),
     },
     meta: {
       sources: [
         { name: "NASA FIRMS", licence: "NASA FIRMS data policy", attribution: "NASA FIRMS" },
       ],
+      freshness: { latest_detection_utc: new Date(now - 20 * 60 * 1000).toISOString() },
     },
   };
 }
@@ -110,8 +114,12 @@ export function demoApi(now = Date.now()): ApiBodies {
 export function demoBundle(now = Date.now()): Bundle {
   const api = demoApi(now);
   const range = rangeFor("1y", now);
+  const fires = parseFires(api.fires);
   return {
-    fires: parseFires(api.fires),
+    fires,
+    heat: null,
+    total: fires.length,
+    truncated: false,
     provinces: parseProvinces(api.provinces),
     stats: parseStats(api.stats),
     meta: parseMeta(api.meta),
