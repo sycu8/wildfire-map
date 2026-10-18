@@ -15,6 +15,7 @@
     "fwi-history": "tsx scripts/fwi-history.ts",
     "fwi-open-data": "tsx scripts/fwi-open-data.ts",
     "worldcover": "tsx scripts/worldcover.ts",
+    "content": "tsx scripts/bundle-articles.ts",
     "types": "wrangler types"
   },
   "devDependencies": {

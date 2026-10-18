@@ -1,0 +1,345 @@
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { describe, expect, it } from "vitest";
+import { handleRequest } from "../src/api/http.ts";
+import { bundledArticles, parseArticleSource, type Article } from "../src/seo/articles.ts";
+import { readArticleDirectory } from "../src/seo/articles-fs.ts";
+import { CANONICAL_ORIGIN, DISCLAIMER, canonicalUrl } from "../src/seo/copy.ts";
+import { sitemapPaths } from "../src/seo/files.ts";
+import { extractSpaTags } from "../src/seo/html.ts";
+import { handleSite, type SiteAssets } from "../src/seo/routes.ts";
+import { PROVINCE_PAGES } from "../src/seo/provinces.ts";
+import { validateGraph } from "../src/seo/schema.ts";
+
+const repoRoot = join(dirname(fileURLToPath(import.meta.url)), "../..");
+const emptyRead = {
+  api: {
+    async queryFires() {
+      return [];
+    },
+    async countFires() {
+      return 0;
+    },
+    async heat() {
+      return [];
+    },
+    async counts() {
+      return [];
+    },
+    async lastUpdated() {
+      return null;
+    },
+    async provincesSince() {
+      return [];
+    },
+    async lastRuns() {
+      return [];
+    },
+    async freshness() {
+      return {
+        latest_detection_utc: null,
+        backfill: null,
+        crons: [],
+      };
+    },
+  },
+};
+
+const shell = `<!doctype html><html><head>
+<link rel="stylesheet" href="/assets/index-abc.css" />
+</head><body>
+<script type="module" src="/assets/index-abc.js"></script>
+</body></html>`;
+
+const assets: SiteAssets = {
+  async fetch(request: Request) {
+    const url = new URL(request.url);
+    if (url.pathname === "/index.html") {
+      return new Response(shell, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+    }
+    if (url.pathname === "/assets/app.js") {
+      return new Response("export {}", { status: 200, headers: { "content-type": "text/javascript" } });
+    }
+    return new Response(shell, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
+  },
+};
+
+const sample: Article = {
+  slug: "vi-du",
+  titleVi: "Điểm nhiệt là gì",
+  titleEn: "What a hotspot is",
+  descriptionVi: "Giải thích ngắn.",
+  descriptionEn: "A short explanation.",
+  updated: "2026-10-18",
+  bodyVi: "Đoạn một.\n\nĐoạn hai & <nhiệt>.",
+  bodyEn: "Paragraph one.",
+};
+
+function graphs(html: string): unknown[] {
+  const match = html.match(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/);
+  expect(match, html.slice(0, 200)).toBeTruthy();
+  const parsed = JSON.parse(match?.[1] ?? "") as { "@context"?: string; "@graph"?: unknown };
+  expect(parsed["@context"]).toBe("https://schema.org");
+  expect(Array.isArray(parsed["@graph"])).toBe(true);
+  return parsed["@graph"] as unknown[];
+}
+
+async function text(pathname: string, init?: RequestInit): Promise<Response> {
+  return handleRequest(new Request(`${CANONICAL_ORIGIN}${pathname}`, init), { ...emptyRead, assets });
+}
+
+describe("public SEO files", () => {
+  it("reads the Vite production module and stylesheet tags", () => {
+    const tags = extractSpaTags(
+      '<script type="module" crossorigin src="/assets/index-CT-KMEFJ.js"></script><link rel="stylesheet" crossorigin href="/assets/index-CICQR6uN.css">',
+    );
+    expect(tags.scripts).toContain('src="/assets/index-CT-KMEFJ.js"');
+    expect(tags.styles).toContain('href="/assets/index-CICQR6uN.css"');
+  });
+
+  it("serves robots.txt that allows search and AI crawlers and points at the sitemap", async () => {
+    const response = await text("/robots.txt");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/plain");
+    const body = await response.text();
+    expect(body).toContain("User-agent: *\nAllow: /");
+    expect(body).toContain("User-agent: GPTBot\nAllow: /");
+    expect(body).toContain("User-agent: ClaudeBot\nAllow: /");
+    expect(body).toContain("User-agent: Googlebot\nAllow: /");
+    expect(body).toContain("User-agent: Bingbot\nAllow: /");
+    expect(body).toContain(`Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml`);
+    expect(body).not.toMatch(/Disallow:\s+\//);
+    expect(body).not.toContain("chayrung");
+  });
+
+  it("lists the home page, about, and every province in the sitemap", async () => {
+    const response = await text("/sitemap.xml");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("application/xml");
+    const body = await response.text();
+    const locs = [...body.matchAll(/<loc>([^<]+)<\/loc>/g)].map((match) => match[1]);
+    expect(locs).toEqual(sitemapPaths(bundledArticles).map((pathname) => canonicalUrl(pathname)));
+    expect(locs).toContain(`${CANONICAL_ORIGIN}/`);
+    expect(locs).toContain(`${CANONICAL_ORIGIN}/about`);
+    expect(locs.filter((loc) => loc.includes("/tinh/"))).toHaveLength(36);
+    expect(locs.some((loc) => loc.includes("/bai-viet/"))).toBe(false);
+    expect(new Set(locs).size).toBe(locs.length);
+    expect(body).not.toContain("chayrung");
+    expect(PROVINCE_PAGES).toHaveLength(36);
+  });
+
+  it("serves llms.txt in plain language with the disclaimer", async () => {
+    const response = await text("/llms.txt");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/plain");
+    const body = await response.text();
+    expect(body.startsWith("# FireTrace")).toBe(true);
+    expect(body).toContain(DISCLAIMER);
+    expect(body).toContain(`${CANONICAL_ORIGIN}/sitemap.xml`);
+    expect(body).toContain(`${CANONICAL_ORIGIN}/tinh/ha-noi`);
+    expect(body).toContain("NASA FIRMS");
+    expect(body).not.toContain("chayrung");
+  });
+});
+
+describe("server-rendered pages", () => {
+  it("renders the home page with canonical, social tags, hreflang vi, and schema", async () => {
+    const response = await handleRequest(new Request("https://chayrung.orangecloud.vn/"), { ...emptyRead, assets });
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toContain("text/html");
+    const html = await response.text();
+    expect(html).toContain(`<link rel="canonical" href="${CANONICAL_ORIGIN}/" />`);
+    expect(html).toContain(`<link rel="alternate" hreflang="vi" href="${CANONICAL_ORIGIN}/" />`);
+    expect(html).toContain(`hreflang="x-default" href="${CANONICAL_ORIGIN}/"`);
+    expect(html).not.toMatch(/hreflang="en"/);
+    expect(html).toContain('property="og:title"');
+    expect(html).toContain('property="og:url" content="https://firetrace.orangecloud.vn/"');
+    expect(html).toContain('name="twitter:card" content="summary"');
+    expect(html).toContain(DISCLAIMER);
+    expect(html).toContain('data-hydrate="map"');
+    expect(html).not.toContain('class="seo-page"');
+    expect(html).toContain('src="/assets/index-abc.js"');
+    expect(html).toContain('href="/tinh/ha-noi"');
+    expect(html).not.toContain("chayrung");
+    expect(html).not.toContain('id="app"></div>');
+    expect(validateGraph(graphs(html), false)).toEqual([]);
+  });
+
+  it("renders about and every kind of province page", async () => {
+    for (const pathname of ["/about", "/tinh/ha-noi", "/tinh/hoang-sa", "/tinh/truong-sa", "/tinh/dak-lak"]) {
+      const response = await text(pathname);
+      expect(response.status, pathname).toBe(200);
+      const html = await response.text();
+      expect(html, pathname).toContain(DISCLAIMER);
+      expect(html, pathname).toContain(`href="${CANONICAL_ORIGIN}${pathname}"`);
+      expect(html, pathname).toContain('data-hydrate="page"');
+      expect(html, pathname).toContain('class="seo-page"');
+      expect(html, pathname).not.toMatch(/hreflang="en"/);
+      expect(validateGraph(graphs(html), false), pathname).toEqual([]);
+    }
+    const haNoi = await (await text("/tinh/ha-noi")).text();
+    expect(haNoi).toContain("Thành phố Hà Nội");
+    expect(haNoi).toContain("Ha Noi City");
+    expect(haNoi).toContain("Nghị quyết 202/2025/QH15");
+  });
+
+  it("renders an article from the content directory shape", async () => {
+    const response = await handleSite(new Request(`${CANONICAL_ORIGIN}/bai-viet/vi-du`), assets, [sample]);
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("Điểm nhiệt là gì");
+    expect(html).toContain("What a hotspot is");
+    expect(html).toContain("Đoạn một.");
+    expect(html).toContain("Paragraph one.");
+    expect(html).toContain("Đoạn hai &amp; &lt;nhiệt&gt;.");
+    expect(html).toContain(DISCLAIMER);
+    expect(html).toContain('data-hydrate="page"');
+    expect(html).toContain('property="og:type" content="article"');
+    expect(validateGraph(graphs(html), true)).toEqual([]);
+    const sitemap = await handleSite(new Request(`${CANONICAL_ORIGIN}/sitemap.xml`), null, [sample]);
+    expect(await sitemap.text()).toContain(`${CANONICAL_ORIGIN}/bai-viet/vi-du`);
+  });
+
+  it("returns real 404 and 405 statuses instead of the SPA shell", async () => {
+    const missing = await text("/khong-co-trang");
+    expect(missing.status).toBe(404);
+    expect(missing.headers.get("content-type")).toContain("text/html");
+    expect(missing.headers.get("X-Robots-Tag")).toBe("noindex");
+    const missingHtml = await missing.text();
+    expect(missingHtml).toContain("Không tìm thấy trang / Page not found");
+    expect(missingHtml).toContain(DISCLAIMER);
+    expect(missingHtml).toContain('content="noindex"');
+    expect(missingHtml).not.toContain('rel="canonical"');
+    expect(missingHtml).not.toContain("/assets/index-abc.js");
+
+    const province = await text("/tinh/khong-co");
+    expect(province.status).toBe(404);
+    const article = await text("/bai-viet/khong-co");
+    expect(article.status).toBe(404);
+    const bare = await text("/tinh");
+    expect(bare.status).toBe(404);
+
+    let fetches = 0;
+    const soft = await handleRequest(new Request(`${CANONICAL_ORIGIN}/khong-co-trang`), {
+      ...emptyRead,
+      assets: {
+        async fetch() {
+          fetches += 1;
+          return new Response("<html><div id=\"app\"></div></html>", {
+            status: 200,
+            headers: { "content-type": "text/html; charset=utf-8" },
+          });
+        },
+      },
+    });
+    expect(fetches).toBe(0);
+    expect(soft.status).toBe(404);
+
+    const leaked = await text("/missing.js");
+    expect(leaked.status).toBe(404);
+    expect(await leaked.text()).not.toContain("/assets/index-abc.js");
+
+    const script = await text("/assets/app.js");
+    expect(script.status).toBe(200);
+    expect(script.headers.get("content-type")).toContain("javascript");
+
+    const head = await text("/sitemap.xml", { method: "HEAD" });
+    expect(head.status).toBe(200);
+    expect(head.headers.get("content-type")).toContain("application/xml");
+    expect(await head.text()).toBe("");
+
+    const options = await text("/robots.txt", { method: "OPTIONS" });
+    expect(options.status).toBe(204);
+    expect(options.headers.get("Allow")).toContain("GET");
+
+    const posted = await text("/", { method: "POST" });
+    expect(posted.status).toBe(405);
+
+    const slash = await text("/about/");
+    expect(slash.status).toBe(301);
+    expect(slash.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/about`);
+    const index = await text("/index.html");
+    expect(index.status).toBe(301);
+    expect(index.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/`);
+  });
+
+  it("rejects a dataset graph that omits the licence", () => {
+    const problems = validateGraph(
+      [
+        { "@type": "WebSite", name: "FireTrace", url: `${CANONICAL_ORIGIN}/`, inLanguage: "vi" },
+        { "@type": "Organization", name: "FireTrace", url: `${CANONICAL_ORIGIN}/` },
+        { "@type": "Dataset", name: "NASA FIRMS", description: DISCLAIMER, citation: "FIRMS", isAccessibleForFree: true, creator: { "@type": "Organization", name: "NASA FIRMS", url: "https://www.earthdata.nasa.gov/data/tools/firms" }, spatialCoverage: { "@type": "Place", name: "Việt Nam" } },
+        { "@type": "FAQPage", mainEntity: [{ "@type": "Question", name: "Q", acceptedAnswer: { "@type": "Answer", text: DISCLAIMER } }] },
+        { "@type": "BreadcrumbList", itemListElement: [{ "@type": "ListItem", position: 1, name: "FireTrace", item: `${CANONICAL_ORIGIN}/` }] },
+      ],
+      false,
+    );
+    expect(problems).toContain("Dataset missing license");
+  });
+});
+
+describe("article content directory", () => {
+  it("reads markdown from a directory and matches the bundled list", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "firetrace-articles-"));
+    try {
+      writeFileSync(
+        join(dir, "vi-du.md"),
+        `---
+title_vi: Điểm nhiệt là gì
+title_en: What a hotspot is
+description_vi: Giải thích ngắn.
+description_en: A short explanation.
+updated: 2026-10-18
+---
+Đoạn một.
+
+---en---
+Paragraph one.
+`,
+      );
+      const articles = readArticleDirectory(dir);
+      expect(articles).toEqual([
+        {
+          slug: "vi-du",
+          titleVi: "Điểm nhiệt là gì",
+          titleEn: "What a hotspot is",
+          descriptionVi: "Giải thích ngắn.",
+          descriptionEn: "A short explanation.",
+          updated: "2026-10-18",
+          bodyVi: "Đoạn một.",
+          bodyEn: "Paragraph one.",
+        },
+      ]);
+      expect(parseArticleSource("note.json", JSON.stringify({
+        title_vi: "Một",
+        title_en: "One",
+        description_vi: "Mô tả",
+        description_en: "Description",
+        updated: "2026-10-18",
+        body_vi: "Nội dung",
+        body_en: "Body",
+      })).slug).toBe("note");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+
+    const bundled = readArticleDirectory(join(repoRoot, "web/content/articles"));
+    expect(bundled).toEqual(bundledArticles);
+  });
+
+  it("keeps canonical tags on the Vite shell", () => {
+    const html = readFileSync(join(repoRoot, "web/index.html"), "utf8");
+    expect(html).toContain('rel="canonical" href="https://firetrace.orangecloud.vn/"');
+    expect(html).toContain('hreflang="vi"');
+    expect(html).not.toMatch(/hreflang="en"/);
+    expect(html).toContain('property="og:title"');
+    expect(html).toContain('name="twitter:card"');
+    expect(html).toContain(DISCLAIMER);
+    expect(html).toContain('data-hydrate="map"');
+    expect(html).not.toContain("<div id=\"app\"></div>");
+    expect(html).not.toContain("chayrung");
+    expect(html).not.toContain("fonts.googleapis.com");
+  });
+});

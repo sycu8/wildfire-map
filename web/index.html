@@ -7,13 +7,44 @@
     <title>FireTrace — Nơi vệ tinh thấy nhiệt</title>
     <meta
       name="description"
-      content="Bản đồ nhiệt vệ tinh tại Việt Nam. Mỗi điểm là chỗ vệ tinh thấy nhiệt, chưa phải cháy đã xác nhận."
+      content="Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire."
+    />
+    <link rel="canonical" href="https://firetrace.orangecloud.vn/" />
+    <link rel="alternate" hreflang="vi" href="https://firetrace.orangecloud.vn/" />
+    <link rel="alternate" hreflang="x-default" href="https://firetrace.orangecloud.vn/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="FireTrace" />
+    <meta property="og:title" content="FireTrace — Nơi vệ tinh thấy nhiệt" />
+    <meta
+      property="og:description"
+      content="Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire."
+    />
+    <meta property="og:url" content="https://firetrace.orangecloud.vn/" />
+    <meta property="og:locale" content="vi_VN" />
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="FireTrace — Nơi vệ tinh thấy nhiệt" />
+    <meta
+      name="twitter:description"
+      content="Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire."
     />
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23f3f0e8' width='32' height='32' rx='6'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23c2410c'/%3E%3C/svg%3E" />
     <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app" data-hydrate="map">
+      <main class="seo">
+        <h1>FireTrace</h1>
+        <p>Nơi vệ tinh thấy nhiệt / Where a satellite saw heat.</p>
+        <p class="disclaimer">
+          <strong>Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire</strong>
+        </p>
+        <p>
+          Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. Tên tỉnh theo Nghị quyết
+          202/2025/QH15. Province names follow Resolution 202/2025/QH15.
+        </p>
+        <p><a href="/about">Giới thiệu / About</a></p>
+      </main>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

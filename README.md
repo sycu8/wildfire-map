@@ -1,6 +1,6 @@
 # wildfire-map
 
-Vietnam wildfire 3D map. The public site is `chayrung.orangecloud.vn`. There is no login and no Cloudflare Access.
+Vietnam wildfire 3D map. The public site is [https://firetrace.orangecloud.vn](https://firetrace.orangecloud.vn). There is no login and no Cloudflare Access.
 
 The data pipeline (NASA FIRMS, Canadian FWI from ECMWF and ERA5, Sentinel-2 lookups, province boundaries, D1 migrations) lives in [`pipeline/`](pipeline/README.md). Licences: [`docs/LICENSES.md`](docs/LICENSES.md). The HTTP API and map tiles: [`docs/api.md`](docs/api.md).
 

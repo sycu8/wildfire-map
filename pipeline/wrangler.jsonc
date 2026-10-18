@@ -31,13 +31,14 @@
   // Public site. No Cloudflare Access in front of this hostname.
   "routes": [{ "pattern": "firetrace.orangecloud.vn", "custom_domain": true }, { "pattern": "chayrung.orangecloud.vn", "custom_domain": true }],
   // Frontend build from web/. Binding is WEB because R2 already uses ASSETS.
-  // /api/*, /health, and /tiles/* run the Worker first so a missing tile is a
-  // 404 from R2, not the SPA shell.
+  // "/*" runs the Worker first for the API, tiles, /data, HTML routes,
+  // /robots.txt, /sitemap.xml, /llms.txt, and unknown pages (real 404s).
+  // Hashed files and font licences stay on the asset server.
   "assets": {
     "directory": "../web/dist",
     "binding": "WEB",
     "not_found_handling": "single-page-application",
-    "run_worker_first": ["/api", "/api/*", "/health", "/tiles/*", "/data", "/data/*"]
+    "run_worker_first": ["/*", "!/assets/*", "!/licenses/*"]
   },
   // Text import of the province GeoJSON already committed by the data pipeline.
   "rules": [{ "type": "Text", "globs": ["**/*.geojson"], "fallthrough": true }],

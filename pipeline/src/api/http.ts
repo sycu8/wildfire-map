@@ -1,4 +1,5 @@
 import { boundaryFileResponse, isDataPath } from "../boundaries/public.ts";
+import { handleSite } from "../seo/routes.ts";
 import { isTilePath, tileResponse, type TileBucket } from "../tiles/route.ts";
 import { applyCors, corsDecision } from "./cors.ts";
 import { cacheSeconds, isApiPath, json, routeApi, type ApiDeps } from "./handler.ts";
@@ -19,17 +20,17 @@ export interface HttpDeps extends ApiDeps {
 }
 
 /**
- * Public read API, map tiles from R2, boundary files, and /health. Other
- * paths go to the WEB static-assets binding. /tiles/* and /data/* never fall
- * through to the SPA.
+ * Public read API, map tiles from R2, boundary files, /health, and the HTML
+ * site. `/tiles/*` and `/data/*` never fall through to the SPA. HTML routes,
+ * robots.txt, sitemap.xml, llms.txt, and unknown pages are answered here so
+ * a missing URL is a real 404, not index.html with status 200.
  */
 export async function handleRequest(request: Request, deps: HttpDeps): Promise<Response> {
   const url = new URL(request.url);
   if (isTilePath(url.pathname)) return handleTiles(request, deps);
   if (isDataPath(url.pathname)) return handleBoundary(request, url.pathname);
   if (!isApiPath(url.pathname) && url.pathname !== "/health") {
-    if (deps.assets) return deps.assets.fetch(request);
-    return json({ error: "not_found" }, 404);
+    return handleSite(request, deps.assets ?? null);
   }
 
   const cors = corsDecision(request);

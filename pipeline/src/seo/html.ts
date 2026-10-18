@@ -1,0 +1,301 @@
+import type { Article } from "./articles.ts";
+import { DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml } from "./copy.ts";
+import { FAQS, aboutGraph, articleGraph, homeGraph, provinceGraph, type SchemaNode } from "./jsonld.ts";
+import { provincesByName, type ProvincePage } from "./provinces.ts";
+
+export interface SpaTags {
+  styles: string;
+  scripts: string;
+}
+
+export interface DocumentModel {
+  title: string;
+  description: string;
+  path: string | null;
+  hydrate: "map" | "page";
+  status: 200 | 404;
+  ogType: "website" | "article";
+  body: string;
+  graph: SchemaNode[];
+  tags: SpaTags;
+  preconnect: boolean;
+}
+
+const ICON =
+  "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23f3f0e8' width='32' height='32' rx='6'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23c2410c'/%3E%3C/svg%3E";
+
+const CSS = `<style>
+:root { color-scheme: light; }
+body { margin: 0; background: #f3f0e8; color: #1c1917; font: 18px/1.55 "Be Vietnam Pro", "Segoe UI", sans-serif; }
+body.seo-page, body.seo-page #app { height: auto; min-height: 100%; }
+a { color: #9a3412; }
+.seo { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+.seo header { display: flex; justify-content: space-between; gap: 1rem; align-items: baseline; }
+.seo nav { display: flex; gap: 1rem; }
+.seo h1 { font-size: 2rem; line-height: 1.2; margin: 1rem 0 0.5rem; }
+.disclaimer { background: #fff7ed; border-left: 4px solid #c2410c; padding: 0.75rem 1rem; }
+.seo-provinces { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.35rem 1rem; padding: 0; list-style: none; }
+.crumbs { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; color: #57534e; }
+.crumbs li:not(:last-child)::after { content: "/"; margin-left: 0.35rem; }
+</style>`;
+
+export function extractSpaTags(html: string): SpaTags {
+  const links = html.match(/<link\b[^>]*>/gi) ?? [];
+  const styles = links
+    .filter((tag) => /rel=["']stylesheet["']/i.test(tag) || /rel=["']modulepreload["']/i.test(tag))
+    .join("");
+  const scripts = (html.match(/<script\b[^>]*\bsrc=["'][^"']+["'][^>]*>\s*<\/script>/gi) ?? [])
+    .filter((tag) => /type=["']module["']/i.test(tag))
+    .join("");
+  return { styles, scripts };
+}
+
+function jsonLd(graph: readonly SchemaNode[]): string {
+  if (graph.length === 0) return "";
+  const payload = JSON.stringify({ "@context": "https://schema.org", "@graph": graph }).replaceAll("<", "\\u003c");
+  return `<script type="application/ld+json">${payload}</script>`;
+}
+
+function disclaimer(): string {
+  return `<p class="disclaimer"><strong>${escapeHtml(DISCLAIMER)}</strong></p>`;
+}
+
+function faqBlock(): string {
+  const items = FAQS.map(
+    (faq) => `<section><h3>${escapeHtml(faq.name)}</h3><p>${escapeHtml(faq.text)}</p></section>`,
+  ).join("");
+  return `<section><h2>Câu hỏi thường gặp / Common questions</h2>${items}</section>`;
+}
+
+function crumbs(items: readonly { name: string; path: string }[]): string {
+  const list = items
+    .map((item, index) => {
+      const label = escapeHtml(item.name);
+      if (index === items.length - 1) return `<li>${label}</li>`;
+      return `<li><a href="${escapeHtml(item.path)}">${label}</a></li>`;
+    })
+    .join("");
+  return `<nav aria-label="Breadcrumb"><ol class="crumbs">${list}</ol></nav>`;
+}
+
+function shell(main: string): string {
+  return `<header><a href="/">${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/about">Giới thiệu / About</a></nav></header>${main}`;
+}
+
+export function homeBody(): string {
+  const links = provincesByName()
+    .map(
+      (page) =>
+        `<li><a href="/tinh/${page.slug}">${escapeHtml(page.nameVi)} / ${escapeHtml(page.nameEn)}</a></li>`,
+    )
+    .join("");
+  return shell(`
+    <h1>${SITE_NAME}</h1>
+    <p>Nơi vệ tinh thấy nhiệt / Where a satellite saw heat.</p>
+    ${disclaimer()}
+    <p>FireTrace là bản đồ điểm nhiệt vệ tinh tại Việt Nam. Dữ liệu lấy từ NASA FIRMS. FireTrace is a map of satellite hotspots in Vietnam. The data comes from NASA FIRMS.</p>
+    <p>Tên 36 địa bàn theo Nghị quyết 202/2025/QH15, gồm Hoàng Sa và Trường Sa. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names of the 36 areas follow Resolution 202/2025/QH15, including Hoàng Sa and Trường Sa. Boundaries are OpenStreetMap under ODbL 1.0.</p>
+    ${faqBlock()}
+    <section><h2>Tỉnh thành / Provinces</h2><ul class="seo-provinces">${links}</ul></section>
+  `);
+}
+
+export function aboutBody(): string {
+  return shell(`
+    ${crumbs([
+      { name: "FireTrace", path: "/" },
+      { name: "Giới thiệu / About", path: "/about" },
+    ])}
+    <h1>Giới thiệu / About</h1>
+    ${disclaimer()}
+    <p>FireTrace cho xem chỗ vệ tinh thấy nhiệt trên lãnh thổ Việt Nam. FireTrace shows where a satellite saw heat in Vietnam. Trang này không phải cảnh báo cháy đã được cơ quan chức năng xác nhận. This site is not a warning of a fire confirmed by local authorities.</p>
+    <h2>Nguồn / Sources</h2>
+    <p>Điểm nhiệt: NASA FIRMS (MODIS, VIIRS). Giấy phép dữ liệu mở của NASA Earthdata. Hotspots: NASA FIRMS (MODIS, VIIRS), under the NASA Earthdata open-data licence. We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS).</p>
+    <p>Ranh giới tỉnh là cơ sở dữ liệu phái sinh của OpenStreetMap, giấy phép ODbL 1.0. Province boundaries are a Derivative Database of OpenStreetMap under ODbL 1.0. Tên theo Nghị quyết 202/2025/QH15. Names follow Resolution 202/2025/QH15.</p>
+    ${faqBlock()}
+  `);
+}
+
+export function provinceBody(page: ProvincePage): string {
+  const former =
+    page.oldProvinces.length > 0
+      ? `<p>Gồm các địa bàn trước đây: ${escapeHtml(page.oldProvinces.join(", "))}. / Includes the former areas: ${escapeHtml(page.oldProvinces.join(", "))}.</p>`
+      : "";
+  const parent =
+    page.kind === "archipelago" && page.parentNameVi
+      ? `<p>Thuộc ${escapeHtml(page.parentNameVi)}. / Part of ${escapeHtml(page.parentNameEn ?? page.parentNameVi)}.</p>`
+      : "";
+  return shell(`
+    ${crumbs([
+      { name: "FireTrace", path: "/" },
+      { name: page.fullNameVi, path: `/tinh/${page.slug}` },
+    ])}
+    <h1>${escapeHtml(page.fullNameVi)}</h1>
+    <p>${escapeHtml(page.fullNameVi)} / ${escapeHtml(page.fullNameEn)}. Mã / Code: ${escapeHtml(page.code)}.</p>
+    ${disclaimer()}
+    <p>Trang này mô tả điểm nhiệt vệ tinh trong địa bàn ${escapeHtml(page.nameVi)}. Đây chưa phải danh sách đám cháy đã kiểm tra dưới đất. This page describes satellite hotspots in ${escapeHtml(page.nameEn)}. It is not a list of fires checked on the ground.</p>
+    ${former}
+    ${parent}
+    <p>Tên theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under ODbL 1.0.</p>
+    <p><a href="/">Mở bản đồ / Open the map</a></p>
+    ${faqBlock()}
+  `);
+}
+
+function paragraphs(text: string): string {
+  return text
+    .split(/\n{2,}/)
+    .map((part) => part.trim())
+    .filter((part) => part !== "")
+    .map((part) => `<p>${escapeHtml(part)}</p>`)
+    .join("");
+}
+
+export function articleBody(article: Article): string {
+  return shell(`
+    ${crumbs([
+      { name: "FireTrace", path: "/" },
+      { name: article.titleVi, path: `/bai-viet/${article.slug}` },
+    ])}
+    <article>
+      <h1>${escapeHtml(article.titleVi)}</h1>
+      <p>${escapeHtml(article.titleEn)}</p>
+      <p><time datetime="${escapeHtml(article.updated)}">${escapeHtml(article.updated)}</time></p>
+      ${disclaimer()}
+      ${paragraphs(article.bodyVi)}
+      <h2 lang="en">${escapeHtml(article.titleEn)}</h2>
+      ${paragraphs(article.bodyEn)}
+    </article>
+    ${faqBlock()}
+  `);
+}
+
+export function notFoundBody(): string {
+  return shell(`
+    <h1>Không tìm thấy trang / Page not found</h1>
+    ${disclaimer()}
+    <p>Địa chỉ này không có trên FireTrace. This address is not on FireTrace.</p>
+    <p><a href="/">Về bản đồ / Back to the map</a></p>
+  `);
+}
+
+export function homeDocument(tags: SpaTags): DocumentModel {
+  return {
+    title: `${SITE_NAME} — Nơi vệ tinh thấy nhiệt`,
+    description: `Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. ${DISCLAIMER}`,
+    path: "/",
+    hydrate: "map",
+    status: 200,
+    ogType: "website",
+    body: homeBody(),
+    graph: homeGraph(),
+    tags,
+    preconnect: true,
+  };
+}
+
+export function aboutDocument(tags: SpaTags): DocumentModel {
+  return {
+    title: `Giới thiệu / About — ${SITE_NAME}`,
+    description: `FireTrace công bố điểm nhiệt vệ tinh, không phải đám cháy đã xác nhận. FireTrace publishes satellite hotspots, not confirmed fires. ${DISCLAIMER}`,
+    path: "/about",
+    hydrate: "page",
+    status: 200,
+    ogType: "website",
+    body: aboutBody(),
+    graph: aboutGraph(),
+    tags,
+    preconnect: false,
+  };
+}
+
+export function provinceDocument(page: ProvincePage, tags: SpaTags): DocumentModel {
+  return {
+    title: `${page.fullNameVi} — ${SITE_NAME}`,
+    description: `Điểm nhiệt vệ tinh tại ${page.fullNameVi}. Satellite hotspots in ${page.fullNameEn}. ${DISCLAIMER}`,
+    path: `/tinh/${page.slug}`,
+    hydrate: "page",
+    status: 200,
+    ogType: "website",
+    body: provinceBody(page),
+    graph: provinceGraph(page),
+    tags,
+    preconnect: false,
+  };
+}
+
+export function articleDocument(article: Article, tags: SpaTags): DocumentModel {
+  return {
+    title: `${article.titleVi} — ${SITE_NAME}`,
+    description: `${article.descriptionVi} ${article.descriptionEn} ${DISCLAIMER}`,
+    path: `/bai-viet/${article.slug}`,
+    hydrate: "page",
+    status: 200,
+    ogType: "article",
+    body: articleBody(article),
+    graph: articleGraph(article),
+    tags,
+    preconnect: false,
+  };
+}
+
+export function notFoundDocument(): DocumentModel {
+  return {
+    title: `Không tìm thấy trang / Page not found — ${SITE_NAME}`,
+    description: `Không tìm thấy trang. Page not found. ${DISCLAIMER}`,
+    path: null,
+    hydrate: "page",
+    status: 404,
+    ogType: "website",
+    body: notFoundBody(),
+    graph: [],
+    tags: { styles: "", scripts: "" },
+    preconnect: false,
+  };
+}
+
+export function renderDocument(doc: DocumentModel): string {
+  const canonical = doc.path ? canonicalUrl(doc.path) : "";
+  const canonicalTags =
+    doc.path == null
+      ? ""
+      : `<link rel="canonical" href="${escapeHtml(canonical)}" />
+<link rel="alternate" hreflang="vi" href="${escapeHtml(canonical)}" />
+<link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
+<meta property="og:url" content="${escapeHtml(canonical)}" />`;
+  const robots = doc.status === 404 ? `<meta name="robots" content="noindex" />` : "";
+  const preconnect = doc.preconnect ? `<link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin />` : "";
+  return `<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="theme-color" content="#f3f0e8" />
+<title>${escapeHtml(doc.title)}</title>
+<meta name="description" content="${escapeHtml(doc.description)}" />
+${robots}
+${canonicalTags}
+<meta property="og:type" content="${doc.ogType}" />
+<meta property="og:site_name" content="${SITE_NAME}" />
+<meta property="og:title" content="${escapeHtml(doc.title)}" />
+<meta property="og:description" content="${escapeHtml(doc.description)}" />
+<meta property="og:locale" content="vi_VN" />
+<meta name="twitter:card" content="summary" />
+<meta name="twitter:title" content="${escapeHtml(doc.title)}" />
+<meta name="twitter:description" content="${escapeHtml(doc.description)}" />
+<link rel="icon" href="${ICON}" />
+${preconnect}
+${doc.tags.styles}
+${jsonLd(doc.graph)}
+${CSS}
+</head>
+<body${doc.hydrate === "page" ? ' class="seo-page"' : ""}>
+<div id="app" data-hydrate="${doc.hydrate}">
+<main class="seo">
+${doc.body}
+</main>
+</div>
+${doc.tags.scripts}
+</body>
+</html>`;
+}

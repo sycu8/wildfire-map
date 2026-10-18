@@ -44,12 +44,12 @@ export const PROVINCE_BOUNDARY_SOURCE = {
   resolution: "202/2025/QH15",
   decision: "19/2025/QĐ-TTg",
   /** Public offer of this Derivative Database. Cuong approved publication on the site. */
-  public_provinces_url: "https://chayrung.orangecloud.vn/data/provinces.geojson",
-  public_fires_url: "https://chayrung.orangecloud.vn/data/provinces_with_fires.geojson",
+  public_provinces_url: "https://firetrace.orangecloud.vn/data/provinces.geojson",
+  public_fires_url: "https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson",
 } as const;
 
 export const BOUNDARY_SHARE_ALIKE =
-  "This GeoJSON is a Derivative Database of OpenStreetMap under the Open Database License 1.0. The files are offered at https://chayrung.orangecloud.vn/data/provinces.geojson and https://chayrung.orangecloud.vn/data/provinces_with_fires.geojson. Share-alike applies to those files, not to the application, the fire detections, or other layers kept as a separate database. A rendered map is a Produced Work and can be licensed separately; these boundary files stay under ODbL.";
+  "This GeoJSON is a Derivative Database of OpenStreetMap under the Open Database License 1.0. The files are offered at https://firetrace.orangecloud.vn/data/provinces.geojson and https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson. Share-alike applies to those files, not to the application, the fire detections, or other layers kept as a separate database. A rendered map is a Produced Work and can be licensed separately; these boundary files stay under ODbL.";
 
 /**
  * OSM `admin_level=4` relation for each July 2025 unit.

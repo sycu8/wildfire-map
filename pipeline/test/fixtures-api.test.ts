@@ -105,7 +105,7 @@ class FixtureRead implements FireRead {
 const deps = { api: new FixtureRead(), now: new Date("2026-10-18T00:00:00.000Z"), openMeteo: "false", cache: null };
 
 async function take(path: string): Promise<unknown> {
-  const response = await handleRequest(new Request(`https://chayrung.orangecloud.vn${path}`), deps);
+  const response = await handleRequest(new Request(`https://firetrace.orangecloud.vn${path}`), deps);
   expect(response.status).toBe(200);
   return response.json();
 }

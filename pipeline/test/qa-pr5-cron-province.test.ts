@@ -97,7 +97,7 @@ describe("WM5-CRON-PROV-01 cron province", () => {
       expect(store.provincesAtInsert.every((province) => province === "48")).toBe(true);
       expect([...store.events.values()].every((event) => event.province === "48")).toBe(true);
 
-      const response = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/stats?from=2024-03-01&to=2024-03-01"), {
+      const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/stats?from=2024-03-01&to=2024-03-01"), {
         api: new CronRead(detections),
         now: new Date("2026-10-18T00:00:00.000Z"),
       });
