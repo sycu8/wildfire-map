@@ -170,7 +170,7 @@ The cron writes year-level event GeoJSON, per-event GeoJSON, a daily delta, the 
 
 ## Fire Weather Index
 
-The default weather path is ECMWF open data for the 7-day forecast and ERA5 for history. Both are CC BY 4.0 and allow commercial use with attribution. GRIB decoding does not run in the Worker. An offline script, or the `fwi-open-data` GitHub Action (`workflow_dispatch` only; it does not upload to R2), writes `weather/noon/{day}.json`. The 18:00 UTC cron reads those objects and steps FWI. If the noon files are missing it logs `fwi_weather_missing` / `weather_grids_missing` and does not call Open-Meteo. `GET /api/fwi` reads `fwi/grids` and `fwi/forecast` from R2.
+The default weather path is ECMWF open data for the 7-day forecast and ERA5 for history. Both are CC BY 4.0 and allow commercial use with attribution. GRIB decoding does not run in the Worker. An offline script, or the `fwi-open-data` GitHub Action (`workflow_dispatch` only), writes `weather/noon/{day}.json`. The Action uploads those noon files and the FWI grids to the live R2 bucket only when the dispatch input `upload_r2` is true. That input defaults to false and needs Cuong's OK. The 18:00 UTC cron reads those objects and steps FWI. If the noon files are missing it logs `fwi_weather_missing` / `weather_grids_missing` and does not call Open-Meteo. `GET /api/fwi` reads `fwi/grids` and `fwi/forecast` from R2.
 
 ```bash
 # 1. Optional. Needs cfgrib/eccodes. ECMWF open data needs no key.

@@ -1,7 +1,8 @@
 # Offline FWI weather. Not part of pull-request CI.
 # GRIB decoding does not run in the Cloudflare Worker.
-# This workflow writes noon JSON and FWI grids as artifacts. It does not
-# create a bucket, run wrangler, or upload to R2.
+# This workflow writes noon JSON and FWI grids as artifacts.
+# The upload step writes the live R2 bucket only when upload_r2 is true.
+# That write needs Cuong's OK. It does not create a bucket.
 name: fwi-open-data
 
 permissions:
@@ -22,6 +23,10 @@ on:
         description: "ECMWF run date YYYYMMDD (IFS and AIFS 00z). Empty skips the download."
         required: false
         default: ""
+      upload_r2:
+        description: "Copy weather/noon and fwi grids into the live R2 bucket. Needs Cuong's OK."
+        required: false
+        default: "false"
 
 jobs:
   noon-grids:
@@ -54,3 +59,11 @@ jobs:
           name: fwi-open-data
           path: pipeline/out
           if-no-files-found: ignore
+      - name: Upload noon and FWI grids to R2
+        if: inputs.upload_r2 == 'true'
+        working-directory: pipeline
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: "4c15704ef706b9c8954cd6f9feb678d8"
+          UPLOAD_FWI_R2: "1"
+        run: npx tsx scripts/upload-fwi-r2.ts out/r2
