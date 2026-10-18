@@ -132,7 +132,7 @@ Out of scope for this spike, and called out in the product spec rather than the 
 
 ## Deploy later — do not run this now
 
-`wrangler.jsonc` is an assets-only Worker: `assets.directory` is `./dist`, observability logs and traces are on, and there is no Worker script, route, binding, or secret. This prototype lives in `prototypes/engine-spike/` and is not the production Worker. Production CI and deploy run from `pipeline/` and `web/`. They do not deploy `chayrung-engine-spike`. The prototype build needs network access to fetch terrain.
+`wrangler.jsonc` is an assets-only Worker: `assets.directory` is `./dist`, observability logs and traces are on, and there is no Worker script, route, binding, or secret. This prototype lives in `prototypes/engine-spike/` and is not the production Worker. Production CI and deploy run from `pipeline/` and `web/`. They do not deploy `firetrace-engine-spike`. The prototype build needs network access to fetch terrain.
 
 When Cuong has approved DNS and the Cloudflare config:
 
@@ -141,7 +141,7 @@ npm run build
 npx wrangler deploy
 ```
 
-That publishes the Worker name `chayrung-engine-spike` to the account's `workers.dev` subdomain. It does not attach `firetrace.orangecloud.vn`.
+That publishes the Worker name `firetrace-engine-spike` (`chayrung-engine-spike`) to the account's `workers.dev` subdomain. It does not attach `firetrace.orangecloud.vn`.
 
 ## Before any deploy, Cuong approves
 

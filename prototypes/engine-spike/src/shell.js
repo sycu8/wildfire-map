@@ -188,7 +188,7 @@ export function mountShell({ engine, data, onTime, onLayers, onDimension, onFly,
   document.querySelectorAll(".lang button").forEach((button) => {
     button.addEventListener("click", () => {
       state.lang = button.dataset.lang;
-      localStorage.setItem("chayrung-lang", state.lang);
+      localStorage.setItem("firetrace-lang", state.lang);
       apply();
     });
   });

@@ -61,8 +61,8 @@ test("wrangler is static assets only and this prototype is not the production de
   const wrangler = await readFile("wrangler.jsonc", "utf8");
   assert.match(wrangler, /"directory": "\.\/dist"/);
   assert.doesNotMatch(wrangler, /"d1_databases"|"r2_buckets"|"kv_namespaces"|"routes"|"secrets"/);
-  assert.doesNotMatch(wrangler, /chayrung\.orangecloud\.vn/);
+  assert.doesNotMatch(wrangler, /firetrace\.orangecloud\.vn/);
   const deploy = await readFile("../../.github/workflows/deploy.yml", "utf8");
   assert.match(deploy, /working-directory: pipeline/);
-  assert.doesNotMatch(deploy, /chayrung-engine-spike/);
+  assert.doesNotMatch(deploy, /firetrace-engine-spike/);
 });

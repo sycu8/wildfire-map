@@ -43,7 +43,7 @@ Show each line for data that is actually on screen. Open-Meteo is disabled and i
 
 ## Public site
 
-The Worker on `https://firetrace.orangecloud.vn` does not add a data source. It serves the pipeline already described above.
+The Worker on `https://firetrace.orangecloud.vn` (`firetrace.orangecloud.vn`) does not add a data source. It serves the pipeline already described above.
 
 `GET /api/meta` returns the FIRMS acknowledgement and the province line `© OpenStreetMap contributors`, with the OpenStreetMap copyright URL, the ODbL URL, and the two boundary-file URLs, on every response. It also returns the WorldCover, Sentinel-2, Copernicus DEM, ECMWF IFS, and ERA5 lines from the list above. Open-Meteo is disabled and is not a production source, so that line is not returned.
 

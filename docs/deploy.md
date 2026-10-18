@@ -27,7 +27,7 @@ Deploy and the remote backfill share the concurrency group `vn-wildfire-remote`,
 D1 database id: `347ebc72-fd60-4ae8-b782-5ba604f5d4d3` (`vn_wildfire`). R2 binding `ASSETS` is the existing bucket `vn-wildfire-assets`. The canonical public host is `https://firetrace.orangecloud.vn`. The Worker route below is unchanged by the SEO work:
 
 ```json
-[{ "pattern": "chayrung.orangecloud.vn", "custom_domain": true }]
+[{ "pattern": "firetrace.orangecloud.vn", "custom_domain": true }]
 ```
 
 `./build.sh` builds `web/` and then runs `wrangler deploy`. It does not apply migrations or set the secret, and it stops when `web/package.json` is missing. Use it only when the frontend, the migrations, and the Worker secret are already in place. Pull requests must not deploy.

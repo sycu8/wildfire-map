@@ -22,7 +22,7 @@ function draw() {
 document.querySelectorAll(".lang button").forEach((button) => {
   button.addEventListener("click", () => {
     lang = button.dataset.lang;
-    localStorage.setItem("chayrung-lang", lang);
+    localStorage.setItem("firetrace-lang", lang);
     draw();
   });
 });

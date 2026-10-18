@@ -72,7 +72,7 @@ export const STRINGS = {
 };
 
 export function detectLang() {
-  const saved = localStorage.getItem("chayrung-lang");
+  const saved = localStorage.getItem("firetrace-lang");
   if (saved === "vi" || saved === "en") return saved;
   return "vi";
 }
