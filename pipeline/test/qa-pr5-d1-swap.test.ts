@@ -12,7 +12,7 @@ const FIXTURES = [
   "fixtures/firms/viirs-noaa21_2024_Vietnam.csv",
 ];
 
-const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql"];
+const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql", "0008_filter_reason.sql"];
 
 function sampleBackfill() {
   const inputs = FIXTURES.map((name) => ({ name, text: readFixture(name) }));

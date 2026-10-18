@@ -1,4 +1,5 @@
 import { SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES, SQL_ROWS_PER_STATEMENT, SQL_STATEMENTS_PER_FILE } from "../config.ts";
+import { detectionToClassified, filterAssignment, type FilterAssignment } from "../filter/public.ts";
 import { displacedDailyStatsSql } from "./vietnam-stats.ts";
 import { latE4, lonE4 } from "../ids.ts";
 import type { Detection, EventDailyStat, FireEvent } from "../types.ts";
@@ -42,6 +43,8 @@ const DETECTION_COLUMNS = [
   "brightness_2",
   "province",
   "ingested_at",
+  "filter_reason",
+  "label",
 ] as const;
 
 /**
@@ -50,16 +53,35 @@ const DETECTION_COLUMNS = [
  * add a second row and does not overwrite province.
  */
 export function detectionInsertSql(rows: readonly Detection[], ingestedAt: string): string[] {
+  const assigned = filterAssignment(rows.map(detectionToClassified));
   return insertBatches(
     "detections",
     DETECTION_COLUMNS,
-    rows.map((row) => detectionValues(row, ingestedAt)),
+    rows.map((row) => detectionValues(row, ingestedAt, assigned.get(row.id))),
     "INSERT OR IGNORE",
     SQL_ROWS_PER_STATEMENT,
   );
 }
 
-function detectionValues(row: Detection, ingestedAt: string): (string | number | null)[] {
+/**
+ * Full-set recompute. INSERT OR IGNORE does not refresh a row that already
+ * exists, and a single insert chunk cannot see a year of the same cell.
+ * Apply this after the detection inserts, including after migration 0008.
+ */
+export function filterReasonUpdateSql(rows: readonly Detection[], persistent?: ReadonlySet<string>): string[] {
+  if (rows.length === 0) return [];
+  const assigned = filterAssignment(rows.map(detectionToClassified), persistent);
+  return rows.map((row) => {
+    const item = assigned.get(row.id);
+    return `UPDATE detections SET filter_reason = ${sqlValue(item?.filter_reason ?? null)}, label = ${sqlValue(item?.label ?? null)} WHERE id = ${sqlString(row.id)};`;
+  });
+}
+
+function detectionValues(
+  row: Detection,
+  ingestedAt: string,
+  item: FilterAssignment | undefined,
+): (string | number | null)[] {
   return [
     row.id,
     row.satellite,
@@ -81,6 +103,8 @@ function detectionValues(row: Detection, ingestedAt: string): (string | number |
     row.brightness_2,
     row.province ?? null,
     ingestedAt,
+    item?.filter_reason ?? null,
+    item?.label ?? null,
   ];
 }
 
@@ -305,6 +329,14 @@ export function backfillSqlFiles(input: {
   files.push(
     ...chunkFiles("sql/detections", detectionSql, perFile, "-- detections, INSERT OR IGNORE on the dedup key"),
   );
+  files.push(
+    ...chunkFiles(
+      "sql/filter_reason",
+      filterReasonUpdateSql(input.detections),
+      perFile,
+      "-- recompute filter_reason and label across the whole load",
+    ),
+  );
   const eventSql = [...stagingPreludeSql(), ...eventInsertSql(input.events, input.ingestedAt, "fire_events_load")];
   const memberSql = membershipInsertSql(input.events, "event_detections_load");
   const dailySql = dailyInsertSql(input.daily, "event_daily_stats_load");
@@ -489,10 +521,11 @@ DROP TABLE IF EXISTS fire_events_load;
 }
 
 function rebatchDetections(rows: readonly Detection[], ingestedAt: string, rowsPer: number): string[] {
+  const assigned = filterAssignment(rows.map(detectionToClassified));
   return insertBatches(
     "detections",
     DETECTION_COLUMNS,
-    rows.map((row) => detectionValues(row, ingestedAt)),
+    rows.map((row) => detectionValues(row, ingestedAt, assigned.get(row.id))),
     "INSERT OR IGNORE",
     rowsPer,
   );

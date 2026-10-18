@@ -1,5 +1,18 @@
 import type { BBoxQuery } from "../api/validate.ts";
+import { bundledProvinceIndex } from "../boundaries/bundled.ts";
 import { API_MAX_RANGE_DAYS } from "../config.ts";
+import {
+  classifyDetections,
+  dedupeKept,
+  emptySummary,
+  isFilterReason,
+  landcoverSql,
+  withinCorroboration,
+  type ClassifiedInput,
+  type FilterSummary,
+  type FireLabel,
+  type PublicPoint,
+} from "../filter/public.ts";
 
 export interface FirePoint {
   lat: number;
@@ -9,6 +22,37 @@ export interface FirePoint {
   satellite: string;
   acq_datetime_utc: string;
   province_code: string | null;
+  id?: string;
+  instrument?: string;
+  landcover_class?: number | null;
+  type?: number | null;
+  label?: FireLabel;
+}
+
+export interface StoredNewsLink {
+  url: string;
+  summary: string;
+  source_name: string | null;
+  published_at: string | null;
+}
+
+export interface StoredFire {
+  id: string;
+  lat: number;
+  lon: number;
+  frp: number | null;
+  confidence: string;
+  satellite: string;
+  instrument: string;
+  acq_datetime_utc: string;
+  province_code: string | null;
+  landcover_class: number | null;
+  type: number | null;
+  label: FireLabel;
+  event_id: string | null;
+  district: string | null;
+  stac_json: string | null;
+  news: StoredNewsLink[];
 }
 
 export interface ProvinceCount {
@@ -79,116 +123,114 @@ export interface FireRead {
   provincesSince(start: string): Promise<string[]>;
   lastRuns(): Promise<PipelineRunRow[]>;
   freshness(): Promise<DataFreshness>;
+  /** Present when the read model can load one public fire. Absent means 404. */
+  getFire?(id: string): Promise<StoredFire | null>;
+  /** Counts by drop reason. No coordinates. Optional bounds limit the aggregate. */
+  filterSummary?(start?: string, end?: string): Promise<FilterSummary>;
 }
 
 interface FireSqlRow {
+  id: string;
   lat: number;
   lon: number;
   frp: number | null;
   confidence: string;
   satellite: string;
+  instrument?: string;
   acq_datetime_utc: string;
+  filter_reason?: string | null;
+  label?: string | null;
   province_code: string | null;
+  landcover_class?: number | null;
+  type?: number | null;
 }
 
-/**
- * Public map and totals. A null province is outside every Vietnam polygon
- * (Laos, Cambodia, Thailand, open sea). Hoàng Sa and Trường Sa have codes
- * and stay. Rows are not deleted. A later filter_reason can narrow this.
- */
-const IN_VIETNAM = "province IS NOT NULL";
+interface FireDetailRow extends FireSqlRow {
+  event_id: string | null;
+  district: string | null;
+  stac_json: string | null;
+}
 
 export class D1FireRead implements FireRead {
+  private columnNames: Set<string> | null = null;
+
   constructor(private readonly db: D1Database) {}
 
   async queryFires(args: { start: string; end: string; bbox: BBoxQuery | null; limit: number }): Promise<FirePoint[]> {
-    const binds: (string | number)[] = [args.start, args.end];
-    let sql = `SELECT lat, lon, frp, confidence, satellite, acq_datetime_utc, province AS province_code
-      FROM detections
-      WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${IN_VIETNAM}`;
-    if (args.bbox) {
-      sql += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
-      binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
-    }
-    sql += ` ORDER BY acq_datetime_utc DESC, id DESC LIMIT ?${binds.length + 1}`;
-    binds.push(args.limit);
-    const response = await this.db.prepare(sql).bind(...binds).all<FireSqlRow>();
-    return response.results ?? [];
+    const points = await this.publicPoints(args);
+    return points.slice(0, args.limit).map(toFirePoint);
   }
 
   async countFires(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<number> {
-    const binds: (string | number)[] = [args.start, args.end];
-    let sql = `SELECT COUNT(*) AS total FROM detections
-      WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${IN_VIETNAM}`;
-    if (args.bbox) {
-      sql += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
-      binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
-    }
-    const response = await this.db.prepare(sql).bind(...binds).all<{ total: number }>();
-    return Number(response.results?.[0]?.total ?? 0);
+    const cols = await this.columns();
+    if (cols.has("filter_reason")) return this.countSql(args);
+    return (await this.publicPoints({ ...args, limit: Number.MAX_SAFE_INTEGER })).length;
   }
 
   async heat(args: { start: string; end: string; bbox: BBoxQuery | null; cell: number }): Promise<HeatBin[]> {
-    const binds: (string | number)[] = [args.cell, args.start, args.end];
-    let sql = `SELECT
-        CAST(ROUND(lon / ?1) AS INTEGER) AS lon_bin,
-        CAST(ROUND(lat / ?1) AS INTEGER) AS lat_bin,
-        COUNT(*) AS count,
-        COALESCE(SUM(frp), 0) AS frp_sum,
-        MAX(frp) AS frp_max
-      FROM detections
-      WHERE acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3 AND ${IN_VIETNAM}`;
-    if (args.bbox) {
-      sql += " AND lon >= ?4 AND lat >= ?5 AND lon <= ?6 AND lat <= ?7";
-      binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
+    const cols = await this.columns();
+    if (cols.has("filter_reason")) return this.heatSql(args);
+    const points = await this.publicPoints({ ...args, limit: Number.MAX_SAFE_INTEGER });
+    const bins = new Map<string, HeatBin>();
+    for (const point of points) {
+      const lon = roundCell(Math.round(point.lon / args.cell) * args.cell);
+      const lat = roundCell(Math.round(point.lat / args.cell) * args.cell);
+      const key = `${lon}:${lat}`;
+      const prev = bins.get(key);
+      if (!prev) {
+        bins.set(key, { lon, lat, count: 1, frp_sum: point.frp ?? 0, frp_max: point.frp });
+      } else {
+        prev.count += 1;
+        prev.frp_sum += point.frp ?? 0;
+        if (point.frp != null && (prev.frp_max == null || point.frp > prev.frp_max)) prev.frp_max = point.frp;
+      }
     }
-    sql += " GROUP BY lon_bin, lat_bin ORDER BY count DESC, lon_bin, lat_bin";
-    const response = await this.db.prepare(sql).bind(...binds).all<{
-      lon_bin: number;
-      lat_bin: number;
-      count: number;
-      frp_sum: number;
-      frp_max: number | null;
-    }>();
-    return (response.results ?? []).map((row) => ({
-      lon: roundCell(Number(row.lon_bin) * args.cell),
-      lat: roundCell(Number(row.lat_bin) * args.cell),
-      count: Number(row.count),
-      frp_sum: Number(row.frp_sum),
-      frp_max: row.frp_max == null ? null : Number(row.frp_max),
-    }));
+    return [...bins.values()].sort((a, b) => b.count - a.count || a.lon - b.lon || a.lat - b.lat);
   }
 
   async counts(start: string, end: string): Promise<ProvinceCount[]> {
     const fromDay = start.slice(0, 10);
     const endDay = end.slice(0, 10);
     if (daySpan(fromDay, endDay) > API_MAX_RANGE_DAYS + 1) return this.countsFromDaily(fromDay, endDay);
-    const response = await this.db
-      .prepare(
-        `SELECT province AS province_code,
-                COUNT(*) AS count,
-                COALESCE(SUM(frp), 0) AS frp_sum,
-                MAX(frp) AS frp_max
-         FROM detections
-         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${IN_VIETNAM}
-         GROUP BY province`,
-      )
-      .bind(start, end)
-      .all<ProvinceCount>();
-    return mapCounts(response.results ?? []);
+    const cols = await this.columns();
+    if (cols.has("filter_reason")) return this.countsSql(start, end);
+    const points = await this.publicPoints({ start, end, bbox: null, limit: Number.MAX_SAFE_INTEGER });
+    const groups = new Map<string, ProvinceCount>();
+    for (const point of points) {
+      const key = point.province_code ?? "";
+      const prev = groups.get(key);
+      if (!prev) {
+        groups.set(key, {
+          province_code: point.province_code ?? null,
+          count: 1,
+          frp_sum: point.frp ?? 0,
+          frp_max: point.frp,
+        });
+      } else {
+        prev.count += 1;
+        prev.frp_sum += point.frp ?? 0;
+        if (point.frp != null && (prev.frp_max == null || point.frp > prev.frp_max)) prev.frp_max = point.frp;
+      }
+    }
+    return [...groups.values()];
   }
 
   /**
-   * Province totals from per-event UTC days. `endDay` is exclusive.
-   * The day index keeps a five-year read off the detections table.
+   * Five-year province totals from per-event UTC days. `endDay` is exclusive.
+   * Sums public_detection_count when migration 0009 is present. A null public
+   * count stays out of the total. detection_count is not a fallback.
    */
   private async countsFromDaily(fromDay: string, endDay: string): Promise<ProvinceCount[]> {
+    const daily = await this.dailyColumns();
+    if (!daily.has("public_detection_count")) {
+      return this.countsSql(`${fromDay}T00:00:00.000Z`, `${endDay}T00:00:00.000Z`);
+    }
     const response = await this.db
       .prepare(
         `SELECT e.province AS province_code,
-                SUM(s.detection_count) AS count,
-                COALESCE(SUM(s.sum_frp), 0) AS frp_sum,
-                MAX(s.max_frp) AS frp_max
+                SUM(s.public_detection_count) AS count,
+                COALESCE(SUM(s.public_sum_frp), 0) AS frp_sum,
+                MAX(s.public_max_frp) AS frp_max
          FROM event_daily_stats AS s INDEXED BY idx_event_daily_stats_day
          JOIN fire_events AS e ON e.id = s.event_id
          WHERE s.day >= ?1 AND s.day < ?2 AND e.province IS NOT NULL
@@ -197,6 +239,11 @@ export class D1FireRead implements FireRead {
       .bind(fromDay, endDay)
       .all<ProvinceCount>();
     return mapCounts(response.results ?? []);
+  }
+
+  private async dailyColumns(): Promise<Set<string>> {
+    const response = await this.db.prepare("PRAGMA table_info(event_daily_stats)").all<{ name: string }>();
+    return new Set((response.results ?? []).map((row) => row.name));
   }
 
   async lastUpdated(): Promise<string | null> {
@@ -213,11 +260,12 @@ export class D1FireRead implements FireRead {
   }
 
   async provincesSince(start: string): Promise<string[]> {
+    const clause = await this.publicClause("detections");
     const response = await this.db
       .prepare(
         `SELECT DISTINCT province AS province_code
          FROM detections
-         WHERE province IS NOT NULL AND acq_datetime_utc >= ?1`,
+         WHERE acq_datetime_utc >= ?1 AND ${clause}`,
       )
       .bind(start)
       .all<{ province_code: string }>();
@@ -238,8 +286,11 @@ export class D1FireRead implements FireRead {
   }
 
   async freshness(): Promise<DataFreshness> {
+    const clause = await this.publicClause("detections");
     const span = await this.db
-      .prepare("SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM detections")
+      .prepare(
+        `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM detections WHERE ${clause}`,
+      )
       .all<{ start: string | null; latest: string | null }>();
     const start = span.results?.[0]?.start ?? null;
     const latest = span.results?.[0]?.latest ?? null;
@@ -274,6 +325,324 @@ export class D1FireRead implements FireRead {
       crons: crons.results ?? [],
     };
   }
+
+  async getFire(id: string): Promise<StoredFire | null> {
+    const cols = await this.columns();
+    const landcover = cols.has("landcover_class") ? "d.landcover_class" : "NULL";
+    const type = cols.has("type") ? "d.type" : "NULL";
+    const reason = cols.has("filter_reason") ? "d.filter_reason" : "NULL";
+    const label = cols.has("label") ? "d.label" : "NULL";
+    const response = await this.db
+      .prepare(
+        `SELECT d.id, d.lat, d.lon, d.frp, d.confidence, d.satellite, d.instrument, d.acq_datetime_utc,
+                d.province AS province_code, ${landcover} AS landcover_class, ${type} AS type,
+                ${reason} AS filter_reason, ${label} AS label,
+                ed.event_id AS event_id, det.district AS district, det.stac_json AS stac_json
+         FROM detections d
+         LEFT JOIN event_detections ed ON ed.detection_id = d.id
+         LEFT JOIN event_detail det ON det.event_id = ed.event_id
+         WHERE d.id = ?1
+         LIMIT 1`,
+      )
+      .bind(id)
+      .all<FireDetailRow>();
+    const row = response.results?.[0];
+    if (!row) return null;
+    const input = toClassified(row, cols);
+    const news = row.event_id ? await this.newsFor(row.event_id) : [];
+    if (cols.has("filter_reason")) {
+      const stored = row.filter_reason ?? null;
+      if (stored && stored !== "duplicate") return null;
+      if (!stored) {
+        if (cols.has("province") && row.province_code == null) return null;
+        return storedFire(input, storedLabel(row.label), row, news);
+      }
+      const hour = 60 * 60 * 1000;
+      const start = new Date(Date.parse(row.acq_datetime_utc) - 24 * hour).toISOString();
+      const end = new Date(Date.parse(row.acq_datetime_utc) + 24 * hour).toISOString();
+      const province = cols.has("province") ? " AND province IS NOT NULL" : "";
+      const neighbors = await this.db
+        .prepare(
+          `SELECT ${selectList(cols)}
+           FROM detections
+           WHERE filter_reason IS NULL${province}
+             AND acq_datetime_utc >= ?1 AND acq_datetime_utc <= ?2
+             AND lat >= ?3 AND lat <= ?4 AND lon >= ?5 AND lon <= ?6`,
+        )
+        .bind(start, end, row.lat - 0.02, row.lat + 0.02, row.lon - 0.02, row.lon + 0.02)
+        .all<FireSqlRow>();
+      const nearby = (neighbors.results ?? []).map((item) => toClassified(item, cols));
+      const { publicPoints } = dedupeKept(nearby);
+      const chosen = publicPoints.find((point) => withinCorroboration(point, input));
+      if (!chosen) return null;
+      return storedFire(chosen, chosen.label, row, news);
+    }
+    const clause = await this.publicClause("detections");
+    const hour = 60 * 60 * 1000;
+    const start = new Date(Date.parse(row.acq_datetime_utc) - 24 * hour).toISOString();
+    const end = new Date(Date.parse(row.acq_datetime_utc) + 24 * hour).toISOString();
+    const neighbors = await this.db
+      .prepare(
+        `SELECT ${selectList(cols)}
+         FROM detections
+         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc <= ?2
+           AND lat >= ?3 AND lat <= ?4 AND lon >= ?5 AND lon <= ?6
+           AND ${clause}`,
+      )
+      .bind(start, end, row.lat - 0.02, row.lat + 0.02, row.lon - 0.02, row.lon + 0.02)
+      .all<FireSqlRow>();
+    const nearby = (neighbors.results ?? []).map((item) => toClassified(item, cols));
+    if (!nearby.some((item) => item.id === input.id)) return null;
+    const { publicPoints } = dedupeKept(nearby);
+    const chosen =
+      publicPoints.find((point) => point.id === input.id) ??
+      publicPoints.find((point) => withinCorroboration(point, input));
+    if (!chosen) return null;
+    return storedFire(chosen, chosen.label, row, news);
+  }
+
+  async filterSummary(start?: string, end?: string): Promise<FilterSummary> {
+    const cols = await this.columns();
+    if (cols.has("filter_reason")) return this.summaryFromColumn(start, end);
+    const rows = await this.auditRows(start, end);
+    return classifyDetections(rows.inputs, rows.truncated, bundledProvinceIndex).summary;
+  }
+
+  private async newsFor(eventId: string): Promise<StoredNewsLink[]> {
+    const response = await this.db
+      .prepare(
+        `SELECT url, summary, source_name, published_at
+         FROM news_links
+         WHERE event_id = ?1
+         ORDER BY published_at, url`,
+      )
+      .bind(eventId)
+      .all<StoredNewsLink>();
+    return response.results ?? [];
+  }
+
+  private async publicPoints(args: {
+    start: string;
+    end: string;
+    bbox: BBoxQuery | null;
+    limit: number;
+  }): Promise<PublicPoint[]> {
+    const cols = await this.columns();
+    const clause = await this.publicClause("detections");
+    const binds: (string | number)[] = [args.start, args.end];
+    // INDEXED BY keeps EXPLAIN on this index even when the table is small.
+    // The predicate is the stored column, a known province, and the time range.
+    const indexed = cols.has("filter_reason") ? "INDEXED BY idx_detections_filter_reason_time " : "";
+    let sql = `SELECT ${selectList(cols)} FROM detections ${indexed}WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${clause}`;
+    if (args.bbox) {
+      sql += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
+      binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
+    }
+    sql += " ORDER BY acq_datetime_utc DESC, id DESC";
+    const response = await this.db.prepare(sql).bind(...binds).all<FireSqlRow>();
+    const results = response.results ?? [];
+    // Stored filter_reason is the only persistent test. Do not walk the table here.
+    if (cols.has("filter_reason")) {
+      return results.map((row) => ({ ...toClassified(row, cols), label: storedLabel(row.label) }));
+    }
+    return dedupeKept(results.map((row) => toClassified(row, cols))).publicPoints;
+  }
+
+  private async auditRows(start?: string, end?: string): Promise<{ inputs: ClassifiedInput[]; truncated: boolean }> {
+    const cols = await this.columns();
+    const binds: string[] = [];
+    let sql = `SELECT ${selectList(cols)} FROM detections`;
+    if (start && end) {
+      sql += " WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2";
+      binds.push(start, end);
+    }
+    sql += " ORDER BY acq_datetime_utc, id LIMIT 50001";
+    const response = await this.db.prepare(sql).bind(...binds).all<FireSqlRow>();
+    const results = response.results ?? [];
+    const truncated = results.length > 50000;
+    return { inputs: results.slice(0, 50000).map((row) => toClassified(row, cols)), truncated };
+  }
+
+  private async summaryFromColumn(start?: string, end?: string): Promise<FilterSummary> {
+    const cols = await this.columns();
+    const unknownProvince = cols.has("province") ? "province IS NULL" : "0";
+    const binds: string[] = [];
+    let sql = `SELECT CASE
+         WHEN (filter_reason IS NULL OR filter_reason = '') AND ${unknownProvince} THEN 'outside_vn'
+         ELSE filter_reason
+       END AS filter_reason, COUNT(*) AS n FROM detections`;
+    if (start && end) {
+      sql += " WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2";
+      binds.push(start, end);
+    }
+    sql += " GROUP BY 1";
+    const response = await this.db.prepare(sql).bind(...binds).all<{ filter_reason: string | null; n: number }>();
+    const summary = emptySummary(false);
+    let publicCount = 0;
+    for (const row of response.results ?? []) {
+      const n = Number(row.n);
+      if (row.filter_reason == null || row.filter_reason === "") publicCount += n;
+      else if (isFilterReason(row.filter_reason)) summary.counts[row.filter_reason] += n;
+    }
+    summary.counts.public = publicCount;
+    summary.counts.kept = publicCount + summary.counts.duplicate;
+    summary.truncated = false;
+    return summary;
+  }
+
+  private async columns(): Promise<Set<string>> {
+    if (this.columnNames) return this.columnNames;
+    const response = await this.db.prepare("PRAGMA table_info(detections)").all<{ name: string }>();
+    this.columnNames = new Set((response.results ?? []).map((row) => row.name));
+    return this.columnNames;
+  }
+
+  private async countSql(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<number> {
+    const clause = await this.publicClause("detections");
+    const binds: (string | number)[] = [args.start, args.end];
+    let sql = `SELECT COUNT(*) AS total FROM detections INDEXED BY idx_detections_filter_reason_time
+      WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${clause}`;
+    if (args.bbox) {
+      sql += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
+      binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
+    }
+    const response = await this.db.prepare(sql).bind(...binds).all<{ total: number }>();
+    return Number(response.results?.[0]?.total ?? 0);
+  }
+
+  private async countsSql(start: string, end: string): Promise<ProvinceCount[]> {
+    const cols = await this.columns();
+    const clause = await this.publicClause("detections");
+    const indexed = cols.has("filter_reason") ? "INDEXED BY idx_detections_filter_reason_time " : "";
+    const response = await this.db
+      .prepare(
+        `SELECT province AS province_code,
+                COUNT(*) AS count,
+                COALESCE(SUM(frp), 0) AS frp_sum,
+                MAX(frp) AS frp_max
+         FROM detections ${indexed}WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${clause}
+         GROUP BY province`,
+      )
+      .bind(start, end)
+      .all<ProvinceCount>();
+    return (response.results ?? []).map((row) => ({
+      province_code: row.province_code ?? null,
+      count: Number(row.count),
+      frp_sum: Number(row.frp_sum),
+      frp_max: row.frp_max == null ? null : Number(row.frp_max),
+    }));
+  }
+
+  private async heatSql(args: { start: string; end: string; bbox: BBoxQuery | null; cell: number }): Promise<HeatBin[]> {
+    const clause = await this.publicClause("detections");
+    const binds: (string | number)[] = [args.cell, args.start, args.end];
+    let sql = `SELECT
+        CAST(ROUND(lon / ?1) AS INTEGER) AS lon_bin,
+        CAST(ROUND(lat / ?1) AS INTEGER) AS lat_bin,
+        COUNT(*) AS count,
+        COALESCE(SUM(frp), 0) AS frp_sum,
+        MAX(frp) AS frp_max
+      FROM detections INDEXED BY idx_detections_filter_reason_time
+      WHERE acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3 AND ${clause}`;
+    if (args.bbox) {
+      sql += " AND lon >= ?4 AND lat >= ?5 AND lon <= ?6 AND lat <= ?7";
+      binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
+    }
+    sql += " GROUP BY lon_bin, lat_bin ORDER BY count DESC, lon_bin, lat_bin";
+    const response = await this.db
+      .prepare(sql)
+      .bind(...binds)
+      .all<{ lon_bin: number; lat_bin: number; count: number; frp_sum: number; frp_max: number | null }>();
+    return (response.results ?? []).map((row) => ({
+      lon: roundCell(Number(row.lon_bin) * args.cell),
+      lat: roundCell(Number(row.lat_bin) * args.cell),
+      count: Number(row.count),
+      frp_sum: Number(row.frp_sum),
+      frp_max: row.frp_max == null ? null : Number(row.frp_max),
+    }));
+  }
+
+  private async publicClause(alias: string): Promise<string> {
+    const cols = await this.columns();
+    if (cols.has("filter_reason")) {
+      const province = cols.has("province") ? ` AND ${alias}.province IS NOT NULL` : "";
+      return `${alias}.filter_reason IS NULL${province}`;
+    }
+    const parts = ["1=1"];
+    if (cols.has("province")) parts.push(`${alias}.province IS NOT NULL`);
+    if (cols.has("type")) parts.push(`(${alias}.type IS NULL OR ${alias}.type = 0)`);
+    if (cols.has("landcover_class")) parts.push(landcoverSql(alias));
+    return parts.join(" AND ");
+  }
+}
+
+function storedLabel(value: string | null | undefined): FireLabel {
+  if (value === "likely_fire" || value === "agricultural_burning" || value === "heat") return value;
+  return "heat";
+}
+
+function storedFire(
+  point: ClassifiedInput & { label?: FireLabel },
+  label: FireLabel,
+  row: FireDetailRow,
+  news: StoredNewsLink[],
+): StoredFire {
+  return {
+    id: point.id,
+    lat: point.lat,
+    lon: point.lon,
+    frp: point.frp,
+    confidence: point.confidence,
+    satellite: point.satellite,
+    instrument: point.instrument ?? row.instrument ?? "",
+    acq_datetime_utc: point.acq_datetime_utc,
+    province_code: point.province_code ?? null,
+    landcover_class: point.landcover_class ?? null,
+    type: point.type ?? null,
+    label,
+    event_id: row.event_id ?? null,
+    district: row.district || null,
+    stac_json: row.stac_json ?? null,
+    news,
+  };
+}
+
+function toFirePoint(point: PublicPoint): FirePoint {
+  return { ...point, province_code: point.province_code ?? null };
+}
+
+function selectList(cols: Set<string>): string {
+  const parts = [
+    "id",
+    "lat",
+    "lon",
+    "frp",
+    "confidence",
+    "satellite",
+    "instrument",
+    "acq_datetime_utc",
+    "province AS province_code",
+  ];
+  if (cols.has("landcover_class")) parts.push("landcover_class");
+  if (cols.has("type")) parts.push("type");
+  if (cols.has("label")) parts.push("label");
+  return parts.join(", ");
+}
+
+function toClassified(row: FireSqlRow, cols: Set<string>): ClassifiedInput {
+  return {
+    id: row.id,
+    lat: Number(row.lat),
+    lon: Number(row.lon),
+    frp: row.frp == null ? null : Number(row.frp),
+    confidence: String(row.confidence ?? ""),
+    satellite: String(row.satellite ?? ""),
+    instrument: row.instrument ?? "",
+    acq_datetime_utc: row.acq_datetime_utc,
+    province_code: cols.has("province") ? (row.province_code ?? null) : undefined,
+    landcover_class: cols.has("landcover_class") ? (row.landcover_class ?? null) : undefined,
+    type: cols.has("type") ? (row.type == null ? null : Number(row.type)) : undefined,
+  };
 }
 
 function roundCell(value: number): number {

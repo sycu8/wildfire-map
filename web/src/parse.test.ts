@@ -243,7 +243,8 @@ test("satellite and certainty codes become plain words", () => {
   const gibs = { basemap: "gibs" as const, relief: false };
   assert.equal(sourceShown({ id: "nasa-firms", name: "NASA FIRMS" }, gibs), true);
   assert.equal(sourceShown({ id: "osm-provinces", name: "Vietnam provincial boundaries" }, gibs), true);
-  assert.equal(sourceShown({ id: "esa-worldcover", name: "ESA WorldCover" }, gibs), false);
+  assert.equal(sourceShown({ id: "esa-worldcover", name: "ESA WorldCover" }, gibs), true);
+  assert.equal(sourceShown({ id: "thach-2017", name: "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017" }, gibs), true);
   assert.equal(sourceShown({ id: "sentinel-2", name: "Copernicus Sentinel-2" }, gibs), false);
   assert.equal(sourceShown({ id: "copernicus-dem", name: "Copernicus DEM GLO-30" }, gibs), false);
   assert.equal(sourceShown({ id: "ecmwf-ifs", name: "ECMWF IFS" }, gibs), false);

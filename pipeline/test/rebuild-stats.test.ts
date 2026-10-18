@@ -8,6 +8,8 @@ function openDb(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
   db.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
+  db.exec(readFileSync(fixturePath("migrations/0008_filter_reason.sql"), "utf8"));
+  db.exec(readFileSync(fixturePath("migrations/0009_public_daily_stats.sql"), "utf8"));
   return db;
 }
 
@@ -52,6 +54,7 @@ describe("Vietnam daily-stats rebuild", () => {
     event(db, "foreign", null, "2026-10-18T03:00:00.000Z");
     event(db, "old", "01", "2024-01-01T00:00:00.000Z");
     detection(db, "moved", "2026-10-16T12:00:00Z", 4, "48");
+    db.prepare("UPDATE detections SET filter_reason = 'cropland' WHERE id = 'moved'").run();
     detection(db, "both", "2026-10-17T12:00:00Z", 7, "48");
     detection(db, "island-row", "2026-10-18T12:00:00Z", 3, "hoang-sa", 16.83, 112.34);
     detection(db, "outside", "2026-10-16T08:00:00Z", 40, null, 17.97, 102.63);
@@ -85,6 +88,16 @@ describe("Vietnam daily-stats rebuild", () => {
       n: number;
     };
     expect(counted.n).toBe(3);
+    const hidden = db
+      .prepare(
+        "SELECT public_detection_count AS n FROM event_daily_stats WHERE event_id = 'backfill' AND day = '2026-10-16'",
+      )
+      .get() as { n: number };
+    expect(hidden.n).toBe(0);
+    const shown = db
+      .prepare("SELECT public_detection_count AS n, public_sum_frp AS frp FROM event_daily_stats WHERE event_id = 'cron'")
+      .get() as { n: number; frp: number };
+    expect(shown).toEqual({ n: 1, frp: 7 });
     db.exec(sql);
     expect(stats(db)).toEqual(once);
     expect(rebuildBatches("2021-01-01", "2021-02-15", 31).map((batch) => [batch.from, batch.to])).toEqual([

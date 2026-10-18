@@ -44,8 +44,8 @@ Rows are ordered by `acq_datetime_utc` descending, then `id` descending, so a ca
 
 ```json
 {
-  "cols": ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code"],
-  "rows": [[16.0, 108.0, 10.0, "n", "N", "2024-03-01T00:00:00Z", "48"]],
+  "cols": ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code", "id", "label"],
+  "rows": [[16.0, 108.0, 10.0, "n", "N", "2024-03-01T00:00:00Z", "48", "det_N_20240301T000000Z_160000_1080000", "heat"]],
   "total": 1,
   "truncated": false,
   "limit": 5000
@@ -53,6 +53,10 @@ Rows are ordered by `acq_datetime_utc` descending, then `id` descending, so a ca
 ```
 
 `frp` and `province_code` may be null. `province_code` is `hoang-sa` or `truong-sa` when the point is on that archipelago, otherwise the Decision 19 code.
+
+Rows are public heat inside Vietnam. A point is left out when it is outside the OpenStreetMap land boundary (including China and Hainan), when FIRMS `type` is not vegetation, when a stored ESA WorldCover class is not tree cover (10) or mangrove (95), or when the same ~1 km cell is detected in at least 8 distinct months of a rolling 12-month window and those days are not concentrated in February–April. Repeat burning across years is not persistent. A null `landcover_class` is unknown: the point stays public until WorldCover is stored, and it is not treated as non-forest or as persistent. Kept rows are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point and 24 hours, so a fire front is not chained into one dot. `id` is the representative detection. `label` is `heat` (phát hiện điểm nóng / heat detection), `likely_fire` (khả năng cao là cháy rừng / likely forest fire), or `agricultural_burning` (Đốt nương rẫy / Agricultural burning). `likely_fire` needs an explicit forest class on the shown point, confidence that is not low, and a second satellite or pass in that 1 km / 24 hour window. A null class stays `heat` even when a second pass sees it. `agricultural_burning` is WorldCover cropland inside Sơn La only. It is not called a forest fire. Cropland outside Sơn La stays hidden. Times stay UTC. The map shows them in UTC+7. Coordinates are stored as FIRMS sent them and shown to 4 decimal degrees.
+
+`GET /api/filter-summary` returns counts for each drop reason and for `kept` and `public`. It does not return coordinates.
 
 Checked-in examples of this body, and of heat, stats, and meta, are in `pipeline/test/fixtures/api/`.
 
@@ -110,10 +114,10 @@ A detection with `province` null is outside Vietnam and is omitted from `/api/de
   "from": "2024-01-01",
   "to": "2024-12-31",
   "total": 3,
-  "total_frp": 20.5,
-  "unassigned": 1,
-  "unassigned_frp": 1,
-  "unassigned_frp_max": 1,
+  "total_frp": 19.5,
+  "unassigned": 0,
+  "unassigned_frp": 0,
+  "unassigned_frp_max": null,
   "last_updated": "2026-10-18T03:00:00.000Z",
   "provinces": [
     {
@@ -146,7 +150,7 @@ A detection with `province` null is outside Vietnam and is omitted from `/api/de
 }
 ```
 
-`provinces` always has 36 rows: each of the 34 units, with `hoang-sa` immediately after `48` and `truong-sa` immediately after `56`. `count` is detections in the requested window. `frp_sum` is the sum of non-null FRP. `frp_max` is the maximum, or null when the count is 0 or every FRP is null. `in_scope` uses the five-year rule, not the window. `unassigned` is a null or empty province, plus any code outside those 36. `total` is assigned plus unassigned. `total_frp` is the sum of every matched detection's FRP, including unassigned. `last_updated` is the later of max `detections.ingested_at` and max `pipeline_runs.finished_at`, or null.
+`provinces` always has 36 rows: each of the 34 units, with `hoang-sa` immediately after `48` and `truong-sa` immediately after `56`. `count` is public forest detections in the requested window, after the dedupe above. `frp_sum` is the sum of non-null FRP on those public dots. `frp_max` is the maximum, or null when the count is 0 or every FRP is null. `in_scope` uses the five-year rule on public detections, not the window. Points outside the 36 units, including China and Hainan, are not in `total`, `total_frp`, or `unassigned`. Those three outside fields stay at 0 so an older client cannot add them back. The audit counts are `GET /api/filter-summary`. `last_updated` is the later of max `detections.ingested_at` and max `pipeline_runs.finished_at`, or null.
 
 ## `GET /api/meta`
 
@@ -186,6 +190,32 @@ A detection with `province` null is outside Vietnam and is omitted from `/api/de
   "missing": [{ "source": "VIIRS_NOAA21_NRT", "date": "2026-10-16", "day_range": 3 }]
 }
 ```
+
+## `GET /api/fire/{id}`
+
+One public fire. `id` is the detection id returned in `/api/detections`. A missing id, or a point the forest filter dropped, is `404` `{ "error": "not_found" }`. The body does not guess. Null means there is no data.
+
+`time_utc` is the stored FIRMS instant. `time_utc7` is the same instant in Asia/Ho_Chi_Minh (UTC+7, no daylight-saving shift). `display_lat` and `display_lon` are rounded to 4 decimal degrees. The pixel is still about 375 m (VIIRS) or 1 km (MODIS).
+
+`label` is `heat`, `likely_fire`, or `agricultural_burning`, with `label_vi` and `label_en`. A null `landcover_class` keeps `label` at `heat` and sets `forest_type_vi` / `forest_type_en` to chưa rõ / unknown. `district` is the curated `event_detail.district` value, or null. `burned_area_ha` is null: the pixel footprint is not a burn scar. `news` is only rows already stored in `news_links`. An empty list means no curated link.
+
+`forest_susceptibility` is present only for Sơn La (`province_code` `14`). `score` is 3 when the point is WorldCover cropland, read as nương rẫy on the Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017) Table 2 scale. Other land cover in Sơn La keeps `score` null: WorldCover tree cover is not the paper's forest types. `scale` lists the cited rungs (1 rich evergreen broadleaf IIIa, 3 nương rẫy, 5 bamboo, nứa, Loi, regenerating NR, and pine or acacia plantation RT). `historical_record` is the same paper's province note for Sơn La: 327 fires and 1,005.9 ha from 2001–2015, and Table 5 district counts for 2011–2015 (Bắc Yên 24, Thuận Châu 16, Sốp Cộp 15, Mường La 15). It has no coordinates and is not a list of map points. Both fields are null outside Sơn La.
+
+`imagery.before` and `imagery.after` use the Sentinel-2 pick in `event_detail.stac_json` or R2 `imagery/stac/{event_id}.json` when that pick has an https thumbnail or visual link. Otherwise each side is a NASA GIBS VIIRS true-color JPEG for the day before and the day after the UTC detection date. A GIBS date that is today or later uses the previous UTC day, which is the latest day that tile is available.
+
+`weather` is a NASA POWER daily point for the UTC+7 date, or null when that call is not configured or returns nothing. It is not Open-Meteo. A hit is cached with the fire response.
+
+## `GET /api/filter-summary`
+
+Counts only. `counts` has `outside_vn`, `non_vegetation`, `cropland`, `built_up`, `not_forest`, `persistent`, `duplicate`, `kept`, and `public`. A null land-cover class is kept in `public`. There is no `no_landcover` reason. `rules` restates the thresholds. There is no point list. Optional `from` and `to` (both, or neither) limit the aggregate to that window. The count is a `GROUP BY filter_reason` over that range, not a capped row sample.
+
+`migrations/0008_filter_reason.sql` adds nullable `detections.filter_reason` and `detections.label`, plus indexes on `filter_reason` and `(filter_reason, acq_datetime_utc)`. It is 0008 because 0006 is the daily-stats migration on #14 and 0007 is province notices on #21. After that file is applied, a public read is `filter_reason IS NULL` and a known province code, on that index. A null reason with no province is not public. The read does not scan the table to recompute which cells burn year-round. Province totals and the heat grid are SQL aggregates on that same predicate. This summary is one `GROUP BY` over the requested range. A null reason with no province is counted as `outside_vn` until the fill stores that reason.
+
+The firms cron writes the columns for rows that run inserted, and recomputes only those rows plus detections in the current 12-month window whose cell gained a detection day. A run that inserts nothing writes nothing. If that recompute throws, clustering and the export still run. The full history, including rows already stored with no province, is `scripts/fill-filter-reason.ts` (see `docs/deploy.md`). It walks one month at a time and can be stopped and started again. The backfill also writes `sql/filter_reason_*.sql`, one year at a time. Running a finished month again writes the same reason and label.
+
+`migrations/0009_public_daily_stats.sql` adds `public_detection_count`, `public_sum_frp`, and `public_max_frp` on `event_daily_stats`. Five-year totals sum those columns so they match the filtered map. They do not fall back to `detection_count`. The same fill script writes them. TA applies both migrations after QA PASS. This pull request does not apply them.
+
+SQLite has no `ADD COLUMN IF NOT EXISTS`. 0008 creates its indexes with `IF NOT EXISTS`. `scripts/apply-guarded-migration.ts` skips an `ADD COLUMN` whose name is already on the table, so either file can be re-applied after a partial failure.
 
 ## Tiles
 

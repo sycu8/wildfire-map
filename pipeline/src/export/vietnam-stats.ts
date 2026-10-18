@@ -52,9 +52,10 @@ export function rebuildDailyStatsSql(fromDay: string, endDay: string): string {
   if (to <= from) throw new Error("rebuild window must be non-empty");
   return `-- Rebuild event_daily_stats for ${from} inclusive through ${to} exclusive.
 -- Vietnam detections only (province IS NOT NULL). Hoàng Sa and Trường Sa stay.
+-- public_* counts those same rows whose filter_reason is null. Requires 0008 and 0009.
 -- One detection counts on one event. Detections are not deleted.
 DELETE FROM event_daily_stats WHERE day >= '${from}' AND day < '${to}';
-${insertVietnamDailyStats(`d.acq_datetime_utc >= '${from}' AND d.acq_datetime_utc < '${to}'`)}
+${insertVietnamDailyStats(`d.acq_datetime_utc >= '${from}' AND d.acq_datetime_utc < '${to}'`, true)}
 `;
 }
 
@@ -68,11 +69,23 @@ export function displacedDailyStatsSql(): string {
 DELETE FROM event_daily_stats
 WHERE event_id IN (SELECT event_id FROM event_detections_displaced);
 ${insertVietnamDailyStats(`e.id IN (SELECT event_id FROM event_detections_displaced)
-      AND e.id IN (SELECT event_id FROM event_detections)`)}`;
+      AND e.id IN (SELECT event_id FROM event_detections)`, false)}`;
 }
 
-function insertVietnamDailyStats(extra: string): string {
-  return `INSERT INTO event_daily_stats (event_id, day, detection_count, max_frp, sum_frp, est_area_ha)
+function insertVietnamDailyStats(extra: string, publicColumns: boolean): string {
+  const columns = publicColumns
+    ? `event_id, day, detection_count, max_frp, sum_frp, est_area_ha,
+  public_detection_count, public_sum_frp, public_max_frp`
+    : "event_id, day, detection_count, max_frp, sum_frp, est_area_ha";
+  const publicSelect = publicColumns
+    ? `,
+       SUM(public_n) AS public_detection_count,
+       SUM(public_sum) AS public_sum_frp,
+       MAX(public_max) AS public_max_frp`
+    : "";
+  return `INSERT INTO event_daily_stats (
+  ${columns}
+)
 WITH picked AS (
   SELECT detection_id, event_id FROM (
     SELECT ed.detection_id AS detection_id,
@@ -96,6 +109,7 @@ sized AS (
          d.instrument AS instrument,
          d.lat AS lat,
          d.lon AS lon,
+         ${publicColumns ? "(d.filter_reason IS NULL) AS is_public," : ""}
          CASE WHEN UPPER(d.instrument) = 'MODIS' THEN 1000.0 ELSE 375.0 END AS size_m
   FROM picked p
   JOIN detections d ON d.id = p.detection_id
@@ -104,6 +118,7 @@ cells AS (
   SELECT event_id,
          day,
          frp,
+         ${publicColumns ? "is_public," : ""}
          size_m * size_m / 10000.0 AS ha,
          instrument || ':' || CAST(ROUND(lat / (size_m / 111320.0)) AS INTEGER) || ':' ||
            CAST(ROUND(lon / (
@@ -121,7 +136,14 @@ per_cell AS (
          COUNT(*) AS n,
          MAX(frp) AS max_frp,
          COALESCE(SUM(frp), 0) AS sum_frp,
-         MAX(ha) AS ha
+         MAX(ha) AS ha${
+           publicColumns
+             ? `,
+         SUM(CASE WHEN is_public THEN 1 ELSE 0 END) AS public_n,
+         COALESCE(SUM(CASE WHEN is_public THEN frp ELSE 0 END), 0) AS public_sum,
+         MAX(CASE WHEN is_public THEN frp END) AS public_max`
+             : ""
+         }
   FROM cells
   GROUP BY event_id, day, cell
 )
@@ -130,7 +152,7 @@ SELECT event_id,
        SUM(n) AS detection_count,
        MAX(max_frp) AS max_frp,
        SUM(sum_frp) AS sum_frp,
-       SUM(ha) AS est_area_ha
+       SUM(ha) AS est_area_ha${publicSelect}
 FROM per_cell
 GROUP BY event_id, day;`;
 }

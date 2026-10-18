@@ -1,0 +1,15 @@
+-- Public (filtered) totals on event_daily_stats.
+-- Numbered 0009. 0008 is filter_reason. 0006 is #14's day index and 0007 is
+-- #21 province notices.
+-- Five-year /api/stats sums these columns. It does not sum detection_count,
+-- which still counts every member, including rows the map hides.
+-- Null until npm run rebuild:daily-stats writes them from detections whose
+-- filter_reason is null. fill-filter does not update this table. A null
+-- public_detection_count is not a fallback to the raw count.
+-- Additive. No drops, no table rewrite. Re-run with
+-- scripts/apply-guarded-migration.ts: SQLite has no ADD COLUMN IF NOT EXISTS.
+-- TA applies this file after QA PASS. Do not apply it from a pull request.
+
+ALTER TABLE event_daily_stats ADD COLUMN public_detection_count INTEGER;
+ALTER TABLE event_daily_stats ADD COLUMN public_sum_frp REAL;
+ALTER TABLE event_daily_stats ADD COLUMN public_max_frp REAL;

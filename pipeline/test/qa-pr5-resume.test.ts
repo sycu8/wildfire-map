@@ -79,11 +79,12 @@ describe("WM5-RESUME-02 pretty wrangler JSON", () => {
     ]);
   });
 
-  it("skips all 13 files on an identical re-run", () => {
+  it("skips every SQL file on an identical re-run", () => {
     const built = buildBackfill(inputsOf(false), { ingestedAt: REMOTE_BACKFILL_INGESTED_AT, ...CHUNKING });
     const again = buildBackfill(inputsOf(false), { ingestedAt: REMOTE_BACKFILL_INGESTED_AT, ...CHUNKING });
     const chunks = chunksOf(built.files);
-    expect(chunks).toHaveLength(13);
+    expect(chunks.length).toBeGreaterThan(13);
+    expect(chunks.some((chunk) => chunk.path.startsWith("sql/filter_reason_"))).toBe(true);
     expect(chunksOf(again.files)).toEqual(chunks);
     const generation = generationOf(chunks);
     const done = chunks.map((chunk) => ({
@@ -102,7 +103,7 @@ describe("WM5-RESUME-02 pretty wrangler JSON", () => {
   });
 });
 
-const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql"];
+const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql", "0008_filter_reason.sql"];
 
 function openDb(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
