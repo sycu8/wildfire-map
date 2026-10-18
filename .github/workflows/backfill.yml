@@ -8,6 +8,11 @@ on:
 permissions:
   contents: read
 
+# Same group as deploy.yml so a backfill cannot overlap a migration.
+concurrency:
+  group: vn-wildfire-remote
+  cancel-in-progress: false
+
 jobs:
   backfill:
     if: github.ref == 'refs/heads/main'

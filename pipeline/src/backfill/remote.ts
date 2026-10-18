@@ -15,7 +15,17 @@ export function chunkDetail(generation: string, sha256: string): string {
   return `${generation}:${sha256}`;
 }
 
-/** A chunk is done only for this generation and this file hash. A new SQL set runs again. */
+/**
+ * Stable stamp written into backfill SQL. A fresh `new Date()` would change
+ * every chunk hash, so a second identical run would never skip a chunk.
+ */
+export const REMOTE_BACKFILL_INGESTED_AT = "2021-01-01T00:00:00.000Z";
+
+/**
+ * A chunk is done when this file's sha256 already succeeded. The generation
+ * prefix is optional, so an unchanged file is skipped even when a later file
+ * changed the generation.
+ */
 export function pendingChunks(
   chunks: readonly SqlChunk[],
   generation: string,
@@ -25,8 +35,11 @@ export function pendingChunks(
 }
 
 export function isChunkDone(done: readonly RecordedRun[], chunk: SqlChunk, generation: string): boolean {
-  const detail = chunkDetail(generation, chunk.sha256);
-  return done.some((row) => row.status === "ok" && row.source === chunk.path && row.detail === detail);
+  const prefixed = chunkDetail(generation, chunk.sha256);
+  return done.some((row) => {
+    if (row.status !== "ok" || row.source !== chunk.path || row.detail == null) return false;
+    return row.detail === chunk.sha256 || row.detail === prefixed || row.detail.endsWith(`:${chunk.sha256}`);
+  });
 }
 
 export function progressSql(chunk: SqlChunk, generation: string, started: string, finished: string, status: "ok" | "failed"): string {
@@ -35,20 +48,35 @@ VALUES ('backfill', ${sqlString(chunk.path)}, ${sqlString(started)}, ${sqlString
 `;
 }
 
-export function coverageSql(from: string, to: string, generation: string, started: string, finished: string): string {
+export interface CoverageGap {
+  source: string;
+  date: string;
+  day_range: number;
+}
+
+export function coverageSql(
+  from: string,
+  to: string,
+  generation: string,
+  started: string,
+  finished: string,
+  missing: readonly CoverageGap[] = [],
+): string {
+  const partial = missing.length > 0;
+  const detail = JSON.stringify({ from, to, partial, missing, generation });
   return `INSERT INTO pipeline_runs (job, source, started_at, finished_at, status, detail)
-VALUES ('backfill', 'coverage', ${sqlString(started)}, ${sqlString(finished)}, 'ok', ${sqlString(`${from}..${to} ${generation}`)});
+VALUES ('backfill', 'coverage', ${sqlString(started)}, ${sqlString(finished)}, ${sqlString(partial ? "partial" : "ok")}, ${sqlString(detail)});
 `;
 }
 
 /** Pull the JSON array out of wrangler d1 execute --json output. */
 export function rowsFromWranglerJson(text: string): Record<string, string | null>[] {
-  const start = text.indexOf("[");
-  const end = text.lastIndexOf("]");
+  const start = text.indexOf("[{");
+  const end = text.lastIndexOf("}]");
   if (start < 0 || end < start) return [];
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text.slice(start, end + 1));
+    parsed = JSON.parse(text.slice(start, end + 2));
   } catch {
     return [];
   }

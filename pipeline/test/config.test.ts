@@ -18,7 +18,11 @@ describe("wrangler config", () => {
     expect(text).toContain('"custom_domain": true');
     expect(text).toContain('"directory": "../web/dist"');
     expect(text).toContain('"binding": "WEB"');
+    expect(text).toContain('"/api"');
+    expect(text).toContain('"/data/*"');
     expect(text).toContain('"/tiles/*"');
+    expect(text).toContain('"traces"');
+    expect(text).toMatch(/"traces"\s*:\s*\{\s*"enabled"\s*:\s*false/);
     expect(text).toContain('"binding": "ASSETS"');
     expect(text).toContain('"bucket_name": "vn-wildfire-assets"');
     expect(text).toContain('"compatibility_date": "2026-10-18"');
@@ -49,5 +53,9 @@ describe("wrangler config", () => {
     expect(loader).toContain('"vn_wildfire"');
     expect(loader).toContain('"--remote"');
     expect(loader).toContain("`--file=");
+    expect(loader).toContain("REMOTE_BACKFILL_INGESTED_AT");
+    expect(deploy).toContain("vn-wildfire-remote");
+    expect(backfill).toContain("vn-wildfire-remote");
+    expect(readFileSync(join(repo, "docs/deploy.md"), "utf8")).toContain("vn-wildfire-pipeline");
   });
 });

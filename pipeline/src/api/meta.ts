@@ -36,7 +36,7 @@ export function dataSources(openMeteoOn: boolean): SourceCredit[] {
       name: "Vietnam provincial boundaries",
       title: "Vietnam provincial boundaries (34 units, Resolution 202/2025/QH15)",
       licence: PROVINCE_BOUNDARY_SOURCE.licence,
-      attribution: `${PROVINCE_BOUNDARY_SOURCE.attribution}. ${PROVINCE_BOUNDARY_SOURCE.copyright_url} ${PROVINCE_BOUNDARY_SOURCE.licence_url}`,
+      attribution: `${PROVINCE_BOUNDARY_SOURCE.attribution}. ${PROVINCE_BOUNDARY_SOURCE.copyright_url} ${PROVINCE_BOUNDARY_SOURCE.licence_url} ${PROVINCE_BOUNDARY_SOURCE.public_provinces_url} ${PROVINCE_BOUNDARY_SOURCE.public_fires_url}`,
     },
     {
       id: "esa-worldcover",

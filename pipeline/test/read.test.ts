@@ -1,0 +1,68 @@
+import { readFileSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { describe, expect, it } from "vitest";
+import { D1FireRead } from "../src/store/read.ts";
+import { fixturePath } from "./helpers.ts";
+
+function asD1(db: DatabaseSync): D1Database {
+  return {
+    prepare(sql: string) {
+      const query = async (args: unknown[]) => {
+        const values: unknown[] = [];
+        const rewritten = sql.replace(/\?(\d+)/g, (_match, index: string) => {
+          values.push(args[Number(index) - 1]);
+          return "?";
+        });
+        return { results: db.prepare(rewritten).all(...(values as never[])) as Record<string, unknown>[] };
+      };
+      return {
+        bind(...args: unknown[]) {
+          return { all: () => query(args) };
+        },
+        all: () => query([]),
+      };
+    },
+  } as unknown as D1Database;
+}
+
+describe("D1 reads", () => {
+  it("returns newest detections first, with total, FRP, and heat bins", async () => {
+    const db = new DatabaseSync(":memory:");
+    db.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0004_pipeline_runs.sql"), "utf8"));
+    db.exec(readFileSync(fixturePath("migrations/0005_heat_index.sql"), "utf8"));
+    const insert = db.prepare(
+      `INSERT INTO detections (
+        id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence, daynight, source, ingested_at
+      ) VALUES (?, 'N', 'VIIRS', ?, ?, ?, 0, 0, ?, 'n', 'D', 'VIIRS_SNPP_SP', '2021-01-01T00:00:00.000Z')`,
+    );
+    insert.run("old", "2024-02-01T00:00:00Z", 16.1, 108.1, 1);
+    insert.run("new", "2024-02-10T00:00:00Z", 16.2, 108.2, 4);
+    insert.run("mid", "2024-02-05T00:00:00Z", 16.15, 108.2, null);
+    db.exec(
+      `INSERT INTO pipeline_runs (job, source, started_at, finished_at, status, detail) VALUES
+        ('backfill', 'sql/detections_0001.sql', '2026-01-01T00:00:00Z', '2026-01-01T00:01:00Z', 'ok', 'abc'),
+        ('backfill', 'coverage', '2026-01-01T00:00:00Z', '2026-01-01T00:02:00Z', 'partial', '{"from":"2024-02-01","to":"2024-02-10","partial":true,"missing":[{"source":"VIIRS_NOAA21_NRT","date":"2026-01-01","day_range":5}]}'),
+        ('firms', 'FIRMS', '2026-01-02T00:00:00Z', '2026-01-02T00:05:00Z', 'ok', null)`,
+    );
+    const read = new D1FireRead(asD1(db));
+    const rows = await read.queryFires({ start: "2024-02-01T00:00:00Z", end: "2024-02-11T00:00:00Z", bbox: null, limit: 2 });
+    expect(rows.map((row) => row.acq_datetime_utc)).toEqual(["2024-02-10T00:00:00Z", "2024-02-05T00:00:00Z"]);
+    expect(await read.countFires({ start: "2024-02-01T00:00:00Z", end: "2024-02-11T00:00:00Z", bbox: null })).toBe(3);
+    const counts = await read.counts("2024-02-01T00:00:00Z", "2024-02-11T00:00:00Z");
+    expect(counts).toEqual([{ province_code: null, count: 3, frp_sum: 5, frp_max: 4 }]);
+    const bins = await read.heat({ start: "2024-02-01T00:00:00Z", end: "2024-02-11T00:00:00Z", bbox: null, cell: 0.5 });
+    expect(bins).toEqual([{ lon: 108, lat: 16, count: 3, frp_sum: 5, frp_max: 4 }]);
+    const runs = await read.lastRuns();
+    expect(runs.map((run) => run.source)).toEqual(["FIRMS", "coverage"]);
+    const freshness = await read.freshness();
+    expect(freshness.latest_detection_utc).toBe("2024-02-10T00:00:00Z");
+    expect(freshness.backfill).toMatchObject({
+      from: "2024-02-01",
+      to: "2024-02-10",
+      partial: true,
+      missing: [{ source: "VIIRS_NOAA21_NRT", date: "2026-01-01", day_range: 5 }],
+    });
+  });
+});

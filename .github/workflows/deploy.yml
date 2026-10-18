@@ -10,6 +10,11 @@ on:
 permissions:
   contents: read
 
+# One remote writer at a time. A backfill must not overlap a migration.
+concurrency:
+  group: vn-wildfire-remote
+  cancel-in-progress: false
+
 jobs:
   deploy:
     if: >-

@@ -1,4 +1,4 @@
-import { API_DEFAULT_LIMIT, API_MAX_LIMIT, API_MAX_RANGE_DAYS } from "../config.ts";
+import { API_DEFAULT_LIMIT, API_MAX_LIMIT, API_MAX_RANGE_DAYS, HEAT_CELLS, HEAT_DEFAULT_CELL } from "../config.ts";
 
 export interface BBoxQuery {
   minLon: number;
@@ -33,6 +33,25 @@ export function parseFireQuery(params: URLSearchParams): { ok: true; query: Fire
 
 export function parseStatsQuery(params: URLSearchParams): { ok: true; window: DateWindow } | { ok: false; error: QueryError } {
   return parseDateWindow(params);
+}
+
+export function parseHeatQuery(
+  params: URLSearchParams,
+): { ok: true; window: DateWindow; bbox: BBoxQuery | null; cell: number } | { ok: false; error: QueryError } {
+  const dates = parseDateWindow(params);
+  if (!dates.ok) return dates;
+  const bbox = parseBBox(params.get("bbox"));
+  if (!bbox.ok) return { ok: false, error: bbox.error };
+  const cell = parseCell(params.get("cell"));
+  if (!cell.ok) return { ok: false, error: cell.error };
+  return { ok: true, window: dates.window, bbox: bbox.bbox, cell: cell.cell };
+}
+
+export function parseCell(value: string | null): { ok: true; cell: number } | { ok: false; error: QueryError } {
+  if (value == null || value.trim() === "") return { ok: true, cell: HEAT_DEFAULT_CELL };
+  const cell = Number(value.trim());
+  if (!HEAT_CELLS.some((allowed) => allowed === cell)) return { ok: false, error: { error: "invalid_cell", param: "cell" } };
+  return { ok: true, cell };
 }
 
 export function parseDateWindow(

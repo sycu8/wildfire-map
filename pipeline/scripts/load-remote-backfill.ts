@@ -5,7 +5,14 @@ import { dirname, join } from "node:path";
 import { promisify } from "node:util";
 import { provinceIndexFromGeoJson } from "../src/admin/provinces.ts";
 import { buildBackfill } from "../src/backfill.ts";
-import { coverageSql, pendingChunks, progressSql, rowsFromWranglerJson, type SqlChunk } from "../src/backfill/remote.ts";
+import {
+  REMOTE_BACKFILL_INGESTED_AT,
+  coverageSql,
+  pendingChunks,
+  progressSql,
+  rowsFromWranglerJson,
+  type SqlChunk,
+} from "../src/backfill/remote.ts";
 import { USER_AGENT } from "../src/config.ts";
 import { ARCHIVE_DATASETS } from "../src/firms/catalog.ts";
 import { downloadNoaaArchive } from "../src/firms/archive.ts";
@@ -83,7 +90,11 @@ const inputs = await Promise.all(
   names.map(async (name) => ({ name, text: await readFile(join(inputDir, name), "utf8") })),
 );
 const provinces = provinceIndexFromGeoJson(JSON.parse(await readFile("boundaries/vietnam_provinces_34.geojson", "utf8")));
-const built = buildBackfill(inputs, { provinces, includeNoaa: true });
+const built = buildBackfill(inputs, {
+  provinces,
+  includeNoaa: true,
+  ingestedAt: REMOTE_BACKFILL_INGESTED_AT,
+});
 for (const file of built.files) {
   const path = join(outDir, file.relativePath);
   await mkdir(dirname(path), { recursive: true });
@@ -144,7 +155,7 @@ for (const chunk of pending) {
 const stamps = built.detections.map((row) => row.acq_datetime_utc).sort();
 const from = stamps[0]?.slice(0, 10) ?? "2021-01-01";
 const to = stamps[stamps.length - 1]?.slice(0, 10) ?? now.toISOString().slice(0, 10);
-await runSql(coverageSql(from, to, generation, started, new Date().toISOString()));
+await runSql(coverageSql(from, to, generation, started, new Date().toISOString(), catchup.missing));
 log("info", "backfill_remote_done", {
   chunks: pending.length,
   skipped: chunks.length - pending.length,
