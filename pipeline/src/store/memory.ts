@@ -1,0 +1,109 @@
+import type {
+  BeforeAfterImagery,
+  Detection,
+  FireEvent,
+  FwiCellState,
+  FwiDailyRow,
+} from "../types.ts";
+import type { ClusterLoad, FireStore, ObjectStore, ReplaceEventsArgs } from "./types.ts";
+
+export class MemoryFireStore implements FireStore {
+  readonly detections = new Map<string, Detection>();
+  readonly events = new Map<string, FireEvent>();
+  readonly daily = new Map<string, ReplaceEventsArgs["daily"][number]>();
+  readonly imagery = new Map<string, BeforeAfterImagery>();
+  readonly fwiDaily = new Map<string, FwiDailyRow>();
+  readonly fwiState = new Map<string, FwiCellState>();
+  inserted = 0;
+
+  async upsertDetections(rows: readonly Detection[], ingestedAt: string): Promise<number> {
+    void ingestedAt;
+    let added = 0;
+    for (const row of rows) {
+      if (this.detections.has(row.id)) continue;
+      this.detections.set(row.id, row);
+      added++;
+    }
+    this.inserted += added;
+    return added;
+  }
+
+  async loadClusterInputs(sinceIso: string): Promise<ClusterLoad> {
+    const eventIdByDetection = new Map<string, string>();
+    for (const event of this.events.values()) {
+      for (const id of event.detection_ids) eventIdByDetection.set(id, event.id);
+    }
+    const touchedEvents = new Set<string>();
+    for (const detection of this.detections.values()) {
+      if (detection.acq_datetime_utc >= sinceIso) {
+        const eventId = eventIdByDetection.get(detection.id);
+        if (eventId) touchedEvents.add(eventId);
+      }
+    }
+    const detections: Detection[] = [];
+    for (const detection of this.detections.values()) {
+      const eventId = eventIdByDetection.get(detection.id);
+      if (detection.acq_datetime_utc >= sinceIso || (eventId && touchedEvents.has(eventId))) {
+        detections.push(detection);
+      }
+    }
+    return { detections, eventIdByDetection };
+  }
+
+  async replaceEvents(args: ReplaceEventsArgs): Promise<void> {
+    for (const id of args.touchedEventIds) {
+      this.events.delete(id);
+      for (const key of [...this.daily.keys()]) {
+        if (key.startsWith(`${id}|`)) this.daily.delete(key);
+      }
+    }
+    for (const id of args.retiredEventIds) this.imagery.delete(id);
+    for (const event of args.events) this.events.set(event.id, event);
+    for (const stat of args.daily) this.daily.set(`${stat.event_id}|${stat.day}`, stat);
+  }
+
+  async listEventsOverlappingYear(year: number): Promise<FireEvent[]> {
+    const start = `${year}-01-01T00:00:00Z`;
+    const end = `${year + 1}-01-01T00:00:00Z`;
+    return [...this.events.values()]
+      .filter((event) => event.start < end && event.end >= start)
+      .sort((a, b) => a.start.localeCompare(b.start) || a.id.localeCompare(b.id));
+  }
+
+  async listEventsMissingImagery(limit: number): Promise<FireEvent[]> {
+    return [...this.events.values()]
+      .filter((event) => !this.imagery.has(event.id))
+      .sort((a, b) => b.detection_count - a.detection_count || b.start.localeCompare(a.start))
+      .slice(0, limit);
+  }
+
+  async saveImagery(imagery: BeforeAfterImagery, updatedAt: string): Promise<void> {
+    void updatedAt;
+    this.imagery.set(imagery.event_id, imagery);
+  }
+
+  async getFwiStates(): Promise<FwiCellState[]> {
+    return [...this.fwiState.values()];
+  }
+
+  async saveFwi(
+    daily: readonly FwiDailyRow[],
+    states: readonly FwiCellState[],
+    updatedAt: string,
+  ): Promise<void> {
+    void updatedAt;
+    for (const row of daily) this.fwiDaily.set(`${row.cell_id}|${row.day}|${row.kind}`, row);
+    for (const state of states) {
+      const existing = this.fwiState.get(state.cell_id);
+      if (!existing || state.day >= existing.day) this.fwiState.set(state.cell_id, state);
+    }
+  }
+}
+
+export class MemoryObjectStore implements ObjectStore {
+  readonly objects = new Map<string, string>();
+
+  async putJson(key: string, value: unknown): Promise<void> {
+    this.objects.set(key, JSON.stringify(value));
+  }
+}

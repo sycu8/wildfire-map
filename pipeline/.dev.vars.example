@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
+# Request a free key: https://firms.modaps.eosdis.nasa.gov/api/map_key/
+# Production: `npx wrangler secret put FIRMS_MAP_KEY` (creates a Worker version; needs approval).
+FIRMS_MAP_KEY=
