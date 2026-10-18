@@ -2,6 +2,8 @@ import { execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
+import { Miniflare } from "miniflare";
+import { unstable_splitSqlQuery } from "wrangler";
 import { describe, expect, it } from "vitest";
 import { buildBackfill, buildFwiHistory } from "../src/backfill.ts";
 import { annotateLandcover, landcoverSqlFiles } from "../src/worldcover/sql.ts";
@@ -235,13 +237,6 @@ UNION ALL SELECT 'staging', COUNT(*) FROM sqlite_master
     }
   }, 120_000);
 });
-
-import { readFileSync } from "node:fs";
-import { Miniflare } from "miniflare";
-import { unstable_splitSqlQuery } from "wrangler";
-import { describe, expect, it } from "vitest";
-import { buildBackfill } from "../src/backfill.ts";
-import { fixturePath, readFixture } from "./helpers.ts";
 
 async function count(db: D1Database, sql: string): Promise<number> {
   const response = await db.prepare(sql).all<{ n: number }>();
