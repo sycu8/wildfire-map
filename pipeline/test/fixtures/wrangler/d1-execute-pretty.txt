@@ -1,0 +1,15 @@
+[
+  {
+    "results": [
+      {
+        "source": "sql/detections_0001.sql",
+        "detail": "abc:one",
+        "status": "ok"
+      }
+    ],
+    "success": true,
+    "meta": {
+      "duration": 0
+    }
+  }
+]

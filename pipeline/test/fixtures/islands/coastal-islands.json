@@ -1,0 +1,20 @@
+{
+  "islands": [
+    { "name": "Lý Sơn", "lon": 109.124, "lat": 15.382, "province": "51", "km_from_province": 20.3 },
+    { "name": "Bạch Long Vĩ", "lon": 107.756, "lat": 20.122, "province": "31", "km_from_province": 94.8 },
+    { "name": "Cồn Cỏ", "lon": 107.352, "lat": 17.152, "province": "44", "km_from_province": 22.8 },
+    { "name": "Thổ Chu", "lon": 103.466, "lat": 9.286, "province": "91", "km_from_province": 98.4 },
+    { "name": "Nam Du", "lon": 104.357, "lat": 9.685, "province": "91" },
+    { "name": "Hòn Khoai", "lon": 104.833, "lat": 8.433, "province": "96" },
+    { "name": "Cù Lao Chàm", "lon": 108.526, "lat": 15.952, "province": "48" },
+    { "name": "Hòn Mê", "lon": 105.917, "lat": 19.374, "province": "38" },
+    { "name": "Phú Quốc", "lon": 103.959, "lat": 10.224, "province": "91" },
+    { "name": "Côn Đảo", "lon": 106.606, "lat": 8.689, "province": "79" },
+    { "name": "Cát Bà", "lon": 107.05, "lat": 20.8, "province": "31" },
+    { "name": "Cô Tô", "lon": 107.766, "lat": 20.972, "province": "22" },
+    { "name": "Phú Quý", "lon": 108.933, "lat": 10.533, "province": "68" },
+    { "name": "Cái Bầu", "lon": 107.45, "lat": 21.08, "province": "22" },
+    { "name": "Hòn Tre", "lon": 109.244, "lat": 12.207, "province": "56" },
+    { "name": "Cát Hải", "lon": 106.85, "lat": 20.8, "province": "31" }
+  ]
+}
