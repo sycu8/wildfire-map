@@ -8,7 +8,7 @@ import { bundledArticles, parseArticleSource, type Article } from "../src/seo/ar
 import { readArticleDirectory } from "../src/seo/articles-fs.ts";
 import { CANONICAL_ORIGIN, DISCLAIMER, canonicalUrl } from "../src/seo/copy.ts";
 import { sitemapPaths } from "../src/seo/files.ts";
-import { extractSpaTags } from "../src/seo/html.ts";
+import { articleBody, extractSpaTags } from "../src/seo/html.ts";
 import { handleSite, type SiteAssets } from "../src/seo/routes.ts";
 import { PROVINCE_PAGES } from "../src/seo/provinces.ts";
 import { validateGraph } from "../src/seo/schema.ts";
@@ -124,7 +124,16 @@ describe("public SEO files", () => {
     expect(locs).toContain(`${CANONICAL_ORIGIN}/`);
     expect(locs).toContain(`${CANONICAL_ORIGIN}/about`);
     expect(locs.filter((loc) => loc.includes("/tinh/"))).toHaveLength(36);
-    expect(locs.some((loc) => loc.includes("/bai-viet/"))).toBe(false);
+    for (const slug of [
+      "cach-doc-firetrace",
+      "cap-du-bao-chay-rung",
+      "diem-nhiet-ve-tinh",
+      "khi-o-gan-chay-rung",
+      "mua-chay-rung",
+      "nguon-du-lieu-va-gioi-han",
+    ]) {
+      expect(locs).toContain(`${CANONICAL_ORIGIN}/bai-viet/${slug}`);
+    }
     expect(new Set(locs).size).toBe(locs.length);
     expect(body).not.toContain("chayrung");
     expect(PROVINCE_PAGES).toHaveLength(36);
@@ -140,7 +149,20 @@ describe("public SEO files", () => {
     expect(body).toContain(`${CANONICAL_ORIGIN}/sitemap.xml`);
     expect(body).toContain(`${CANONICAL_ORIGIN}/tinh/ha-noi`);
     expect(body).toContain("NASA FIRMS");
+    expect(body).toContain(`${CANONICAL_ORIGIN}/bai-viet/diem-nhiet-ve-tinh`);
     expect(body).not.toContain("chayrung");
+  });
+
+  it("serves a published article with the disclaimer as text, not raw markdown", async () => {
+    const response = await text("/bai-viet/diem-nhiet-ve-tinh");
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("<strong>Điểm nhiệt không phải đám cháy đã xác nhận.</strong>");
+    expect(html).toContain("<li>Hỏi đáp NASA FIRMS:");
+    expect(html).toContain(DISCLAIMER);
+    expect(html).not.toContain("[cần kiểm chứng]");
+    const article = html.slice(html.indexOf("<article>"), html.indexOf("</article>"));
+    expect(article).not.toContain("**");
   });
 });
 
@@ -227,6 +249,14 @@ describe("server-rendered pages", () => {
     expect(html).toContain("Đoạn một.");
     expect(html).toContain("Paragraph one.");
     expect(html).toContain("Đoạn hai &amp; &lt;nhiệt&gt;.");
+    const marked = articleBody({
+      ...sample,
+      bodyVi: "**Đậm.**\n\n- Một\n- Hai & <ba>",
+      bodyEn: "1. First\n2. Second",
+    });
+    expect(marked).toContain("<strong>Đậm.</strong>");
+    expect(marked).toContain("<ul><li>Một</li><li>Hai &amp; &lt;ba&gt;</li></ul>");
+    expect(marked).toContain("<ol><li>First</li><li>Second</li></ol>");
     expect(html).toContain(DISCLAIMER);
     expect(html).toContain('data-hydrate="page"');
     expect(html).toContain('property="og:type" content="article"');

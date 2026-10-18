@@ -153,13 +153,32 @@ export function provinceBody(page: ProvincePage): string {
   `);
 }
 
+function inline(text: string): string {
+  return escapeHtml(text).replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+}
+
 function paragraphs(text: string): string {
   return text
     .split(/\n{2,}/)
     .map((part) => part.trim())
     .filter((part) => part !== "")
-    .map((part) => `<p>${escapeHtml(part)}</p>`)
+    .map((part) => block(part))
     .join("");
+}
+
+/** Bold and the two list shapes used in the article markdown. Everything else stays a paragraph. */
+function block(part: string): string {
+  const lines = part
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line !== "");
+  if (lines.length > 0 && lines.every((line) => line.startsWith("- "))) {
+    return `<ul>${lines.map((line) => `<li>${inline(line.slice(2))}</li>`).join("")}</ul>`;
+  }
+  if (lines.length > 0 && lines.every((line) => /^\d+\.\s/.test(line))) {
+    return `<ol>${lines.map((line) => `<li>${inline(line.replace(/^\d+\.\s/, ""))}</li>`).join("")}</ol>`;
+  }
+  return `<p>${inline(part)}</p>`;
 }
 
 export function articleBody(article: Article): string {
