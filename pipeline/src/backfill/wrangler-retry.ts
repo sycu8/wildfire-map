@@ -21,17 +21,38 @@ export function wranglerFailureText(error: unknown): string {
   return [record.stderr, record.stdout, record.message].map(asText).filter((part) => part.length > 0).join("\n");
 }
 
+/** SQL that must fail immediately. D1 overload is also a D1_ERROR, and is handled first. */
+const SQL_FAILURE = /syntax error|no such table|no such column|SQLITE_CONSTRAINT|SQLITE_ERROR|UNIQUE constraint|NOT NULL constraint|CHECK constraint/i;
+
+/** D1 queued the request too long, or SQLite reported the database busy. */
+const D1_BUSY = /D1 DB is overloaded|Requests queued for too long|SQLITE_BUSY|database is locked|Network connection lost/i;
+
 /**
- * True for the D1 file-upload InternalError and other transient gateway failures.
- * A SQL error from D1 is not transient.
+ * True for the D1 file-upload InternalError, gateway failures, and D1 busy/overload.
+ * A SQL error from D1 is not transient, even when the wrangler command line
+ * contains the word "error" and the message happens to include a status number.
  */
 export function isTransientWranglerFailure(output: string): boolean {
+  if (D1_BUSY.test(output)) return true;
   if (/file could not be uploaded/i.test(output)) return true;
   if (/<Code>InternalError<\/Code>/i.test(output) || /\bInternalError\b/.test(output)) return true;
-  if (/we encountered an internal error/i.test(output)) return true;
-  if (/\b(500|502|503|504|520|522|524)\b/.test(output) && /error|gateway|unavailable|timeout|wrangler|cloudflare/i.test(output)) return true;
+  if (/\binternal error\b/i.test(output)) return true;
+  if (SQL_FAILURE.test(output)) return false;
+  if (isRetryableHttpStatus(output)) return true;
   if (/ECONNRESET|ETIMEDOUT|EAI_AGAIN|socket hang up|fetch failed|network timeout/i.test(output)) return true;
+  if (/\b429\b/.test(output) && /too many requests|rate limit|retry-after/i.test(output)) return true;
   return false;
+}
+
+/**
+ * An HTTP status counts only when it sits next to gateway language.
+ * A bare 500 inside a SQL error is not a retry.
+ */
+function isRetryableHttpStatus(output: string): boolean {
+  if (/\b(?:500|502|503|504|520|522|524)\s+(?:internal server error|bad gateway|service unavailable|gateway time-?out)\b/i.test(output)) {
+    return true;
+  }
+  return /\b(?:HTTP\/1\.[01]\s+|status(?:\s+code)?[:\s]+)(?:500|502|503|504|520|522|524)\b/i.test(output);
 }
 
 export async function withWranglerRetry<T>(

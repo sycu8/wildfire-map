@@ -23,9 +23,10 @@ on:
 permissions:
   contents: read
 
-# One backfill at a time. A second start waits; it does not cancel the first.
+# Same group as deploy. A migration and a backfill must not overlap.
+# A second start waits; it does not cancel the first.
 concurrency:
-  group: backfill
+  group: vn-wildfire-remote
   cancel-in-progress: false
 
 jobs:

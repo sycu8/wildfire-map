@@ -26,8 +26,20 @@ export function chunkDetail(generation: string, sha256: string, mode: BackfillLe
 /** Generation is scoped to the mode so a core load and a NOAA load cannot share a ledger key. */
 export function ledgerGeneration(mode: BackfillLedgerMode, chunks: readonly SqlChunk[]): string {
   return createHash("sha256")
-    .update(`${mode}\n${chunks.map((chunk) => `${chunk.path}:${chunk.sha256}`).join("\n")}`)
+    .update(`${mode}\n${chunkList(chunks)}`)
     .digest("hex");
+}
+
+/**
+ * Generation written before the mode prefix. A core push still matches those
+ * `pipeline_runs` rows, so the same chunk list is not loaded again.
+ */
+export function legacyLedgerGeneration(chunks: readonly SqlChunk[]): string {
+  return createHash("sha256").update(chunkList(chunks)).digest("hex");
+}
+
+function chunkList(chunks: readonly SqlChunk[]): string {
+  return chunks.map((chunk) => `${chunk.path}:${chunk.sha256}`).join("\n");
 }
 
 /**
@@ -41,11 +53,13 @@ export const REMOTE_BACKFILL_INGESTED_AT = "2021-01-01T00:00:00.000Z";
  * The generation prefix is optional for those files, so an unchanged
  * detection file stays skipped after a later file changes the generation.
  * A core row does not satisfy a NOAA row, or the other way around.
+ * Rows from before the mode prefix (`<generation>:<sha256>`) count as core.
  *
  * Events, membership, daily stats, and the swap skip only inside this
  * mode and generation. Those files often keep the same bytes while a new
  * detection changes what they must publish, so a later backfill has to
- * apply them again.
+ * apply them again. The same chunk list recorded without a mode prefix
+ * still counts for a core run.
  */
 export function pendingChunks(
   chunks: readonly SqlChunk[],
@@ -53,7 +67,8 @@ export function pendingChunks(
   done: readonly RecordedRun[],
   mode: BackfillLedgerMode,
 ): SqlChunk[] {
-  return chunks.filter((chunk) => !isChunkDone(done, chunk, generation, mode));
+  const legacy = legacyLedgerGeneration(chunks);
+  return chunks.filter((chunk) => !isChunkDone(done, chunk, generation, mode, legacy));
 }
 
 export function isChunkDone(
@@ -61,20 +76,28 @@ export function isChunkDone(
   chunk: SqlChunk,
   generation: string,
   mode: BackfillLedgerMode,
+  legacyGeneration: string,
 ): boolean {
   const prefixed = chunkDetail(generation, chunk.sha256, mode);
+  const legacyDetail = `${legacyGeneration}:${chunk.sha256}`;
   return done.some((row) => {
     if (row.status !== "ok" || row.source !== chunk.path || row.detail == null) return false;
     // Staging and the swap are per mode and generation. Detections stay skippable by hash inside the mode.
-    if (!chunk.path.startsWith("sql/detections_")) return row.detail === prefixed;
+    if (!chunk.path.startsWith("sql/detections_")) {
+      return row.detail === prefixed || (mode === "core" && row.detail === legacyDetail);
+    }
     return row.detail === prefixed || sameModeHash(row.detail, mode, chunk.sha256);
   });
 }
 
 function sameModeHash(detail: string, mode: BackfillLedgerMode, sha256: string): boolean {
-  if (!detail.startsWith(`${mode}:`) || !detail.endsWith(`:${sha256}`)) return false;
-  const body = detail.slice(mode.length + 1);
-  return body === sha256 || body.endsWith(`:${sha256}`);
+  if (detail.startsWith(`${mode}:`) && detail.endsWith(`:${sha256}`)) {
+    const body = detail.slice(mode.length + 1);
+    if (body === sha256 || body.endsWith(`:${sha256}`)) return true;
+  }
+  // Pre-mode ledger. Those loads were VIIRS S-NPP and MODIS, so NOAA must not reuse them.
+  if (mode !== "core" || detail.startsWith("core:") || detail.startsWith("noaa:")) return false;
+  return detail === sha256 || detail.endsWith(`:${sha256}`);
 }
 
 export function progressSql(

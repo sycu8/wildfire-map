@@ -24,7 +24,19 @@ describe("wrangler remote retry", () => {
     expect(wranglerRetryDelayMs(5)).toBe(60_000);
     expect(isTransientWranglerFailure(UPLOAD_ERROR)).toBe(true);
     expect(isTransientWranglerFailure("Error: 503 Service Unavailable from cloudflare")).toBe(true);
+    expect(isTransientWranglerFailure("status code: 520")).toBe(true);
+    expect(isTransientWranglerFailure("D1_ERROR: D1 DB is overloaded. Requests queued for too long.")).toBe(true);
+    expect(isTransientWranglerFailure("D1_ERROR: SQLITE_BUSY: database is locked")).toBe(true);
+    expect(isTransientWranglerFailure("D1_ERROR: Network connection lost.")).toBe(true);
+    expect(isTransientWranglerFailure("Error: 429 Too Many Requests")).toBe(true);
     expect(isTransientWranglerFailure("D1_ERROR: no such table: fire_events")).toBe(false);
+    // The command line always contains "wrangler" and "error". A SQL failure that
+    // also mentions a status number is still not a gateway retry.
+    expect(
+      isTransientWranglerFailure(
+        "Command failed: npx wrangler d1 execute vn_wildfire --remote --file=out/sql/events_0001.sql\n✘ [ERROR] D1_ERROR: no such table: fire_events: 500",
+      ),
+    ).toBe(false);
     expect(isRemoteD1Execute(["d1", "execute", "vn_wildfire", "--remote", "--file=out/sql/_progress.sql"])).toBe(true);
     expect(isRemoteD1Execute(["d1", "execute", "vn_wildfire", "--local", "--file=out/sql/_progress.sql"])).toBe(false);
 
