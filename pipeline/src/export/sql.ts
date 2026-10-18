@@ -412,7 +412,8 @@ export function backfillStagingPreludeSql(): string {
  * Events from an earlier backfill share this load's `updated_at`. Ones this
  * load does not contain are deleted, so a run with `include_noaa` and a run
  * without it each leave a single clustering. Cron rows use a different
- * `updated_at` and stay. `resetEvents` also deletes every other live event.
+ * `updated_at` and stay, unless this load claims their detections: a
+ * detection belongs to one event. `resetEvents` also deletes every other live event.
  */
 export function eventSwapSql(resetEvents: boolean): string {
   const columns = EVENT_COLUMNS.join(", ");
@@ -433,7 +434,9 @@ DELETE FROM fire_events WHERE id NOT IN (SELECT id FROM fire_events_load);
 -- wrangler d1 execute --file already applies this file as one atomic batch.
 -- D1 rejects a SQL transaction statement, so this file does not open one.
 -- Events stamped with this load's updated_at that are not in the load are removed.
--- That drops the previous include_noaa clustering. A different updated_at stays.
+-- That drops the previous include_noaa clustering. A different updated_at stays
+-- unless it holds a detection this load assigns. Those memberships are removed
+-- and an event left with none is deleted.
 ${loadTableStatements().join("\n")}
 INSERT INTO fire_events (${columns})
 SELECT ${columns} FROM fire_events_load
@@ -443,6 +446,27 @@ ${updates};
 DELETE FROM event_detections WHERE event_id IN (SELECT id FROM fire_events_load);
 INSERT OR IGNORE INTO event_detections (event_id, detection_id)
 SELECT event_id, detection_id FROM event_detections_load;
+CREATE TABLE IF NOT EXISTS event_detections_displaced (event_id TEXT PRIMARY KEY);
+DELETE FROM event_detections_displaced;
+INSERT OR IGNORE INTO event_detections_displaced (event_id)
+SELECT event_detections.event_id
+FROM event_detections
+JOIN event_detections_load
+  ON event_detections.detection_id = event_detections_load.detection_id
+ AND event_detections.event_id != event_detections_load.event_id;
+DELETE FROM event_detections
+WHERE event_id IN (SELECT event_id FROM event_detections_displaced)
+  AND detection_id IN (SELECT detection_id FROM event_detections_load);
+DELETE FROM event_daily_stats
+WHERE event_id IN (SELECT event_id FROM event_detections_displaced)
+  AND event_id NOT IN (SELECT event_id FROM event_detections);
+DELETE FROM event_detail
+WHERE event_id IN (SELECT event_id FROM event_detections_displaced)
+  AND event_id NOT IN (SELECT event_id FROM event_detections);
+DELETE FROM fire_events
+WHERE id IN (SELECT event_id FROM event_detections_displaced)
+  AND id NOT IN (SELECT event_id FROM event_detections);
+DROP TABLE IF EXISTS event_detections_displaced;
 DELETE FROM event_daily_stats WHERE event_id IN (SELECT id FROM fire_events_load);
 INSERT OR REPLACE INTO event_daily_stats (event_id, day, detection_count, max_frp, sum_frp, est_area_ha)
 SELECT event_id, day, detection_count, max_frp, sum_frp, est_area_ha FROM event_daily_stats_load;

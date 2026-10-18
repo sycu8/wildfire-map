@@ -47,8 +47,19 @@ describe("wrangler config", () => {
     expect(deploy).toContain("pipeline/public/coming-soon.html");
     expect(ci).toContain("pipeline/public/coming-soon.html");
     expect(backfill).toContain("workflow_dispatch");
+    expect(backfill).toContain("push:");
+    expect(backfill).toContain("- main");
+    expect(backfill).toContain(".github/workflows/backfill.yml");
+    expect(backfill).toContain("pipeline/scripts/backfill.ts");
+    expect(backfill).toContain("pipeline/scripts/load-remote-backfill.ts");
+    expect(backfill).toContain("pipeline/src/backfill.ts");
+    expect(backfill).toContain("pipeline/src/backfill/**");
     expect(backfill).not.toContain("pull_request:");
     expect(backfill).toContain("github.ref == 'refs/heads/main'");
+    expect(backfill).toContain("github.event_name == 'push'");
+    expect(backfill).toContain("group: backfill");
+    expect(backfill).toContain("cancel-in-progress: false");
+    expect(backfill).not.toContain("vn-wildfire-remote");
     expect(backfill).toContain("contents: read");
     expect(backfill).toContain("include_noaa:");
     expect(backfill).toContain("type: boolean");
@@ -73,7 +84,6 @@ describe("wrangler config", () => {
     expect(loader).toContain("streamBackfill");
     expect(loader).not.toContain("buildBackfill");
     expect(deploy).toContain("vn-wildfire-remote");
-    expect(backfill).toContain("vn-wildfire-remote");
     expect(readFileSync(join(repo, "docs/deploy.md"), "utf8")).toContain("vn-wildfire-pipeline");
   });
 });

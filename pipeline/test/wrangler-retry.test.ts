@@ -1,0 +1,101 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import {
+  WRANGLER_REMOTE_ATTEMPTS,
+  isRemoteD1Execute,
+  isTransientWranglerFailure,
+  withWranglerRetry,
+  wranglerRetryDelayMs,
+} from "../src/backfill/wrangler-retry.ts";
+import { fixturePath } from "./helpers.ts";
+
+const UPLOAD_ERROR = `Command failed: npx wrangler d1 execute vn_wildfire --remote --file=out/sql/_progress.sql
+✘ [ERROR] File could not be uploaded. Please retry.
+
+  Got response: <?xml version="1.0" encoding="UTF-8"?><Error><Code>InternalError</Code><Message>We encountered an internal error. Please try again.</Message></Error>
+`;
+
+describe("wrangler remote retry", () => {
+  it("retries an upload InternalError and leaves SQL errors alone", async () => {
+    expect(wranglerRetryDelayMs(1)).toBe(5_000);
+    expect(wranglerRetryDelayMs(2)).toBe(10_000);
+    expect(wranglerRetryDelayMs(3)).toBe(20_000);
+    expect(wranglerRetryDelayMs(4)).toBe(40_000);
+    expect(wranglerRetryDelayMs(5)).toBe(60_000);
+    expect(isTransientWranglerFailure(UPLOAD_ERROR)).toBe(true);
+    expect(isTransientWranglerFailure("Error: 503 Service Unavailable from cloudflare")).toBe(true);
+    expect(isTransientWranglerFailure("D1_ERROR: no such table: fire_events")).toBe(false);
+    expect(isRemoteD1Execute(["d1", "execute", "vn_wildfire", "--remote", "--file=out/sql/_progress.sql"])).toBe(true);
+    expect(isRemoteD1Execute(["d1", "execute", "vn_wildfire", "--local", "--file=out/sql/_progress.sql"])).toBe(false);
+
+    const delays: number[] = [];
+    let calls = 0;
+    const value = await withWranglerRetry(
+      async () => {
+        calls++;
+        if (calls < 3) throw Object.assign(new Error("upload failed"), { stderr: UPLOAD_ERROR });
+        return "ok";
+      },
+      {
+        retry: true,
+        sleep: async (ms) => {
+          delays.push(ms);
+        },
+      },
+    );
+    expect(value).toBe("ok");
+    expect(calls).toBe(3);
+    expect(delays).toEqual([5_000, 10_000]);
+
+    const sqlDelays: number[] = [];
+    await expect(
+      withWranglerRetry(async () => {
+        throw new Error("D1_ERROR: near SQLITE: syntax error");
+      }, {
+        retry: true,
+        sleep: async (ms) => {
+          sqlDelays.push(ms);
+        },
+      }),
+    ).rejects.toThrow(/syntax error/);
+    expect(sqlDelays).toEqual([]);
+
+    let localCalls = 0;
+    await expect(
+      withWranglerRetry(async () => {
+        localCalls++;
+        throw Object.assign(new Error("upload failed"), { stderr: UPLOAD_ERROR });
+      }, { retry: false, sleep: async () => undefined }),
+    ).rejects.toThrow(/upload failed/);
+    expect(localCalls).toBe(1);
+  });
+
+  it("stops after five transient failures", async () => {
+    let calls = 0;
+    const delays: number[] = [];
+    await expect(
+      withWranglerRetry(
+        async () => {
+          calls++;
+          throw Object.assign(new Error("upload failed"), { stderr: UPLOAD_ERROR });
+        },
+        {
+          retry: true,
+          attempts: WRANGLER_REMOTE_ATTEMPTS,
+          sleep: async (ms) => {
+            delays.push(ms);
+          },
+        },
+      ),
+    ).rejects.toThrow(/upload failed/);
+    expect(calls).toBe(5);
+    expect(delays).toEqual([5_000, 10_000, 20_000, 40_000]);
+  });
+
+  it("wraps every remote d1 execute in the loader", () => {
+    const loader = readFileSync(fixturePath("scripts/load-remote-backfill.ts"), "utf8");
+    expect(loader).toContain("withWranglerRetry");
+    expect(loader).toContain("isRemoteD1Execute(args)");
+    expect(loader).toContain('log("warn", "wrangler_retry"');
+  });
+});

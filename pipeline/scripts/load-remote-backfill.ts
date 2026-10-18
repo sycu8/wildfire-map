@@ -1,5 +1,4 @@
 import { execFile } from "node:child_process";
-import { createHash } from "node:crypto";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { promisify } from "node:util";
@@ -8,11 +7,14 @@ import { streamBackfill } from "../src/backfill/stream.ts";
 import {
   REMOTE_BACKFILL_INGESTED_AT,
   coverageSql,
+  ledgerGeneration,
+  ledgerMode,
   pendingChunks,
   progressSql,
   rowsFromWranglerJson,
   type SqlChunk,
 } from "../src/backfill/remote.ts";
+import { isRemoteD1Execute, withWranglerRetry } from "../src/backfill/wrangler-retry.ts";
 import { USER_AGENT } from "../src/config.ts";
 import { ARCHIVE_DATASETS } from "../src/firms/catalog.ts";
 import { downloadNoaaArchive } from "../src/firms/archive.ts";
@@ -106,6 +108,7 @@ log("info", "backfill_wrote", {
   events: built.summary.events,
   tiles: built.tiles,
   peak_rss_bytes: built.peakRssBytes,
+  peak_loaded_detections: built.peakLoadedDetections,
 });
 
 if (!remote) {
@@ -114,9 +117,8 @@ if (!remote) {
 }
 
 const chunks: SqlChunk[] = built.chunks.map((chunk) => ({ path: chunk.path, sha256: chunk.sha256 }));
-const generation = createHash("sha256")
-  .update(chunks.map((chunk) => `${chunk.path}:${chunk.sha256}`).join("\n"))
-  .digest("hex");
+const mode = ledgerMode(includeNoaa);
+const generation = ledgerGeneration(mode, chunks);
 
 const listed = await wrangler([
   "d1",
@@ -127,16 +129,16 @@ const listed = await wrangler([
   "--command",
   "SELECT source, detail, status FROM pipeline_runs WHERE job = 'backfill' AND status = 'ok'",
 ]);
-const pending = pendingChunks(chunks, generation, rowsFromWranglerJson(listed));
+const pending = pendingChunks(chunks, generation, rowsFromWranglerJson(listed), mode);
 const started = new Date().toISOString();
 for (const chunk of pending) {
   const chunkStart = new Date().toISOString();
   try {
     await wrangler(["d1", "execute", "vn_wildfire", "--remote", `--file=${join(outDir, chunk.path)}`]);
-    await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "ok"));
+    await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "ok", mode));
     log("info", "backfill_chunk_ok", { path: chunk.path });
   } catch (error) {
-    await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "failed")).catch(() => undefined);
+    await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "failed", mode)).catch(() => undefined);
     log("error", "backfill_chunk_failed", {
       path: chunk.path,
       message: error instanceof Error ? error.message : "execute failed",
@@ -147,7 +149,7 @@ for (const chunk of pending) {
 
 const from = built.from || "2021-01-01";
 const to = built.to || now.toISOString().slice(0, 10);
-await runSql(coverageSql(from, to, generation, started, new Date().toISOString(), catchup.missing));
+await runSql(coverageSql(from, to, generation, started, new Date().toISOString(), catchup.missing, mode));
 log("info", "backfill_remote_done", {
   chunks: pending.length,
   skipped: chunks.length - pending.length,
@@ -158,10 +160,21 @@ log("info", "backfill_remote_done", {
 });
 
 async function wrangler(args: string[]): Promise<string> {
-  const { stdout, stderr } = await exec("npx", ["wrangler", ...args], {
-    maxBuffer: 64 * 1024 * 1024,
-  });
-  return `${stdout}\n${stderr}`;
+  return withWranglerRetry(
+    async () => {
+      const { stdout, stderr } = await exec("npx", ["wrangler", ...args], {
+        maxBuffer: 64 * 1024 * 1024,
+      });
+      return `${stdout}\n${stderr}`;
+    },
+    {
+      retry: isRemoteD1Execute(args),
+      onRetry: ({ attempt, delayMs }) => {
+        const file = args.find((arg) => arg.startsWith("--file="));
+        log("warn", "wrangler_retry", { attempt, delay_ms: delayMs, file: file ?? "d1-execute" });
+      },
+    },
+  );
 }
 
 async function runSql(sql: string): Promise<void> {

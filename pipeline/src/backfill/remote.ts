@@ -1,4 +1,12 @@
+import { createHash } from "node:crypto";
 import { sqlString } from "../export/sql.ts";
+
+/** `core` is VIIRS S-NPP and MODIS. `noaa` also loads NOAA-20 and NOAA-21. */
+export type BackfillLedgerMode = "core" | "noaa";
+
+export function ledgerMode(includeNoaa: boolean): BackfillLedgerMode {
+  return includeNoaa ? "noaa" : "core";
+}
 
 export interface SqlChunk {
   path: string;
@@ -11,8 +19,15 @@ export interface RecordedRun {
   status: string;
 }
 
-export function chunkDetail(generation: string, sha256: string): string {
-  return `${generation}:${sha256}`;
+export function chunkDetail(generation: string, sha256: string, mode: BackfillLedgerMode): string {
+  return `${mode}:${generation}:${sha256}`;
+}
+
+/** Generation is scoped to the mode so a core load and a NOAA load cannot share a ledger key. */
+export function ledgerGeneration(mode: BackfillLedgerMode, chunks: readonly SqlChunk[]): string {
+  return createHash("sha256")
+    .update(`${mode}\n${chunks.map((chunk) => `${chunk.path}:${chunk.sha256}`).join("\n")}`)
+    .digest("hex");
 }
 
 /**
@@ -22,35 +37,56 @@ export function chunkDetail(generation: string, sha256: string): string {
 export const REMOTE_BACKFILL_INGESTED_AT = "2021-01-01T00:00:00.000Z";
 
 /**
- * Detection files skip when this sha256 already succeeded. The generation
- * prefix is optional for those files, so an unchanged detection file stays
- * skipped after a later file changes the generation.
+ * Detection files skip when this sha256 already succeeded in the same mode.
+ * The generation prefix is optional for those files, so an unchanged
+ * detection file stays skipped after a later file changes the generation.
+ * A core row does not satisfy a NOAA row, or the other way around.
  *
  * Events, membership, daily stats, and the swap skip only inside this
- * generation. Those files often keep the same bytes while a new detection
- * changes what they must publish, so a later backfill has to apply them again.
+ * mode and generation. Those files often keep the same bytes while a new
+ * detection changes what they must publish, so a later backfill has to
+ * apply them again.
  */
 export function pendingChunks(
   chunks: readonly SqlChunk[],
   generation: string,
   done: readonly RecordedRun[],
+  mode: BackfillLedgerMode,
 ): SqlChunk[] {
-  return chunks.filter((chunk) => !isChunkDone(done, chunk, generation));
+  return chunks.filter((chunk) => !isChunkDone(done, chunk, generation, mode));
 }
 
-export function isChunkDone(done: readonly RecordedRun[], chunk: SqlChunk, generation: string): boolean {
-  const prefixed = chunkDetail(generation, chunk.sha256);
+export function isChunkDone(
+  done: readonly RecordedRun[],
+  chunk: SqlChunk,
+  generation: string,
+  mode: BackfillLedgerMode,
+): boolean {
+  const prefixed = chunkDetail(generation, chunk.sha256, mode);
   return done.some((row) => {
     if (row.status !== "ok" || row.source !== chunk.path || row.detail == null) return false;
-    // Staging and the swap are per generation. Detections stay skippable by hash.
+    // Staging and the swap are per mode and generation. Detections stay skippable by hash inside the mode.
     if (!chunk.path.startsWith("sql/detections_")) return row.detail === prefixed;
-    return row.detail === chunk.sha256 || row.detail === prefixed || row.detail.endsWith(`:${chunk.sha256}`);
+    return row.detail === prefixed || sameModeHash(row.detail, mode, chunk.sha256);
   });
 }
 
-export function progressSql(chunk: SqlChunk, generation: string, started: string, finished: string, status: "ok" | "failed"): string {
+function sameModeHash(detail: string, mode: BackfillLedgerMode, sha256: string): boolean {
+  if (!detail.startsWith(`${mode}:`) || !detail.endsWith(`:${sha256}`)) return false;
+  const body = detail.slice(mode.length + 1);
+  return body === sha256 || body.endsWith(`:${sha256}`);
+}
+
+export function progressSql(
+  chunk: SqlChunk,
+  generation: string,
+  started: string,
+  finished: string,
+  status: "ok" | "failed",
+  mode: BackfillLedgerMode,
+): string {
   return `INSERT INTO pipeline_runs (job, source, started_at, finished_at, status, detail)
-VALUES ('backfill', ${sqlString(chunk.path)}, ${sqlString(started)}, ${sqlString(finished)}, ${sqlString(status)}, ${sqlString(chunkDetail(generation, chunk.sha256))});
+VALUES ('backfill', ${sqlString(chunk.path)}, ${sqlString(started)}, ${sqlString(finished)}, ${sqlString(status)}, ${sqlString(chunkDetail(generation, chunk.sha256, mode))});
 `;
 }
 
@@ -67,9 +103,10 @@ export function coverageSql(
   started: string,
   finished: string,
   missing: readonly CoverageGap[] = [],
+  mode: BackfillLedgerMode = "core",
 ): string {
   const partial = missing.length > 0;
-  const detail = JSON.stringify({ from, to, partial, missing, generation });
+  const detail = JSON.stringify({ from, to, partial, missing, generation, mode });
   return `INSERT INTO pipeline_runs (job, source, started_at, finished_at, status, detail)
 VALUES ('backfill', 'coverage', ${sqlString(started)}, ${sqlString(finished)}, ${sqlString(partial ? "partial" : "ok")}, ${sqlString(detail)});
 `;

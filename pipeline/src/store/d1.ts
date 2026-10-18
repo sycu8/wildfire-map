@@ -65,16 +65,22 @@ export class D1FireStore implements FireStore {
          )`;
     const response = await this.db.prepare(query).bind(sinceIso, sinceIso).all<DetectionRow>();
     const detections: Detection[] = [];
+    const seen = new Set<string>();
     const eventIdByDetection = new Map<string, string>();
     for (const row of response.results ?? []) {
+      if (row.event_id && !eventIdByDetection.has(row.id)) eventIdByDetection.set(row.id, row.event_id);
+      if (seen.has(row.id)) continue;
+      seen.add(row.id);
       detections.push(rowToDetection(row));
-      if (row.event_id) eventIdByDetection.set(row.id, row.event_id);
     }
     return { detections, eventIdByDetection };
   }
 
   async replaceEvents(args: ReplaceEventsArgs): Promise<void> {
     const kept = await this.landcoverByEvent([...args.touchedEventIds, ...args.events.map((event) => event.id)]);
+    const claimed = [...new Set(args.events.flatMap((event) => event.detection_ids))];
+    const keepIds = new Set(args.events.map((event) => event.id));
+    const displaced = await this.displacedEventIds(claimed, keepIds);
     const statements: D1PreparedStatement[] = [];
     for (const id of args.touchedEventIds) {
       statements.push(this.db.prepare("DELETE FROM event_daily_stats WHERE event_id = ?").bind(id));
@@ -83,6 +89,13 @@ export class D1FireStore implements FireStore {
     }
     for (const id of args.retiredEventIds) {
       statements.push(this.db.prepare("DELETE FROM event_detail WHERE event_id = ?").bind(id));
+    }
+    for (const eventId of displaced) {
+      for (const detectionId of claimed) {
+        statements.push(
+          this.db.prepare("DELETE FROM event_detections WHERE event_id = ? AND detection_id = ?").bind(eventId, detectionId),
+        );
+      }
     }
     const eventSql = `INSERT OR REPLACE INTO fire_events (
       id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
@@ -123,6 +136,27 @@ export class D1FireStore implements FireStore {
           ),
         );
       }
+    }
+    for (const eventId of displaced) {
+      statements.push(
+        this.db
+          .prepare(
+            "DELETE FROM event_daily_stats WHERE event_id = ? AND NOT EXISTS (SELECT 1 FROM event_detections WHERE event_id = ?)",
+          )
+          .bind(eventId, eventId),
+      );
+      statements.push(
+        this.db
+          .prepare(
+            "DELETE FROM event_detail WHERE event_id = ? AND NOT EXISTS (SELECT 1 FROM event_detections WHERE event_id = ?)",
+          )
+          .bind(eventId, eventId),
+      );
+      statements.push(
+        this.db
+          .prepare("DELETE FROM fire_events WHERE id = ? AND NOT EXISTS (SELECT 1 FROM event_detections WHERE event_id = ?)")
+          .bind(eventId, eventId),
+      );
     }
     for (const stat of args.daily) {
       statements.push(
@@ -295,6 +329,22 @@ export class D1FireStore implements FireStore {
       }
     }
     return kept;
+  }
+
+  /** Events outside this replacement that already hold one of its detections. */
+  private async displacedEventIds(claimed: readonly string[], keep: ReadonlySet<string>): Promise<string[]> {
+    const found = new Set<string>();
+    for (const chunk of chunks(claimed, 50)) {
+      const placeholders = chunk.map(() => "?").join(", ");
+      const response = await this.db
+        .prepare(`SELECT DISTINCT event_id FROM event_detections WHERE detection_id IN (${placeholders})`)
+        .bind(...chunk)
+        .all<{ event_id: string }>();
+      for (const row of response.results ?? []) {
+        if (!keep.has(row.event_id)) found.add(row.event_id);
+      }
+    }
+    return [...found];
   }
 
   private async runBatch(statements: D1PreparedStatement[]): Promise<void> {

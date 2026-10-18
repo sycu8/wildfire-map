@@ -10,17 +10,39 @@ const chunks = [
 describe("remote backfill resume", () => {
   it("skips detection files by hash across generations, and staging files only inside one generation", () => {
     const done = [
-      { source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" },
-      { source: "sql/events_0001.sql", detail: "abc:two", status: "ok" },
+      { source: "sql/detections_0001.sql", detail: "core:abc:one", status: "ok" },
+      { source: "sql/events_0001.sql", detail: "core:abc:two", status: "ok" },
     ];
-    expect(pendingChunks(chunks, generation, done).map((chunk) => chunk.path)).toEqual([]);
+    expect(pendingChunks(chunks, generation, done, "core").map((chunk) => chunk.path)).toEqual([]);
     // Same events bytes, recorded under an older generation, must be applied again.
-    expect(pendingChunks(chunks, "next-generation", done).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
+    expect(pendingChunks(chunks, "next-generation", done, "core").map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
     const failed = [
-      { source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" },
-      { source: "sql/events_0001.sql", detail: "abc:two", status: "failed" },
+      { source: "sql/detections_0001.sql", detail: "core:abc:one", status: "ok" },
+      { source: "sql/events_0001.sql", detail: "core:abc:two", status: "failed" },
     ];
-    expect(pendingChunks(chunks, generation, failed).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
+    expect(pendingChunks(chunks, generation, failed, "core").map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
+  });
+
+  it("keeps a core ledger from satisfying a NOAA run", () => {
+    const done = [
+      { source: "sql/detections_0001.sql", detail: "core:abc:one", status: "ok" },
+      { source: "sql/events_0001.sql", detail: "core:abc:two", status: "ok" },
+    ];
+    expect(pendingChunks(chunks, generation, done, "noaa").map((chunk) => chunk.path)).toEqual([
+      "sql/detections_0001.sql",
+      "sql/events_0001.sql",
+    ]);
+    const noaaDone = [
+      { source: "sql/detections_0001.sql", detail: "noaa:abc:one", status: "ok" },
+      { source: "sql/events_0001.sql", detail: "noaa:abc:two", status: "ok" },
+    ];
+    expect(pendingChunks(chunks, generation, noaaDone, "core").map((chunk) => chunk.path)).toEqual([
+      "sql/detections_0001.sql",
+      "sql/events_0001.sql",
+    ]);
+    expect(pendingChunks(chunks, "next-generation", noaaDone, "noaa").map((chunk) => chunk.path)).toEqual([
+      "sql/events_0001.sql",
+    ]);
   });
 
   it("skips every chunk on a second identical run, and resumes at chunk 6 of 12", () => {
@@ -30,12 +52,12 @@ describe("remote backfill resume", () => {
     }));
     const finished = twelve.map((chunk) => ({
       source: chunk.path,
-      detail: `generation:${chunk.sha256}`,
+      detail: `core:generation:${chunk.sha256}`,
       status: "ok",
     }));
-    expect(pendingChunks(twelve, "generation", finished)).toEqual([]);
+    expect(pendingChunks(twelve, "generation", finished, "core")).toEqual([]);
     const killed = finished.slice(0, 5);
-    expect(pendingChunks(twelve, "generation", killed).map((chunk) => chunk.path)).toEqual(
+    expect(pendingChunks(twelve, "generation", killed, "core").map((chunk) => chunk.path)).toEqual(
       twelve.slice(5).map((chunk) => chunk.path),
     );
   });
@@ -52,7 +74,7 @@ describe("remote backfill resume", () => {
     "results": [
       {
         "source": "sql/detections_0001.sql",
-        "detail": "abc:one",
+        "detail": "core:abc:one",
         "status": "ok"
       }
     ],
@@ -64,13 +86,13 @@ describe("remote backfill resume", () => {
 ]
 `;
     const done = rowsFromWranglerJson(`wrangler note\n${pretty}done\n`);
-    expect(done).toEqual([{ source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" }]);
-    expect(pendingChunks(chunks, generation, done).map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
-    const progress = progressSql(chunks[0], generation, "2026-10-18T00:00:00.000Z", "2026-10-18T00:01:00.000Z", "ok");
+    expect(done).toEqual([{ source: "sql/detections_0001.sql", detail: "core:abc:one", status: "ok" }]);
+    expect(pendingChunks(chunks, generation, done, "core").map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
+    const progress = progressSql(chunks[0], generation, "2026-10-18T00:00:00.000Z", "2026-10-18T00:01:00.000Z", "ok", "core");
     expect(progress).toContain("INSERT INTO pipeline_runs");
     expect(progress).toContain("'backfill'");
     expect(progress).toContain("'sql/detections_0001.sql'");
-    expect(progress).toContain("'abc:one'");
+    expect(progress).toContain("'core:abc:one'");
     const coverage = coverageSql("2021-01-01", "2026-10-18", generation, "2026-10-18T00:00:00.000Z", "2026-10-18T01:00:00.000Z");
     expect(coverage).toContain("'coverage'");
     expect(coverage).toContain("'ok'");
