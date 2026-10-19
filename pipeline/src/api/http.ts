@@ -167,7 +167,7 @@ function withCors(response: Response, cors: ReturnType<typeof corsDecision>): Re
 }
 
 /** Cache availability must not determine whether a healthy origin API succeeds. */
-async function safeCacheMatch(cache: ResponseCache, key: Request): Promise<Response | undefined> {
+export async function safeCacheMatch(cache: ResponseCache, key: Request): Promise<Response | undefined> {
   try {
     return await cache.match(key);
   } catch {
@@ -175,7 +175,7 @@ async function safeCacheMatch(cache: ResponseCache, key: Request): Promise<Respo
   }
 }
 
-async function safeCachePut(cache: ResponseCache, key: Request, response: Response): Promise<void> {
+export async function safeCachePut(cache: ResponseCache, key: Request, response: Response): Promise<void> {
   try {
     await cache.put(key, response);
   } catch {
