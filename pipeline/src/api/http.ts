@@ -123,7 +123,7 @@ async function spreadCached(request: Request, deps: HttpDeps): Promise<Response>
   const key = version ? apiCacheKey(request, version) : new Request(request.url, { method: "GET" });
   const cache = deps.cache ?? null;
   if (cache && request.method === "GET") {
-    const hit = await cache.match(key);
+    const hit = await safeCacheMatch(cache, key);
     const control = hit?.headers.get("Cache-Control") ?? "";
     if (hit && control.includes("max-age") && !control.includes("no-store")) return hit;
   }
@@ -133,7 +133,7 @@ async function spreadCached(request: Request, deps: HttpDeps): Promise<Response>
   headers.delete("x-spread-mode");
   headers.set("Cache-Control", live ? "public, max-age=300" : "no-store");
   const response = new Response(produced.body, { status: produced.status, headers });
-  if (live && cache && request.method === "GET") await cache.put(key, response.clone());
+  if (live && cache && request.method === "GET") await safeCachePut(cache, key, response.clone());
   return response;
 }
 
@@ -146,7 +146,7 @@ async function cached(
 ): Promise<Response> {
   const key = version ? apiCacheKey(request, version) : new Request(request.url, { method: "GET" });
   if (cache && request.method === "GET") {
-    const hit = await cache.match(key);
+    const hit = await safeCacheMatch(cache, key);
     if (hit) return hit;
   }
   const produced = await produce();
@@ -155,7 +155,7 @@ async function cached(
   if (override) headers.set("Cache-Control", override);
   const response = new Response(produced.body, { status: produced.status, headers });
   if (cache && request.method === "GET" && (response.status === 200 || response.status === 404)) {
-    await cache.put(key, response.clone());
+    await safeCachePut(cache, key, response.clone());
   }
   return response;
 }
@@ -164,4 +164,21 @@ function withCors(response: Response, cors: ReturnType<typeof corsDecision>): Re
   const headers = new Headers(response.headers);
   applyCors(headers, cors);
   return new Response(response.body, { status: response.status, headers });
+}
+
+/** Cache availability must not determine whether a healthy origin API succeeds. */
+async function safeCacheMatch(cache: ResponseCache, key: Request): Promise<Response | undefined> {
+  try {
+    return await cache.match(key);
+  } catch {
+    return undefined;
+  }
+}
+
+async function safeCachePut(cache: ResponseCache, key: Request, response: Response): Promise<void> {
+  try {
+    await cache.put(key, response);
+  } catch {
+    // A failed cache write must not turn a successful API response into an error.
+  }
 }
