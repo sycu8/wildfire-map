@@ -1,14 +1,13 @@
 import * as THREE from "three";
-import { GIBS_CLOSE_MAX_ZOOM, GIBS_CLOSE_TILES, SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
-import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
+import { FIRE_COLUMN_CAP, GIBS_CLOSE_MAX_ZOOM, GIBS_CLOSE_TILES, SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
+import { columnHeightMeters, columnIntensity } from "../map/columns.ts";
 import { HEAT_LEVELS, heatLevel } from "../plain.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
-import { fireDiscRadius, rawDiscRadii, separatedHeatRadius } from "./heat.ts";
 import { hotspotLabel } from "./hotspot-label.ts";
 import { provinceAt, provinceFirePills, provinceLabel } from "./labels.ts";
 import { clusterSpots, growRing, type FireEvent, type Spot } from "./events.ts";
-import { FireBloom, GLOW_LAYER, OCCLUDER_LAYER, haloMaterial, pickQuality, poolMaterial, type SceneQuality } from "./glow.ts";
+import { FireBloom, GLOW_LAYER, OCCLUDER_LAYER, haloMaterial, pickQuality, type SceneQuality } from "./glow.ts";
 import { createFireUniforms, flameGeometry, flameMaterial, frontGeometry, frontMaterial, leadingEdge, pathMaterial, smokeGeometry, smokeMaterial } from "./fire.ts";
 import {
   LOOK,
@@ -49,7 +48,9 @@ const MAX_HOLES = 16;
 /** Metres are tiny next to a country-sized map, so ridges are stretched to read. */
 const EXAG = 16;
 /** Oblique enough that hazy far ridges and a strip of sky frame the land, as in the reference clip. */
-const RAISED_PITCH = 62;
+const RAISED_PITCH = 58;
+/** Flames on the low tier; every other spot still gets its glow. */
+const LOW_FLAME_CAP = 400;
 
 export type SceneDetail = "low" | "high";
 
@@ -116,13 +117,21 @@ export class FireScene {
   private base: THREE.Mesh | null = null;
   private patches = new Map<string, Patch>();
   private columnMesh: THREE.InstancedMesh | null = null;
-  private heatMesh: THREE.InstancedMesh | null = null;
   private haloMesh: THREE.InstancedMesh | null = null;
   private smokeMesh: THREE.InstancedMesh | null = null;
   private smokeFires: number[] = [];
   /** Kept across rebuilds: disposing the last user of a program deletes it, and every selection would recompile. */
   private readonly fire = createFireUniforms();
-  private readonly markMaterials = { flame: flameMaterial(this.fire), halo: haloMaterial(), pool: poolMaterial(), smoke: smokeMaterial(this.fire), front: frontMaterial(this.fire), path: pathMaterial(this.fire) };
+  private readonly markMaterials = {
+    flame: flameMaterial(this.fire),
+    flameOver: flameMaterial(this.fire, true),
+    halo: haloMaterial(),
+    haloOver: haloMaterial(true),
+    smoke: smokeMaterial(this.fire),
+    front: frontMaterial(this.fire),
+    frontOver: frontMaterial(this.fire, true),
+    path: pathMaterial(this.fire),
+  };
   /** Island outlines are rebuilt on most moving frames; the materials stay so the program is not recompiled each time. */
   private readonly ribbonMaterials = { light: ribbonMaterial(0xf7fbff), dark: ribbonMaterial(0x1c1917) };
   private glowing = false;
@@ -137,10 +146,10 @@ export class FireScene {
   private lastTick = 0;
   private introDone = false;
   private heatData: Uint8Array | null = null;
+  /** Every shown spot or bin gets a glow; the hottest, up to the tier's cap, also get a flame. */
+  private markSpots: ColumnSpot[] = [];
   private markRank: number[] = [];
-  private heatSpots: ColumnSpot[] = [];
-  private heatRadius = 0;
-  private discRadii: number[] = [];
+  private flameOf: number[] = [];
   private readonly discDummy = new THREE.Object3D();
   private readonly discColor = new THREE.Color();
   private readonly labelPoint = new THREE.Vector3();
@@ -169,6 +178,10 @@ export class FireScene {
   private disposed = false;
   private clock = 0;
   private patchTimer = 0;
+  /** The regional mosaic on screen, and the one being fetched. */
+  private mid: { key: string; z: number; x0: number; y0: number; n: number } | null = null;
+  private midLoading = "";
+  private midFade = { from: 0, goal: 0, start: 0 };
   private readonly atlasZ: number;
   private readonly stride: number;
   private readonly maxPatches: number;
@@ -219,7 +232,7 @@ export class FireScene {
     this.look.uBurn.value = burnTexture(this.burnCanvas);
     this.atlasZ = atlasZoom(options.imageryMaxZoom);
     this.stride = options.detail === "low" ? 3 : software ? 2 : 1;
-    this.maxPatches = options.detail === "low" ? 6 : software ? 9 : MAX_HOLES;
+    this.maxPatches = options.detail === "low" || software ? 9 : MAX_HOLES;
     this.patchSeg = options.detail === "low" || software ? 32 : 64;
     this.closeImagery = options.imageryTemplate.includes("gibs.earthdata.nasa.gov")
       ? { template: GIBS_CLOSE_TILES, maxZoom: GIBS_CLOSE_MAX_ZOOM }
@@ -386,6 +399,7 @@ export class FireScene {
     this.look.uHeat.value.dispose();
     this.look.uBurn.value.dispose();
     this.look.uDetail.value.dispose();
+    this.look.uMid.value.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.scene.traverse((obj) => {
@@ -530,6 +544,7 @@ export class FireScene {
       extra.uPatchRelief = { value: WHITE };
       extra.uPatchHasRelief = { value: 0 };
       extra.uAtlas = { value: this.atlas ?? WHITE };
+      extra.uPatchFade = { value: 0 };
     }
     const material = new THREE.ShaderMaterial({
       uniforms: {
@@ -652,97 +667,69 @@ export class FireScene {
     const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
     this.look.uFog.value.set(distance * 2.2, distance * 7);
     this.look.uFogMax.value = 0.42 * raised;
-    // Ground light and scars are kilometres wide; up close they recede so the 30 m imagery under them stays readable.
-    const c = Math.min(1, Math.max(0, (this.cam.zoom - 8) / 2));
-    const near = 1 - 0.4 * c * c * (3 - 2 * c);
-    this.look.uHeatGlow.value = this.glowing ? raised * near : 0;
-    this.look.uBurnMix.value = Math.min(1, Math.max(0, this.flatten)) * near;
+    // Ground light and scars are baked into country-wide textures a few kilometres a texel. Up close
+    // one texel spans tens of pixels and the soft splats turn into flat polygons, so they hand over
+    // to the screen-sized glows and the fire front.
+    this.look.uHeatGlow.value = this.glowing ? raised * (1 - smoothstep01((this.cam.zoom - 7) / 1.5)) : 0;
+    this.look.uBurnMix.value = Math.min(1, Math.max(0, this.flatten)) * (1 - smoothstep01((this.cam.zoom - 8) / 1.5));
   }
 
   private syncColumns(): void {
     const show = this.view?.layers.hotspots !== false;
     const spots = show ? columnSpots(this.view) : [];
-    const columns = this.drawsColumns(spots);
-    this.columnSpots = columns ? spots : [];
-    this.heatSpots = columns ? [] : spots;
-    const binned = Boolean(this.view?.heat?.length) && !columns;
-    const height = this.container.clientHeight || 560;
-    this.heatRadius = binned ? separatedHeatRadius(spots) : 0;
-    this.discRadii = binned
-      ? []
-      : rawDiscRadii(
-          spots.map((spot) => ({
-            lon: spot.lon,
-            lat: spot.lat,
-            intensity: columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4,
-          })),
-          height,
-        );
     this.disposeInstances(this.columnMesh);
     this.columnMesh = null;
-    this.disposeInstances(this.heatMesh);
-    this.heatMesh = null;
     this.disposeInstances(this.haloMesh);
     this.haloMesh = null;
     this.disposeInstances(this.smokeMesh);
     this.smokeMesh = null;
     const glowing = this.glowMode();
     this.glowing = glowing && spots.length > 0;
+    this.markSpots = spots;
     this.markRank = rankWeights(spots.map((spot) => columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0));
+    // Heat bins are a regular grid of cells, not fires: a flame on every one reads as a lattice and
+    // the glows fuse along the rows, so only the hottest third burn and the rest glow.
+    const tierCap = this.quality.tier === "low" ? LOW_FLAME_CAP : FIRE_COLUMN_CAP;
+    const cap = this.view?.heat?.length ? Math.min(tierCap, Math.ceil(spots.length / 3)) : tierCap;
+    this.flameOf =
+      spots.length <= cap
+        ? spots.map((_, index) => index)
+        : this.markRank
+            .map((rank, index) => ({ rank, index }))
+            .sort((a, b) => b.rank - a.rank)
+            .slice(0, cap)
+            .map((item) => item.index)
+            .sort((a, b) => a - b);
+    this.columnSpots = this.flameOf.map((index) => spots[index]);
     this.splatGround(glowing ? spots : []);
+    this.container.dataset.flames = String(this.flameOf.length);
+    this.container.dataset.embers = String(spots.length);
     if (!spots.length) return;
-    const segments = this.options.detail === "low" ? 12 : 16;
-    let geometry: THREE.BufferGeometry;
-    let material: THREE.Material;
-    if (columns) {
-      geometry = flameGeometry();
-      material = this.markMaterials.flame;
-    } else if (glowing) {
-      geometry = new THREE.CylinderGeometry(1, 1, 1, segments);
-      material = this.markMaterials.pool;
-    } else {
-      geometry = new THREE.CylinderGeometry(1, 1, 1, segments);
-      const disc = new THREE.MeshBasicMaterial({
-        color: displayColor(0xffffff),
-        transparent: true,
-        opacity: 0.82,
-        depthWrite: false,
-        blending: THREE.NormalBlending,
-      });
-      disc.toneMapped = false;
-      disc.onBeforeCompile = discRim;
-      material = disc;
-    }
-    const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.frustumCulled = false;
-    this.fireRoot.add(mesh);
+    const flames = new THREE.InstancedMesh(flameGeometry(), glowing ? this.markMaterials.flame : this.markMaterials.flameOver, this.flameOf.length);
+    flames.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    flames.frustumCulled = false;
+    flames.renderOrder = 6;
+    const halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), glowing ? this.markMaterials.halo : this.markMaterials.haloOver, spots.length);
+    halo.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    halo.frustumCulled = false;
+    // Added light can go on top of the flames; painted glow has to go under them.
+    halo.renderOrder = glowing ? 7 : 4;
     if (glowing) {
-      mesh.layers.enable(GLOW_LAYER);
-      mesh.renderOrder = 6;
-      const halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), this.markMaterials.halo, spots.length);
-      halo.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-      halo.frustumCulled = false;
+      flames.layers.enable(GLOW_LAYER);
       halo.layers.enable(GLOW_LAYER);
-      halo.renderOrder = 7;
-      this.haloMesh = halo;
-      this.fireRoot.add(halo);
     }
-    if (columns) {
-      this.columnMesh = mesh;
-      this.smokeMesh = this.makeSmoke();
-      this.placeColumns();
-    } else {
-      this.heatMesh = mesh;
-      this.placeHeat();
-    }
+    this.fireRoot.add(halo, flames);
+    this.columnMesh = flames;
+    this.haloMesh = halo;
+    this.smokeMesh = this.makeSmoke();
+    this.placeColumns();
   }
 
-  /** Smoke rises only from the hottest fires, three puffs each, so it reads as fire without muddying the map. */
+  /** Smoke rises from the hottest fires, three puffs each, so it reads as fire without muddying the map. */
   private makeSmoke(): THREE.InstancedMesh | null {
-    const limit = this.options.detail === "low" ? 24 : 48;
-    this.smokeFires = this.markRank
-      .map((rank, index) => ({ rank, index }))
+    const limit = this.quality.tier === "low" ? 48 : 120;
+    this.smokeFires = this.flameOf
+      .map((index) => ({ rank: this.markRank[index] ?? 0, index }))
       .sort((a, b) => b.rank - a.rank)
       .slice(0, limit)
       .map((item) => item.index);
@@ -766,18 +753,19 @@ export class FireScene {
   /**
    * Vertical scale of the relief. EXAG reads well for the whole country, but the DEM is about
    * 5 km a sample, so at province zoom the same stretch turns ridges into spikes. Closer still,
-   * patches carry 30 m relief, which reads at a few times true height.
+   * patches carry 30 m relief, which still needs several times true height to read as hills
+   * under the tilted camera.
    */
   private lift(zoom = this.cam.zoom): number {
     const t = Math.min(1, Math.max(0, (zoom - 6) / 3));
     const c = Math.min(1, Math.max(0, (zoom - 8.5) / 1.5));
-    return this.flatten * (1 - 0.5 * t * t * (3 - 2 * t)) * (1 - 0.6 * c * c * (3 - 2 * c));
+    return this.flatten * (1 - 0.4 * t * t * (3 - 2 * t)) * (1 - 0.3 * c * c * (3 - 2 * c));
   }
 
-  /** Raised satellite view: emissive marks, halos, ground light, and bloom. Flat and artistic keep plain discs. */
+  /** Satellite imagery: fire marks add light, and the raised view adds ground light and bloom. The pale drawn map paints them over instead. */
   private glowMode(): boolean {
     const state = this.view;
-    return Boolean(state && !state.flat && state.mode !== "artistic");
+    return Boolean(state && state.mode !== "artistic");
   }
 
   /** Bake the light each fire throws on the ground. Only when the fires change, never per frame. */
@@ -826,13 +814,6 @@ export class FireScene {
     if (halo.instanceColor) halo.instanceColor.needsUpdate = true;
   }
 
-  /** Same gate as MapLibre: raised satellite terrain, and at most 1200 spots or bins. */
-  private drawsColumns(spots: ColumnSpot[]): boolean {
-    const state = this.view;
-    if (!state || state.flat || state.mode === "artistic" || !this.options.terrainTemplate) return false;
-    return withinColumnCap(spots.length);
-  }
-
   private disposeInstances(mesh: THREE.InstancedMesh | null): void {
     mesh?.removeFromParent();
     mesh?.geometry.dispose();
@@ -840,6 +821,10 @@ export class FireScene {
     if (material && !Object.values(this.markMaterials).includes(material as THREE.ShaderMaterial)) material.dispose();
   }
 
+  /**
+   * Flames, glows, and smoke are sized in screen pixels every frame, so a fire reads at the
+   * country overview and stays a flame, never a swollen disc, up close.
+   */
   private placeColumns(): void {
     const mesh = this.columnMesh;
     if (!mesh) return;
@@ -847,42 +832,51 @@ export class FireScene {
     const color = this.discColor;
     const mpp = this.metresPerPixel();
     const near = Math.min(1, Math.max(0, (this.cam.zoom - 6) / 3));
-    this.columnSpots.forEach((spot, index) => {
-      const metres = this.groundAt(spot.lon, spot.lat);
+    const lift = Math.max(0.012, this.lift());
+    let flame = 0;
+    let widest = 0;
+    this.markSpots.forEach((spot, index) => {
+      const ground = this.groundAt(spot.lon, spot.lat) * EXAG * lift;
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count });
-      const full = columnHeightMeters(intensity);
       const rank = this.markRank[index] ?? 0.5;
-      // A flame card sized in screen pixels, so a fire reads at the overview and stays a flame, not a tower, up close.
-      const width = (4 + 4 * rank + 28 * near) * mpp;
-      // Shorter at the country view, where rows of bins crowd together under the tilt and tall flames would fuse.
-      const height = Math.min(Math.max(width * 1.4, full * 0.1), width * (1.7 + 0.5 * near));
-      const radius = width * 0.5;
-      const ground = metres * EXAG * this.lift();
-      const p = project(spot.lon, spot.lat, ground);
-      dummy.position.set(p.x, p.y, p.z);
-      dummy.scale.set(width, height, width);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(index, dummy.matrix);
       writeDisplay(color, levelHex(intensity));
-      mesh.setColorAt(index, color);
-      this.placeHalo(index, spot.lon, spot.lat, ground + radius * 0.6, Math.max(radius * 2.2, (3.5 + 4.5 * rank) * (1 + 0.35 * near) * mpp), color);
+      let glow = (3 + 3.5 * rank) * (1 + 0.35 * near) * mpp;
+      let base = ground;
+      if (this.flameOf[flame] === index) {
+        const width = (5 + 4 * rank + 26 * near) * mpp;
+        // Shorter at the country view, where rows of fires crowd together under the tilt and tall flames would fuse.
+        const height = Math.min(Math.max(width * 1.4, columnHeightMeters(intensity) * 0.1), width * (1.7 + 0.5 * near));
+        const p = project(spot.lon, spot.lat, ground);
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.scale.set(width, height, width);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(flame, dummy.matrix);
+        mesh.setColorAt(flame, color);
+        glow = Math.max(width * 1.1, glow);
+        base = ground + width * 0.3;
+        widest = Math.max(widest, width / mpp);
+        flame += 1;
+      }
+      this.placeHalo(index, spot.lon, spot.lat, base, glow, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     this.finishHalos();
-    this.placeSmoke(mpp, near);
+    this.placeSmoke(mpp, near, lift);
+    this.container.dataset.flamePx = String(Math.round(widest));
   }
 
-  private placeSmoke(mpp: number, near: number): void {
+  private placeSmoke(mpp: number, near: number, lift: number): void {
     const smoke = this.smokeMesh;
     if (!smoke) return;
     const dummy = this.discDummy;
+    // Faded in from regional zoom: at the country view the puffs read as bubbles, not smoke.
+    const fade = Math.min(1, Math.max(0, (this.cam.zoom - 5.2) / 1));
     this.smokeFires.forEach((fire, i) => {
-      const spot = this.columnSpots[fire];
+      const spot = this.markSpots[fire];
       const rank = this.markRank[fire] ?? 0.5;
-      // Faded in from regional zoom: at the country view the puffs read as bubbles, not smoke.
-      const size = (8 + 8 * rank + 26 * near) * mpp * Math.min(1, Math.max(0, (this.cam.zoom - 5.6) / 0.8));
-      const ground = spot ? this.groundAt(spot.lon, spot.lat) * EXAG * this.lift() : 0;
+      const size = (8 + 8 * rank + 24 * near) * mpp * fade;
+      const ground = spot ? this.groundAt(spot.lon, spot.lat) * EXAG * lift : 0;
       const p = spot ? project(spot.lon, spot.lat, ground + size * 0.9) : { x: 0, y: 0, z: 0 };
       dummy.position.set(p.x, p.y, p.z);
       dummy.scale.setScalar(spot && size > 0 ? size : 0);
@@ -890,46 +884,6 @@ export class FireScene {
       for (let puff = 0; puff < 3; puff += 1) smoke.setMatrixAt(i * 3 + puff, dummy.matrix);
     });
     smoke.instanceMatrix.needsUpdate = true;
-    if (smoke.instanceColor) smoke.instanceColor.needsUpdate = true;
-  }
-
-  /** Heat discs. Used whenever MapLibre would draw the heatmap instead of columns. */
-  private placeHeat(): void {
-    const mesh = this.heatMesh;
-    if (!mesh) return;
-    const dummy = this.discDummy;
-    const color = this.discColor;
-    const glowing = this.haloMesh != null;
-    const mpp = this.metresPerPixel();
-    this.heatSpots.forEach((spot, index) => {
-      const metres = this.groundAt(spot.lon, spot.lat);
-      const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
-      const radius = this.heatRadius > 0 ? this.heatRadius : (this.discRadii[index] ?? fireDiscRadius(intensity));
-      if (radius <= 0) {
-        dummy.position.set(0, 0, 0);
-        dummy.scale.set(0, 0, 0);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(index, dummy.matrix);
-        if (glowing) this.placeHalo(index, 0, 0, 0, 0, color);
-        return;
-      }
-      // The terrain never flattens below 1.2% (tick), and at country scale depth cannot separate 60 m from a ridge.
-      const ground = metres * EXAG * Math.max(0.012, this.lift());
-      const p = project(spot.lon, spot.lat, ground + 60);
-      dummy.position.set(p.x, p.y, p.z);
-      dummy.scale.set(radius, 80, radius);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(index, dummy.matrix);
-      writeDisplay(color, levelHex(intensity));
-      if (glowing) {
-        const rank = this.markRank[index] ?? 0.5;
-        this.placeHalo(index, spot.lon, spot.lat, ground + 200, Math.max(radius * 0.4, (2.5 + 3.5 * rank) * mpp), color);
-      }
-      mesh.setColorAt(index, color);
-    });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
-    this.finishHalos();
   }
 
   private syncOverlays(): void {
@@ -939,7 +893,7 @@ export class FireScene {
         const mesh = child as THREE.Mesh;
         mesh.geometry?.dispose();
         const material = mesh.material as THREE.Material | undefined;
-        if (material !== this.markMaterials.front && material !== this.markMaterials.path) material?.dispose();
+        if (material !== this.markMaterials.front && material !== this.markMaterials.frontOver && material !== this.markMaterials.path) material?.dispose();
       }
     }
     const layers = this.view?.layers ?? EMPTY_LAYERS;
@@ -1035,7 +989,6 @@ export class FireScene {
    * terrain and drawn a constant few pixels wide so it reads at any zoom.
    */
   private addFront(event: FireEvent): void {
-    if (this.view?.flat || this.flattenGoal === 0) return;
     const spots = [...event.spots].filter((spot) => Number.isFinite(spot.time)).sort((a, b) => a.time - b.time);
     const span = (spots[spots.length - 1]?.time ?? 0) - (spots[0]?.time ?? 0);
     if (spots.length < 2 || span < 60_000) return;
@@ -1064,10 +1017,11 @@ export class FireScene {
     }
     const geometry = frontGeometry(points);
     if (!geometry) return;
-    const mesh = new THREE.Mesh(geometry, this.markMaterials.front);
+    const glowing = this.glowMode();
+    const mesh = new THREE.Mesh(geometry, glowing ? this.markMaterials.front : this.markMaterials.frontOver);
     mesh.userData.kind = "front";
     mesh.renderOrder = 4;
-    mesh.layers.enable(GLOW_LAYER);
+    if (glowing) mesh.layers.enable(GLOW_LAYER);
     this.terrain.add(mesh);
   }
 
@@ -1202,7 +1156,19 @@ export class FireScene {
   private syncPatches(now: number): void {
     // Detail only pays off at rest: each patch shades its ground again, and mid-flight nobody sees it.
     const show = !this.flight;
-    for (const patch of this.patches.values()) patch.mesh.visible = show && patch.mesh.userData.ready === true;
+    let fading = false;
+    for (const patch of this.patches.values()) {
+      const mesh = patch.mesh;
+      mesh.visible = show && mesh.userData.ready === true;
+      if (!mesh.visible) continue;
+      // The sharper imagery fades in over the coarser level instead of popping in tile by tile.
+      mesh.userData.shownAt ??= now;
+      const fade = this.options.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - mesh.userData.shownAt) / 450));
+      (mesh.material as THREE.ShaderMaterial).uniforms.uPatchFade.value = fade;
+      if (fade < 1) fading = true;
+    }
+    if (this.patchZoom(this.cam) == null) this.fadeMid(0, now);
+    if (this.stepMid(now) || fading) this.requestDraw();
     if (show !== this.patchesShown) {
       this.patchesShown = show;
       this.patchesDirty = true;
@@ -1232,10 +1198,12 @@ export class FireScene {
     const zoom = this.patchZoom(this.cam);
     if (zoom == null) {
       this.dropPatches();
+      this.fadeMid(0, now);
       return;
     }
     if (now - this.patchTimer < 500) return;
     this.patchTimer = now;
+    this.pickMid(zoom, now);
     const n = 2 ** zoom;
     const fx = ((this.cam.lon + 180) / 360) * n;
     const fy = ((1 - Math.asinh(Math.tan((this.cam.lat * Math.PI) / 180)) / Math.PI) / 2) * n;
@@ -1265,6 +1233,108 @@ export class FireScene {
       const [z, x, y] = key.split("/").map(Number);
       this.patches.set(key, this.makePatch(z, x, y));
     }
+  }
+
+  /**
+   * Close patches only reach a few tiles from the view centre, and past them the country atlas
+   * is a 600 m blur in different colours. A mosaic of the same close imagery, two zooms coarser,
+   * covers the rest of the ground in view so the levels meet without a patchwork.
+   */
+  private pickMid(patchZoom: number, now: number): void {
+    if (this.software) return;
+    const z = Math.min(patchZoom, Math.max(this.atlasZ + 1, patchZoom - 2));
+    const n = this.options.detail === "low" ? 4 : 6;
+    const pitch = (this.cam.pitch * Math.PI) / 180;
+    const bearing = (this.cam.bearing * Math.PI) / 180;
+    // Most of a tilted view lies beyond the target, so the mosaic is centred ahead of it.
+    const ahead = 1_520_000 * 2 ** (5 - this.cam.zoom) * Math.sin(pitch) * 0.6;
+    const target = project(this.cam.lon, this.cam.lat);
+    const centre = unproject(target.x - Math.sin(bearing) * ahead, target.z - Math.cos(bearing) * ahead);
+    const scale = 2 ** z;
+    const fx = ((centre.lon + 180) / 360) * scale;
+    const fy = ((1 - Math.asinh(Math.tan((centre.lat * Math.PI) / 180)) / Math.PI) / 2) * scale;
+    const current = this.mid;
+    const inside = (m: { z: number; x0: number; y0: number; n: number }) =>
+      m.z === z && fx > m.x0 + m.n * 0.25 && fx < m.x0 + m.n * 0.75 && fy > m.y0 + m.n * 0.25 && fy < m.y0 + m.n * 0.75;
+    if (current && inside(current)) {
+      this.fadeMid(1, now);
+      return;
+    }
+    const x0 = Math.round(fx - n / 2);
+    const y0 = Math.round(fy - n / 2);
+    const key = `${z}/${x0}/${y0}/${n}`;
+    if (key === this.midLoading) return;
+    this.midLoading = key;
+    void this.loadMid({ key, z, x0, y0, n });
+  }
+
+  private async loadMid(want: { key: string; z: number; x0: number; y0: number; n: number }): Promise<void> {
+    const { z, x0, y0, n } = want;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = n * 256;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    // Tiles with no close imagery, at sea or off the islands, keep what the base atlas shows there.
+    const atlas = this.atlas?.image as CanvasImageSource | undefined;
+    if (atlas) {
+      const k = 2 ** (z - this.atlasZ);
+      const origin = tileXY(DEM_WEST, DEM_NORTH, this.atlasZ);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(atlas, (x0 / k - origin.x) * 256, (y0 / k - origin.y) * 256, (n / k) * 256, (n / k) * 256, 0, 0, n * 256, n * 256);
+    }
+    const jobs: Promise<void>[] = [];
+    const limit = 2 ** z;
+    for (let dy = 0; dy < n; dy += 1) {
+      for (let dx = 0; dx < n; dx += 1) {
+        const x = x0 + dx;
+        const y = y0 + dy;
+        if (x < 0 || y < 0 || x >= limit || y >= limit) continue;
+        const bounds = tileBounds(x, y, z);
+        const template = this.patchImagery(bounds, z);
+        if (!template || !this.tileHasLand(bounds)) continue;
+        jobs.push(
+          this.loadTile(tileUrl(template, z, x, y)).then((img) => {
+            if (img) ctx.drawImage(img, dx * 256, dy * 256, 256, 256);
+          }),
+        );
+      }
+    }
+    await Promise.all(jobs);
+    await this.betweenMoves();
+    if (this.disposed || this.midLoading !== want.key) return;
+    this.midLoading = "";
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.flipY = false;
+    texture.colorSpace = THREE.NoColorSpace;
+    this.sharpen(texture);
+    texture.needsUpdate = true;
+    const nw = tileBounds(x0, y0, z);
+    const se = tileBounds(x0 + n - 1, y0 + n - 1, z);
+    const a = project(nw.west, nw.north);
+    const b = project(se.east, se.south);
+    this.look.uMidRect.value.set(a.x, a.z, b.x - a.x, b.z - a.z);
+    this.look.uMid.value.dispose();
+    this.look.uMid.value = texture;
+    const fresh = !this.mid;
+    this.mid = want;
+    this.container.dataset.mid = want.key;
+    if (fresh) this.look.uMidMix.value = this.midFade.from = 0;
+    this.fadeMid(1, performance.now());
+    this.requestDraw();
+  }
+
+  private fadeMid(goal: number, now: number): void {
+    if (this.midFade.goal === goal) return;
+    this.midFade = { from: this.look.uMidMix.value, goal, start: now };
+    this.requestDraw();
+  }
+
+  /** True while the mosaic is still fading in or out. */
+  private stepMid(now: number): boolean {
+    const { from, goal, start } = this.midFade;
+    const t = this.options.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - start) / 450));
+    this.look.uMidMix.value = from + (goal - from) * t;
+    return t < 1;
   }
 
   private makePatch(z: number, x: number, y: number): Patch {
@@ -1748,7 +1818,6 @@ export class FireScene {
       }
     }
     this.placeColumns();
-    this.placeHeat();
     if (moving || Math.abs(this.cam.zoom - this.ribbonZoom) > 0.04) this.drawIslandRibbons();
     this.syncLabels();
     this.syncPatches(now);
@@ -1765,7 +1834,7 @@ export class FireScene {
 
   /** Software GL takes ~100 ms a frame at desktop size, so it keeps still flames like reduced motion. */
   private animates(): boolean {
-    if (this.software || this.options.reducedMotion || !this.glowing) return false;
+    if (this.software || this.options.reducedMotion) return false;
     return this.columnMesh != null || this.terrain.children.some((child) => child.userData.kind === "front" || child.userData.kind === "path");
   }
 
@@ -2320,20 +2389,9 @@ function tourIsOpen(): boolean {
   return tour instanceof HTMLElement && !tour.hidden;
 }
 
-/** Saturated middle, darker rim, so overlapping discs do not bloom into one slab. */
-function discRim(shader: { vertexShader: string; fragmentShader: string }): void {
-  shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying float vDisc;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvDisc = length(position.xz);");
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying float vDisc;")
-    .replace(
-      "#include <color_fragment>",
-      `#include <color_fragment>
-	float rim = smoothstep(0.78, 1.0, vDisc);
-	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.10, 0.04), rim);
-	diffuseColor.a *= mix(1.0, 0.7, rim);`,
-    );
+function smoothstep01(x: number): number {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
 }
 
 /** Absolute heat level, the same three colours as the legend. */

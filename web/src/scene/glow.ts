@@ -73,65 +73,29 @@ void main() {
   float core = exp(-r2 * 30.0);
   float halo = exp(-r2 * 6.5) * edge;
   vec3 col = vColor * halo * 0.55 + vec3(1.0, 0.74, 0.36) * core * 0.7;
-  gl_FragColor = vec4(col * uStrength, 1.0);
+  gl_FragColor = vec4(col * uStrength, min(1.0, halo * 0.55 + core * 0.7) * uStrength);
 }
 `;
 
-const POOL_VERT = `
-varying vec3 vColor;
-varying float vDisc;
-void main() {
-  vColor = instanceColor;
-  vDisc = length(position.xz);
-  gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-}
-`;
-
-/** Raised-view heat cell: light pooled on the ground with no hard rim. */
-const POOL_FRAG = `
-precision highp float;
-uniform float uStrength;
-varying vec3 vColor;
-varying float vDisc;
-void main() {
-  float d2 = vDisc * vDisc;
-  float pool = exp(-d2 * 3.4) * (1.0 - smoothstep(0.85, 1.0, vDisc));
-  float core = exp(-d2 * 16.0);
-  vec3 col = vColor * pool * 0.9 + vec3(1.0, 0.8, 0.45) * core * 0.45;
-  gl_FragColor = vec4(col * uStrength, 1.0);
-}
-`;
-
-function additive(material: THREE.ShaderMaterial, oneOne: boolean): THREE.ShaderMaterial {
+function additive(material: THREE.ShaderMaterial, over = false): THREE.ShaderMaterial {
   material.transparent = true;
   material.depthWrite = false;
   material.toneMapped = false;
-  if (oneOne) {
-    material.blending = THREE.CustomBlending;
-    material.blendSrc = THREE.OneFactor;
-    material.blendDst = THREE.OneFactor;
-    material.blendEquation = THREE.AddEquation;
-  } else {
-    material.blending = THREE.AdditiveBlending;
-  }
+  material.blending = THREE.CustomBlending;
+  material.blendSrc = THREE.OneFactor;
+  material.blendDst = over ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor;
+  material.blendEquation = THREE.AddEquation;
   return material;
 }
 
-export function haloMaterial(): THREE.ShaderMaterial {
+export function haloMaterial(over = false): THREE.ShaderMaterial {
   return additive(
     new THREE.ShaderMaterial({
       uniforms: { uStrength: { value: 1 }, uLift: { value: 0.9 } },
       vertexShader: HALO_VERT,
       fragmentShader: HALO_FRAG,
     }),
-    true,
-  );
-}
-
-export function poolMaterial(): THREE.ShaderMaterial {
-  return additive(
-    new THREE.ShaderMaterial({ uniforms: { uStrength: { value: 1 } }, vertexShader: POOL_VERT, fragmentShader: POOL_FRAG }),
-    true,
+    over,
   );
 }
 

@@ -35,7 +35,8 @@ varying vec2 vUv;
 varying vec3 vColor;
 varying float vPhase;
 void main() {
-  vColor = instanceColor;
+  // Hue from the heat level, at full brightness, so the hottest (darkest legend) colour still burns bright.
+  vColor = instanceColor / max(max(instanceColor.r, instanceColor.g), 1e-3);
   vUv = vec2(position.x, position.y + 0.5);
   vec3 origin = (instanceMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
   float w = length(instanceMatrix[0].xyz);
@@ -43,7 +44,12 @@ void main() {
   vPhase = fract(sin(dot(origin.xz, vec2(0.000127, 0.000311))) * 4375.85);
   vec4 center = modelViewMatrix * vec4(origin, 1.0);
   vec3 up = normalize((modelViewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz);
-  vec3 right = normalize(vec3(up.y, -up.x, 0.0));
+  // Looking straight down, world up points at the camera and the card would collapse to a dot,
+  // so it turns to face the screen instead.
+  float lean = length(up.xy);
+  vec2 screenUp = lean > 1e-3 ? up.xy / lean : vec2(0.0, 1.0);
+  vec3 right = vec3(screenUp.y, -screenUp.x, 0.0);
+  up = normalize(mix(vec3(screenUp, 0.0), up, smoothstep(0.3, 0.7, lean)));
   // A little sway at the tip only; the base stays planted.
   float sway = (sin(uTime * 2.3 + vPhase * 6.28) * 0.08) * vUv.y * vUv.y;
   vec3 p = center.xyz + right * (position.x + sway) * w + up * vUv.y * h;
@@ -81,7 +87,7 @@ void main() {
   vec3 red = vec3(0.86, 0.16, 0.03);
   vec3 col = mix(red, vColor, smoothstep(0.1, 0.65, body));
   col = mix(col, vec3(1.0, 0.93, 0.7), core * 0.85);
-  gl_FragColor = vec4(col * body * uStrength, 1.0);
+  gl_FragColor = vec4(col * body * uStrength, body * uStrength);
 }
 `;
 
@@ -125,8 +131,8 @@ void main() {
   float n = fNoise(vQuad * 3.5 + vSeed);
   float puff = (1.0 - smoothstep(0.25 + 0.3 * n, 1.0, r)) * (0.7 + 0.3 * n);
   // Pale against the dark terrain, as smoke reads from the air; the darker core keeps some body.
-  vec3 col = mix(vec3(0.46, 0.44, 0.42), vec3(0.80, 0.78, 0.75), n * smoothstep(0.0, 0.8, r + 0.3));
-  gl_FragColor = vec4(col, puff * vAlpha * 0.5 * uStrength);
+  vec3 col = mix(vec3(0.58, 0.56, 0.54), vec3(0.88, 0.86, 0.83), n * smoothstep(0.0, 0.8, r + 0.3));
+  gl_FragColor = vec4(col, puff * vAlpha * 0.62 * uStrength);
 }
 `;
 
@@ -168,7 +174,8 @@ void main() {
   vec3 col = mix(vec3(0.9, 0.2, 0.03), vec3(1.0, 0.66, 0.16), across * heat);
   col = mix(col, vec3(1.0, 0.93, 0.68), smoothstep(0.7, 1.0, across) * flicker * 0.7);
   float ends = smoothstep(0.0, 0.04, vAlong) * smoothstep(1.0, 0.96, vAlong);
-  gl_FragColor = vec4(col * smoothstep(0.0, 0.5, across) * heat * ends * uStrength, 1.0);
+  float body = smoothstep(0.0, 0.5, across) * ends * uStrength;
+  gl_FragColor = vec4(col * body * heat, body);
 }
 `;
 
@@ -188,24 +195,29 @@ void main() {
 }
 `;
 
-function glowBlend(material: THREE.ShaderMaterial): THREE.ShaderMaterial {
+/**
+ * Fire shaders write premultiplied colour with coverage in alpha. Over dark imagery they add
+ * light; over the pale drawn map, where added light would wash out to white, they paint over.
+ */
+function glowBlend(material: THREE.ShaderMaterial, over = false): THREE.ShaderMaterial {
   material.transparent = true;
   material.depthWrite = false;
   material.toneMapped = false;
   material.blending = THREE.CustomBlending;
   material.blendSrc = THREE.OneFactor;
-  material.blendDst = THREE.OneFactor;
+  material.blendDst = over ? THREE.OneMinusSrcAlphaFactor : THREE.OneFactor;
   material.blendEquation = THREE.AddEquation;
   return material;
 }
 
-export function flameMaterial(fire: FireUniforms): THREE.ShaderMaterial {
+export function flameMaterial(fire: FireUniforms, over = false): THREE.ShaderMaterial {
   return glowBlend(
     new THREE.ShaderMaterial({
       uniforms: { uTime: fire.uTime, uStrength: fire.uStrength },
       vertexShader: FLAME_VERT,
       fragmentShader: FLAME_FRAG,
     }),
+    over,
   );
 }
 
@@ -221,7 +233,7 @@ export function smokeMaterial(fire: FireUniforms): THREE.ShaderMaterial {
   return material;
 }
 
-export function frontMaterial(fire: FireUniforms): THREE.ShaderMaterial {
+export function frontMaterial(fire: FireUniforms, over = false): THREE.ShaderMaterial {
   const material = glowBlend(
     new THREE.ShaderMaterial({
       uniforms: { uTime: fire.uTime, uStrength: fire.uStrength, uHalfWidth: fire.uHalfWidth, uWidthScale: { value: 1 } },
@@ -229,6 +241,7 @@ export function frontMaterial(fire: FireUniforms): THREE.ShaderMaterial {
       fragmentShader: FRONT_FRAG,
       side: THREE.DoubleSide,
     }),
+    over,
   );
   material.polygonOffset = true;
   material.polygonOffsetFactor = -2;
