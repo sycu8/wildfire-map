@@ -16,8 +16,10 @@ export type SceneQuality = {
 };
 
 /**
- * Phones, coarse pointers, small-memory devices, and software GL draw the low tier:
- * device pixel ratio 1, a coarser relief bake, and a smaller bloom target.
+ * Phones, coarse pointers, small-memory devices, and software GL draw the low tier: a coarser
+ * relief bake and a smaller bloom target. Every tier renders at up to 2x device pixels so text
+ * and terrain stay crisp on phones; a slow flight drops that to 1x (see degrade). Software GL is
+ * held at 1x. The bloom target keeps the same pixel budget whatever the ratio.
  * Bloom is dropped outright on software GL, very weak devices, and when the user asked to save data.
  */
 export function pickQuality(detail: "low" | "high", software: boolean): SceneQuality {
@@ -28,47 +30,17 @@ export function pickQuality(detail: "low" | "high", software: boolean): SceneQua
   const low = detail === "low" || coarse || software || (memory != null && memory <= 4);
   const weak = software || (memory != null && memory <= 2) || (cores != null && cores <= 2) || nav.connection?.saveData === true;
   const dpr = window.devicePixelRatio || 1;
+  const pixelRatio = software ? 1 : Math.min(dpr, 2);
   return {
     tier: low ? "low" : "high",
     bloom: !weak,
-    bloomScale: low ? 0.25 : 0.33,
+    bloomScale: (low ? 0.25 : 0.5) / Math.max(1, pixelRatio),
     bloomPasses: 3,
     reliefScale: low ? 1 : 2,
     heatSize: low ? 256 : 512,
-    pixelRatio: Math.min(dpr, low ? 1 : 1.5),
+    pixelRatio,
   };
 }
-
-const BEAM_VERT = `
-varying vec3 vColor;
-varying float vFacing;
-varying float vT;
-void main() {
-  vColor = instanceColor;
-  vT = position.y + 0.5;
-  mat3 m = mat3(modelViewMatrix) * mat3(instanceMatrix);
-  vec4 mv = modelViewMatrix * instanceMatrix * vec4(position, 1.0);
-  // Per vertex is smooth enough across 12 to 16 sides and keeps the fragment work to a few mixes.
-  vFacing = abs(dot(normalize(m * normal), normalize(-mv.xyz)));
-  gl_Position = projectionMatrix * mv;
-}
-`;
-
-/** Hot base, ember-orange shaft, soft silhouette, and a top that fades into the air. */
-const BEAM_FRAG = `
-precision highp float;
-uniform float uStrength;
-varying vec3 vColor;
-varying float vFacing;
-varying float vT;
-void main() {
-  float core = pow(vFacing, 1.4);
-  vec3 hot = vec3(1.0, 0.80, 0.36);
-  vec3 col = mix(vColor, hot, core * (1.0 - smoothstep(0.0, 0.55, vT)) * 0.75);
-  float alpha = (0.32 + 0.68 * core) * (1.0 - smoothstep(0.45, 1.0, vT));
-  gl_FragColor = vec4(col * uStrength, alpha);
-}
-`;
 
 const HALO_VERT = `
 varying vec3 vColor;
@@ -143,13 +115,6 @@ function additive(material: THREE.ShaderMaterial, oneOne: boolean): THREE.Shader
     material.blending = THREE.AdditiveBlending;
   }
   return material;
-}
-
-export function beamMaterial(): THREE.ShaderMaterial {
-  return additive(
-    new THREE.ShaderMaterial({ uniforms: { uStrength: { value: 1 } }, vertexShader: BEAM_VERT, fragmentShader: BEAM_FRAG }),
-    false,
-  );
 }
 
 export function haloMaterial(): THREE.ShaderMaterial {
