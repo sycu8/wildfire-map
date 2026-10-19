@@ -7,7 +7,7 @@
  * short series so D1 does not need a trig function. GADM is not used.
  */
 
-import { publicWhere, vietnamScopeWhere } from "../store/public-sql.ts";
+import { publicWhere, storedPublicReason, vietnamScopeWhere } from "../store/public-sql.ts";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -65,7 +65,8 @@ export function rebuildDailyStatsSql(fromDay: string, endDay: string): string {
   if (to <= from) throw new Error("rebuild window must be non-empty");
   return `-- Rebuild daily stats for ${from} inclusive through ${to} exclusive.
 -- Vietnam detections only (province IS NOT NULL). Hoàng Sa and Trường Sa stay.
--- public_* counts those same rows whose filter_reason is null or empty. Requires 0009 and 0010.
+-- public_* and province_daily_stats count rows whose filter_reason is null or empty.
+-- event_daily_stats.detection_count still counts every Vietnam member. Requires 0009 and 0010.
 -- public_max_frp is 0 when that day has no public FRP, never NULL.
 -- One detection counts on one event. Province totals follow the detection.
 -- Detections and events are not deleted.
@@ -81,6 +82,7 @@ SELECT d.province,
        COALESCE(SUM(d.frp), 0) AS sum_frp
 FROM detections AS d
 WHERE ${publicWhere("d")}
+  AND ${storedPublicReason("d")}
   AND d.acq_datetime_utc >= '${from}'
   AND d.acq_datetime_utc < '${to}'
 GROUP BY d.province, day;

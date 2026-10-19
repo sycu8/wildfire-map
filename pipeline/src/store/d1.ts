@@ -10,7 +10,7 @@ import { latE4, lonE4 } from "../ids.ts";
 import type { BeforeAfterImagery, Detection, FireEvent, FwiCellState, FwiDailyRow } from "../types.ts";
 import { r2Keys } from "../export/keys.ts";
 import { cronLeadDays, cronRefreshDays, extendCoverageEndSql } from "../export/vietnam-stats.ts";
-import { publicWhere } from "./public-sql.ts";
+import { publicWhere, storedPublicReason } from "./public-sql.ts";
 import type { ClusterLoad, FireStore, ReplaceEventsArgs } from "./types.ts";
 
 /**
@@ -405,6 +405,7 @@ export class D1FireStore implements FireStore {
         markerEnd ? [...fireDays, ...cronRefreshDays(markerEnd, nowMs), ...cronLeadDays(markerEnd, nowMs)] : fireDays,
       ),
     ].sort();
+    const forest = (await this.detectionColumns()).has("filter_reason") ? ` AND ${storedPublicReason("")}` : "";
     for (const day of refreshedDays) {
       const next = nextUtcDay(day);
       dayStatements.push(this.db.prepare("DELETE FROM province_daily_stats WHERE day = ?").bind(day));
@@ -414,7 +415,7 @@ export class D1FireStore implements FireStore {
             `INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp)
              SELECT province, ?1, COUNT(*), MAX(frp), COALESCE(SUM(frp), 0)
              FROM detections
-             WHERE ${publicWhere("")}
+             WHERE ${publicWhere("")}${forest}
                AND acq_datetime_utc >= ?2
                AND acq_datetime_utc < ?3
              GROUP BY province`,

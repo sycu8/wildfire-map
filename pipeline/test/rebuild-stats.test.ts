@@ -106,7 +106,6 @@ describe("Vietnam daily-stats rebuild", () => {
       .prepare("SELECT province, day, detection_count, sum_frp FROM province_daily_stats ORDER BY day, province")
       .all();
     expect(provinces).toEqual([
-      { province: "48", day: "2026-10-16", detection_count: 1, sum_frp: 4 },
       { province: "48", day: "2026-10-17", detection_count: 1, sum_frp: 7 },
       { province: "hoang-sa", day: "2026-10-18", detection_count: 1, sum_frp: 3 },
     ]);
@@ -166,6 +165,8 @@ describe("Vietnam daily-stats rebuild", () => {
       .prepare("SELECT public_detection_count AS n, public_sum_frp AS sum, public_max_frp AS max FROM event_daily_stats")
       .get();
     expect(row).toEqual({ n: 2, sum: 10, max: 6 });
+    const province = db.prepare("SELECT detection_count AS n, sum_frp AS frp FROM province_daily_stats").get();
+    expect(province).toEqual({ n: 2, frp: 10 });
     const members = [
       detection({ id: "pub", acq_datetime_utc: "2026-10-16T01:00:00Z", lat: 16, lon: 108, frp: 4, province: "48", filter_reason: null }),
       detection({

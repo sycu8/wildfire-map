@@ -23,8 +23,9 @@ import { SON_LA_PROVINCE, isSonLaSwidden } from "./sonla.ts";
  * Only an explicit non-forest class is dropped.
  *
  * A kept point is one public dot after dedupe across MODIS, VIIRS, and NOAA.
- * "likely forest fire" needs an explicit forest class (10 or 95) on the shown point,
- * confidence that is not low, and another satellite or another pass within 24 h and 1 km.
+ * `likely_fire` is a hotspot in forest, not a confirmed fire. It needs an explicit
+ * forest class (10 or 95) on the shown point, confidence that is not low, and
+ * another satellite or another pass within 24 h and 1 km.
  * Anything else that is kept is only a heat detection.
  */
 export const FILTER_RULES = {
@@ -62,7 +63,7 @@ export type FireLabel = "heat" | "likely_fire" | "agricultural_burning";
 
 export const LABEL_TEXT: Record<FireLabel, { vi: string; en: string }> = {
   heat: { vi: "phát hiện điểm nóng", en: "heat detection" },
-  likely_fire: { vi: "khả năng cao là cháy rừng", en: "likely forest fire" },
+  likely_fire: { vi: "điểm nhiệt trong vùng rừng", en: "hotspot in forest" },
   agricultural_burning: { vi: "Đốt nương rẫy", en: "Agricultural burning" },
 };
 
