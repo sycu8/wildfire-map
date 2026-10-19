@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseFireScar } from "../parse.ts";
 import { decodeDem, sampleDem, suppressSeaSpecks } from "./dem.ts";
-import { fireDiscRadius, overviewDiscPixels, rawSpacingCap, separatedHeatRadius, shownDiscRadius } from "./heat.ts";
+import { fireDiscRadius, overviewDiscPixels, rawDiscRadii, separatedHeatRadius, shownDiscRadius } from "./heat.ts";
 import { hotspotLabel, provinceAt, provinceFirePills } from "./labels.ts";
 import { STATIC_MAP_NOTE } from "../map/static-adapter.ts";
 import { clusterSpots, convexHull, timeSeries } from "./events.ts";
@@ -114,14 +114,49 @@ test("raw fire discs stay visible at the overview", () => {
   assert.ok(fireDiscRadius(1) >= 10_000);
   assert.equal(shownDiscRadius(12, 0), fireDiscRadius(12));
   assert.equal(shownDiscRadius(12, 9_000), 9_000);
-  const crowded = [];
-  for (let lat = 10.5; lat <= 21.5; lat += 0.22) {
-    for (let lon = 103.5; lon <= 109; lon += 0.22) crowded.push({ lon, lat });
-  }
-  const cap = rawSpacingCap(crowded, 560);
-  assert.ok(cap > 0 && cap < fireDiscRadius(0.4), `dense cap ${cap}`);
-  assert.ok(overviewDiscPixels(cap, 560) >= 6, `dense px ${overviewDiscPixels(cap, 560)}`);
-  assert.equal(rawSpacingCap([{ lon: 106, lat: 16 }, { lon: 108, lat: 21 }], 560), 0);
+  const apart = rawDiscRadii(
+    [
+      { lon: 106, lat: 16, intensity: 0.4 },
+      { lon: 108, lat: 21, intensity: 0.4 },
+    ],
+    560,
+  );
+  assert.equal(apart[0], fireDiscRadius(0.4));
+  assert.equal(apart[1], fireDiscRadius(0.4));
+  const cluster = [
+    { lon: 105.7, lat: 19.2, intensity: 1.2 },
+    { lon: 105.71, lat: 19.21, intensity: 0.8 },
+    { lon: 105.705, lat: 19.19, intensity: 2 },
+  ];
+  const stacked = rawDiscRadii(cluster, 667);
+  stacked.forEach((radius, index) => {
+    assert.equal(radius, fireDiscRadius(cluster[index]?.intensity ?? 0));
+    assert.ok(overviewDiscPixels(radius, 667) >= 10, `stacked px ${overviewDiscPixels(radius, 667)}`);
+  });
+  const separable = rawDiscRadii(
+    [
+      { lon: 107, lat: 16, intensity: 40 },
+      { lon: 107.2, lat: 16, intensity: 40 },
+    ],
+    900,
+  );
+  assert.ok(separable[0] < fireDiscRadius(40), `separated ${separable[0]}`);
+  assert.ok(overviewDiscPixels(separable[0], 900) >= 10);
+  const week = JSON.parse(readFileSync(new URL("../../tests/fixtures/prod/7d.json", import.meta.url), "utf8")) as {
+    rows: [number, number, number][];
+  };
+  const prod = rawDiscRadii(
+    week.rows.map((row) => ({ lat: row[0], lon: row[1], intensity: row[2] ?? 0.4 })),
+    667,
+  );
+  let unchanged = 0;
+  prod.forEach((radius, index) => {
+    const row = week.rows[index];
+    const natural = fireDiscRadius(row?.[2] ?? 0.4);
+    assert.ok(overviewDiscPixels(radius, 667) >= 10, `prod px ${overviewDiscPixels(radius, 667)}`);
+    if (radius === natural) unchanged += 1;
+  });
+  assert.ok(unchanged / prod.length > 0.9, `unchanged ${unchanged}/${prod.length}`);
 });
 
 test("a year pill names the province and counts fires", () => {

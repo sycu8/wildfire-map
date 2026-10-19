@@ -1,0 +1,310 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+import { expect, test, type Page } from "@playwright/test";
+import { fireDiscRadius, overviewDiscPixels, rawDiscRadii } from "../src/scene/heat.ts";
+
+const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
+const prodDir = join(fixtureDir, "prod");
+const meta = JSON.parse(readFileSync(join(fixtureDir, "api/meta.json"), "utf8"));
+meta.freshness.latest_detection_utc = "2026-10-18T18:26:00Z";
+const stats = JSON.parse(readFileSync(join(fixtureDir, "api/stats.json"), "utf8"));
+const names = JSON.parse(readFileSync(join(prodDir, "names.json"), "utf8")) as Record<string, { vi: string; en: string }>;
+const week = JSON.parse(readFileSync(join(prodDir, "7d.json"), "utf8"));
+const month = JSON.parse(readFileSync(join(prodDir, "30d.json"), "utf8"));
+const yearHeat = JSON.parse(readFileSync(join(prodDir, "1y-heat.json"), "utf8"));
+const fiveHeat = JSON.parse(readFileSync(join(prodDir, "5y-heat.json"), "utf8"));
+
+/** Main's saturated-warm share at 390. The floor is about 70% of that. */
+const WARM_FLOOR = {
+  "7d": 0.0124,
+  "30d": 0.0124,
+  "1y": 0.0133,
+  "5y": 0.0133,
+} as const;
+
+/** Same marks on a 1366 screenshot, scaled by the page area. */
+const WARM_FLOOR_DESK = {
+  "7d": 0.0039,
+  "30d": 0.0039,
+  "1y": 0.0042,
+  "5y": 0.0042,
+} as const;
+
+/** r3 kept the largest fused red blob at or under 0.31%. */
+const SOLID_CAP = 0.0031;
+
+function box(code: string, nameVi: string, nameEn: string, lon: number, lat: number) {
+  const w = 0.45;
+  const h = 0.35;
+  return {
+    type: "Feature",
+    properties: { id: code, code, province_code: code, name_vi: nameVi, name_en: nameEn, parent_id: null, kind: "province" },
+    geometry: {
+      type: "Polygon",
+      coordinates: [[
+        [lon - w, lat + h],
+        [lon + w, lat + h],
+        [lon + w, lat - h],
+        [lon - w, lat - h],
+        [lon - w, lat + h],
+      ]],
+    },
+  };
+}
+
+function provinces() {
+  const sums = new Map<string, { lon: number; lat: number; n: number }>();
+  for (const row of [...week.rows, ...month.rows] as [number, number, number, string, string, string, string][]) {
+    const code = row[6];
+    const current = sums.get(code) ?? { lon: 0, lat: 0, n: 0 };
+    current.lon += row[1];
+    current.lat += row[0];
+    current.n += 1;
+    sums.set(code, current);
+  }
+  const features = [...sums.entries()].map(([code, sum]) => {
+    const name = names[code] ?? { vi: code, en: code };
+    return box(code, name.vi, name.en, sum.lon / sum.n, sum.lat / sum.n);
+  });
+  features.push(box("hoang-sa", "Hoàng Sa", "Hoàng Sa", 110.55, 16.35));
+  features.push(box("truong-sa", "Trường Sa", "Trường Sa", 109.9, 12.4));
+  return { type: "FeatureCollection", features };
+}
+
+const provinceCollection = provinces();
+
+const emptyDetections = {
+  cols: week.cols,
+  rows: [],
+  total: 60000,
+  truncated: true,
+};
+
+function presetOf(url: string): "24h" | "7d" | "30d" | "1y" | "5y" {
+  const query = new URL(url).searchParams;
+  const from = Date.parse(`${query.get("from")}T00:00:00Z`);
+  const to = Date.parse(`${query.get("to")}T00:00:00Z`);
+  const days = Math.round((to - from) / 86_400_000);
+  if (days <= 2) return "24h";
+  if (days <= 10) return "7d";
+  if (days <= 40) return "30d";
+  if (days <= 330) return "5y";
+  return "1y";
+}
+
+const payloads = {
+  "7d": { detections: week, heat: { bins: [] } },
+  "30d": { detections: month, heat: { bins: [] } },
+  "1y": { detections: { ...emptyDetections, total: 60586 }, heat: yearHeat },
+  "5y": { detections: { ...emptyDetections, total: 40000 }, heat: fiveHeat },
+};
+
+async function mockProd(page: Page): Promise<void> {
+  await page.route("**/api/**", (route) => {
+    const url = route.request().url();
+    if (url.includes("/api/meta")) return route.fulfill({ json: meta });
+    if (url.includes("/api/stats")) return route.fulfill({ json: stats });
+    if (url.includes("/api/provinces")) return route.fulfill({ json: provinceCollection });
+    const preset = presetOf(url);
+    const payload = payloads[preset] ?? payloads["7d"];
+    if (url.includes("/api/heat")) return route.fulfill({ json: payload.heat });
+    return route.fulfill({ json: payload.detections });
+  });
+}
+
+function frameCount(page: Page): Promise<number> {
+  return page.evaluate(() => Number(document.querySelector("#map")?.dataset.frames ?? 0));
+}
+
+/** The draw loop stops when the camera is still, so two equal counts mean the canvas has settled. */
+async function waitSettled(page: Page): Promise<void> {
+  await page.waitForFunction(() => Number(document.querySelector("#map")?.dataset.frames ?? 0) >= 1);
+  let previous = -1;
+  for (let attempt = 0; attempt < 20; attempt += 1) {
+    const now = await frameCount(page);
+    if (now >= 1 && now === previous) return;
+    previous = now;
+    await page.waitForTimeout(120);
+  }
+}
+
+async function showPreset(page: Page, preset: string, flat: boolean): Promise<void> {
+  await waitSettled(page);
+  if (preset !== "7d") {
+    const before = await frameCount(page);
+    await page.locator(`[data-preset="${preset}"]`).click();
+    await page.waitForFunction((start) => Number(document.querySelector("#map")?.dataset.frames ?? 0) > start, before);
+    await waitSettled(page);
+  }
+  if (flat) {
+    const button = page.getByTestId("flat");
+    if ((await button.getAttribute("aria-pressed")) === "true") {
+      const mid = await frameCount(page);
+      await button.click();
+      await page.waitForFunction((start) => Number(document.querySelector("#map")?.dataset.frames ?? 0) > start, mid);
+      await waitSettled(page);
+    }
+  }
+}
+
+async function paint(page: Page): Promise<{ warm: number; solid: number; largest: number }> {
+  return page.evaluate(() => {
+    const canvas = [...document.querySelectorAll("#map canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
+    if (!(canvas instanceof HTMLCanvasElement)) return { warm: 0, solid: 1, largest: 1 };
+    const copy = document.createElement("canvas");
+    copy.width = canvas.width;
+    copy.height = canvas.height;
+    const ctx = copy.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return { warm: 0, solid: 1, largest: 1 };
+    ctx.drawImage(canvas, 0, 0);
+    const data = ctx.getImageData(0, 0, copy.width, copy.height).data;
+    const width = copy.width;
+    const height = copy.height;
+    const mask = new Uint8Array(width * height);
+    let warm = 0;
+    let solid = 0;
+    for (let p = 0, i = 0; p < mask.length; p += 1, i += 4) {
+      const r = data[i] ?? 0;
+      const g = data[i + 1] ?? 0;
+      const b = data[i + 2] ?? 0;
+      const max = Math.max(r, g, b);
+      const min = Math.min(r, g, b);
+      const sat = max === 0 ? 0 : (max - min) / max;
+      let hue = 0;
+      const delta = max - min;
+      if (delta > 0 && max === r) hue = ((g - b) / delta) % 6;
+      else if (delta > 0 && max === g) hue = (b - r) / delta + 2;
+      else if (delta > 0) hue = (r - g) / delta + 4;
+      hue *= 60;
+      if (hue < 0) hue += 360;
+      if (max >= 140 && sat >= 0.45 && hue <= 48) warm += 1;
+      if (r >= 180 && g <= 90 && b <= 70 && r > g + 90 && r > b + 100) {
+        mask[p] = 1;
+        solid += 1;
+      }
+    }
+    const seen = new Uint8Array(mask.length);
+    let largest = 0;
+    const stack: number[] = [];
+    for (let start = 0; start < mask.length; start += 1) {
+      if (!mask[start] || seen[start]) continue;
+      let size = 0;
+      stack.push(start);
+      seen[start] = 1;
+      while (stack.length) {
+        const cur = stack.pop() ?? 0;
+        size += 1;
+        const x = cur % width;
+        const neighbors = [cur - 1, cur + 1, cur - width, cur + width];
+        for (const next of neighbors) {
+          if (next < 0 || next >= mask.length || seen[next] || !mask[next]) continue;
+          if ((next === cur - 1 && x === 0) || (next === cur + 1 && x === width - 1)) continue;
+          seen[next] = 1;
+          stack.push(next);
+        }
+      }
+      if (size > largest) largest = size;
+    }
+    const pixels = width * height;
+    return { warm: warm / pixels, solid: solid / pixels, largest: largest / pixels };
+  });
+}
+
+test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
+  test.setTimeout(180_000);
+  await mockProd(page);
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1366, height: 768 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const preset of ["7d", "30d", "1y", "5y"] as const) {
+      await page.goto("/");
+      await showPreset(page, preset, true);
+      const color = await paint(page);
+      const floor = viewport.width === 390 ? WARM_FLOOR[preset] : WARM_FLOOR_DESK[preset];
+      expect(color.warm, `${preset} at ${viewport.width} warm ${color.warm} solid ${color.solid} slab ${color.largest}`).toBeGreaterThanOrEqual(floor);
+      expect(color.largest, `${preset} at ${viewport.width} slab ${color.largest} solid ${color.solid}`).toBeLessThanOrEqual(SOLID_CAP);
+      if (preset === "7d" || preset === "30d") {
+        const height = await page.locator("#map").evaluate((node) => (node as HTMLElement).clientHeight);
+        const rows = (preset === "7d" ? week.rows : month.rows) as [number, number, number][];
+        const radii = rawDiscRadii(
+          rows.map((row) => ({ lat: row[0], lon: row[1], intensity: row[2] ?? 0.4 })),
+          height,
+        );
+        const quiet = Math.min(...radii.map((radius) => overviewDiscPixels(radius, height)));
+        expect(quiet, `${preset} at ${viewport.width} disc ${quiet}`).toBeGreaterThanOrEqual(10);
+        expect(overviewDiscPixels(fireDiscRadius(0.4), height)).toBeGreaterThanOrEqual(10);
+      }
+    }
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  await showPreset(page, "7d", true);
+  const shown = await frameCount(page);
+  await page.getByTestId("layer-hotspots").uncheck();
+  await page.waitForFunction((start) => Number(document.querySelector("#map")?.dataset.frames ?? 0) > start, shown);
+  await waitSettled(page);
+  const hidden = await paint(page);
+  expect(hidden.warm).toBeLessThan(0.006);
+});
+
+test("province pills do not cover each other and islands stay put", async ({ page }) => {
+  test.setTimeout(90_000);
+  await mockProd(page);
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 1366, height: 768 },
+  ]) {
+    await page.setViewportSize(viewport);
+    for (const preset of ["7d", "30d"] as const) {
+    await page.goto("/");
+    await showPreset(page, preset, false);
+    const pills = page.locator("#map .pill[data-fire='1']:not([hidden])");
+    const texts = await pills.allTextContents();
+    const top = preset === "7d" ? "Nghệ An" : "Đắk Lắk";
+    expect(texts.some((text) => text.includes(top)), texts.join(" | ")).toBe(true);
+    const boxes = await pills.evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const rect = node.getBoundingClientRect();
+        return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, text: node.textContent ?? "" };
+      }),
+    );
+    for (let i = 0; i < boxes.length; i += 1) {
+      for (let j = i + 1; j < boxes.length; j += 1) {
+        const a = boxes[i];
+        const b = boxes[j];
+        if (!a || !b) continue;
+        const overlaps = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+        expect(overlaps, `${a.text} on ${b.text}`).toBe(false);
+      }
+    }
+    const drift = await page.locator("#map .pill[data-fire='0']:not([hidden])").evaluateAll((nodes) =>
+      nodes.map((node) => {
+        const el = node as HTMLElement;
+        const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(el.style.transform);
+        const ax = Number(el.dataset.anchorX);
+        const ay = Number(el.dataset.anchorY);
+        if (!match) return 999;
+        return Math.hypot(Number(match[1]) - ax, Number(match[2]) - ay);
+      }),
+    );
+    expect(drift.length).toBeGreaterThan(0);
+    for (const pixels of drift) expect(pixels).toBeLessThan(2);
+    }
+  }
+});
+
+test("compare title stays on one line at 390", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockProd(page);
+  await page.goto("/");
+  const title = page.locator(".compare-title");
+  await expect(title).toHaveText("Trước và sau");
+  const lines = await title.evaluate((node) => node.getClientRects().length);
+  expect(lines).toBe(1);
+  const info = await page.locator(".compare .info").boundingBox();
+  expect(info?.width ?? 99).toBeLessThanOrEqual(32);
+  expect(info?.height ?? 99).toBeLessThanOrEqual(32);
+});

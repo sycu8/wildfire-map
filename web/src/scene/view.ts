@@ -3,7 +3,7 @@ import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
 import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
-import { rawSpacingCap, separatedHeatRadius, shownDiscRadius } from "./heat.ts";
+import { fireDiscRadius, rawDiscRadii, separatedHeatRadius } from "./heat.ts";
 import { hotspotLabel, provinceAt, provinceFirePills, provinceLabel } from "./labels.ts";
 import { clusterSpots, growRing, type FireEvent, type Spot } from "./events.ts";
 import {
@@ -75,10 +75,12 @@ void main() {
   vec3 sea = mix(vec3(0.11, 0.29, 0.40), vec3(0.83, 0.89, 0.91), topo);
   float wet = 1.0 - smoothstep(0.0, 6.0, vElev);
   base = mix(base, sea, wet * mix(0.72, 0.96, topo));
-  float lines = 0.0;
-  if (vElev > 8.0) lines = max(band(120.0) * 0.55, band(480.0) * 0.85);
+  float onLand = smoothstep(8.0, 22.0, vElev);
+  float fine = band(120.0) * 0.55;
+  float coarse = band(480.0) * 0.85;
+  float lines = mix(coarse * 0.22, max(fine, coarse), topo) * onLand;
   vec3 ink = mix(vec3(0.96, 0.97, 0.95), vec3(0.28, 0.22, 0.16), topo);
-  base = mix(base, ink, lines * uContours * mix(0.85, 0.4, topo));
+  base = mix(base, ink, lines * uContours * mix(0.28, 0.4, topo));
   base = mix(sea, base, smoothstep(0.0, 0.35, vRim));
   gl_FragColor = vec4(base, 1.0);
 }
@@ -158,7 +160,11 @@ export class FireScene {
   private columnMesh: THREE.InstancedMesh | null = null;
   private heatMesh: THREE.InstancedMesh | null = null;
   private heatSpots: ColumnSpot[] = [];
-  private heatRadius = 8_000;
+  private heatRadius = 0;
+  private discRadii: number[] = [];
+  private readonly discDummy = new THREE.Object3D();
+  private readonly discColor = new THREE.Color();
+  private readonly labelPoint = new THREE.Vector3();
   private islandRings: number[][][] = [];
   private ribbonZoom = Number.NaN;
   private sea: THREE.Mesh | null = null;
@@ -500,21 +506,32 @@ export class FireScene {
     this.columnSpots = columns ? spots : [];
     this.heatSpots = columns ? [] : spots;
     const binned = Boolean(this.view?.heat?.length) && !columns;
-    this.heatRadius = binned ? separatedHeatRadius(spots) : rawSpacingCap(spots, this.container.clientHeight || 560);
+    const height = this.container.clientHeight || 560;
+    this.heatRadius = binned ? separatedHeatRadius(spots) : 0;
+    this.discRadii = binned
+      ? []
+      : rawDiscRadii(
+          spots.map((spot) => ({
+            lon: spot.lon,
+            lat: spot.lat,
+            intensity: columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4,
+          })),
+          height,
+        );
     this.disposeInstances(this.columnMesh);
     this.columnMesh = null;
     this.disposeInstances(this.heatMesh);
     this.heatMesh = null;
     if (!spots.length) return;
-    const geometry = new THREE.CylinderGeometry(1, 1, 1, this.options.detail === "low" ? 6 : 10);
+    const geometry = new THREE.CylinderGeometry(1, 1, 1, this.options.detail === "low" ? 12 : 16);
     const material = new THREE.MeshBasicMaterial({
-      color: displayColor(0xff7a1a),
+      color: displayColor(columns ? 0xff7a1a : 0xffffff),
       transparent: true,
-      opacity: columns ? 0.92 : 0.55,
+      opacity: columns ? 0.92 : 0.82,
       depthWrite: false,
     });
     material.toneMapped = false;
-    if (!columns) material.blending = THREE.AdditiveBlending;
+    if (!columns) material.onBeforeCompile = discRim;
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -545,8 +562,8 @@ export class FireScene {
     const mesh = this.columnMesh;
     if (!mesh) return;
     const maxFrp = Math.max(1, ...this.columnSpots.map((spot) => spot.frp ?? 1));
-    const dummy = new THREE.Object3D();
-    const color = new THREE.Color();
+    const dummy = this.discDummy;
+    const color = this.discColor;
     this.columnSpots.forEach((spot, index) => {
       const metres = sampleDem(this.grid, spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count });
@@ -570,13 +587,13 @@ export class FireScene {
   private placeHeat(): void {
     const mesh = this.heatMesh;
     if (!mesh) return;
-    const dummy = new THREE.Object3D();
-    const color = new THREE.Color();
+    const dummy = this.discDummy;
+    const color = this.discColor;
     const maxFrp = Math.max(1, ...this.heatSpots.map((spot) => spot.frp ?? 1));
     this.heatSpots.forEach((spot, index) => {
       const metres = sampleDem(this.grid, spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
-      const radius = shownDiscRadius(intensity, this.heatRadius);
+      const radius = this.heatRadius > 0 ? this.heatRadius : (this.discRadii[index] ?? fireDiscRadius(intensity));
       const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + 60);
       dummy.position.set(p.x, p.y, p.z);
       dummy.scale.set(radius, 80, radius);
@@ -994,6 +1011,8 @@ export class FireScene {
     }
     while (this.pills.children.length > items.length) this.pills.lastElementChild?.remove();
     const blockers = pillBlockers(this.container);
+    const placed: DOMRect[] = [];
+    let topFire = true;
     items.slice(0, 14).forEach((item, index) => {
       let node = this.pills.children[index] as HTMLButtonElement | undefined;
       if (!node) {
@@ -1012,14 +1031,24 @@ export class FireScene {
       node.classList.toggle("selected", this.view?.selected === item.code);
       const metres = sampleDem(this.grid, item.lon, item.lat);
       const p = project(item.lon, item.lat, metres * EXAG * this.flatten);
-      const vector = new THREE.Vector3(p.x, p.y, p.z).project(this.camera);
+      const vector = this.labelPoint.set(p.x, p.y, p.z).project(this.camera);
       const x = (vector.x * 0.5 + 0.5) * this.container.clientWidth;
       const y = (-vector.y * 0.5 + 0.5) * this.container.clientHeight;
       if (vector.z >= 1 || x < -30 || y < -30 || x > this.container.clientWidth + 30 || y > this.container.clientHeight + 30) {
         node.hidden = true;
         return;
       }
+      if (!item.fire) {
+        placeAnchored(node, x, y);
+        if (!node.hidden) placed.push(node.getBoundingClientRect());
+        return;
+      }
+      const protect = topFire;
+      topFire = false;
       settlePill(node, x, y, this.container, blockers);
+      if (node.hidden && protect) forcePillInside(node, x, y, this.container);
+      avoidPills(node, x, y, this.container, blockers, placed, protect);
+      if (!node.hidden) placed.push(node.getBoundingClientRect());
     });
   }
 
@@ -1359,6 +1388,66 @@ function pillBlockers(container: HTMLElement): DOMRect[] {
   return rects;
 }
 
+/** Island names stay on the point they name. */
+function placeAnchored(node: HTMLElement, x: number, y: number): void {
+  node.hidden = false;
+  node.dataset.anchorX = String(Math.round(x));
+  node.dataset.anchorY = String(Math.round(y));
+  node.style.transform = `translate(${x}px, ${y}px) translate(-50%, -120%)`;
+}
+
+/** The busiest province stays on screen even when a later pill would cover it. */
+function forcePillInside(node: HTMLElement, x: number, y: number, container: HTMLElement): void {
+  node.hidden = false;
+  node.style.transform = `translate(${x}px, ${y}px) translate(-50%, -120%)`;
+  const map = container.getBoundingClientRect();
+  const box = node.getBoundingClientRect();
+  let dx = 0;
+  let dy = 0;
+  if (box.left < map.left + 2) dx += map.left + 2 - box.left;
+  if (box.right > map.right - 2) dx += map.right - 2 - box.right;
+  if (box.top < map.top + 2) dy += map.top + 2 - box.top;
+  if (box.bottom > map.bottom - 2) dy += map.bottom - 2 - box.bottom;
+  node.style.transform = `translate(${x + dx}px, ${y + dy}px) translate(-50%, -120%)`;
+}
+
+const PILL_NUDGE = [0, -28, 28, -56, 56, -84, 84];
+
+/** Move a lower pill off a higher-ranked one. Hide it when no gap remains. */
+function avoidPills(
+  node: HTMLElement,
+  x: number,
+  y: number,
+  container: HTMLElement,
+  blockers: DOMRect[],
+  placed: DOMRect[],
+  protect: boolean,
+): void {
+  const map = container.getBoundingClientRect();
+  const origin = node.style.transform;
+  const fits = (box: DOMRect) => {
+    const inside = box.left >= map.left - 1 && box.top >= map.top - 1 && box.right <= map.right + 1 && box.bottom <= map.bottom + 1;
+    return inside && !blockers.some((block) => rectsOverlap(box, block)) && !placed.some((pill) => rectsOverlap(box, pill));
+  };
+  let box = node.getBoundingClientRect();
+  if (!node.hidden && fits(box)) return;
+  for (const dy of PILL_NUDGE) {
+    for (const dx of [0, -64, 64, -128, 128]) {
+      if (dx === 0 && dy === 0) continue;
+      node.hidden = false;
+      node.style.transform = `translate(${x + dx}px, ${y + dy}px) translate(-50%, -120%)`;
+      box = node.getBoundingClientRect();
+      if (fits(box)) return;
+    }
+  }
+  if (protect) {
+    node.hidden = false;
+    node.style.transform = origin;
+    return;
+  }
+  node.hidden = true;
+}
+
 /** Keep a pill inside the map and off the header, dock, legend, and panel. */
 function settlePill(node: HTMLElement, x: number, y: number, container: HTMLElement, blockers: DOMRect[]): void {
   const map = container.getBoundingClientRect();
@@ -1489,6 +1578,22 @@ function softwareRenderer(): boolean {
   } catch {
     return false;
   }
+}
+
+/** Saturated middle, darker rim, so overlapping discs do not bloom into one slab. */
+function discRim(shader: { vertexShader: string; fragmentShader: string }): void {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying float vDisc;")
+    .replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvDisc = length(position.xz);");
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying float vDisc;")
+    .replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+	float rim = smoothstep(0.78, 1.0, vDisc);
+	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.10, 0.04), rim);
+	diffuseColor.a *= mix(1.0, 0.7, rim);`,
+    );
 }
 
 /** Hex is the colour we want on screen. The renderer writes linear values through unchanged. */

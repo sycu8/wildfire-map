@@ -402,10 +402,9 @@ test("info popovers explain terms in both languages", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(pop).toBeHidden();
   await page.getByTestId("info-detection").click();
+  await expect(pop).toContainText(copy.vi.infoConfidence);
+  await expect(page.locator(".firms-row [data-info]")).toHaveCount(1);
   await page.locator("h1").click();
-  await expect(pop).toBeHidden();
-  await page.getByTestId("info-confidence").click();
-  await page.getByTestId("popover-close").click();
   await expect(pop).toBeHidden();
   await page.getByTestId("lang-en").click();
   const ids = [
@@ -415,7 +414,6 @@ test("info popovers explain terms in both languages", async ({ page }) => {
     "info-mode",
     "info-islands",
     "info-fresh",
-    "info-confidence",
     "info-timeline",
   ] as const;
   const keys = [
@@ -425,7 +423,6 @@ test("info popovers explain terms in both languages", async ({ page }) => {
     "infoMode",
     "infoIslands",
     "infoFresh",
-    "infoConfidence",
     "infoTimeline",
   ] as const;
   for (let index = 0; index < ids.length; index += 1) {

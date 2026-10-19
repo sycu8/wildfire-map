@@ -91,8 +91,9 @@ export const copy = locales(
     satelliteLead: "Ảnh vệ tinh.",
     infoFrpLabel: "Giải thích độ nóng",
     infoFrp: "Độ nóng cho biết lửa mạnh đến mức nào. Số càng cao, lửa càng nóng. Tên kỹ thuật là FRP.",
-    infoDetectionLabel: "Giải thích điểm trên bản đồ",
-    infoDetection: "Mỗi điểm là chỗ vệ tinh thấy nhiệt. Đó chưa phải đám cháy đã được kiểm tra dưới đất.",
+    infoDetectionLabel: "Giải thích điểm và độ chắc",
+    infoDetection:
+      "Mỗi điểm là chỗ vệ tinh thấy nhiệt. Đó chưa phải đám cháy đã được kiểm tra dưới đất. Độ chắc là mức vệ tinh tin rằng nó thấy nhiệt: thấp, thường hoặc cao. Một số vệ tinh ghi phần trăm. Nó không xác nhận có cháy.",
     infoWindowLabel: "Giải thích khoảng thời gian",
     infoWindow: "Các nút 24 giờ, 7 ngày, 30 ngày, 1 năm và 5 năm chọn khoảng thời gian. Nút 5 năm bắt đầu từ năm 2021. Số liệu là cả khoảng đó. Bản đồ vẽ từng năm theo thanh thời gian.",
     infoModeLabel: "Giải thích kiểu bản đồ",
@@ -232,8 +233,9 @@ export const copy = locales(
     satelliteLead: "Satellite image.",
     infoFrpLabel: "Explain heat",
     infoFrp: "Heat shows how strong the fire is. A higher number means a hotter fire. The technical name is FRP.",
-    infoDetectionLabel: "Explain a map dot",
-    infoDetection: "A dot is a place a satellite saw heat. It is not a fire someone has confirmed on the ground.",
+    infoDetectionLabel: "Explain dots and certainty",
+    infoDetection:
+      "A dot is a place a satellite saw heat. It is not a fire someone has confirmed on the ground. Certainty is how sure the satellite is that it saw heat: low, usual, or high. Some satellites use a percent. It does not confirm a fire.",
     infoWindowLabel: "Explain the time span",
     infoWindow: "The 24 hour, 7 day, 30 day, 1 year, and 5 year buttons pick a period. The 5 year button starts in 2021. The numbers cover that whole span. The map draws one year at a time as you move the time bar.",
     infoModeLabel: "Explain the map style",

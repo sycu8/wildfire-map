@@ -8,12 +8,8 @@ const meta = JSON.parse(readFileSync(join(fixtureDir, "meta.json"), "utf8"));
 meta.freshness.latest_detection_utc = "2026-10-18T12:00:00Z";
 const stats = JSON.parse(readFileSync(join(fixtureDir, "stats.json"), "utf8"));
 
-/**
- * Main's solid-red share at 390 was 0.3%. Twice that is 0.6%.
- * Solid red is the fused slab (deep red, green stays low). Additive disc cores
- * shift toward orange, which is the same mark main draws and is not the slab.
- */
-const SOLID_RED_CAP = 0.006;
+/** r3 kept the largest fused red blob at or under 0.31% of the canvas. */
+const SOLID_RED_CAP = 0.0031;
 
 function box(code: string, nameVi: string, nameEn: string, lon: number, lat: number, w: number, h: number) {
   return {
@@ -209,8 +205,8 @@ test("30d raw fires and 5y heat stay separate at 390 and 1366", async ({ page })
       await page.goto("/");
       await showPreset(page, preset, true);
       const red = await solidRed(page);
-      expect(red.share, `${preset} at ${viewport.width} solid red ${red.share}`).toBeLessThanOrEqual(SOLID_RED_CAP);
-      expect(red.largestShare, `${preset} at ${viewport.width} fused slab ${red.largestShare}`).toBeLessThanOrEqual(SOLID_RED_CAP);
+      expect(red.largestShare, `${preset} at ${viewport.width} fused slab ${red.largestShare} share ${red.share}`).toBeLessThanOrEqual(SOLID_RED_CAP);
+      expect(red.share, `${preset} at ${viewport.width} solid red ${red.share}`).toBeLessThanOrEqual(0.08);
     }
   }
 });

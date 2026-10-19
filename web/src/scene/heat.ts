@@ -27,44 +27,75 @@ function overviewMetresPerPixel(viewportHeight: number): number {
   return (2 * distance * Math.tan(fov / 2)) / Math.max(1, viewportHeight);
 }
 
+/** Smallest raw disc at the overview, as a diameter in CSS pixels. */
+export const RAW_DISC_MIN_PX = 10;
+
+function metresBetween(a: { lon: number; lat: number }, b: { lon: number; lat: number }): number {
+  const dx = (a.lon - b.lon) * 111_320 * Math.cos((a.lat * Math.PI) / 180);
+  const dy = (a.lat - b.lat) * 110_540;
+  return Math.hypot(dx, dy);
+}
+
 /**
- * Cap for a crowded raw set, in metres. Zero when the typical gap is already
- * wider than a quiet fire, so a normal 7-day disc keeps its intensity radius.
- * The cap never drops the overview disc under 6 px.
+ * Radius for each raw fire, in metres.
+ * A fire keeps its intensity radius. It shrinks only when its disc overlaps a
+ * neighbour on screen and the two can still separate at a 10 px disc.
+ * Stacked detections, like a normal week of fires a kilometre apart, stay at
+ * the intensity radius instead of dropping to a shared floor.
  */
-export function rawSpacingCap(spots: { lon: number; lat: number }[], viewportHeight: number): number {
-  if (spots.length < 12) return 0;
-  const step = Math.max(1, Math.ceil(spots.length / 64));
-  const nearest: number[] = [];
-  for (let i = 0; i < spots.length; i += step) {
-    const origin = spots[i];
-    if (!origin) continue;
-    let best = Infinity;
-    for (let j = 0; j < spots.length; j += 1) {
-      if (j === i) continue;
-      const other = spots[j];
-      if (!other) continue;
-      const dx = (origin.lon - other.lon) * 111_320 * Math.cos((origin.lat * Math.PI) / 180);
-      const dy = (origin.lat - other.lat) * 110_540;
-      const dist = Math.hypot(dx, dy);
-      if (dist > 80 && dist < best) best = dist;
-    }
-    if (Number.isFinite(best)) nearest.push(best);
+export function rawDiscRadii(
+  spots: { lon: number; lat: number; intensity: number }[],
+  viewportHeight: number,
+): number[] {
+  const natural = spots.map((spot) => fireDiscRadius(spot.intensity));
+  if (spots.length < 2) return natural;
+  const minRadius = overviewRadiusForPixels(RAW_DISC_MIN_PX, viewportHeight);
+  const cell = 0.35;
+  const buckets = new Map<string, number[]>();
+  for (let index = 0; index < spots.length; index += 1) {
+    const spot = spots[index];
+    if (!spot) continue;
+    const key = `${Math.floor(spot.lon / cell)}:${Math.floor(spot.lat / cell)}`;
+    const list = buckets.get(key);
+    if (list) list.push(index);
+    else buckets.set(key, [index]);
   }
-  if (nearest.length < 6) return 0;
-  nearest.sort((a, b) => a - b);
-  const median = nearest[Math.floor(nearest.length / 2)] ?? 0;
-  const gap = median * 0.34;
-  if (gap >= fireDiscRadius(0.4)) return 0;
-  return Math.max(overviewRadiusForPixels(6, viewportHeight), gap);
+  const radii = natural.slice();
+  for (let index = 0; index < spots.length; index += 1) {
+    const origin = spots[index];
+    if (!origin) continue;
+    const cx = Math.floor(origin.lon / cell);
+    const cy = Math.floor(origin.lat / cell);
+    let nearest = Infinity;
+    for (let dy = -2; dy <= 2; dy += 1) {
+      for (let dx = -2; dx <= 2; dx += 1) {
+        const list = buckets.get(`${cx + dx}:${cy + dy}`);
+        if (!list) continue;
+        for (const otherIndex of list) {
+          if (otherIndex === index) continue;
+          const other = spots[otherIndex];
+          if (!other) continue;
+          const dist = metresBetween(origin, other);
+          if (dist <= 80) continue;
+          const reach = (natural[index] ?? 0) + (natural[otherIndex] ?? 0);
+          if (dist >= reach || dist >= nearest) continue;
+          nearest = dist;
+        }
+      }
+    }
+    const separated = nearest * 0.48;
+    radii[index] = Number.isFinite(nearest) && separated >= minRadius ? Math.max(minRadius, separated) : (natural[index] ?? 0);
+  }
+  return radii;
 }
 
 /**
  * Radius for one disc. Binned heat of any preset uses the shared gap.
- * A raw fire keeps the intensity radius, so a quiet spot stays visible.
+ * A raw fire keeps the intensity radius unless `overlapRadius` separated it.
  */
-export function shownDiscRadius(intensity: number, gapRadius: number): number {
-  return gapRadius > 0 ? gapRadius : fireDiscRadius(intensity);
+export function shownDiscRadius(intensity: number, gapRadius: number, overlapRadius = 0): number {
+  if (gapRadius > 0) return gapRadius;
+  return overlapRadius > 0 ? overlapRadius : fireDiscRadius(intensity);
 }
 
 /** Disc radius in metres. Neighbouring heat cells keep a gap instead of fusing. */

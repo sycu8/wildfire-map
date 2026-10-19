@@ -155,14 +155,13 @@ export function start(root: HTMLElement): void {
       <div class="firms-row">
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
         ${infoButton("detection", true)}
-        ${infoButton("confidence", true)}
       </div>
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
         <div id="map" tabindex="-1">
           <section class="compare" data-testid="compare">
             <div class="compare-head">
-              <span data-i18n="compareTitle"></span>
+              <span class="compare-title" data-i18n="compareTitle"></span>
               ${infoButton("compare", true)}
             </div>
             <div class="compare-frame">
