@@ -793,7 +793,8 @@ export class FireScene {
       const rank = this.markRank[index] ?? 0.5;
       // A flame card sized in screen pixels, so a fire reads at the overview and stays a flame, not a tower, up close.
       const width = (4 + 4 * rank + 28 * near) * mpp;
-      const height = Math.min(Math.max(width * 1.5, full * 0.1), width * 2.2);
+      // Shorter at the country view, where rows of bins crowd together under the tilt and tall flames would fuse.
+      const height = Math.min(Math.max(width * 1.4, full * 0.1), width * (1.7 + 0.5 * near));
       const radius = width * 0.5;
       const ground = metres * EXAG * this.lift();
       const p = project(spot.lon, spot.lat, ground);
