@@ -16,11 +16,13 @@ import {
   dailyInsertSql,
   detectionInsertSql,
   eventInsertSql,
+  filterReasonUpdateSql,
   membershipInsertSql,
   utf8Size,
 } from "../export/sql.ts";
 import { eventSwapPlan } from "../export/event-swap.ts";
 import { isAreaSearchFallback } from "../firms/catchup.ts";
+import { FILTER_RULES, persistentIdsFromMarked, persistentSpotMonths } from "../filter/public.ts";
 import { sourceFromFilename } from "../firms/catalog.ts";
 import { firmsHeader, parseFirmsDataLine } from "../firms/parse.ts";
 import type { Detection, FireEvent } from "../types.ts";
@@ -226,6 +228,18 @@ export function streamBackfill(options: {
   if (summary.detections === 0) detectionWriter.push("-- no rows");
   detectionWriter.finish();
 
+  // One year at a time, same bound as event clustering. A cell-day aggregate
+  // decides the year-round months; the public request never does this scan.
+  const filterWriter = new ChunkWriter(
+    options.outDir,
+    "sql/filter_reason",
+    "-- recompute filter_reason and label across the whole load",
+    perFile,
+  );
+  writeFilterReasonSql(db, filterWriter);
+  filterWriter.finish();
+  note(true);
+
   const eventWriter = new ChunkWriter(
     options.outDir,
     "sql/events",
@@ -327,6 +341,7 @@ export function streamBackfill(options: {
   const chunks = [
     ...detectionWriter.chunks,
     ...resetAndIndexes.map(hashed),
+    ...filterWriter.chunks,
     ...eventWriter.chunks,
     ...memberWriter.chunks,
     ...dailyWriter.chunks,
@@ -492,6 +507,39 @@ function clusterOneYear(
 function loadYearEvents(db: DatabaseSync, yearStart: string, nextStart: string): FireEvent[] {
   const rows = db.prepare("SELECT body FROM ev WHERE start < ? AND end >= ? ORDER BY start, id").all(nextStart, yearStart);
   return rows.map((row) => JSON.parse(String(row.body)) as FireEvent);
+}
+
+/**
+ * Writes filter_reason SQL without holding every detection.
+ * Cell-days decide which months are year-round. Each calendar year, plus the
+ * 24 h before it, is classified and then dropped.
+ */
+function writeFilterReasonSql(db: DatabaseSync, writer: ChunkWriter): void {
+  const days = db
+    .prepare(
+      `SELECT CAST(ROUND(lat * 100) AS INTEGER) AS latk,
+              CAST(ROUND(lon * 100) AS INTEGER) AS lonk,
+              substr(acq, 1, 10) AS day
+       FROM det
+       GROUP BY 1, 2, 3`,
+    )
+    .all() as { latk: number; lonk: number; day: string }[];
+  const marked = persistentSpotMonths(
+    days.map((row) => ({ lat: Number(row.latk) / 100, lon: Number(row.lonk) / 100, day: String(row.day) })),
+  );
+  let count = 0;
+  for (const year of detectionYears(db)) {
+    const yearStart = `${year}-01-01T00:00:00Z`;
+    const nextStart = `${year + 1}-01-01T00:00:00Z`;
+    const bridgeStart = shiftIso(yearStart, -FILTER_RULES.corroborationHours * 3_600_000);
+    const rows = loadDetections(db, "acq >= ? AND acq < ?", [bridgeStart, nextStart]);
+    const persistent = persistentIdsFromMarked(rows, marked);
+    for (const statement of filterReasonUpdateSql(rows, persistent)) {
+      writer.push(statement);
+      count++;
+    }
+  }
+  if (count === 0) writer.push("-- no rows");
 }
 
 function loadDetections(db: DatabaseSync, where: string, params: readonly string[]): SpillDetection[] {

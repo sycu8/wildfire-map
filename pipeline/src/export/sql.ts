@@ -1,4 +1,6 @@
 import { SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES, SQL_ROWS_PER_STATEMENT, SQL_STATEMENTS_PER_FILE } from "../config.ts";
+import { detectionToClassified, filterAssignment, type FilterAssignment } from "../filter/public.ts";
+import { displacedDailyStatsSql, swapDailyStatsSql } from "./vietnam-stats.ts";
 import { eventSwapPlan } from "./event-swap.ts";
 import { latE4, lonE4 } from "../ids.ts";
 import type { Detection, EventDailyStat, FireEvent } from "../types.ts";
@@ -42,6 +44,8 @@ const DETECTION_COLUMNS = [
   "brightness_2",
   "province",
   "ingested_at",
+  "filter_reason",
+  "label",
 ] as const;
 
 /**
@@ -50,16 +54,35 @@ const DETECTION_COLUMNS = [
  * add a second row and does not overwrite province.
  */
 export function detectionInsertSql(rows: readonly Detection[], ingestedAt: string): string[] {
+  const assigned = filterAssignment(rows.map(detectionToClassified));
   return insertBatches(
     "detections",
     DETECTION_COLUMNS,
-    rows.map((row) => detectionValues(row, ingestedAt)),
+    rows.map((row) => detectionValues(row, ingestedAt, assigned.get(row.id))),
     "INSERT OR IGNORE",
     SQL_ROWS_PER_STATEMENT,
   );
 }
 
-function detectionValues(row: Detection, ingestedAt: string): (string | number | null)[] {
+/**
+ * Full-set recompute. INSERT OR IGNORE does not refresh a row that already
+ * exists, and a single insert chunk cannot see a year of the same cell.
+ * Apply this after the detection inserts, including after migration 0009.
+ */
+export function filterReasonUpdateSql(rows: readonly Detection[], persistent?: ReadonlySet<string>): string[] {
+  if (rows.length === 0) return [];
+  const assigned = filterAssignment(rows.map(detectionToClassified), persistent);
+  return rows.map((row) => {
+    const item = assigned.get(row.id);
+    return `UPDATE detections SET filter_reason = ${sqlValue(item?.filter_reason ?? null)}, label = ${sqlValue(item?.label ?? null)} WHERE id = ${sqlString(row.id)};`;
+  });
+}
+
+function detectionValues(
+  row: Detection,
+  ingestedAt: string,
+  item: FilterAssignment | undefined,
+): (string | number | null)[] {
   return [
     row.id,
     row.satellite,
@@ -81,6 +104,8 @@ function detectionValues(row: Detection, ingestedAt: string): (string | number |
     row.brightness_2,
     row.province ?? null,
     ingestedAt,
+    item?.filter_reason ?? null,
+    item?.label ?? null,
   ];
 }
 
@@ -306,6 +331,14 @@ export function backfillSqlFiles(input: {
   files.push(
     ...chunkFiles("sql/detections", detectionSql, perFile, "-- detections, INSERT OR IGNORE on the dedup key"),
   );
+  files.push(
+    ...chunkFiles(
+      "sql/filter_reason",
+      filterReasonUpdateSql(input.detections),
+      perFile,
+      "-- recompute filter_reason and label across the whole load",
+    ),
+  );
   const eventSql = [...stagingPreludeSql(), ...eventInsertSql(input.events, input.ingestedAt, "fire_events_load")];
   const memberSql = membershipInsertSql(input.events, "event_detections_load");
   const dailySql = dailyInsertSql(input.daily, "event_daily_stats_load");
@@ -405,11 +438,110 @@ export function backfillStagingPreludeSql(): string {
   return `${stagingPreludeSql().join("\n")}\n`;
 }
 
+const EVENT_COLUMNS = [
+  "id",
+  "start",
+  "end",
+  "centroid_lat",
+  "centroid_lon",
+  "bbox_west",
+  "bbox_south",
+  "bbox_east",
+  "bbox_north",
+  "detection_count",
+  "max_frp",
+  "sum_frp",
+  "est_area_ha",
+  "province",
+  "cluster_eps_km",
+  "cluster_eps_hours",
+  "updated_at",
+] as const;
+
+/**
+ * Move staged clusters into the live tables.
+ * Events from an earlier backfill share this load's `updated_at`. Ones this
+ * load does not contain are deleted, so a run with `include_noaa` and a run
+ * without it each leave a single clustering. Cron rows use a different
+ * `updated_at` and stay, unless this load claims their detections: a
+ * detection belongs to one event. `resetEvents` also deletes every other live event.
+ */
+export function eventSwapSql(resetEvents: boolean): string {
+  const columns = EVENT_COLUMNS.join(", ");
+  const updates = EVENT_COLUMNS.filter((column) => column !== "id")
+    .map((column) =>
+      column === "province"
+        ? "  province = COALESCE(fire_events.province, excluded.province)"
+        : `  ${column} = excluded.${column}`,
+    )
+    .join(",\n");
+  const wipe = resetEvents
+    ? `DELETE FROM event_daily_stats WHERE event_id NOT IN (SELECT id FROM fire_events_load);
+DELETE FROM event_detections WHERE event_id NOT IN (SELECT id FROM fire_events_load);
+DELETE FROM fire_events WHERE id NOT IN (SELECT id FROM fire_events_load);
+`
+    : "";
+  return `-- Swap staged clusters into the live tables.
+-- wrangler d1 execute --file already applies this file as one atomic batch.
+-- D1 rejects a SQL transaction statement, so this file does not open one.
+-- Events stamped with this load's updated_at that are not in the load are removed.
+-- That drops the previous include_noaa clustering. A different updated_at stays
+-- unless it holds a detection this load assigns. Those memberships are removed
+-- and an event left with none is deleted.
+${loadTableStatements().join("\n")}
+INSERT INTO fire_events (${columns})
+SELECT ${columns} FROM fire_events_load
+WHERE 1
+ON CONFLICT(id) DO UPDATE SET
+${updates};
+DELETE FROM event_detections WHERE event_id IN (SELECT id FROM fire_events_load);
+INSERT OR IGNORE INTO event_detections (event_id, detection_id)
+SELECT event_id, detection_id FROM event_detections_load;
+CREATE TABLE IF NOT EXISTS event_detections_displaced (event_id TEXT PRIMARY KEY);
+DELETE FROM event_detections_displaced;
+INSERT OR IGNORE INTO event_detections_displaced (event_id)
+SELECT event_detections.event_id
+FROM event_detections
+JOIN event_detections_load
+  ON event_detections.detection_id = event_detections_load.detection_id
+ AND event_detections.event_id != event_detections_load.event_id;
+DELETE FROM event_detections
+WHERE event_id IN (SELECT event_id FROM event_detections_displaced)
+  AND detection_id IN (SELECT detection_id FROM event_detections_load);
+DELETE FROM event_detail
+WHERE event_id IN (SELECT event_id FROM event_detections_displaced)
+  AND event_id NOT IN (SELECT event_id FROM event_detections);
+DELETE FROM fire_events
+WHERE id IN (SELECT event_id FROM event_detections_displaced)
+  AND id NOT IN (SELECT event_id FROM event_detections);
+${displacedDailyStatsSql()}
+DROP TABLE IF EXISTS event_detections_displaced;
+${swapDailyStatsSql()}
+DELETE FROM event_daily_stats WHERE event_id IN (
+  SELECT id FROM fire_events
+  WHERE updated_at = (SELECT updated_at FROM fire_events_load LIMIT 1)
+    AND id NOT IN (SELECT id FROM fire_events_load)
+);
+DELETE FROM event_detections WHERE event_id IN (
+  SELECT id FROM fire_events
+  WHERE updated_at = (SELECT updated_at FROM fire_events_load LIMIT 1)
+    AND id NOT IN (SELECT id FROM fire_events_load)
+);
+DELETE FROM fire_events
+WHERE updated_at = (SELECT updated_at FROM fire_events_load LIMIT 1)
+  AND id NOT IN (SELECT id FROM fire_events_load);
+${wipe}DROP TABLE IF EXISTS event_daily_stats_load;
+DROP TABLE IF EXISTS event_detections_load;
+DROP TABLE IF EXISTS fire_events_load;
+`;
+}
+
 function rebatchDetections(rows: readonly Detection[], ingestedAt: string, rowsPer: number): string[] {
+  const assigned = filterAssignment(rows.map(detectionToClassified));
   return insertBatches(
     "detections",
     DETECTION_COLUMNS,
-    rows.map((row) => detectionValues(row, ingestedAt)),
+    rows.map((row) => detectionValues(row, ingestedAt, assigned.get(row.id))),
     "INSERT OR IGNORE",
     rowsPer,
   );

@@ -19,7 +19,7 @@ const NAMES = [
 ];
 
 function applySql(db: DatabaseSync, files: { path: string; contents: string }[]): void {
-  for (const name of ["0001_init.sql", "0003_province.sql"]) {
+  for (const name of ["0001_init.sql", "0003_province.sql", "0009_filter_reason.sql", "0010_public_daily_stats.sql"]) {
     db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
   }
   for (const file of files) db.exec(file.contents);
@@ -210,6 +210,7 @@ describe("streamed backfill", () => {
       const stored = new DatabaseSync(":memory:");
       stored.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
       stored.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
+      stored.exec(readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8"));
       stored.exec(readFileSync(join(outDir, "sql/detections_0001.sql"), "utf8"));
       expect(stored.prepare("SELECT lat, lon, province FROM detections ORDER BY lat").all()).toEqual([
         { lat: 16.8352, lon: 112.3086, province: "hoang-sa" },

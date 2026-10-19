@@ -18,6 +18,9 @@
     "fwi-open-data": "tsx scripts/fwi-open-data.ts",
     "worldcover": "tsx scripts/worldcover.ts",
     "content": "tsx scripts/bundle-articles.ts",
+    "classify-sample": "tsx scripts/classify-sample.ts",
+    "fill-filter": "tsx scripts/fill-filter.ts",
+    "migrate:guarded": "tsx scripts/apply-guarded-migration.ts",
     "types": "wrangler types"
   },
   "devDependencies": {

@@ -119,7 +119,9 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect(page.getByTestId("sources")).toContainText("Dữ liệu mở của NASA Earthdata");
   await expect(page.getByTestId("sources")).not.toContainText("NASA Earthdata open data");
   await expect(page.getByTestId("sources")).not.toContainText("Published Forestry Canada");
-  await expect(page.getByTestId("sources")).not.toContainText("ESA WorldCover");
+  await expect(page.getByTestId("sources")).toContainText("ESA WorldCover");
+  await expect(page.getByTestId("sources")).toContainText("Nguyễn Ngọc Thạch");
+  await expect(page.getByTestId("sources").locator("a[href='https://doi.org/10.25073/2588-1094/vnuees.4088']")).toBeVisible();
   await expect(page.getByTestId("sources")).not.toContainText("ECMWF");
   await expect(page.getByTestId("sources")).toContainText("Ranh giới tỉnh Việt Nam");
   await expect(page.getByTestId("sources")).toContainText("ODbL-1.0");
@@ -492,7 +494,10 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
   await page.getByTestId("help").click();
   await expect(page.getByTestId("tour-title")).toHaveText(copy.en.tourModeTitle);
   await expect(page.getByTestId("tour-next")).toHaveText(copy.en.tourNext);
-  await page.getByTestId("tour-skip").click();
+  const skip = page.getByTestId("tour-skip");
+  await expect(skip).toBeVisible();
+  await skip.scrollIntoViewIfNeeded();
+  await skip.click();
   await expect(tour).toBeHidden();
 });
 
