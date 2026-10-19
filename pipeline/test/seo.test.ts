@@ -199,7 +199,12 @@ describe("server-rendered pages", () => {
     expect(about).toContain("We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).");
     expect(about).toContain("Fire Information for Resource Management System (FIRMS)");
     expect(about).toContain("© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap");
-    expect(about).toContain("114 (cứu hỏa / fire)");
+    expect(about).toContain("114 (cứu hỏa)");
+    expect(about).toContain("call 114 (fire)");
+    expect(about).not.toContain("114 (cứu hỏa / fire)");
+    expect(about).not.toContain("Đây không phải dịch vụ cảnh báo chính thức. This is not an official warning service.");
+    expect(about).toContain('data-lang="en" hidden');
+    expect(about).toContain('data-testid="about-lang"');
     const haNoi = await (await text("/tinh/ha-noi")).text();
     expect(haNoi).toContain("Thành phố Hà Nội");
     expect(haNoi).toContain("Ha Noi City");

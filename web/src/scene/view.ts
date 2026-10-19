@@ -17,6 +17,7 @@ import {
   tileXY,
   unproject,
 } from "./geo.ts";
+import { bindScenePointer } from "./pointer.ts";
 
 /** Metres are tiny next to a country-sized map, so ridges are stretched to read. */
 const EXAG = 16;
@@ -180,6 +181,8 @@ export class FireScene {
   private readonly maxPatches: number;
   private readonly onClick: (event: MouseEvent) => void;
   private readonly onResize = () => this.resize();
+  private unbindPointer: (() => void) | null = null;
+  private skipClick = false;
   private readyResolve = () => {};
   private readonly readyPromise: Promise<void>;
 
@@ -220,6 +223,25 @@ export class FireScene {
     this.markFrame(23.5);
     this.onClick = (event) => this.pick(event);
     this.container.addEventListener("click", this.onClick);
+    this.unbindPointer = bindScenePointer({
+      element: this.container,
+      dom: this.renderer.domElement,
+      camera: this.camera,
+      isFlat: () => Boolean(this.view?.flat) || this.flattenGoal === 0,
+      getCam: () => this.cam,
+      setCam: (cam) => {
+        this.cam = cam;
+        this.applyCam(this.cam);
+      },
+      cancelFlight: () => {
+        this.flight = null;
+      },
+      redraw: () => this.requestDraw(),
+      onDrag: () => {
+        this.skipClick = true;
+      },
+      maxZoom: () => (this.view?.mode === "satellite" ? SATELLITE_VIEW_MAX_ZOOM : 12),
+    });
     window.addEventListener("resize", this.onResize);
     void this.boot();
     this.requestDraw();
@@ -249,6 +271,7 @@ export class FireScene {
     const first = this.view == null;
     const flatChanged = this.view != null && this.view.flat !== state.flat;
     this.view = state;
+    this.container.dataset.mode = state.mode;
     this.flattenGoal = state.flat ? 0 : 1;
     if (first) {
       this.flatten = this.flattenGoal;
@@ -307,6 +330,8 @@ export class FireScene {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.container.removeEventListener("click", this.onClick);
+    this.unbindPointer?.();
+    this.unbindPointer = null;
     window.removeEventListener("resize", this.onResize);
     this.pills.remove();
     this.inset?.remove();
@@ -410,7 +435,7 @@ export class FireScene {
         uImagery: { value: map ? 1 : 0 },
         uArtistic: { value: this.view?.mode === "artistic" ? 1 : 0 },
         uContours: { value: this.view?.layers.contours === false ? 0 : 1 },
-        uTopo: { value: this.flatten < 0.2 || this.view?.flat ? 1 : 0 },
+        uTopo: { value: this.view?.mode === "artistic" ? 1 : 0 },
         uFlatten: { value: this.flatten },
       },
       vertexShader: TERRAIN_VERT,
@@ -476,11 +501,11 @@ export class FireScene {
       material.uniforms.uArtistic.value = artistic;
       material.uniforms.uContours.value = contours;
       material.uniforms.uFlatten.value = this.flatten;
-      if (material.uniforms.uTopo) material.uniforms.uTopo.value = this.flatten < 0.2 || this.view?.flat ? 1 : 0;
+      if (material.uniforms.uTopo) material.uniforms.uTopo.value = artistic;
       if (imagery === 0) material.uniforms.uImagery.value = 0;
       else if (material.userData.photo) material.uniforms.uImagery.value = 1;
     }
-    const pale = Boolean(this.view?.flat || this.view?.mode === "artistic" || this.flatten < 0.2);
+    const pale = this.view?.mode === "artistic";
     const seaColor = displayColor(pale ? 0xd4e3e8 : 0x1c4a66);
     this.renderer.setClearColor(seaColor, 1);
     const seaMaterial = this.sea?.material;
@@ -695,7 +720,7 @@ export class FireScene {
     }
     if (this.view?.layers.provinces === false) return;
     const segments: number[] = [];
-    const satellite = this.view?.mode !== "artistic" && !this.view?.flat;
+    const satellite = this.view?.mode !== "artistic";
     for (const feature of this.view?.provinces.features ?? []) {
       for (const ring of outerRings(feature.geometry)) {
         const offshore = ring.every((pair) => (pair?.[0] ?? 0) > 110);
@@ -931,7 +956,7 @@ export class FireScene {
       const spot = hottest(event);
       if (!spot) continue;
       const name = provinceName(this.view?.provinces, event.provinceCode, lang);
-      const unit = lang === "vi" ? "độ nóng" : "heat";
+      const unit = lang === "vi" ? "cường độ cháy" : "fire intensity";
       const heat = spot.frp != null && spot.frp > 0 ? ` · ${Math.round(spot.frp)} ${unit}` : "";
       items.push({
         key: `f-${event.id}`,
@@ -982,6 +1007,10 @@ export class FireScene {
   }
 
   private pick(event: MouseEvent): void {
+    if (this.skipClick) {
+      this.skipClick = false;
+      return;
+    }
     const target = event.target;
     if (!(target instanceof Element)) return;
     const pill = target.closest(".pill");
@@ -1194,6 +1223,11 @@ export class FireScene {
     this.camera.near = Math.max(40, distance / 90);
     this.camera.far = Math.max(2_500_000, distance * 40);
     this.camera.updateProjectionMatrix();
+    this.container.dataset.lon = cam.lon.toFixed(3);
+    this.container.dataset.lat = cam.lat.toFixed(3);
+    this.container.dataset.zoom = cam.zoom.toFixed(2);
+    this.container.dataset.bearing = cam.bearing.toFixed(1);
+    this.container.dataset.mode = this.view?.mode ?? "satellite";
   }
 
   private northLat(): number {
