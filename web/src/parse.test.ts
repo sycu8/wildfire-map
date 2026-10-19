@@ -64,8 +64,26 @@ test("ranges are calendar days the API accepts", () => {
   const span = (Date.parse(`${year.to}T00:00:00Z`) - Date.parse(`${year.from}T00:00:00Z`)) / 86_400_000;
   assert.ok(span <= 366 && span >= 364);
   const history = rangeFor("5y", now);
-  assert.equal(history.from, "2021-01-01");
+  assert.equal(history.from, "2021-10-18");
   assert.equal(history.to, "2026-10-18");
+  const later = rangeFor("5y", Date.parse("2027-01-11T00:00:00Z"));
+  assert.equal(later.from, "2022-01-11");
+  assert.equal(later.to, "2027-01-11");
+  const evening = Date.parse("2026-10-18T17:30:00Z");
+  const vietnam = rangeFor("5y", evening);
+  assert.equal(vietnam.from, "2021-10-19");
+  assert.equal(vietnam.to, "2026-10-19");
+  assert.equal(rangeFor("5y", Date.parse("2024-02-29T02:00:00Z")).from, "2019-03-01");
+  assert.equal(rangeFor("24h", evening).from, "2026-10-18");
+  assert.equal(rangeFor("24h", evening).to, "2026-10-19");
+  assert.equal(rangeFor("7d", evening).from, "2026-10-12");
+  assert.equal(rangeFor("7d", evening).to, "2026-10-19");
+  assert.equal(rangeFor("30d", evening).from, "2026-09-19");
+  assert.equal(rangeFor("30d", evening).to, "2026-10-19");
+  assert.equal(rangeFor("1y", evening).from, "2025-10-19");
+  assert.equal(rangeFor("1y", evening).to, "2026-10-19");
+  assert.deepEqual(mapWindow("7d", 1, evening), rangeFor("7d", evening));
+  assert.equal(parseStatsQuery(new URLSearchParams(later)).ok, true);
 });
 
 test("presets pass the real date validator", () => {
@@ -90,8 +108,13 @@ test("presets pass the real date validator", () => {
   assert.equal(end.from, "2026-01-01");
   assert.equal(end.to, "2026-10-18");
   const start = mapWindow("5y", 0, now);
-  assert.equal(start.from, "2021-01-01");
+  assert.equal(start.from, "2021-10-18");
   assert.equal(start.to, "2021-12-31");
+  const rolled = Date.parse("2027-01-11T00:00:00Z");
+  const rolledStart = mapWindow("5y", 0, rolled);
+  assert.equal(rolledStart.from, "2022-01-11");
+  assert.equal(rolledStart.to, "2022-12-31");
+  assert.ok(dateSpanDays(rangeFor("5y", rolled).from, rangeFor("5y", rolled).to) <= 2200);
 });
 
 test("satellite view stops around zoom 10", () => {
@@ -244,7 +267,8 @@ test("satellite and certainty codes become plain words", () => {
   const gibs = { basemap: "gibs" as const, relief: false };
   assert.equal(sourceShown({ id: "nasa-firms", name: "NASA FIRMS" }, gibs), true);
   assert.equal(sourceShown({ id: "osm-provinces", name: "Vietnam provincial boundaries" }, gibs), true);
-  assert.equal(sourceShown({ id: "esa-worldcover", name: "ESA WorldCover" }, gibs), false);
+  assert.equal(sourceShown({ id: "esa-worldcover", name: "ESA WorldCover" }, gibs), true);
+  assert.equal(sourceShown({ id: "thach-2017", name: "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017" }, gibs), true);
   assert.equal(sourceShown({ id: "sentinel-2", name: "Copernicus Sentinel-2" }, gibs), false);
   assert.equal(sourceShown({ id: "copernicus-dem", name: "Copernicus DEM GLO-30" }, gibs), false);
   assert.equal(sourceShown({ id: "ecmwf-ifs", name: "ECMWF IFS" }, gibs), false);

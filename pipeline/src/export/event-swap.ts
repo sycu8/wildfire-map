@@ -35,6 +35,8 @@
  * count plus exactly the rows in `event_swap_member_delta`.
  */
 
+import { clearProvinceCoverageSql } from "./vietnam-stats.ts";
+
 export interface SwapCounts {
   events: number;
   members: number;
@@ -517,7 +519,7 @@ DROP TABLE IF EXISTS event_detections_old;
 DROP TABLE IF EXISTS event_daily_stats_old;
 DROP TABLE IF EXISTS event_swap_count_guard;
 DROP TABLE IF EXISTS event_swap_member_delta;
-`;
+${clearProvinceCoverageSql()}`;
 }
 
 function file(purpose: string, body: string): string {

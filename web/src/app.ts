@@ -2,8 +2,8 @@ import { ApiError, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
+import { THACH_DOI, copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { pageSlug } from "./slug.ts";
-import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
 import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import { createWildfireMap, preferFlatView, webgl2Available } from "./map/engine.ts";
@@ -36,6 +36,7 @@ const INFO = {
   islands: { body: "infoIslands", label: "infoIslandsLabel" },
   fresh: { body: "infoFresh", label: "infoFreshLabel" },
   confidence: { body: "infoConfidence", label: "infoConfidenceLabel" },
+  label: { body: "infoLabel", label: "infoLabelLabel" },
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
   layers: { body: "infoLayers", label: "infoLayersLabel" },
   compare: { body: "infoCompare", label: "infoCompareLabel" },
@@ -102,6 +103,7 @@ export function start(root: HTMLElement): void {
   let dockOpen = !window.matchMedia("(max-width: 760px)").matches;
   let bundle: Bundle | null = null;
   let request = 0;
+  let live: AbortController | null = null;
   let adapter: WildfireMapAdapter | null = null;
   let queuedFly: { center: [number, number]; zoom: number } | null = null;
   let moveFocus = false;
@@ -156,10 +158,12 @@ export function start(root: HTMLElement): void {
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
         </div>
       </header>
+      <p class="stats-fallback" data-testid="stats-fallback" hidden></p>
       <div class="firms-row">
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
         ${infoButton("detection", true)}
         ${infoButton("confidence", true)}
+        ${infoButton("label", true)}
       </div>
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
@@ -322,6 +326,7 @@ export function start(root: HTMLElement): void {
     cursor: must<HTMLInputElement>("[data-testid='cursor']"),
     cursorLabel: must<HTMLElement>("[data-testid='cursor-label']"),
     cursorNote: must<HTMLElement>("[data-testid='cursor-note']"),
+    statsFallback: must<HTMLElement>("[data-testid='stats-fallback']"),
     playhead: must<HTMLInputElement>("[data-testid='playhead']"),
     playheadLabel: must<HTMLElement>("[data-testid='playhead-label']"),
     play: must<HTMLButtonElement>("[data-testid='play']"),
@@ -452,6 +457,16 @@ export function start(root: HTMLElement): void {
     return copy[lang][key];
   }
 
+  function setStatus(key: "loading" | "updating" | "error" | "errorRange" | null): void {
+    if (key == null) {
+      delete ui.status.dataset.key;
+      ui.status.textContent = "";
+      return;
+    }
+    ui.status.dataset.key = key;
+    ui.status.textContent = text(key);
+  }
+
   function applyStatic(): void {
     document.documentElement.lang = lang;
     document.title = text("pageTitle");
@@ -470,30 +485,51 @@ export function start(root: HTMLElement): void {
     ui.sheet.setAttribute("aria-label", text("panelLabel"));
   }
 
+  function applyBundle(next: Bundle, token: number): void {
+    if (token !== request) return;
+    bundle = next;
+    ui.banner.hidden = !next.demo;
+    if (!next.demo && (!next.statsLive || !next.metaLive)) {
+      ui.status.dataset.state = "updating";
+      setStatus("updating");
+    } else {
+      ui.status.dataset.state = "";
+      setStatus(null);
+    }
+    render();
+    pushMap();
+  }
+
   async function reload(): Promise<void> {
+    live?.abort();
+    const controller = new AbortController();
+    live = controller;
     const token = ++request;
     ui.status.dataset.state = "loading";
-    ui.status.textContent = text("loading");
+    setStatus("loading");
     try {
-      const next = await loadBundle(preset, isDemoMode(), cursor);
+      const next = await loadBundle(
+        preset,
+        isDemoMode(),
+        cursor,
+        (updated) => applyBundle(updated, token),
+        controller.signal,
+      );
       if (token !== request) return;
-      bundle = next;
-      ui.banner.hidden = !next.demo;
-      ui.status.dataset.state = "";
-      ui.status.textContent = "";
       if (next.truncated && preset !== "5y") {
         cursor = 1;
         ui.cursor.value = "100";
       }
+      applyBundle(next, token);
     } catch (error) {
-      if (token !== request) return;
+      if (token !== request || controller.signal.aborted) return;
       bundle = null;
       ui.banner.hidden = true;
       ui.status.dataset.state = "error";
-      ui.status.textContent = text(error instanceof ApiError && error.status === 400 ? "errorRange" : "error");
+      setStatus(error instanceof ApiError && error.status === 400 ? "errorRange" : "error");
+      render();
+      pushMap();
     }
-    render();
-    pushMap();
   }
 
   let windowTimer = 0;
@@ -552,8 +588,9 @@ export function start(root: HTMLElement): void {
     return text("reliefLive");
   }
 
-  function metrics(code: string, fires: FirePoint[]): { count: number; frp: number | null } {
-    if (bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999)) {
+  function metrics(code: string, fires: FirePoint[]): { count: number | null; frp: number | null } {
+    const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
+    if (bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999)) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
       if (row) {
         if (row.frp != null) return { count: row.count, frp: row.frp };
@@ -562,6 +599,7 @@ export function start(root: HTMLElement): void {
       }
     }
     const rows = fires.filter((fire) => fire.provinceCode === code);
+    if (statsDown && rows.length === 0) return { count: null, frp: null };
     return { count: rows.length, frp: sumFrp(rows.map((fire) => fire.frp)) };
   }
 
@@ -576,10 +614,12 @@ export function start(root: HTMLElement): void {
       document.activeElement instanceof HTMLElement ? (document.activeElement.dataset.code ?? null) : null;
     const fires = visibleFires();
     const { main, islands } = splitProvinces(bundle?.provinces ?? []);
-    const ranked = [...main].sort((a, b) => metrics(b.code, fires).count - metrics(a.code, fires).count);
-    const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count);
+    const ranked = [...main].sort(
+      (a, b) => (metrics(b.code, fires).count ?? 0) - (metrics(a.code, fires).count ?? 0),
+    );
+    const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count ?? 0);
     const max = Math.max(1, ...counts);
-    const wholeWindow = Boolean(bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999));
+    const wholeWindow = Boolean(bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999));
     const totalCount = wholeWindow && bundle ? bundle.stats.totalCount : fires.length;
     const totalFrp =
       wholeWindow && bundle && bundle.stats.totalFrp != null
@@ -598,6 +638,10 @@ export function start(root: HTMLElement): void {
     );
 
     applyStatic();
+    const statusKey = ui.status.dataset.key;
+    if (statusKey === "loading" || statusKey === "updating" || statusKey === "error" || statusKey === "errorRange") {
+      ui.status.textContent = text(statusKey);
+    }
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
     }
@@ -624,7 +668,8 @@ export function start(root: HTMLElement): void {
     const updatedAt = bundle?.meta.latestDetection ?? null;
     ui.updated.textContent = formatStamp(updatedAt, lang);
     ui.updated.dateTime = updatedAt ?? "";
-    ui.total.textContent = String(totalCount);
+    const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
+    ui.total.textContent = statsDown && totalCount === 0 ? "—" : String(totalCount);
     ui.totalHeat.hidden = !hasHeat(totalFrp);
     ui.totalFrp.textContent = hasHeat(totalFrp) ? String(Math.round(totalFrp)) : "";
     ui.empty.textContent = text("empty");
@@ -633,9 +678,6 @@ export function start(root: HTMLElement): void {
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
     ui.play.disabled = !scrub;
-    ui.play.textContent = playing ? text("pause") : text("play");
-    const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
-    if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
     if (preset === "5y" && bundle) {
       ui.cursorNote.hidden = false;
       ui.cursorNote.textContent = text("yearSlice").replaceAll("{year}", bundle.from.slice(0, 4));
@@ -643,6 +685,12 @@ export function start(root: HTMLElement): void {
       ui.cursorNote.hidden = scrub;
       ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
     }
+    ui.play.textContent = playing ? text("pause") : text("play");
+    const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
+    if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
+    const countedBySpot = preset === "5y" && bundle?.stats.totalsFrom === "detections";
+    ui.statsFallback.hidden = !countedBySpot;
+    ui.statsFallback.textContent = countedBySpot ? text("fallbackTotals") : "";
     if (drawingColumns) {
       ui.notice.hidden = false;
       ui.notice.textContent = text("showingColumns").replaceAll("{total}", String(fullCount));
@@ -718,13 +766,12 @@ export function start(root: HTMLElement): void {
     const meta = document.createElement("span");
     meta.className = "chart-meta";
     const heat = heatText(value.frp);
-    meta.textContent = heat
-      ? `${value.count} ${pointsLabel(value.count)} · ${heat}`
-      : `${value.count} ${pointsLabel(value.count)}`;
+    meta.textContent =
+      value.count == null ? "—" : heat ? `${value.count} ${pointsLabel(value.count)} · ${heat}` : `${value.count} ${pointsLabel(value.count)}`;
     const track = document.createElement("span");
     track.className = "bar-track";
     const bar = document.createElement("span");
-    bar.style.width = `${Math.round((value.count / max) * 100)}%`;
+    bar.style.width = value.count == null ? "0%" : `${Math.round((value.count / max) * 100)}%`;
     track.append(bar);
     button.append(name, meta, track);
     button.addEventListener("click", () => choose(province));
@@ -748,9 +795,8 @@ export function start(root: HTMLElement): void {
     ui.detailPage.href = `/tinh/${pageSlug(province)}`;
     ui.detailPage.textContent = isIsland(province) ? text("zonePage") : text("provincePage");
     const heat = heatText(value.frp);
-    ui.detailMetrics.textContent = heat
-      ? `${value.count} ${pointsLabel(value.count)} · ${heat}`
-      : `${value.count} ${pointsLabel(value.count)}`;
+    ui.detailMetrics.textContent =
+      value.count == null ? "—" : heat ? `${value.count} ${pointsLabel(value.count)} · ${heat}` : `${value.count} ${pointsLabel(value.count)}`;
     const recent = fires
       .filter((fire) => fire.provinceCode === province.code)
       .slice()
@@ -768,6 +814,30 @@ export function start(root: HTMLElement): void {
     );
   }
 
+  function sourceListItem(line: { text: string; href?: string }): HTMLLIElement {
+    const item = document.createElement("li");
+    if (!line.href) {
+      item.textContent = line.text;
+      return item;
+    }
+    const index = line.text.indexOf(line.href);
+    const link = document.createElement("a");
+    link.href = line.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = line.href;
+    if (index < 0) {
+      item.textContent = line.text;
+      item.append(document.createTextNode(" "));
+      item.append(link);
+      return item;
+    }
+    item.append(document.createTextNode(line.text.slice(0, index)));
+    item.append(link);
+    item.append(document.createTextNode(line.text.slice(index + line.href.length)));
+    return item;
+  }
+
   function renderSources(): void {
     const satellite = satelliteView();
     const relief = reliefTiles();
@@ -776,21 +846,23 @@ export function start(root: HTMLElement): void {
       relief: showsCopernicusDem(relief) && !flat && mode === "satellite",
     };
     const terrainNote = reliefLine();
-    const lines = [
-      creditLine(),
-      ...(mode === "satellite" && satellite.kind === "gibs" ? [text("gibsNote")] : []),
-      ...(terrainNote ? [terrainNote] : []),
+    const basemap =
+      mode !== "satellite"
+        ? `${text("artisticLead")} ${ARTISTIC_ATTRIBUTION}`
+        : satellite.kind === "gibs"
+          ? null
+          : `${text(satellite.kind === "sentinel" ? "sentinelLead" : "satelliteLead")} ${satellite.attribution}`;
+    const lines: { text: string; href?: string }[] = [
+      ...(mode === "satellite" && satellite.kind === "gibs" ? [creditLine(), text("gibsNote")] : basemap ? [basemap] : []).map((line) => ({ text: line })),
+      ...(terrainNote ? [{ text: terrainNote }] : []),
       ...(bundle?.meta.sources ?? [])
         .filter((source) => sourceShown(source, usage))
-        .map((source) => formatSource(source, lang)),
+        .map((source) => ({
+          text: formatSource(source, lang),
+          href: source.id === "thach-2017" ? THACH_DOI : undefined,
+        })),
     ];
-    ui.sources.replaceChildren(
-      ...lines.map((line) => {
-        const item = document.createElement("li");
-        item.textContent = line;
-        return item;
-      }),
-    );
+    ui.sources.replaceChildren(...lines.map((line) => sourceListItem(line)));
   }
 
   function choose(province: ProvinceFeature): void {

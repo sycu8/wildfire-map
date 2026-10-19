@@ -1,5 +1,8 @@
 export type Lang = "vi" | "en";
 
+/** PDF byline of DOI 10.25073/2588-1094/vnuees.4088. Three authors, so there is no "et al." Facts are cited. Figures and maps are not copied. */
+export const THACH_DOI = "https://doi.org/10.25073/2588-1094/vnuees.4088";
+
 type Dict = Record<string, string>;
 
 function locales<V extends Dict, E extends { [K in keyof V]: string }>(
@@ -29,6 +32,7 @@ export const copy = locales(
     d30: "30 ngày",
     y1: "1 năm",
     y5: "5 năm",
+    fallbackTotals: "Đếm từng điểm vì bảng ngày chưa đủ.",
     disclaimer: "Đây không phải dịch vụ cảnh báo chính thức.",
     aboutLink: "Giới thiệu",
     aboutTitle: "Về FireTrace",
@@ -45,6 +49,7 @@ export const copy = locales(
     until: "Hiện đến",
     firms: "Mỗi điểm là nơi vệ tinh ghi nhận nhiệt, chưa phải đám cháy đã được xác nhận.",
     loading: "Đang tải…",
+    updating: "Đang cập nhật dữ liệu",
     empty: "Không có điểm nhiệt trong khoảng thời gian này.",
     error: "Chưa tải được dữ liệu. Kiểm tra mạng rồi thử lại.",
     errorRange: "Khoảng thời gian này dài hơn mức máy chủ cho phép. Hãy chọn một năm hoặc ngắn hơn.",
@@ -98,7 +103,7 @@ export const copy = locales(
     infoDetectionLabel: "Giải thích điểm trên bản đồ",
     infoDetection: "Mỗi điểm là nơi vệ tinh ghi nhận nhiệt. Đó chưa phải đám cháy đã có người kiểm tra.",
     infoWindowLabel: "Giải thích khoảng thời gian",
-    infoWindow: "Các nút 24 giờ, 7 ngày, 30 ngày, 1 năm và 5 năm chọn khoảng thời gian. Nút 5 năm bắt đầu từ năm 2021. Số liệu là cả khoảng đó. Bản đồ hiện từng năm theo thanh thời gian.",
+    infoWindow: "Các nút 24 giờ, 7 ngày, 30 ngày, 1 năm và 5 năm chọn khoảng thời gian. Nút 5 năm lấy năm năm tính tới hôm nay. Số liệu là cả khoảng đó. Bản đồ vẽ từng năm theo thanh thời gian.",
     infoModeLabel: "Giải thích kiểu bản đồ",
     infoMode: "Ảnh vệ tinh là ảnh chụp từ trên cao. Bản đồ vẽ dùng cùng ảnh đó, trên nền sáng, kèm đường đồng mức.",
     infoIslandsLabel: "Giải thích hai đặc khu",
@@ -109,6 +114,9 @@ export const copy = locales(
     infoConfidenceLabel: "Giải thích độ tin cậy",
     infoConfidence:
       "Độ tin cậy là mức vệ tinh chắc rằng nó ghi nhận nhiệt: thấp, bình thường hoặc cao. Một số vệ tinh ghi phần trăm. Nó không xác nhận có cháy.",
+    infoLabelLabel: "Giải thích nhãn điểm nóng",
+    infoLabel:
+      "Ẩn điểm ngoài đất Việt Nam, và điểm đã có lớp phủ không phải rừng. Điểm chưa có lớp WorldCover vẫn hiện, nhãn là phát hiện điểm nóng. Nhiệt quanh năm (ít nhất 8 tháng trong 12 tháng, không dồn vào tháng 2–4) bị ẩn. Cháy lặp theo mùa vẫn hiện. 'Khả năng cao là cháy rừng' khi lớp phủ là rừng, độ tin cậy không thấp, và có thêm một lần vệ tinh thấy nhiệt trong 24 giờ, cách dưới 1 km. Điểm trên đất trồng ở Sơn La được ghi là 'Đốt nương rẫy', không phải cháy rừng. Giờ lưu ở UTC và hiện theo UTC+7.",
     infoTimelineLabel: "Giải thích thanh thời gian",
     infoTimeline: "Kéo thanh để xem điểm nhiệt đến lúc bạn chọn. Nếu có quá nhiều điểm, thanh tắt và số liệu tính cho cả khoảng.",
     tourModeTitle: "Ảnh hay bản đồ vẽ",
@@ -117,7 +125,7 @@ export const copy = locales(
     tourReliefBody:
       "Khi đang xem bản đồ 3D, nút hiện Bản đồ phẳng. Bấm để nhìn từ trên xuống. Khi đang xem bản đồ phẳng, nút hiện Bản đồ 3D. Bấm để thấy địa hình. Máy nhỏ mở sẵn bản đồ phẳng.",
     tourWindowTitle: "Khoảng thời gian",
-    tourWindowBody: "Chọn 24 giờ, 7 ngày, 30 ngày, 1 năm hoặc 5 năm. 5 năm bắt đầu từ năm 2021 và bản đồ hiện từng năm.",
+    tourWindowBody: "Chọn 24 giờ, 7 ngày, 30 ngày, 1 năm hoặc 5 năm. 5 năm tính tới hôm nay và bản đồ vẽ từng năm.",
     tourTimelineTitle: "Kéo theo thời gian",
     tourTimelineBody: "Kéo thanh để xem điểm nhiệt xuất hiện tới lúc bạn chọn.",
     tourLangTitle: "Đổi ngôn ngữ",
@@ -198,6 +206,7 @@ export const copy = locales(
     d30: "30 days",
     y1: "1 year",
     y5: "5 years",
+    fallbackTotals: "Counted spot by spot. The daily table is not complete.",
     disclaimer: "This is not an official warning service.",
     aboutLink: "About",
     aboutTitle: "About FireTrace",
@@ -214,6 +223,7 @@ export const copy = locales(
     until: "Show until",
     firms: "Each dot is a place a satellite recorded heat, not a confirmed fire.",
     loading: "Loading…",
+    updating: "Updating data",
     empty: "No heat spots in this period.",
     error: "Could not load the data. Check the network and try again.",
     errorRange: "This time span is longer than the server allows. Choose a year or a shorter period.",
@@ -267,7 +277,7 @@ export const copy = locales(
     infoDetectionLabel: "Explain a map dot",
     infoDetection: "A dot is a place a satellite recorded heat. It is not a fire someone has checked.",
     infoWindowLabel: "Explain the time span",
-    infoWindow: "The 24 hour, 7 day, 30 day, 1 year, and 5 year buttons pick a period. The 5 year button starts in 2021. The numbers cover that whole span. The map shows one year at a time as you move the time bar.",
+    infoWindow: "The 24 hour, 7 day, 30 day, 1 year, and 5 year buttons pick a period. The 5 year button covers the five years up to today. The numbers cover that whole span. The map draws one year at a time as you move the time bar.",
     infoModeLabel: "Explain the map style",
     infoMode: "Satellite is a photo from above. Drawn map uses that same photo on a light background, with contour lines.",
     infoIslandsLabel: "Explain the two special zones",
@@ -278,6 +288,9 @@ export const copy = locales(
     infoConfidenceLabel: "Explain confidence",
     infoConfidence:
       "Confidence is how sure the satellite is that it recorded heat: low, normal, or high. Some satellites use a percent. It does not confirm a fire.",
+    infoLabelLabel: "Explain the heat label",
+    infoLabel:
+      "A dot is hidden outside Vietnam, or when a stored land-cover class is not forest. A point with no WorldCover class stays on the map as a heat detection. Year-round heat (at least 8 of 12 months, and not concentrated in February–April) is hidden. Repeat seasonal burning stays. 'Likely forest fire' needs forest cover, confidence that is not low, and another pass within 24 hours and about 1 km. Heat on cropland in Sơn La is labelled 'Agricultural burning', not a forest fire. Times are stored in UTC and shown in UTC+7.",
     infoTimelineLabel: "Explain the time bar",
     infoTimeline: "Drag the bar to show heat up to the time you pick. If there are too many spots, the bar turns off and the numbers cover the whole period.",
     tourModeTitle: "Photo or drawn map",
@@ -286,7 +299,7 @@ export const copy = locales(
     tourReliefBody:
       "While the 3D map is on, the button reads Flat map. Press it to look straight down. While the flat map is on, the button reads 3D map. Press it to show the terrain. A small device starts flat.",
     tourWindowTitle: "Time span",
-    tourWindowBody: "Choose 24 hours, 7 days, 30 days, 1 year, or 5 years. 5 years starts in 2021, and the map shows one year at a time.",
+    tourWindowBody: "Choose 24 hours, 7 days, 30 days, 1 year, or 5 years. Five years runs up to today, and the map draws one year at a time.",
     tourTimelineTitle: "Move through time",
     tourTimelineBody: "Drag the bar to show heat spots up to the moment you pick.",
     tourLangTitle: "Change language",
@@ -373,6 +386,8 @@ export function saveLang(lang: Lang): void {
 /** Descriptive source names. Proper names and licence titles stay as the API sent them. */
 const SOURCE_NAME_VI: Record<string, string> = {
   "osm-provinces": "Ranh giới tỉnh Việt Nam",
+  "thach-2017": "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017",
+  "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017": "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017",
   "Vietnam provincial boundaries": "Ranh giới tỉnh Việt Nam",
   fwi: "Chỉ số mô hình",
   "Canadian Fire Weather Index": "Chỉ số mô hình",
@@ -390,6 +405,8 @@ const SOURCE_LEAD_VI: Record<string, string> = {
   "Copernicus DEM GLO-30": "Địa hình Copernicus DEM.",
   "esa-worldcover": "Lớp phủ mặt đất ESA WorldCover.",
   "ESA WorldCover": "Lớp phủ mặt đất ESA WorldCover.",
+  "thach-2017": "Bài báo về mức dễ cháy theo loại rừng ở Sơn La.",
+  "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017": "Bài báo về mức dễ cháy theo loại rừng ở Sơn La.",
   "ecmwf-ifs": "Dự báo ECMWF.",
   "ECMWF IFS": "Dự báo ECMWF.",
   era5: "Số liệu ERA5.",
@@ -409,6 +426,8 @@ const SOURCE_LEAD_EN: Record<string, string> = {
   "Copernicus DEM GLO-30": "Copernicus DEM terrain.",
   "esa-worldcover": "ESA WorldCover land cover.",
   "ESA WorldCover": "ESA WorldCover land cover.",
+  "thach-2017": "Paper on forest-type fire susceptibility in Sơn La.",
+  "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017": "Paper on forest-type fire susceptibility in Sơn La.",
   "ecmwf-ifs": "ECMWF forecast.",
   "ECMWF IFS": "ECMWF forecast.",
   era5: "ERA5 climate data.",
@@ -473,6 +492,8 @@ export function sourceShown(
   const name = source.name;
   if (id === "nasa-firms" || name === "NASA FIRMS") return true;
   if (id === "osm-provinces" || name === "Vietnam provincial boundaries") return true;
+  if (id === "esa-worldcover" || name === "ESA WorldCover") return true;
+  if (id === "thach-2017" || name === "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017") return true;
   if (usage.relief && (id === "copernicus-dem" || name === "Copernicus DEM GLO-30")) return true;
   return false;
 }

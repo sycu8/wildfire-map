@@ -4,6 +4,7 @@ import { runFirmsIncremental } from "../src/jobs/firms.ts";
 import { localDate, runFwiForecast } from "../src/jobs/fwi.ts";
 import { ECMWF_IFS_ATTRIBUTION, noonGridFile } from "../src/weather/opendata.ts";
 import { MemoryFireStore, MemoryObjectStore } from "../src/store/memory.ts";
+import type { FireStore } from "../src/store/types.ts";
 import { runScheduled } from "../src/worker.ts";
 import worker from "../src/worker.ts";
 import { readFixture } from "./helpers.ts";
@@ -94,6 +95,69 @@ describe("FIRMS incremental job", () => {
       expect(result.cron).toBe(CRON_FIRMS);
     } finally {
       spy.mockRestore();
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
+
+  it("skips the filter recompute when nothing new is stored and still clusters if it throws", async () => {
+    const csv = readFixture("fixtures/firms/viirs-snpp_2024_Vietnam.csv");
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("firms.modaps.eosdis.nasa.gov")) return new Response(csv, { status: 200 });
+      if (url.includes("earth-search.aws.element84.com")) return new Response("{}", { status: 200 });
+      throw new Error(`unexpected url ${url}`);
+    };
+    const store = new MemoryFireStore();
+    let calls = 0;
+    const counting = store as MemoryFireStore & Pick<FireStore, "recomputeIngestedFilter">;
+    counting.recomputeIngestedFilter = async () => {
+      calls += 1;
+      return 1;
+    };
+    const objects = new MemoryObjectStore();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const first = await runFirmsIncremental({
+        store: counting,
+        objects,
+        fetch: fetchImpl,
+        mapKey: "test-map-key",
+        now: new Date("2026-10-18T00:00:00.000Z"),
+      });
+      expect(first.inserted).toBe(3);
+      expect(calls).toBe(1);
+      const second = await runFirmsIncremental({
+        store: counting,
+        objects,
+        fetch: fetchImpl,
+        mapKey: "test-map-key",
+        now: new Date("2026-10-18T03:00:00.000Z"),
+      });
+      expect(second.inserted).toBe(0);
+      expect(calls).toBe(1);
+      expect(second.events).toBeGreaterThan(0);
+
+      counting.recomputeIngestedFilter = async () => {
+        throw new Error("filter down");
+      };
+      const fresh = new MemoryFireStore();
+      const throwing = fresh as MemoryFireStore & Pick<FireStore, "recomputeIngestedFilter">;
+      throwing.recomputeIngestedFilter = async () => {
+        throw new Error("filter down");
+      };
+      const third = await runFirmsIncremental({
+        store: throwing,
+        objects: new MemoryObjectStore(),
+        fetch: fetchImpl,
+        mapKey: "test-map-key",
+        now: new Date("2026-10-18T00:00:00.000Z"),
+      });
+      expect(third.inserted).toBe(3);
+      expect(third.events).toBeGreaterThan(0);
+      expect(errorSpy.mock.calls.some((call) => String(call[0]).includes("firms_filter_recompute_failed"))).toBe(true);
+    } finally {
       errorSpy.mockRestore();
       warnSpy.mockRestore();
     }

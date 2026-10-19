@@ -42,6 +42,11 @@ export interface Detection {
    * Null when the point is outside every province polygon. Set by the backfill import.
    */
   province?: string | null;
+  /**
+   * Stored drop reason. Absent when the column was not loaded.
+   * Null means the row passed the filter.
+   */
+  filter_reason?: string | null;
 }
 
 export interface BBox {
@@ -91,6 +96,13 @@ export interface EventDailyStat {
   max_frp: number | null;
   sum_frp: number;
   est_area_ha: number;
+  /**
+   * Members that stay on the public map. Null when filter_reason was not loaded.
+   * A reader must not substitute detection_count for a null here.
+   */
+  public_detection_count?: number | null;
+  public_sum_frp?: number | null;
+  public_max_frp?: number | null;
 }
 
 /** Noon local standard time inputs required by the Canadian FWI system. */

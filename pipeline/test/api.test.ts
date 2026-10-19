@@ -116,13 +116,41 @@ const points: FirePoint[] = [
   },
 ];
 
-function deps(cache?: ResponseCache) {
+function deps(cache?: ResponseCache, api: FireRead = new MemoryRead(points)) {
   return {
-    api: new MemoryRead(points),
+    api,
     now: new Date("2026-10-18T00:00:00.000Z"),
     openMeteo: "false",
     cache: cache ?? null,
   };
+}
+
+class BusyStats extends MemoryRead {
+  seen = 0;
+
+  constructor(private readonly failures: number) {
+    super([]);
+  }
+
+  override async counts(): Promise<ProvinceCount[]> {
+    this.seen += 1;
+    if (this.seen <= this.failures) throw new Error("d1 busy");
+    return [];
+  }
+}
+
+class BusyMeta extends MemoryRead {
+  seen = 0;
+
+  constructor(private readonly failures: number) {
+    super([]);
+  }
+
+  override async freshness(): Promise<DataFreshness> {
+    this.seen += 1;
+    if (this.seen <= this.failures) throw new Error("d1 busy");
+    return super.freshness();
+  }
 }
 
 describe("fire query validation", () => {
@@ -163,6 +191,57 @@ describe("fire query validation", () => {
     expect(detections.status).toBe(400);
     expect(await detections.json()).toMatchObject({ error: "invalid_range", param: "to" });
   });
+
+  it("retries a stats read once, then returns 503 without caching empty totals", async () => {
+    const once = new BusyStats(1);
+    const recovered = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      deps(undefined, once),
+    );
+    expect(recovered.status).toBe(200);
+    expect(once.seen).toBe(2);
+    expect(recovered.headers.get("Cache-Control")).toBe("public, max-age=300");
+
+    const down = new BusyStats(10);
+    const failed = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      deps(undefined, down),
+    );
+    expect(failed.status).toBe(503);
+    expect(down.seen).toBe(2);
+    expect(failed.headers.get("Cache-Control")).toBe("no-store");
+    expect(failed.headers.get("Retry-After")).toBe("30");
+    expect(await failed.json()).toEqual({ error: "stats_unavailable" });
+    const cache = new MapCache();
+    const again = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      deps(cache, down),
+    );
+    expect(again.status).toBe(503);
+    expect(cache.puts).toBe(0);
+    expect(down.seen).toBe(4);
+  });
+
+  it("retries a meta read once, then returns 503 with Retry-After and does not cache it", async () => {
+    const once = new BusyMeta(1);
+    const recovered = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(undefined, once));
+    expect(recovered.status).toBe(200);
+    expect(once.seen).toBe(2);
+    expect(recovered.headers.get("Cache-Control")).toBe("public, max-age=120");
+
+    const down = new BusyMeta(10);
+    const cache = new MapCache();
+    const failed = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(cache, down));
+    expect(failed.status).toBe(503);
+    expect(down.seen).toBe(2);
+    expect(failed.headers.get("Cache-Control")).toBe("no-store");
+    expect(failed.headers.get("Retry-After")).toBe("30");
+    expect(await failed.json()).toEqual({ error: "meta_unavailable" });
+    const again = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(cache, down));
+    expect(again.status).toBe(503);
+    expect(cache.puts).toBe(0);
+    expect(down.seen).toBe(4);
+  });
 });
 
 describe("read API", () => {
@@ -176,7 +255,7 @@ describe("read API", () => {
     expect(first.headers.get("Cache-Control")).toBe("public, max-age=300");
     const body = (await first.json()) as { cols: string[]; rows: unknown[][]; total: number; truncated: boolean; limit: number };
     expect(body.cols).toEqual([...FIRE_COLUMNS]);
-    expect(body.rows).toEqual([[16, 108, 10, "n", "N", "2024-03-01T00:00:00Z", "48"]]);
+    expect(body.rows).toEqual([[16, 108, 10, "n", "N", "2024-03-01T00:00:00Z", "48", "", "heat"]]);
     expect(body.total).toBe(1);
     expect(body.truncated).toBe(false);
     expect(body.limit).toBe(5000);
@@ -257,7 +336,7 @@ describe("read API", () => {
     expect(body.provinces).toHaveLength(36);
     expect(body.unassigned).toBe(5);
     expect(body.total).toBe(8);
-    expect(body).toMatchObject({ total_frp: 20.5 });
+    expect(body).toMatchObject({ total_frp: 20.5, unassigned_frp: 5, unassigned_frp_max: 2 });
     expect(body.provinces.find((province) => province.code === "48")).toMatchObject({
       count: 2,
       in_scope: true,
@@ -269,6 +348,7 @@ describe("read API", () => {
     expect(hoangSa).toMatchObject({ id: "hoang-sa", parent_id: "48", count: 1, frp_sum: 3, frp_max: 3 });
     expect(body.provinces.find((province) => province.code === "truong-sa")).toMatchObject({ parent_id: "56", count: 0 });
     expect(body.provinces.find((province) => province.province_code === "01")).toMatchObject({ count: 0, in_scope: false });
+    expect(body).toMatchObject({ totals_from: "detections" });
   });
 
   it("serves the pipeline province GeoJSON with in_scope", async () => {

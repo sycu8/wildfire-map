@@ -1,12 +1,25 @@
 import { ARCHIPELAGOS, PROVINCE_CATALOG } from "../admin/provinces.ts";
 import { provinceCollection } from "../boundaries/bundled.ts";
 import { PROVINCE_SCOPE_YEARS } from "../config.ts";
+import { chooseImagery, gibsAttribution, parseStoredImagery } from "../filter/imagery.ts";
+import {
+  LABEL_TEXT,
+  LANDCOVER_TEXT,
+  displayCoordinate,
+  formatUtcPlus7,
+  localDay,
+  provinceNames,
+  sensorLabel,
+} from "../filter/public.ts";
+import { POWER_ATTRIBUTION, fetchPower } from "../filter/power.ts";
+import { SON_LA_HISTORY, SON_LA_PROVINCE, susceptibilityFor } from "../filter/sonla.ts";
+import { r2Keys } from "../export/keys.ts";
 import { openMeteoEnabled } from "../flags.ts";
-import type { FireRead, ProvinceCount } from "../store/read.ts";
+import type { FirePoint, FireRead, ProvinceCount, StoredFire } from "../store/read.ts";
 import { dataSources } from "./meta.ts";
 import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
 import { unitByCode, unitBySlug } from "../province/units.ts";
-import { parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
+import { parseDateWindow, parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
 
 export const FIRE_COLUMNS = [
   "lat",
@@ -16,12 +29,26 @@ export const FIRE_COLUMNS = [
   "satellite",
   "acq_datetime_utc",
   "province_code",
+  "id",
+  "label",
 ] as const;
+
+export interface JsonStore {
+  getJson(key: string): Promise<unknown>;
+}
+
+export interface ResponseCacheLike {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+}
 
 export interface ApiDeps extends ProvincePageDeps {
   api: FireRead;
   now?: Date;
   openMeteo?: string;
+  objects?: JsonStore | null;
+  weatherFetch?: (url: string, init?: RequestInit) => Promise<Response>;
+  cache?: ResponseCacheLike | null;
 }
 
 export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
@@ -30,10 +57,20 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/provinces") return provincesResponse(deps);
   if (url.pathname === "/api/stats") return statsResponse(url, deps);
   if (url.pathname === "/api/meta") return metaResponse(deps);
+  if (url.pathname === "/api/filter-summary") return summaryResponse(url, deps);
   if (url.pathname === "/api/notices") return noticesResponse(url, deps);
+  const fireId = firePathId(url.pathname);
+  if (fireId) return fireResponse(fireId, deps);
   const provincePage = /^\/api\/tinh\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
   if (provincePage) return provincePageResponse(provincePage[1], deps);
   return json({ error: "not_found" }, 404);
+}
+
+function firePathId(pathname: string): string | null {
+  if (!pathname.startsWith("/api/fire/")) return null;
+  const id = decodeURIComponent(pathname.slice("/api/fire/".length));
+  if (!id || id.includes("/")) return null;
+  return id;
 }
 
 async function provincePageResponse(slug: string, deps: ApiDeps): Promise<Response> {
@@ -59,20 +96,13 @@ async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     bbox: parsed.query.bbox,
     limit: parsed.query.limit,
   };
-  const [points, total] = await Promise.all([deps.api.queryFires(query), deps.api.countFires(query)]);
+  const all = await deps.api.queryFires({ ...query, limit: Number.MAX_SAFE_INTEGER });
+  const points = all.slice(0, parsed.query.limit);
   return json({
     cols: FIRE_COLUMNS,
-    rows: points.map((point) => [
-      point.lat,
-      point.lon,
-      point.frp,
-      point.confidence,
-      point.satellite,
-      point.acq_datetime_utc,
-      point.province_code,
-    ]),
-    total,
-    truncated: total > points.length,
+    rows: points.map((point) => fireRow(point)),
+    total: all.length,
+    truncated: all.length > points.length,
     limit: parsed.query.limit,
   });
 }
@@ -104,15 +134,40 @@ async function provincesResponse(deps: ApiDeps): Promise<Response> {
   return json(provinceCollection(new Set(codes), since));
 }
 
+/** Seconds a client should wait before calling again while D1 is mid-import. */
+const IMPORT_RETRY_AFTER = "30";
+
+function unavailable(error: "stats_unavailable" | "meta_unavailable"): Response {
+  return json({ error }, 503, { "Retry-After": IMPORT_RETRY_AFTER });
+}
+
+async function readOrRetry<T>(read: () => Promise<T>): Promise<T | "unavailable"> {
+  try {
+    return await read();
+  } catch {
+    try {
+      return await read();
+    } catch {
+      return "unavailable";
+    }
+  }
+}
+
 async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
   const parsed = parseStatsQuery(url.searchParams);
   if (!parsed.ok) return json(parsed.error, 400);
   const bounds = windowBounds(parsed.window.from, parsed.window.to);
-  const [counts, lastUpdated, scoped] = await Promise.all([
-    deps.api.counts(bounds.start, bounds.end),
-    deps.api.lastUpdated(),
-    deps.api.provincesSince(`${scopeStart(deps.now ?? new Date())}T00:00:00Z`),
-  ]);
+  const since = `${scopeStart(deps.now ?? new Date())}T00:00:00Z`;
+  const read = () =>
+    Promise.all([
+      deps.api.counts(bounds.start, bounds.end),
+      deps.api.lastUpdated(),
+      deps.api.provincesSince(since),
+      deps.api.totalsFrom ? deps.api.totalsFrom(bounds.start, bounds.end) : Promise.resolve("detections" as const),
+    ]);
+  const loaded = await readOrRetry(read);
+  if (loaded === "unavailable") return unavailable("stats_unavailable");
+  const [counts, lastUpdated, scoped, totalsFrom] = loaded;
   const byCode = new Map<string, ProvinceCount>();
   for (const row of counts) {
     const key = row.province_code == null || row.province_code === "" ? "" : row.province_code;
@@ -180,6 +235,7 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     unassigned_frp: unassignedFrp,
     unassigned_frp_max: unassignedMax,
     last_updated: lastUpdated,
+    totals_from: totalsFrom,
     provinces,
   });
 }
@@ -193,7 +249,9 @@ function maxFrp(left: number | null, right: number | null): number | null {
 async function metaResponse(deps: ApiDeps): Promise<Response> {
   const enabled = openMeteoEnabled(deps.openMeteo);
   const sources = dataSources(enabled);
-  const [runs, freshness] = await Promise.all([deps.api.lastRuns(), deps.api.freshness()]);
+  const loaded = await readOrRetry(() => Promise.all([deps.api.lastRuns(), deps.api.freshness()]));
+  if (loaded === "unavailable") return unavailable("meta_unavailable");
+  const [runs, freshness] = loaded;
   return json({
     service: "vn-wildfire",
     open_meteo_enabled: enabled,
@@ -218,6 +276,93 @@ function scopeStart(now: Date): string {
   return yearsBefore(utcDay(now), PROVINCE_SCOPE_YEARS);
 }
 
+function fireRow(point: FirePoint): unknown[] {
+  return [
+    point.lat,
+    point.lon,
+    point.frp,
+    point.confidence,
+    point.satellite,
+    point.acq_datetime_utc,
+    point.province_code,
+    point.id ?? "",
+    point.label ?? "heat",
+  ];
+}
+
+async function summaryResponse(url: URL, deps: ApiDeps): Promise<Response> {
+  if (!deps.api.filterSummary) return json({ error: "not_found" }, 404);
+  const from = url.searchParams.get("from");
+  const to = url.searchParams.get("to");
+  const hasFrom = from != null && from !== "";
+  const hasTo = to != null && to !== "";
+  if (hasFrom !== hasTo) return json({ error: "invalid_date", param: hasFrom ? "to" : "from" }, 400);
+  if (!hasFrom) return json(await deps.api.filterSummary());
+  const parsed = parseDateWindow(url.searchParams);
+  if (!parsed.ok) return json(parsed.error, 400);
+  const bounds = windowBounds(parsed.window.from, parsed.window.to);
+  return json(await deps.api.filterSummary(bounds.start, bounds.end));
+}
+
+async function fireResponse(id: string, deps: ApiDeps): Promise<Response> {
+  if (!deps.api.getFire) return json({ error: "not_found" }, 404);
+  const fire = await deps.api.getFire(id);
+  if (!fire) return json({ error: "not_found" }, 404);
+  return json(await firePayload(fire, deps));
+}
+
+export async function firePayload(fire: StoredFire, deps: ApiDeps): Promise<Record<string, unknown>> {
+  const names = provinceNames(fire.province_code);
+  const cover =
+    fire.landcover_class == null
+      ? { vi: "chưa rõ", en: "unknown" }
+      : LANDCOVER_TEXT[fire.landcover_class] ?? null;
+  const label = LABEL_TEXT[fire.label];
+  const day = localDay(fire.acq_datetime_utc);
+  const weather = deps.weatherFetch ? await fetchPower(fire.lat, fire.lon, day, deps.weatherFetch, deps.cache) : null;
+  let stored = parseStoredImagery(fire.stac_json);
+  if (!stored && fire.event_id && deps.objects) {
+    stored = parseStoredImagery(await deps.objects.getJson(r2Keys.stac(fire.event_id)));
+  }
+  const imagery = chooseImagery(stored, fire.lat, fire.lon, fire.acq_datetime_utc, deps.now ?? new Date());
+  return {
+    id: fire.id,
+    time_utc: fire.acq_datetime_utc,
+    time_utc7: formatUtcPlus7(fire.acq_datetime_utc),
+    timezone: "Asia/Ho_Chi_Minh",
+    satellite: fire.satellite,
+    instrument: fire.instrument,
+    sensor: sensorLabel(fire.satellite, fire.instrument),
+    confidence: fire.confidence,
+    frp: fire.frp,
+    lat: fire.lat,
+    lon: fire.lon,
+    display_lat: displayCoordinate(fire.lat),
+    display_lon: displayCoordinate(fire.lon),
+    coordinate_decimals: 4,
+    province_code: fire.province_code,
+    province_name_vi: names.vi,
+    province_name_en: names.en,
+    district: fire.district,
+    landcover_class: fire.landcover_class,
+    forest_type_vi: cover?.vi ?? null,
+    forest_type_en: cover?.en ?? null,
+    label: fire.label,
+    label_vi: label.vi,
+    label_en: label.en,
+    forest_susceptibility: susceptibilityFor(fire.province_code, fire.landcover_class),
+    historical_record: fire.province_code === SON_LA_PROVINCE ? SON_LA_HISTORY : null,
+    weather,
+    imagery,
+    burned_area_ha: null,
+    news: fire.news,
+    attribution: {
+      gibs: gibsAttribution(),
+      power: POWER_ATTRIBUTION,
+    },
+  };
+}
+
 export function json(body: unknown, status = 200, extra?: HeadersInit): Response {
   const headers = new Headers(extra);
   headers.set("content-type", "application/json; charset=utf-8");
@@ -229,6 +374,8 @@ export function cacheSeconds(pathname: string): number {
   if (pathname.startsWith("/api/tinh/")) return 60;
   if (pathname === "/api/provinces") return 3600;
   if (pathname === "/api/meta") return 120;
+  if (pathname === "/api/filter-summary") return 300;
+  if (pathname.startsWith("/api/fire/")) return 300;
   if (pathname.startsWith("/data/")) return 86_400;
   return 300;
 }

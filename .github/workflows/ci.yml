@@ -39,6 +39,11 @@ jobs:
       - name: Test
         working-directory: pipeline
         run: npm test
+      - name: Filter CLIs under tsx
+        working-directory: pipeline
+        run: |
+          npx tsx scripts/fill-filter.ts --dry-run
+          npx tsx scripts/rebuild-daily-stats.ts --out "${{ runner.temp }}/rebuild-daily-stats"
       - name: Build
         working-directory: pipeline
         run: npx wrangler deploy --dry-run --outdir ../dist/worker
