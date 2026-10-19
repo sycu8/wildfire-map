@@ -269,14 +269,14 @@ One public fire. `id` is the detection id returned in `/api/detections`. A missi
 
 ## `GET /api/verified-fires/{id}`
 
-The deep dive for one news-verified forest fire. `id` matches `[A-Za-z0-9_-]{1,96}`. An unknown id is `404` `{ "error": "not_found" }`. Until a verified-fire store is wired to the Worker, every id is `404`. `VERIFIED_FIRES_DEMO=true` (local `wrangler dev` only) serves two fixtures, `demo-nghe-an` and `demo-lao-cai`, with `demo: true`.
+The deep dive for one news-verified forest fire. `id` is the cluster's `event_id` (`evt_…`) and matches `[A-Za-z0-9_-]{1,96}`. A fire is served when `news_matches` has an http(s) article for that event with `match_score` of at least 0.75, and the event still has a detection the public map shows. Its points are the event's members that the filter kept, newest 1,500 plus the earliest. Anything else, including every id before migration 0011 or while `news_matches` is empty, is `404` `{ "error": "not_found" }`. `/api/fire/{id}` returns the same id as `verified_fire_id`. `VERIFIED_FIRES_DEMO=true` (local `wrangler dev` only) serves two fixtures instead, `demo-nghe-an` and `demo-lao-cai`, with `demo: true`.
 
 Every derived field carries `estimate: true`.
 
 - `origin` is the earliest detection in the cluster.
 - `severity` holds `state`, `intensity` and the counts. `state` is `active` when there was a point in the last 24 hours, `smoldering_risk` after 24–48 hours without one, and `quiet` after more than 48 hours. `intensity` is `low`, `medium` or `high`, using the map legend's FRP thresholds.
 - `weather` is the nearest NOAA GFS cell from the spread cache (`weather/spread/latest.json`), or null. `ecmwf` is the nearest cell of the stored ECMWF noon grid for the UTC+7 day, or null. Neither is Open-Meteo, and the Worker makes no weather call for this route.
-- `projection` is the 24-hour wind-driven ellipse (`head_km`, `heading_deg`, `area_ha`, and the outline in `ring`). It is null when there is no weather or the fire is `quiet`.
+- `projection` is the 24-hour wind-driven ellipse (`head_km`, `heading_deg`, `area_ha`, and the outline in `ring`). It is null when there is no weather or the fire is `quiet`. Then no place is `in_path`, the summary says there is no NOAA GFS wind yet, and the page's 3D timeline ends at the last detection.
 - `impact` lists communes, settlements and roads from the bundled OpenStreetMap extract (`web/public/osm/v1`). Each item has its distance and an `in_path` flag for the projected area.
 - `summary_vi` and `summary_en` are that same estimate as one plain sentence.
 - `articles` are the confirming news links. `points` are the cluster detections. `tech` holds the raw inputs.
