@@ -167,14 +167,23 @@ export class D1FireRead implements FireRead {
   }
 
   async queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]> {
-    const response = await this.db
-      .prepare(
-        `SELECT lat, lon, frp, confidence, satellite, acq_datetime_utc, province AS province_code
-         FROM detections
-         WHERE province = ?1 AND acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3
+    const cols = await this.columns();
+    const where = "province = ?1 AND acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3";
+    const sql = cols.has("filter_reason")
+      ? `SELECT lat, lon, frp, confidence, satellite, acq_datetime_utc, province_code
+         FROM (${indexedPublicReadSql(
+           "lat, lon, frp, confidence, satellite, acq_datetime_utc, province AS province_code, id",
+           where,
+         )})
          ORDER BY acq_datetime_utc DESC, id DESC
-         LIMIT ?4`,
-      )
+         LIMIT ?4`
+      : `SELECT lat, lon, frp, confidence, satellite, acq_datetime_utc, province AS province_code
+         FROM detections
+         WHERE ${where}
+         ORDER BY acq_datetime_utc DESC, id DESC
+         LIMIT ?4`;
+    const response = await this.db
+      .prepare(sql)
       .bind(args.province, args.start, args.end, args.limit)
       .all<FireSqlRow>();
     return (response.results ?? []).map((row) => ({
@@ -231,18 +240,25 @@ export class D1FireRead implements FireRead {
 
   /** One-year and shorter totals. Grouped by the province on the detection. */
   private async countsFromDetections(start: string, end: string): Promise<ProvinceCount[]> {
-    const response = await this.db
-      .prepare(
-        `SELECT province AS province_code,
+    const cols = await this.columns();
+    const sql = cols.has("filter_reason")
+      ? `SELECT province_code,
+                COUNT(*) AS count,
+                COALESCE(SUM(frp), 0) AS frp_sum,
+                MAX(frp) AS frp_max
+         FROM (${indexedPublicReadSql(
+           "province AS province_code, frp",
+           `acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("")}`,
+         )})
+         GROUP BY province_code`
+      : `SELECT province AS province_code,
                 COUNT(*) AS count,
                 COALESCE(SUM(frp), 0) AS frp_sum,
                 MAX(frp) AS frp_max
          FROM detections
          WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("detections")}
-         GROUP BY province`,
-      )
-      .bind(start, end)
-      .all<ProvinceCount>();
+         GROUP BY province`;
+    const response = await this.db.prepare(sql).bind(start, end).all<ProvinceCount>();
     return mapCounts(response.results ?? []);
   }
 

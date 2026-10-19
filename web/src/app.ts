@@ -1056,7 +1056,7 @@ export function start(root: HTMLElement): void {
   }
 
   function localLabel(label: string | undefined, language: Lang): string {
-    if (label === "likely_fire") return language === "vi" ? "khả năng cao là cháy rừng" : "likely forest fire";
+    if (label === "likely_fire") return language === "vi" ? "điểm nhiệt trong vùng rừng" : "hotspot in forest";
     if (label === "heat") return language === "vi" ? "phát hiện điểm nóng" : "heat detection";
     if (label === "agricultural_burning") return language === "vi" ? "Đốt nương rẫy" : "Agricultural burning";
     return "";

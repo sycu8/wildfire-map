@@ -653,8 +653,8 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
         district: "Huyện Mường La",
         forest_type_vi: "rừng cây",
         forest_type_en: "tree cover",
-        label_vi: "khả năng cao là cháy rừng",
-        label_en: "likely forest fire",
+        label_vi: "điểm nhiệt trong vùng rừng",
+        label_en: "hotspot in forest",
         weather: { temp_c: 29, rh_pct: 41, wind_ms: 6, precip_mm: 0, attribution: "NASA POWER" },
         imagery: {
           before: {
@@ -687,7 +687,7 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("historical-note").locator("a")).toHaveAttribute("href", "https://doi.org/10.25073/2588-1094/vnuees.4088");
   await page.getByTestId("fire-link").click();
   await expect(page.getByTestId("fire-card")).toBeVisible();
-  await expect(page.getByTestId("fire-label")).toHaveText("khả năng cao là cháy rừng");
+  await expect(page.getByTestId("fire-label")).toHaveText("điểm nhiệt trong vùng rừng");
   await expect(page.getByTestId("fire-place")).toContainText("Sơn La");
   await expect(page.getByTestId("fire-place")).toContainText("Huyện Mường La");
   await expect(page.getByTestId("fire-time")).toContainText(timeUtc7);
@@ -706,7 +706,7 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("fire-news")).toContainText("Báo cáo ngắn");
   await expect(page.getByTestId("fire-credit")).toContainText("NASA POWER");
   await page.getByTestId("lang-en").click();
-  await expect(page.getByTestId("fire-label")).toHaveText("likely forest fire");
+  await expect(page.getByTestId("fire-label")).toHaveText("hotspot in forest");
   await expect(page.getByTestId("fire-area")).toHaveText("no data");
   await expect(page.getByTestId("fire-forest")).toHaveText("tree cover");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("no data");
@@ -775,7 +775,7 @@ test("Sơn La cropland is agricultural burning, not a forest fire", async ({ pag
   await page.getByTestId("fire-link").click();
   await expect(page.getByTestId("fire-label")).toHaveText("Đốt nương rẫy");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("nương rẫy");
-  await expect(page.getByTestId("fire-label")).not.toHaveText("khả năng cao là cháy rừng");
+  await expect(page.getByTestId("fire-label")).not.toHaveText("điểm nhiệt trong vùng rừng");
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("fire-label")).toHaveText("Agricultural burning");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("swidden field");

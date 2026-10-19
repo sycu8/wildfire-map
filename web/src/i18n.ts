@@ -116,7 +116,7 @@ export const copy = locales(
       "Độ tin cậy là mức vệ tinh chắc rằng nó ghi nhận nhiệt: thấp, bình thường hoặc cao. Một số vệ tinh ghi phần trăm. Nó không xác nhận có cháy.",
     infoLabelLabel: "Giải thích nhãn điểm nóng",
     infoLabel:
-      "Ẩn điểm ngoài đất Việt Nam, và điểm đã có lớp phủ không phải rừng. Điểm chưa có lớp WorldCover vẫn hiện, nhãn là phát hiện điểm nóng. Nhiệt quanh năm (ít nhất 8 tháng trong 12 tháng, không dồn vào tháng 2–4) bị ẩn. Cháy lặp theo mùa vẫn hiện. 'Khả năng cao là cháy rừng' khi lớp phủ là rừng, độ tin cậy không thấp, và có thêm một lần vệ tinh thấy nhiệt trong 24 giờ, cách dưới 1 km. Điểm trên đất trồng ở Sơn La được ghi là 'Đốt nương rẫy', không phải cháy rừng. Giờ lưu ở UTC và hiện theo UTC+7.",
+      "Ẩn điểm ngoài đất Việt Nam, và điểm đã có lớp phủ không phải rừng. Điểm chưa có lớp WorldCover vẫn hiện, nhãn là phát hiện điểm nóng. Nhiệt quanh năm (ít nhất 8 tháng trong 12 tháng, không dồn vào tháng 2–4) bị ẩn. Cháy lặp theo mùa vẫn hiện. 'Điểm nhiệt trong vùng rừng' khi lớp phủ là rừng, độ tin cậy không thấp, và có thêm một lần vệ tinh thấy nhiệt trong 24 giờ, cách dưới 1 km. Điểm trên đất trồng ở Sơn La được ghi là 'Đốt nương rẫy', không phải cháy rừng. Giờ lưu ở UTC và hiện theo UTC+7.",
     infoCoverLabel: "Giải thích loại rừng",
     infoCover: "Loại rừng lấy từ bản đồ ESA WorldCover. Đó không phải kiểm tra dưới đất.",
     infoWeatherLabel: "Giải thích thời tiết",
@@ -323,7 +323,7 @@ export const copy = locales(
       "Confidence is how sure the satellite is that it recorded heat: low, normal, or high. Some satellites use a percent. It does not confirm a fire.",
     infoLabelLabel: "Explain the heat label",
     infoLabel:
-      "A dot is hidden outside Vietnam, or when a stored land-cover class is not forest. A point with no WorldCover class stays on the map as a heat detection. Year-round heat (at least 8 of 12 months, and not concentrated in February–April) is hidden. Repeat seasonal burning stays. 'Likely forest fire' needs forest cover, confidence that is not low, and another pass within 24 hours and about 1 km. Heat on cropland in Sơn La is labelled 'Agricultural burning', not a forest fire. Times are stored in UTC and shown in UTC+7.",
+      "A dot is hidden outside Vietnam, or when a stored land-cover class is not forest. A point with no WorldCover class stays on the map as a heat detection. Year-round heat (at least 8 of 12 months, and not concentrated in February–April) is hidden. Repeat seasonal burning stays. 'Hotspot in forest' needs forest cover, confidence that is not low, and another pass within 24 hours and about 1 km. Heat on cropland in Sơn La is labelled 'Agricultural burning', not a forest fire. Times are stored in UTC and shown in UTC+7.",
     infoCoverLabel: "Explain forest type",
     infoCover: "Forest type comes from the ESA WorldCover map. It is not a check on the ground.",
     infoWeatherLabel: "Explain the weather",

@@ -529,8 +529,8 @@ describe("public D1 filter", () => {
       forest_susceptibility: null;
       historical_record: null;
     };
-    expect(body.label_vi).toBe("khả năng cao là cháy rừng");
-    expect(body.label_en).toBe("likely forest fire");
+    expect(body.label_vi).toBe("điểm nhiệt trong vùng rừng");
+    expect(body.label_en).toBe("hotspot in forest");
     expect(body.forest_susceptibility).toBeNull();
     expect(body.historical_record).toBeNull();
     expect(body.time_utc7).toBe("2024-03-01T07:00:00+07:00");
@@ -791,6 +791,32 @@ describe("public D1 filter", () => {
     const detail = plan.map((row) => row.detail).join("\n");
     expect(detail).toContain("USING INDEX idx_detections_filter_reason_time");
     expect(detail).not.toMatch(/SCAN detections/);
+  });
+
+  it("leaves a non-forest reason out of stats and province hotspots", async () => {
+    const db = new DatabaseSync(":memory:");
+    for (const name of ["0001_init.sql", "0003_province.sql", "0009_filter_reason.sql"]) {
+      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    }
+    const insert = db.prepare(
+      `INSERT INTO detections (
+        id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence,
+        daynight, source, province, ingested_at, filter_reason, label
+      ) VALUES (?, 'N', 'VIIRS', '2024-03-02T00:00:00Z', ?, ?, ?, ?, ?, 'n', 'D', 'VIIRS_SNPP_SP', '48', '2026-01-01T00:00:00Z', ?, ?)`,
+    );
+    insert.run("trees", 16.4, 107.6, latE4(16.4), lonE4(107.6), 5, null, "heat");
+    insert.run("field", 16.5, 107.7, latE4(16.5), lonE4(107.7), 9, "cropland", null);
+    const read = new D1FireRead(asD1(db));
+    expect(await read.counts("2024-03-01T00:00:00Z", "2024-03-03T00:00:00Z")).toEqual([
+      { province_code: "48", count: 1, frp_sum: 5, frp_max: 5 },
+    ]);
+    const fires = await read.queryProvinceFires({
+      province: "48",
+      start: "2024-03-01T00:00:00Z",
+      end: "2024-03-03T00:00:00Z",
+      limit: 20,
+    });
+    expect(fires.map((point) => point.frp)).toEqual([5]);
   });
 });
 

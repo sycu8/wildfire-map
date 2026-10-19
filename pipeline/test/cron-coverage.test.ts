@@ -181,6 +181,24 @@ describe("cron coverage", () => {
     ).toEqual({ n: 7 });
   });
 
+  it("drops a non-forest reason from the cron province rollup", async () => {
+    const db = new DatabaseSync(":memory:");
+    for (const name of ["0001_init.sql", "0003_province.sql", "0008_province_daily_stats.sql", "0009_filter_reason.sql"]) {
+      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    }
+    db.exec(coverageMarkerSql("2021-01-01", "2026-10-19"));
+    db.exec(`INSERT INTO detections (
+      id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence,
+      daynight, source, ingested_at, province, filter_reason
+    ) VALUES
+      ('trees', 'N', 'VIIRS', '2026-10-19T01:00:00Z', 16.4, 107.6, 164000, 1076000, 5, 'n', 'D', 'VIIRS_SNPP_SP', '2026-10-19T00:00:00Z', '48', NULL),
+      ('field', 'N', 'VIIRS', '2026-10-19T02:00:00Z', 16.5, 107.7, 165000, 1077000, 9, 'n', 'D', 'VIIRS_SNPP_SP', '2026-10-19T00:00:00Z', '48', 'cropland')`);
+    await runCron(db, atIct("2026-10-19", 10));
+    expect(
+      db.prepare("SELECT detection_count AS n, sum_frp AS frp FROM province_daily_stats WHERE day = '2026-10-19'").get(),
+    ).toEqual({ n: 1, frp: 5 });
+  });
+
   it("does not insert a marker when the rebuild has not written one", async () => {
     const db = openDb();
     db.exec("DELETE FROM province_daily_coverage");

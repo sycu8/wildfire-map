@@ -251,8 +251,8 @@ test("a fire record keeps stored fields and drops a guessed picture", () => {
     district: "Huyện Mường La",
     forest_type_vi: "rừng cây",
     forest_type_en: "tree cover",
-    label_vi: "khả năng cao là cháy rừng",
-    label_en: "likely forest fire",
+    label_vi: "điểm nhiệt trong vùng rừng",
+    label_en: "hotspot in forest",
     weather: { temp_c: 29, rh_pct: 41, wind_ms: 6, precip_mm: 0, attribution: "NASA POWER" },
     imagery: {
       before: { source: "sentinel-2", date: "2023-04-02", url: "https://example.com/before.jpg", thumbnail_url: "https://example.com/before.jpg" },
