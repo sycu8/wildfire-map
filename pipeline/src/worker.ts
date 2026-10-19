@@ -96,6 +96,11 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
   }
 }
 
+function cacheVersion(env?: Env): string {
+  const meta = env?.CF_VERSION_METADATA;
+  return meta?.id || meta?.tag || "unversioned";
+}
+
 function defaultCache(): ResponseCache | null {
   const store = (globalThis as { caches?: { default?: ResponseCache } }).caches;
   return store?.default ?? null;
@@ -116,6 +121,7 @@ export default {
       notices: db && typeof db.prepare === "function" ? new D1NoticeRead(db) : null,
       openMeteo: env?.OPEN_METEO_ENABLED,
       cache: defaultCache(),
+      cacheVersion: cacheVersion(env),
       assets: env?.WEB,
       tiles: env?.ASSETS,
       objects: env?.ASSETS ? new R2ObjectStore(env.ASSETS) : null,

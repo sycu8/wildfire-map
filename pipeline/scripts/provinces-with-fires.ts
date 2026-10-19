@@ -1,7 +1,14 @@
 import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { BOUNDARY_SHARE_ALIKE, PROVINCE_BOUNDARY_SOURCE, provinceIndexFromGeoJson, provincesWithFires } from "../src/admin/provinces.ts";
+import {
+  BOUNDARY_SHARE_ALIKE,
+  PROVINCE_BOUNDARY_SOURCE,
+  PROVINCE_FIRE_COUNTS_NOTE,
+  PROVINCE_FIRE_COUNT_RULE,
+  provinceIndexFromGeoJson,
+  provincesWithFires,
+} from "../src/admin/provinces.ts";
 import { buildBackfill, snapshotAsOf } from "../src/backfill.ts";
 import { r2Keys } from "../src/export/keys.ts";
 import { latE4, lonE4 } from "../src/ids.ts";
@@ -9,7 +16,7 @@ import type { Detection } from "../src/types.ts";
 import { worldcoverCogName, worldcoverPixel, worldcoverS3Key } from "../src/worldcover/sample.ts";
 
 /**
- * Provinces with at least one non-cropland fire (WorldCover class not 40).
+ * Provinces with at least one WorldCover tree-cover (10) or mangrove (95) detection.
  * Writes provinces_with_fires.json and the filtered boundary GeoJSON.
  * Pass --download-worldcover to fetch the ESA WorldCover COGs that cover
  * the detections into --tiles (gitignored). Tests do not run this script.
@@ -54,7 +61,7 @@ if (names.length === 0) {
       JSON.stringify({
         level: "error",
         event: "provinces_no_landcover",
-        hint: "Pass --download-worldcover or put ESA WorldCover COGs in --tiles. Counts require class not 40.",
+        hint: "Pass --download-worldcover or put ESA WorldCover COGs in --tiles. Counts require class 10 or 95.",
         tiles: values.tiles,
         example: worldcoverS3Key("N15E108"),
       }),
@@ -73,8 +80,7 @@ if (names.length === 0) {
           "A rendered map is a Produced Work under ODbL. This file is the Derivative Database and is offered at the public_fires_url.",
         as_of: snapshotAsOf(built.detections.map((detection) => detection.acq_datetime_utc)),
         counts: "snapshot",
-        counts_note:
-          "detection_count and event_count are a snapshot of the CSVs in --input. as_of is the newest acquisition date in those files, not the time this script ran. They are not a live query of D1.",
+        counts_note: PROVINCE_FIRE_COUNTS_NOTE,
       },
       features: boundaries.features
         .filter((feature) => qualifying.has(String(feature.properties.code)))
@@ -105,7 +111,7 @@ if (names.length === 0) {
     const report = {
       qualifying_count: counts.length,
       province_total: index.provinces.length,
-      rule: "A province qualifies when at least one detection has a WorldCover class other than 40 (cropland). Unlabeled detections do not qualify.",
+      rule: PROVINCE_FIRE_COUNT_RULE,
       coverage: {
         files: built.summary.files,
         skipped_files: built.summary.skippedFiles,

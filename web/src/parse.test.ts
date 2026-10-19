@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION, sentinelAttribution } from "./attribution.ts";
 import { AWS_TERRAIN_TILES, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_MAX_ZOOM, isAwsTerrain, resolveRelief, resolveSatellite, showsCopernicusDem } from "./config.ts";
 import { dateSpanDays, parseFireQuery, parseStatsQuery } from "../../pipeline/src/api/validate.ts";
-import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, mapWindow, parseDetections, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, splitProvinces, type FirePoint, type Preset, type ProvinceFeature } from "./parse.ts";
+import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, mapWindow, parseDetections, parseFireDetail, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, splitProvinces, type FirePoint, type Preset, type ProvinceFeature } from "./parse.ts";
 import { formatSource, sourceLicence, sourceName, sourceShown } from "./i18n.ts";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "../tests/fixtures/api");
@@ -230,6 +230,69 @@ test("checked-in API fixtures match the detections contract", () => {
   assert.match(boundaries, /https:\/\/firetrace\.orangecloud\.vn\/data\/provinces_with_fires\.geojson/);
 });
 
+test("a fire record keeps stored fields and drops a guessed picture", () => {
+  const fires = parseFires({
+    cols: ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code", "id", "label"],
+    rows: [[21.5, 104.18, 12.4, "n", "N", "2023-04-12T00:00:00Z", "14", "det-muong-la", "likely_fire"]],
+  });
+  assert.equal(fires[0]?.id, "det-muong-la");
+  assert.equal(fires[0]?.label, "likely_fire");
+  const detail = parseFireDetail({
+    id: "det-muong-la",
+    time_utc: "2023-04-12T00:00:00Z",
+    time_utc7: "2023-04-12T07:00:00+07:00",
+    sensor: "VIIRS · Suomi NPP",
+    confidence: "n",
+    frp: 12.4,
+    display_lat: 21.5,
+    display_lon: 104.18,
+    province_name_vi: "Sơn La",
+    province_name_en: "Son La",
+    district: "Huyện Mường La",
+    forest_type_vi: "rừng cây",
+    forest_type_en: "tree cover",
+    label_vi: "điểm nhiệt trong vùng rừng",
+    label_en: "hotspot in forest",
+    weather: { temp_c: 29, rh_pct: 41, wind_ms: 6, precip_mm: 0, attribution: "NASA POWER" },
+    imagery: {
+      before: { source: "sentinel-2", date: "2023-04-02", url: "https://example.com/before.jpg", thumbnail_url: "https://example.com/before.jpg" },
+      after: { source: "gibs", date: "2023-04-13", url: "http://insecure.example/after.jpg", thumbnail_url: "http://insecure.example/after.jpg" },
+    },
+    burned_area_ha: null,
+    news: [{ url: "https://kiemlam.org.vn/muong-la", summary: "Báo cáo ngắn", source_name: "Kiểm lâm" }],
+    attribution: { gibs: "NASA GIBS", power: "NASA POWER" },
+    forest_susceptibility: {
+      score: 3,
+      type_vi: null,
+      type_en: null,
+      doi: "https://doi.org/10.25073/2588-1094/vnuees.4088",
+    },
+  });
+  assert.equal(detail?.district, "Huyện Mường La");
+  assert.equal(detail?.susceptibility?.typeVi, null);
+  assert.equal(Object.hasOwn(detail?.susceptibility ?? {}, "score"), false);
+  assert.equal(detail?.susceptibility?.doi, "https://doi.org/10.25073/2588-1094/vnuees.4088");
+  const burning = parseFireDetail({
+    id: "det-swidden",
+    label_vi: "điểm nhiệt trong vùng rừng",
+    label_en: "hotspot in forest",
+    forest_susceptibility: { score: 3, type_vi: "nương rẫy", type_en: "swidden field", doi: "http://insecure.example/doi" },
+  });
+  assert.equal(burning?.labelVi, "điểm nhiệt trong vùng rừng");
+  assert.equal(burning?.susceptibility?.typeVi, "nương rẫy");
+  assert.equal(burning?.susceptibility?.typeEn, "swidden field");
+  assert.equal(Object.hasOwn(burning?.susceptibility ?? {}, "score"), false);
+  assert.equal(burning?.susceptibility?.doi, null);
+  assert.equal(detail?.forestVi, "rừng cây");
+  assert.equal(detail?.before?.source, "sentinel-2");
+  assert.equal(detail?.after, null);
+  assert.equal(detail?.burnedAreaHa, null);
+  assert.equal(detail?.news[0]?.url, "https://kiemlam.org.vn/muong-la");
+  assert.equal(detail?.weather?.tempC, 29);
+  assert.equal(parseFireDetail({ id: "" }), null);
+  assert.equal(parseFireDetail({ id: "x", weather: { temp_c: null, rh_pct: null, wind_ms: null, precip_mm: null } })?.weather, null);
+});
+
 test("satellite and certainty codes become plain words", () => {
   assert.equal(plainSatellite("N"), "Suomi NPP");
   assert.equal(plainSatellite("N20"), "NOAA-20");
@@ -255,6 +318,16 @@ test("satellite and certainty codes become plain words", () => {
     "vi",
   );
   assert.match(firms, /^Điểm nhiệt từ NASA FIRMS\./);
+  const firmsEn = formatSource(
+    {
+      id: "nasa-firms",
+      name: "NASA FIRMS",
+      licence: "NASA Earthdata open data",
+      attribution: "FIRMS acknowledgement",
+    },
+    "en",
+  );
+  assert.match(firmsEn, /^Hotspots in forest from NASA FIRMS\./);
   assert.match(firms, /We acknowledge the use of data and\/or imagery from NASA's Fire Information for Resource Management System \(FIRMS\)/);
   assert.match(firms, /Dữ liệu mở của NASA Earthdata/);
   assert.equal(firms.includes("NASA Earthdata open data"), false);

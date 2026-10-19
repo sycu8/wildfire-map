@@ -58,7 +58,7 @@ fires.vn_wildfire = {
   derivative_database: true,
   produced_work:
     "A rendered map is a Produced Work under ODbL. This file is the Derivative Database and is offered at the public_fires_url.",
-  note: "Features are the provinces that had at least one non-cropland detection. Geometry matches vietnam_provinces_34.geojson.",
+  note: "Features are the provinces that had at least one WorldCover class 10 or 95 detection. Geometry matches vietnam_provinces_34.geojson.",
 };
 await writeFile(firesPath, `${JSON.stringify(fires)}\n`);
 console.log(JSON.stringify({ event: "boundaries_repaired", provinces: provinces.features.length, fires: fires.features.length }));
