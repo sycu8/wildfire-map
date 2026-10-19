@@ -13,6 +13,10 @@ class CronRead implements FireRead {
     return [];
   }
 
+  async queryProvinceFires(): Promise<never[]> {
+    return [];
+  }
+
   async countFires(): Promise<number> {
     return this.rows.length;
   }

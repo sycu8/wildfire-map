@@ -4,6 +4,8 @@ import { PROVINCE_SCOPE_YEARS } from "../config.ts";
 import { openMeteoEnabled } from "../flags.ts";
 import type { FireRead, ProvinceCount } from "../store/read.ts";
 import { dataSources } from "./meta.ts";
+import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
+import { unitByCode, unitBySlug } from "../province/units.ts";
 import { parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
 
 export const FIRE_COLUMNS = [
@@ -16,7 +18,7 @@ export const FIRE_COLUMNS = [
   "province_code",
 ] as const;
 
-export interface ApiDeps {
+export interface ApiDeps extends ProvincePageDeps {
   api: FireRead;
   now?: Date;
   openMeteo?: string;
@@ -28,7 +30,23 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/provinces") return provincesResponse(deps);
   if (url.pathname === "/api/stats") return statsResponse(url, deps);
   if (url.pathname === "/api/meta") return metaResponse(deps);
+  if (url.pathname === "/api/notices") return noticesResponse(url, deps);
+  const provincePage = /^\/api\/tinh\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
+  if (provincePage) return provincePageResponse(provincePage[1], deps);
   return json({ error: "not_found" }, 404);
+}
+
+async function provincePageResponse(slug: string, deps: ApiDeps): Promise<Response> {
+  const page = await loadProvincePage(slug, deps);
+  if (!page) return json({ error: "not_found" }, 404);
+  return json(page);
+}
+
+async function noticesResponse(url: URL, deps: ApiDeps): Promise<Response> {
+  const slug = url.searchParams.get("province") ?? "";
+  if (!unitBySlug(slug)) return json({ error: "invalid_province", param: "province" }, 400);
+  const notices = deps.notices ? await deps.notices.forSlug(slug) : [];
+  return json({ province_slug: slug, notices });
 }
 
 async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
@@ -159,13 +177,14 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     };
     const islands = ARCHIPELAGOS.filter((island) => island.parent_id === entry.code).map((island) => {
       const islandRow = byCode.get(island.id);
+      const zone = unitByCode(island.id);
       return {
         id: island.id,
         province_code: island.id,
         code: island.id,
-        name: island.name_vi,
-        name_vi: island.name_vi,
-        name_en: island.name_en,
+        name: zone?.full_name_vi ?? island.name_vi,
+        name_vi: zone?.full_name_vi ?? island.name_vi,
+        name_en: zone?.full_name_en ?? island.name_en,
         parent_id: island.parent_id,
         count: islandRow?.count ?? 0,
         frp_sum: islandRow?.frp_sum ?? 0,
@@ -234,6 +253,8 @@ export function json(body: unknown, status = 200, extra?: HeadersInit): Response
 }
 
 export function cacheSeconds(pathname: string): number {
+  if (pathname === "/api/notices") return 0;
+  if (pathname.startsWith("/api/tinh/")) return 60;
   if (pathname === "/api/provinces") return 3600;
   if (pathname === "/api/meta") return 120;
   if (pathname.startsWith("/data/")) return 86_400;

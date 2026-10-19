@@ -74,6 +74,7 @@ export interface FireRead {
     bbox: BBoxQuery | null;
     limit: number;
   }): Promise<FirePoint[]>;
+  queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]>;
   countFires(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<number>;
   heat(args: { start: string; end: string; bbox: BBoxQuery | null; cell: number }): Promise<HeatBin[]>;
   counts(start: string, end: string): Promise<ProvinceCount[]>;
@@ -118,6 +119,20 @@ export class D1FireRead implements FireRead {
     sql += ` ORDER BY acq_datetime_utc DESC, id DESC LIMIT ?${binds.length + 1}`;
     binds.push(args.limit);
     const response = await this.db.prepare(sql).bind(...binds).all<FireSqlRow>();
+    return response.results ?? [];
+  }
+
+  async queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]> {
+    const response = await this.db
+      .prepare(
+        `SELECT lat, lon, frp, confidence, satellite, acq_datetime_utc, province AS province_code
+         FROM detections
+         WHERE province = ?1 AND acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3
+         ORDER BY acq_datetime_utc DESC, id DESC
+         LIMIT ?4`,
+      )
+      .bind(args.province, args.start, args.end, args.limit)
+      .all<FireSqlRow>();
     return response.results ?? [];
   }
 

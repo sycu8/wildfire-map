@@ -17,6 +17,7 @@ export type ProvinceFeature = {
   code: string;
   nameVi: string;
   nameEn: string;
+  slug?: string;
   geometry: Geometry;
 };
 
@@ -182,6 +183,7 @@ export function parseProvinces(body: unknown): ProvinceFeature[] {
       code,
       nameVi: nameVi || code,
       nameEn: String(props.name_en ?? props.name ?? nameVi ?? code),
+      slug: typeof props.slug === "string" ? props.slug : "",
       geometry: row.geometry,
     });
   }

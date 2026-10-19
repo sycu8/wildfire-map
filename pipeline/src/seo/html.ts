@@ -1,8 +1,10 @@
 import { FIRMS_ATTRIBUTION } from "../config.ts";
 import type { Article } from "./articles.ts";
 import { DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml, ogCardForPath, ogImageUrl } from "./copy.ts";
+import type { ProvincePageData } from "../province/page.ts";
 import { aboutGraph, articleFaqs, articleGraph, articlesIndexGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
-import { provincesByName, type ProvincePage } from "./provinces.ts";
+import { provinceViewHtml } from "./province-view.ts";
+import { provinceCrumbs, provinceForest, type ProvincePage } from "./provinces.ts";
 
 export interface SpaTags {
   styles: string;
@@ -101,18 +103,26 @@ function shell(main: string): string {
 }
 
 export function homeBody(): string {
-  const links = provincesByName()
-    .map(
-      (page) =>
-        `<li><a href="/tinh/${page.slug}">${escapeHtml(page.nameVi)} / ${escapeHtml(page.nameEn)}</a></li>`,
-    )
+  const links = provinceForest()
+    .map(({ page, children }) => {
+      const childList =
+        children.length === 0
+          ? ""
+          : `<ul>${children
+              .map(
+                (child) =>
+                  `<li><a href="/tinh/${child.slug}">${escapeHtml(child.fullNameVi)} / ${escapeHtml(child.fullNameEn)}</a></li>`,
+              )
+              .join("")}</ul>`;
+      return `<li><a href="/tinh/${page.slug}">${escapeHtml(page.nameVi)} / ${escapeHtml(page.nameEn)}</a>${childList}</li>`;
+    })
     .join("");
   return shell(`
     <h1>${SITE_NAME}</h1>
     <p>Nơi vệ tinh thấy nhiệt / Where a satellite saw heat.</p>
     ${disclaimer()}
     <p>FireTrace là bản đồ điểm nhiệt vệ tinh tại Việt Nam. Dữ liệu lấy từ NASA FIRMS. FireTrace is a map of satellite hotspots in Vietnam. The data comes from NASA FIRMS.</p>
-    <p>Tên 36 địa bàn theo Nghị quyết 202/2025/QH15, gồm Hoàng Sa và Trường Sa. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names of the 36 areas follow Resolution 202/2025/QH15, including Hoàng Sa and Trường Sa. Boundaries are OpenStreetMap under ODbL 1.0.</p>
+    <p>Tên 36 địa bàn theo Nghị quyết 202/2025/QH15, gồm Đặc khu Hoàng Sa (TP Đà Nẵng) và Đặc khu Trường Sa (tỉnh Khánh Hòa). Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names of the 36 areas follow Resolution 202/2025/QH15, including Hoang Sa Special Zone (Da Nang) and Truong Sa Special Zone (Khanh Hoa). Boundaries are OpenStreetMap under ODbL 1.0.</p>
     ${faqBlock(pageFaqs("Việt Nam", "Vietnam"))}
     <section><h2>Tỉnh thành / Provinces</h2><ul class="seo-provinces">${links}</ul></section>
   `);
@@ -205,27 +215,28 @@ export function aboutBody(): string {
   `;
 }
 
-export function provinceBody(page: ProvincePage): string {
+export function provinceBody(page: ProvincePage, data: ProvincePageData): string {
   const former =
     page.oldProvinces.length > 0
       ? `<p>Gồm các địa bàn trước đây: ${escapeHtml(page.oldProvinces.join(", "))}. / Includes the former areas: ${escapeHtml(page.oldProvinces.join(", "))}.</p>`
       : "";
   const parent =
-    page.kind === "archipelago" && page.parentNameVi
-      ? `<p>Thuộc ${escapeHtml(page.parentNameVi)}. / Part of ${escapeHtml(page.parentNameEn ?? page.parentNameVi)}.</p>`
+    page.kind === "archipelago" && page.parentNameVi && page.parentSlug
+      ? `<p>Thuộc <a href="/tinh/${escapeHtml(page.parentSlug)}">${escapeHtml(page.parentNameVi)}</a>. / Part of <a href="/tinh/${escapeHtml(page.parentSlug)}">${escapeHtml(page.parentNameEn ?? page.parentNameVi)}</a>.</p>`
       : "";
+  const heading =
+    page.kind === "archipelago"
+      ? `${escapeHtml(page.fullNameVi)} / ${escapeHtml(page.fullNameEn)}`
+      : escapeHtml(page.fullNameVi);
   return shell(`
-    ${crumbs([
-      { name: "FireTrace", path: "/" },
-      { name: page.fullNameVi, path: `/tinh/${page.slug}` },
-    ])}
-    <h1>${escapeHtml(page.fullNameVi)}</h1>
+    ${crumbs(provinceCrumbs(page))}
+    <h1>${heading}</h1>
     <p>${escapeHtml(page.fullNameVi)} / ${escapeHtml(page.fullNameEn)}. Mã / Code: ${escapeHtml(page.code)}.</p>
-    ${disclaimer()}
     <p>Trang này mô tả điểm nhiệt vệ tinh trong địa bàn ${escapeHtml(page.nameVi)}. Đây chưa phải danh sách đám cháy đã kiểm tra dưới đất. This page describes satellite hotspots in ${escapeHtml(page.nameEn)}. It is not a list of fires checked on the ground.</p>
     ${former}
     ${parent}
     <p>Tên theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under ODbL 1.0.</p>
+    ${provinceViewHtml(data)}
     <p><a href="/">Mở bản đồ / Open the map</a></p>
     ${faqBlock(pageFaqs(page.fullNameVi, page.fullNameEn))}
   `);
@@ -339,15 +350,18 @@ export function aboutDocument(tags: SpaTags): DocumentModel {
   };
 }
 
-export function provinceDocument(page: ProvincePage, tags: SpaTags): DocumentModel {
+export function provinceDocument(page: ProvincePage, data: ProvincePageData, tags: SpaTags): DocumentModel {
   return {
-    title: `${page.fullNameVi} — ${SITE_NAME}`,
+    title:
+      page.kind === "archipelago"
+        ? `${page.fullNameVi} / ${page.fullNameEn} — ${SITE_NAME}`
+        : `${page.fullNameVi} — ${SITE_NAME}`,
     description: `Điểm nhiệt vệ tinh tại ${page.fullNameVi}. Satellite hotspots in ${page.fullNameEn}. ${DISCLAIMER}`,
     path: `/tinh/${page.slug}`,
     hydrate: "page",
     status: 200,
     ogType: "website",
-    body: provinceBody(page),
+    body: provinceBody(page, data),
     graph: provinceGraph(page),
     tags,
   };

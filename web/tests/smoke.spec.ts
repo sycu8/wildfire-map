@@ -44,9 +44,9 @@ function mockApi(page: Page): Promise<void[]> {
           type: "FeatureCollection",
           features: [
             place("48", "Đà Nẵng", "Da Nang", null, "city", 16.07, 108.22, 0.2),
-            place("hoang-sa", "Hoàng Sa", "Hoàng Sa", "48", "archipelago", 16.45, 111.61, 0.08),
+            place("hoang-sa", "Đặc khu Hoàng Sa (TP Đà Nẵng)", "Hoang Sa Special Zone (Da Nang)", "48", "archipelago", 16.45, 111.61, 0.08),
             place("56", "Khánh Hòa", "Khanh Hoa", null, "province", 12.25, 109.19, 0.2),
-            place("truong-sa", "Trường Sa", "Trường Sa", "56", "archipelago", 9.9, 114.35, 0.1),
+            place("truong-sa", "Đặc khu Trường Sa (tỉnh Khánh Hòa)", "Truong Sa Special Zone (Khanh Hoa)", "56", "archipelago", 9.9, 114.35, 0.1),
           ],
         },
       }),
@@ -144,9 +144,9 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect.poll(() => page.locator("#map").getAttribute("data-view-max-zoom")).toBe("10");
   await expect.poll(async () => Number(await page.locator("#map").getAttribute("data-north"))).toBeGreaterThanOrEqual(22);
   await expect.poll(async () => Number(await page.locator("#map").getAttribute("data-pitch"))).toBeGreaterThan(50);
-  await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
+  await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
   const names = await page.getByTestId("island-buttons").locator(".chart-label").allTextContents();
-  expect(names).toEqual(["Hoàng Sa", "Trường Sa"]);
+  expect(names).toEqual(["Đặc khu Hoàng Sa (TP Đà Nẵng)", "Đặc khu Trường Sa (tỉnh Khánh Hòa)"]);
   const body = (await page.locator("body").innerText()).toLowerCase();
   expect(body).not.toContain(["eo", "xcloudless"].join(""));
   expect(body).not.toContain(["eo", "x.at"].join(""));
@@ -178,7 +178,9 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await expect(page.getByTestId("sources")).toContainText("NASA Earthdata open data");
   await expect(page.getByTestId("sources")).not.toContainText("Published Forestry Canada");
   await expect(page.getByTestId("firms")).toHaveText(copy.en.firms);
+  await expect(page.locator("[data-code='hoang-sa']")).toContainText("Hoang Sa Special Zone (Da Nang)");
   await expect(page.locator("[data-code='hoang-sa']")).toContainText("1 point");
+  await expect(page.locator(".pill[data-province='hoang-sa']")).toContainText("Hoang Sa Special Zone (Da Nang)");
   await page.getByTestId("mode-artistic").click();
   await page.getByTestId("credit-toggle").click();
   await expect(page.getByTestId("credit-body")).toContainText(copy.en.artisticLead);
@@ -194,7 +196,7 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await page.getByTestId("lang-vi").click();
   await expect.poll(() => page.locator("#map canvas").first().getAttribute("aria-label")).toBe(copy.vi.mapLabel);
   await page.getByTestId("lang-en").click();
-  const province = page.getByRole("button", { name: "Da Nang" });
+  const province = page.locator("[data-testid='province-list'] [data-code='48']");
   const provinceBox = await province.boundingBox();
   expect(provinceBox?.height).toBeGreaterThanOrEqual(44);
   await province.click();
@@ -225,7 +227,7 @@ test("mobile map keeps most of the screen in both languages", async ({ page }) =
   for (const size of sizes) {
     await page.setViewportSize(size);
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
+    await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
     expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
     expect(await documentFits(page)).toBe(true);
     for (const id of ["lang-vi", "lang-en", "about-link", "help"]) {
@@ -237,7 +239,7 @@ test("mobile map keeps most of the screen in both languages", async ({ page }) =
     expect(await wordmarkFits(page)).toBe(true);
     expect(await boxesOverlap(page, "fire-tour", "playhead-label")).toBe(false);
     await page.getByTestId("lang-en").click();
-    await expect(page.getByRole("button", { name: "Da Nang" })).toBeVisible();
+    await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Da Nang");
     expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
     expect(await documentFits(page)).toBe(true);
     for (const id of ["lang-vi", "lang-en", "about-link", "help"]) {
@@ -520,19 +522,35 @@ test("five year preset rolls forward from today and the disclaimer is on the map
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
 });
 
-test("about page explains the map in both languages", async ({ page }) => {
+test("about is the worker page in one language at a time", async ({ page }) => {
   await page.goto("/about");
+  await expect(page.locator("#app")).toHaveAttribute("data-hydrate", "page");
+  await expect(page.locator("#app")).toHaveAttribute("data-hydrated", "true");
   await expect(page.getByTestId("about")).toBeVisible();
-  await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
+  await expect(page.getByTestId("about")).toContainText("Đây không phải dịch vụ cảnh báo chính thức");
   await expect(page.getByTestId("about")).not.toContainText("This is not an official warning service");
   await expect(page.getByTestId("about-sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
-  await expect(page.getByTestId("about-contact")).toContainText("không phải dịch vụ cảnh báo chính thức");
+  await expect(page.getByTestId("about-sources")).toContainText("© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap");
   await expect(page.getByTestId("about-contact")).toContainText("114 (cứu hỏa)");
   await expect(page.getByTestId("about-contact")).not.toContainText(" / fire");
-  await page.getByTestId("lang-en").click();
-  await expect(page.getByTestId("about")).toContainText(copy.en.aboutWhat);
-  await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
   await expect(page.getByTestId("home-link")).toHaveAttribute("href", "/");
+  await page.getByTestId("about-lang").click();
+  const english = page.locator("div[data-lang='en']");
+  await expect(english).toBeVisible();
+  await expect(english).toContainText("This is not an official warning service");
+  await expect(english).toContainText("call 114 (fire)");
+  await expect(page.getByTestId("about")).toBeHidden();
+});
+
+test("a special zone links to its zone page", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await page.getByTestId("island-buttons").locator("[data-code='hoang-sa']").click();
+  await expect(page.getByTestId("province-page")).toHaveText(copy.vi.zonePage);
+  await expect(page.getByTestId("province-page")).not.toContainText("trang tỉnh");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("province-page")).toHaveText(copy.en.zonePage);
+  await expect(page.getByTestId("province-page")).not.toContainText("province page");
 });
 
 test("a stats or meta failure shows updating, then recovers without a reload", async ({ page }) => {
@@ -551,7 +569,7 @@ test("a stats or meta failure shows updating, then recovers without a reload", a
     return route.fulfill({ status: 503, headers: { "Retry-After": "30" }, body: "busy" });
   });
   await page.goto("/");
-  await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible({ timeout: 5_000 });
+  await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
   await expect(page.getByTestId("status")).toHaveText(copy.vi.updating);
   await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
   await expect(page.getByTestId("total")).toHaveText("—");
@@ -591,6 +609,6 @@ test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await page.goto("/");
   const animation = await page.getByTestId("glow").evaluate((element) => getComputedStyle(element).animationName);
   expect(animation).toBe("none");
-  await page.getByRole("button", { name: "Đà Nẵng" }).click();
+  await page.locator("[data-testid='province-list'] [data-code='48']").click();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.camera)).toBe("jump");
 });
