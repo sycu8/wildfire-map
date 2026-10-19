@@ -11,6 +11,7 @@
     "backfill": "tsx scripts/backfill.ts",
     "backfill:remote": "tsx scripts/load-remote-backfill.ts",
     "rebuild:daily-stats": "tsx scripts/rebuild-daily-stats.ts",
+    "lock:release": "tsx scripts/release-import-lock.ts",
     "build-provinces": "tsx scripts/build-provinces.ts",
     "provinces-with-fires": "tsx scripts/provinces-with-fires.ts",
     "fwi-history": "tsx scripts/fwi-history.ts",

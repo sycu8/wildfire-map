@@ -175,7 +175,7 @@ export function rowsFromWranglerJson(text: string): RecordedRun[] {
 }
 
 /** First `[` whose next non-whitespace character is `{`, through the matching `]`. */
-function parseWranglerJsonArray(text: string): unknown {
+export function parseWranglerJsonArray(text: string): unknown {
   let start = -1;
   for (let index = 0; index < text.length; index++) {
     if (text[index] !== "[") continue;
