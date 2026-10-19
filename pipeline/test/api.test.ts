@@ -35,6 +35,13 @@ class MemoryRead implements FireRead {
     return this.matched(args).slice(0, args.limit);
   }
 
+  async queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]> {
+    return this.points
+      .filter((point) => point.province_code === args.province)
+      .filter((point) => point.acq_datetime_utc >= args.start && point.acq_datetime_utc < args.end)
+      .slice(0, args.limit);
+  }
+
   async countFires(args: {
     start: string;
     end: string;
@@ -283,10 +290,18 @@ describe("read API", () => {
     expect(body.vn_wildfire.licence).toBe("ODbL-1.0");
     expect(body.features).toHaveLength(36);
     const hoangSa = body.features.find((feature) => feature.properties.code === "hoang-sa");
-    expect(hoangSa?.properties).toMatchObject({ id: "hoang-sa", parent_id: "48", kind: "archipelago", name_vi: "Hoàng Sa" });
+    expect(hoangSa?.properties).toMatchObject({
+      id: "hoang-sa",
+      parent_id: "48",
+      kind: "archipelago",
+      name_vi: "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+      name_en: "Hoang Sa Special Zone (Da Nang)",
+    });
     expect(body.features.find((feature) => feature.properties.code === "truong-sa")?.properties).toMatchObject({
       id: "truong-sa",
       parent_id: "56",
+      name_vi: "Đặc khu Trường Sa (tỉnh Khánh Hòa)",
+      name_en: "Truong Sa Special Zone (Khanh Hoa)",
     });
     const daNang = body.features.find((feature) => feature.properties.code === "48");
     expect(daNang?.properties.name_vi).toBe("Đà Nẵng");

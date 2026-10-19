@@ -1,5 +1,6 @@
 import { ARCHIPELAGOS, PROVINCE_CATALOG } from "../admin/provinces.ts";
 import { bundledProvinceIndex } from "../boundaries/bundled.ts";
+import { PROVINCE_UNITS, slugForCode, slugFromSourceDir } from "../province/units.ts";
 
 export interface ProvincePage {
   code: string;
@@ -12,6 +13,8 @@ export interface ProvincePage {
   oldProvinces: readonly string[];
   parentNameVi: string | null;
   parentNameEn: string | null;
+  /** `/tinh/{slug}` of the province this page belongs to, or null. */
+  parentSlug: string | null;
 }
 
 export interface ProvinceBox {
@@ -36,7 +39,7 @@ function pages(): ProvincePage[] {
   const catalog = new Map(PROVINCE_CATALOG.map((entry) => [entry.code, entry]));
   const list: ProvincePage[] = PROVINCE_CATALOG.map((entry) => ({
     code: entry.code,
-    slug: slugify(entry.name_en),
+    slug: slugFromSourceDir(entry.source_dir),
     nameVi: entry.name_vi,
     nameEn: entry.name_en,
     fullNameVi: entry.full_name_vi,
@@ -45,20 +48,24 @@ function pages(): ProvincePage[] {
     oldProvinces: entry.old_provinces,
     parentNameVi: null,
     parentNameEn: null,
+    parentSlug: null,
   }));
   for (const island of ARCHIPELAGOS) {
     const parent = catalog.get(island.parent_id);
+    const unit = PROVINCE_UNITS.find((item) => item.slug === island.id);
+    const parentEn = island.id === "hoang-sa" ? "Da Nang" : island.id === "truong-sa" ? "Khanh Hoa" : parent?.full_name_en ?? null;
     list.push({
       code: island.id,
       slug: island.id,
-      nameVi: island.name_vi,
-      nameEn: island.name_en,
-      fullNameVi: `Quần đảo ${island.name_vi}`,
-      fullNameEn: `${island.name_en} island group`,
+      nameVi: unit?.full_name_vi ?? island.name_vi,
+      nameEn: unit?.full_name_en ?? island.name_en,
+      fullNameVi: unit?.full_name_vi ?? island.name_vi,
+      fullNameEn: unit?.full_name_en ?? island.name_en,
       kind: "archipelago",
       oldProvinces: [],
       parentNameVi: parent?.full_name_vi ?? null,
-      parentNameEn: parent?.full_name_en ?? null,
+      parentNameEn: parentEn,
+      parentSlug: slugForCode(island.parent_id),
     });
   }
   const seen = new Set<string>();
@@ -82,6 +89,42 @@ export function provinceBySlug(slug: string): ProvincePage | undefined {
 
 export function provincesByName(): ProvincePage[] {
   return [...PROVINCE_PAGES].sort((a, b) => a.nameVi.localeCompare(b.nameVi, "vi"));
+}
+
+export interface ProvinceCrumb {
+  name: string;
+  path: string;
+}
+
+/** FireTrace, then the parent province when this page has one, then this page. */
+export function provinceCrumbs(page: ProvincePage): ProvinceCrumb[] {
+  const crumbs: ProvinceCrumb[] = [{ name: "FireTrace", path: "/" }];
+  if (page.parentSlug && page.parentNameVi) {
+    crumbs.push({ name: page.parentNameVi, path: `/tinh/${page.parentSlug}` });
+  }
+  crumbs.push({ name: page.fullNameVi, path: `/tinh/${page.slug}` });
+  return crumbs;
+}
+
+export interface ProvinceBranch {
+  page: ProvincePage;
+  children: ProvincePage[];
+}
+
+/** Provinces in name order. Hoàng Sa and Trường Sa sit under their parent, not beside it. */
+export function provinceForest(): ProvinceBranch[] {
+  const children = new Map<string, ProvincePage[]>();
+  const roots: ProvincePage[] = [];
+  for (const page of provincesByName()) {
+    if (page.parentSlug) {
+      const list = children.get(page.parentSlug) ?? [];
+      list.push(page);
+      children.set(page.parentSlug, list);
+    } else {
+      roots.push(page);
+    }
+  }
+  return roots.map((page) => ({ page, children: children.get(page.slug) ?? [] }));
 }
 
 export function provinceBox(code: string): ProvinceBox | null {

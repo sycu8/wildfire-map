@@ -82,14 +82,14 @@ Aggregated grid for a window that is too large to draw as points. `from`, `to`, 
 
 ## `GET /api/provinces`
 
-GeoJSON `FeatureCollection` of the 34 provincial units plus two archipelago features, from `pipeline/boundaries/vietnam_provinces_34.geojson`. No query parameters. The file is the pipeline's OpenStreetMap derivative (ODbL 1.0). Coastal units are clipped to land, then each province's own offshore islands are added back, so territorial sea is not inside a province. Hoàng Sa and Trường Sa are not merged into Đà Nẵng or Khánh Hòa.
+GeoJSON `FeatureCollection` of the 34 provincial units plus Hoàng Sa and Trường Sa, from `pipeline/boundaries/vietnam_provinces_34.geojson`. No query parameters. The Worker serves the two đặc khu under the zone titles in the table below. The committed file keeps the short catalog names. The file is the pipeline's OpenStreetMap derivative (ODbL 1.0). Coastal units are clipped to land, then each province's own offshore islands are added back, so territorial sea is not inside a province. Hoàng Sa and Trường Sa are separate features. Đặc khu Hoàng Sa belongs to TP. Đà Nẵng. Đặc khu Trường Sa belongs to tỉnh Khánh Hòa. Both are part of Vietnam.
 
 Archipelago features:
 
-| `id` / `code` | `name_vi` | `parent_id` |
-| --- | --- | --- |
-| `hoang-sa` | Hoàng Sa | `48` (Đà Nẵng) |
-| `truong-sa` | Trường Sa | `56` (Khánh Hòa) |
+| `id` / `code` | `name_vi` | `name_en` | `parent_id` |
+| --- | --- | --- | --- |
+| `hoang-sa` | Đặc khu Hoàng Sa (TP Đà Nẵng) | Hoang Sa Special Zone (Da Nang) | `48` (Đà Nẵng) |
+| `truong-sa` | Đặc khu Trường Sa (tỉnh Khánh Hòa) | Truong Sa Special Zone (Khanh Hoa) | `56` (Khánh Hòa) |
 
 Their `kind` is `archipelago`. Geometry is the OpenStreetMap island and reef polygons. A provincial feature has `parent_id` null and `id` equal to its Decision 19 `code`.
 
@@ -133,9 +133,9 @@ A detection with `province` null is outside Vietnam and is omitted from `/api/de
       "id": "hoang-sa",
       "province_code": "hoang-sa",
       "code": "hoang-sa",
-      "name": "Hoàng Sa",
-      "name_vi": "Hoàng Sa",
-      "name_en": "Hoàng Sa",
+      "name": "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+      "name_vi": "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+      "name_en": "Hoang Sa Special Zone (Da Nang)",
       "parent_id": "48",
       "count": 1,
       "frp_sum": 3,
@@ -147,6 +147,26 @@ A detection with `province` null is outside Vietnam and is omitted from `/api/de
 ```
 
 `provinces` always has 36 rows: each of the 34 units, with `hoang-sa` immediately after `48` and `truong-sa` immediately after `56`. `count` is detections in the requested window. `frp_sum` is the sum of non-null FRP. `frp_max` is the maximum, or null when the count is 0 or every FRP is null. `in_scope` uses the five-year rule, not the window. `unassigned` is a null or empty province, plus any code outside those 36. `total` is assigned plus unassigned. `total_frp` is the sum of every matched detection's FRP, including unassigned. `last_updated` is the later of max `detections.ingested_at` and max `pipeline_runs.finished_at`, or null.
+
+## `GET /api/tinh/{slug}`
+
+Page data for `/tinh/{slug}`. The Worker function `loadProvincePage` in `pipeline/src/province/page.ts` builds this object. Server rendering can call that function. The SPA reads this route and draws the page.
+
+`slug` is the catalog `source_dir` with the Decision 19 prefix removed (`48_da_nang` → `da-nang`). Hoàng Sa and Trường Sa use `hoang-sa` and `truong-sa`. An unknown slug is `404` `{ "error": "not_found" }`.
+
+The route covers all 36 `/api/provinces` features. `parent_province` is a page slug, or null. Hoàng Sa (`hoang-sa`) has `parent_province: "da-nang"`: Đặc khu Hoàng Sa is part of Vietnam and belongs to TP. Đà Nẵng. Trường Sa (`truong-sa`) has `parent_province: "khanh-hoa"`: Đặc khu Trường Sa is part of Vietnam and belongs to tỉnh Khánh Hòa. `note_vi` and `note_en` say that. `parent_label_vi` and `parent_label_en` are the link text for `/tinh/{parent_province}`. Other pages have `parent_province: null`. For those two zones, `name_en` is the full English title, the same string as `full_name_en`: `Hoang Sa Special Zone (Da Nang)` and `Truong Sa Special Zone (Khanh Hoa)`.
+
+`disclaimer` is always `{ "vi": "Điểm nhiệt không phải đám cháy đã xác nhận", "en": "A hotspot is not a confirmed fire" }`.
+
+`stats.days_7` and `stats.days_30` are inclusive UTC calendar windows ending on the request day. `count`, `frp_sum`, and `frp_max` match `/api/stats` for that province code. `hotspots` is the newest detections for that code inside the 7-day window, capped at 100. `front_matter` is `slug`, `title_vi`, `title_en`, `description_vi`, `description_en`, and `updated` (the store refresh time, or null). `notices` is the notices read below. An unapplied `province_notices` table yields `notices: []`.
+
+Cached for 60 seconds: `public, max-age=60`.
+
+## `GET /api/notices?province={slug}`
+
+Official notices for one province slug. `{ "province_slug", "notices" }`. Each notice has `id`, `province_slug`, `title_vi`, `title_en`, `body_vi`, `body_en`, `source_url`, `source_name`, `published_at`, `created_at`. Rows are newest `published_at` first. A `source_url` that is not `http` or `https` is omitted. An unknown slug is `400` `{ "error": "invalid_province", "param": "province" }`. A known slug with no rows is `200` and `"notices": []`.
+
+The table is `province_notices` in `pipeline/migrations/0007_province_notices.sql`. This API does not create the table.
 
 ## `GET /api/meta`
 
