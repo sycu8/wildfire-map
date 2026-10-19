@@ -298,6 +298,11 @@ describe("spread points", () => {
     put("trees", forest[0].lat, forest[0].lon, 10);
     put("mangrove", forest[1].lat, forest[1].lon, 95);
     for (const point of banned) put(`${point.landcover ?? "none"}`, point.lat, point.lon, point.landcover);
+    // 1 null of 20 is exactly 5%, so cropland and a null class stay off the spread.
+    for (let i = 0; i < 12; i++) {
+      const lat = forest[0].lat + (i + 1) * 0.0001;
+      put(`zpad-${i}`, lat, forest[0].lon, 10);
+    }
     const points = await recentFirePoints(new D1FireRead(asD1(db)), new Date("2024-04-02T12:00:00Z"));
     expect(points).toEqual(forest);
     const cells = selectActiveCells(points);

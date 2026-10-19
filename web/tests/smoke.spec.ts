@@ -88,6 +88,7 @@ function place(
 test("production api renders vietnamese satellite shell", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
+  await expect(page.getByTestId("landcover-note")).toBeHidden();
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   await expect(page.getByTestId("firms")).toHaveText(copy.vi.firms);
   await expect(page.locator(".fresh")).toContainText(copy.vi.updated);
@@ -792,6 +793,20 @@ test("Sơn La cropland does not use an agricultural-burning label", async ({ pag
   await expect(page.getByTestId("fire-label")).toHaveText("no data");
   await expect(page.getByTestId("fire-label")).not.toHaveText("Agricultural burning");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("swidden field");
+});
+
+test("shows the forest cover note while landcover is pending", async ({ page }) => {
+  await mockApi(page);
+  const detections = { ...(detectionsFixture as Record<string, unknown>), landcoverPending: true };
+  const stats = { ...(statsFixture as Record<string, unknown>), landcoverPending: true };
+  await page.route("**/api/detections**", (route) => route.fulfill({ json: detections }));
+  await page.route("**/api/stats**", (route) => route.fulfill({ json: stats }));
+  await page.goto("/");
+  const note = page.getByTestId("landcover-note");
+  await expect(note).toBeVisible();
+  await expect(note).toHaveText(copy.vi.landcoverPending);
+  await page.getByTestId("lang-en").click();
+  await expect(note).toHaveText(copy.en.landcoverPending);
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {

@@ -271,6 +271,7 @@ export function start(root: HTMLElement): void {
                 <span data-testid="total-heat" hidden></span>
                 ${infoButton("trend", true)}
               </p>
+              <p class="notice landcover-note" data-testid="landcover-note" hidden></p>
             </div>
             <p class="notice" data-testid="truncation" hidden></p>
             <p class="status" data-testid="status" role="status"></p>
@@ -372,6 +373,7 @@ export function start(root: HTMLElement): void {
     total: must<HTMLElement>("[data-testid='total']"),
     totalHeat: must<HTMLElement>("[data-testid='total-heat']"),
     totalTrend: must<HTMLElement>("[data-testid='total-trend']"),
+    landcoverNote: must<HTMLElement>("[data-testid='landcover-note']"),
     detail: must<HTMLElement>("[data-testid='detail']"),
     detailTitle: must<HTMLElement>("#detail-title"),
     detailMetrics: must<HTMLElement>("[data-testid='detail-metrics']"),
@@ -773,6 +775,9 @@ export function start(root: HTMLElement): void {
     const trend = bundle && !bundle.truncated ? trendOfTimes(fires.map((fire) => fire.time)) : null;
     ui.totalTrend.hidden = trend == null;
     ui.totalTrend.replaceChildren(trend ? trendIcon(trend) : "");
+    const coverPending = Boolean(bundle?.landcoverPending && !bundle.demo);
+    ui.landcoverNote.hidden = !coverPending;
+    ui.landcoverNote.textContent = coverPending ? text("landcoverPending") : "";
     ui.empty.textContent = text("empty");
     ui.empty.hidden = !(bundle && ui.status.dataset.state === "" && totalCount === 0);
     const scrub = preset === "5y" || !bundle?.truncated;

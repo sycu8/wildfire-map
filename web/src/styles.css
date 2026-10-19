@@ -504,6 +504,7 @@ h1 {
 .summary p, .status, .empty, .notice, .detail p { margin: 0 0 8px; }
 
 .notice { color: var(--ft-accent-strong); font-size: 14px; line-height: 1.4; }
+.landcover-note { color: var(--muted); font-size: 13px; }
 .notice a, .sources a { color: var(--ink); }
 
 .fresh, .totals, .legend, .island-pair h2, .slider-label, .detail-head {

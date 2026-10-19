@@ -81,9 +81,9 @@ function openDb(rollup = { count: 139, sumFrp: 139 }): DatabaseSync {
     db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
   }
   db.exec(`INSERT INTO detections (
-    id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence, daynight, source, ingested_at, province
+    id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence, daynight, source, ingested_at, province, landcover_class
   ) VALUES (
-    'raw', 'N', 'VIIRS', '2024-06-01T00:00:00Z', 16.83, 112.34, 168300, 1123400, 8, 'n', 'D', 'VIIRS_SNPP_SP', '2024-06-01T00:00:00Z', 'hoang-sa'
+    'raw', 'N', 'VIIRS', '2024-06-01T00:00:00Z', 16.83, 112.34, 168300, 1123400, 8, 'n', 'D', 'VIIRS_SNPP_SP', '2024-06-01T00:00:00Z', 'hoang-sa', 10
   )`);
   db.exec(`INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp) VALUES
     ('hoang-sa', '2024-06-01', ${rollup.count}, 8, ${rollup.sumFrp})`);
