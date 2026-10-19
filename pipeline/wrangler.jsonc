@@ -23,8 +23,10 @@
   //                Open-Meteo is called only when OPEN_METEO_ENABLED is true.
   // 30 */6 * * *  Spread weather. NOAA GFS for cells near active fires, one R2 object.
   //                GET /api/spread reads that object and does not call NOMADS.
+  // 0 1,7,13,19 * * *  News match. 02:00, 08:00, 14:00, 20:00 ICT.
+  //                One hour off 01:00, 04:00, and 07:00 ICT, and off the other crons.
   "triggers": {
-    "crons": ["0 */3 * * *", "0 18 * * *", "30 */6 * * *"]
+    "crons": ["0 */3 * * *", "0 18 * * *", "30 */6 * * *", "0 1,7,13,19 * * *"]
   },
   "vars": {
     "OPEN_METEO_ENABLED": "false",

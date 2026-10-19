@@ -1,6 +1,6 @@
 import type { BBoxQuery } from "../api/validate.ts";
 import { bundledProvinceIndex } from "../boundaries/bundled.ts";
-import { API_MAX_RANGE_DAYS } from "../config.ts";
+import { API_MAX_RANGE_DAYS, NEWS_MATCH_THRESHOLD } from "../config.ts";
 import { addUtcDays } from "../export/vietnam-stats.ts";
 import {
   classifyDetections,
@@ -17,6 +17,7 @@ import {
   type FireLabel,
   type PublicPoint,
 } from "../filter/public.ts";
+import { isPublicArticleUrl } from "../news/url.ts";
 import { publicWhere } from "./public-sql.ts";
 
 export interface FirePoint {
@@ -39,6 +40,10 @@ export interface StoredNewsLink {
   summary: string;
   source_name: string | null;
   published_at: string | null;
+}
+
+function publicNews(rows: readonly StoredNewsLink[]): StoredNewsLink[] {
+  return rows.filter((row) => isPublicArticleUrl(row.url));
 }
 
 export interface StoredFire {
@@ -167,6 +172,7 @@ interface FireDetailRow extends FireSqlRow {
 export class D1FireRead implements FireRead {
   private columnNames: Set<string> | null = null;
   private pendingByKey = new Map<string, boolean>();
+  private newsGate: boolean | null = null;
 
   constructor(private readonly db: D1Database) {}
 
@@ -239,6 +245,7 @@ export class D1FireRead implements FireRead {
   }
 
   async counts(start: string, end: string): Promise<ProvinceCount[]> {
+    if (await this.newsVerified()) return this.countsFromDetections(start, end);
     if (await this.landcoverPending(start, end)) return this.countsFromDetections(start, end);
     const window = coverageWindow(start, end);
     if (daySpan(window.fromDay, window.endDay) > API_MAX_RANGE_DAYS + 1 && (await this.coverageCovers(window))) {
@@ -248,6 +255,7 @@ export class D1FireRead implements FireRead {
   }
 
   async totalsFrom(start: string, end: string): Promise<"daily" | "detections"> {
+    if (await this.newsVerified()) return "detections";
     if (await this.landcoverPending(start, end)) return "detections";
     const window = coverageWindow(start, end);
     if (daySpan(window.fromDay, window.endDay) <= API_MAX_RANGE_DAYS + 1) return "detections";
@@ -258,6 +266,7 @@ export class D1FireRead implements FireRead {
   private async countsFromDetections(start: string, end: string): Promise<ProvinceCount[]> {
     const cols = await this.columns();
     const pending = await this.landcoverPending(start, end);
+    const gate = await this.verifiedAnd("id");
     const sql = cols.has("filter_reason")
       ? `SELECT province_code,
                 COUNT(*) AS count,
@@ -265,7 +274,7 @@ export class D1FireRead implements FireRead {
                 MAX(frp) AS frp_max
          FROM (${indexedPublicReadSql(
            "province AS province_code, frp",
-           `acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("")}${forestAnd(cols, "landcover_class", pending)}`,
+           `acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("")}${forestAnd(cols, "landcover_class", pending)}${gate}`,
          )})
          GROUP BY province_code`
       : `SELECT province AS province_code,
@@ -273,7 +282,7 @@ export class D1FireRead implements FireRead {
                 COALESCE(SUM(frp), 0) AS frp_sum,
                 MAX(frp) AS frp_max
          FROM detections
-         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("detections")}${forestAnd(cols, "detections.landcover_class", pending)}
+         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("detections")}${forestAnd(cols, "detections.landcover_class", pending)}${await this.verifiedAnd("detections.id")}
          GROUP BY province`;
     const response = await this.db.prepare(sql).bind(start, end).all<ProvinceCount>();
     return mapCounts(response.results ?? []);
@@ -327,13 +336,14 @@ export class D1FireRead implements FireRead {
   async provincesSince(start: string): Promise<string[]> {
     const cols = await this.columns();
     const pending = await this.pendingBetween(start, null);
+    const gate = await this.verifiedAnd("id");
     if (cols.has("filter_reason")) {
       const province = cols.has("province") ? " AND province IS NOT NULL" : "";
       const response = await this.db
         .prepare(
           `SELECT DISTINCT province_code FROM (${indexedPublicReadSql(
             "province AS province_code",
-            `acq_datetime_utc >= ?1${province}${forestAnd(cols, "landcover_class", pending)}`,
+            `acq_datetime_utc >= ?1${province}${forestAnd(cols, "landcover_class", pending)}${gate}`,
           )})`,
         )
         .bind(start)
@@ -344,7 +354,7 @@ export class D1FireRead implements FireRead {
       .prepare(
         `SELECT DISTINCT province AS province_code
          FROM detections
-         WHERE ${publicWhere("")} AND acq_datetime_utc >= ?1${forestAnd(cols, "landcover_class", pending)}`,
+         WHERE ${publicWhere("")} AND acq_datetime_utc >= ?1${forestAnd(cols, "landcover_class", pending)}${gate}`,
       )
       .bind(start)
       .all<{ province_code: string }>();
@@ -370,7 +380,7 @@ export class D1FireRead implements FireRead {
     const spanSql = cols.has("filter_reason")
       ? `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM (${indexedPublicReadSql(
           "acq_datetime_utc",
-          `${cols.has("province") ? "province IS NOT NULL" : "1=1"}${forestAnd(cols, "landcover_class", pending)}`,
+          `${cols.has("province") ? "province IS NOT NULL" : "1=1"}${forestAnd(cols, "landcover_class", pending)}${await this.verifiedAnd("id")}`,
         )})`
       : `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM detections WHERE ${await this.publicClause("detections", pending)}`;
     const span = await this.db
@@ -433,8 +443,10 @@ export class D1FireRead implements FireRead {
       .all<FireDetailRow>();
     const row = response.results?.[0];
     if (!row) return null;
-    const input = toClassified(row, cols);
+    const verified = await this.newsVerified();
     const news = row.event_id ? await this.newsFor(row.event_id) : [];
+    if (verified && news.length === 0) return null;
+    const input = toClassified(row, cols);
     if (cols.has("filter_reason")) {
       const stored = row.filter_reason ?? null;
       if (stored && stored !== "duplicate") return null;
@@ -447,7 +459,7 @@ export class D1FireRead implements FireRead {
       const start = new Date(Date.parse(row.acq_datetime_utc) - 24 * hour).toISOString();
       const end = new Date(Date.parse(row.acq_datetime_utc) + 24 * hour).toISOString();
       const province = cols.has("province") ? " AND province IS NOT NULL" : "";
-      const cover = forestAnd(cols, "landcover_class", pending);
+      const cover = `${forestAnd(cols, "landcover_class", pending)}${await this.verifiedAnd("id")}`;
       const neighbors = await this.db
         .prepare(
           `SELECT * FROM (${indexedPublicReadSql(
@@ -495,6 +507,18 @@ export class D1FireRead implements FireRead {
   }
 
   private async newsFor(eventId: string): Promise<StoredNewsLink[]> {
+    if (await this.newsVerified()) {
+      const response = await this.db
+        .prepare(
+          `SELECT url, title AS summary, source AS source_name, published_at
+           FROM news_matches
+           WHERE event_id = ?1 AND match_score >= ?2
+           ORDER BY match_score DESC, published_at DESC, url`,
+        )
+        .bind(eventId, NEWS_MATCH_THRESHOLD)
+        .all<StoredNewsLink>();
+      return publicNews(response.results ?? []);
+    }
     const response = await this.db
       .prepare(
         `SELECT url, summary, source_name, published_at
@@ -504,7 +528,7 @@ export class D1FireRead implements FireRead {
       )
       .bind(eventId)
       .all<StoredNewsLink>();
-    return response.results ?? [];
+    return publicNews(response.results ?? []);
   }
 
   private async publicPoints(args: {
@@ -522,10 +546,11 @@ export class D1FireRead implements FireRead {
     }
     // Two equality searches. OR filter_reason = '' scans this index on a small table.
     const pending = await this.landcoverPending(args.start, args.end);
+    const gate = await this.verifiedAnd("id");
     const sql = cols.has("filter_reason")
       ? `SELECT * FROM (${indexedPublicReadSql(
           selectList(cols),
-          `${where}${cols.has("province") ? " AND province IS NOT NULL" : ""}${forestAnd(cols, "landcover_class", pending)}`,
+          `${where}${cols.has("province") ? " AND province IS NOT NULL" : ""}${forestAnd(cols, "landcover_class", pending)}${gate}`,
         )}) ORDER BY acq_datetime_utc DESC, id DESC`
       : `SELECT ${selectList(cols)} FROM detections WHERE ${where} AND ${await this.publicClause("detections", pending)} ORDER BY acq_datetime_utc DESC, id DESC`;
     const response = await this.db.prepare(sql).bind(...binds).all<FireSqlRow>();
@@ -600,6 +625,7 @@ export class D1FireRead implements FireRead {
     }
     if (cols.has("province")) where += " AND province IS NOT NULL";
     where += forestAnd(cols, "landcover_class", await this.landcoverPending(args.start, args.end));
+    where += await this.verifiedAnd("id");
     const response = await this.db
       .prepare(`SELECT COUNT(*) AS total FROM (${indexedPublicReadSql("1", where)})`)
       .bind(...binds)
@@ -617,6 +643,7 @@ export class D1FireRead implements FireRead {
     }
     if (cols.has("province")) where += " AND province IS NOT NULL";
     where += forestAnd(cols, "landcover_class", await this.landcoverPending(args.start, args.end));
+    where += await this.verifiedAnd("id");
     const sql = `SELECT
         CAST(ROUND(lon / ?1) AS INTEGER) AS lon_bin,
         CAST(ROUND(lat / ?1) AS INTEGER) AS lat_bin,
@@ -645,13 +672,28 @@ export class D1FireRead implements FireRead {
       // Indexed map reads use indexedPublicReadSql. This OR is only for a query
       // that does not pin idx_detections_filter_reason_time.
       const cover = forestAnd(cols, `${alias}.landcover_class`, pending);
-      return `(${alias}.filter_reason IS NULL OR ${alias}.filter_reason = '')${province}${cover}`;
+      return `(${alias}.filter_reason IS NULL OR ${alias}.filter_reason = '')${province}${cover}${await this.verifiedAnd(`${alias}.id`)}`;
     }
     const parts = ["1=1"];
     if (cols.has("province")) parts.push(`${alias}.province IS NOT NULL`);
     if (cols.has("type")) parts.push(`(${alias}.type IS NULL OR ${alias}.type = 0)`);
     if (cols.has("landcover_class") && !pending) parts.push(landcoverSql(alias));
-    return parts.join(" AND ");
+    return `${parts.join(" AND ")}${await this.verifiedAnd(`${alias}.id`)}`;
+  }
+
+  /** True once migration 0011 has created news_matches. An empty table still hides unverified points. */
+  private async newsVerified(): Promise<boolean> {
+    if (this.newsGate != null) return this.newsGate;
+    const response = await this.db
+      .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'news_matches'")
+      .all<{ ok: number }>();
+    this.newsGate = (response.results ?? []).length > 0;
+    return this.newsGate;
+  }
+
+  private async verifiedAnd(idColumn: string): Promise<string> {
+    if (!(await this.newsVerified())) return "";
+    return ` AND ${idColumn} IN (SELECT ed.detection_id FROM event_detections ed INNER JOIN news_matches m ON m.event_id = ed.event_id WHERE m.match_score >= ${NEWS_MATCH_THRESHOLD} AND (lower(substr(m.url, 1, 8)) = 'https://' OR lower(substr(m.url, 1, 7)) = 'http://'))`;
   }
 
   /**

@@ -3,6 +3,13 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { copy, type CopyKey } from "./i18n.ts";
 
+test("empty map says no news-confirmed forest fire", () => {
+  assert.equal(copy.vi.empty, "Chưa có vụ cháy rừng nào được báo chí xác nhận trong khoảng này.");
+  assert.equal(copy.en.empty, "No forest fire has been confirmed by the news in this period.");
+  assert.equal(copy.vi.infoVerified, "Chỉ hiện vụ cháy rừng đã được báo chí xác nhận.");
+  assert.equal(copy.en.infoVerified, "Only a forest fire confirmed by a news report is shown.");
+});
+
 test("forest cover note is the pending-fill sentence", () => {
   assert.equal(copy.vi.landcoverPending, "Đang cập nhật lớp phủ rừng");
   assert.equal(copy.en.landcoverPending, "Updating forest cover");

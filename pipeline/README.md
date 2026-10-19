@@ -172,13 +172,28 @@ cp out/provinces/provinces_with_fires.json boundaries/provinces_with_fires.json
 
 ## Daily incremental (Worker cron)
 
-`wrangler.jsonc` declares three crons. Nothing is deployed by this change.
+`wrangler.jsonc` declares four crons. Nothing is deployed by this change.
 
 | Cron | UTC | Job |
 | --- | --- | --- |
 | `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1` |
 | `0 18 * * *` | 18:00 UTC = 01:00 ICT | FWI forecast from noon grids already in R2. Open-Meteo only when `OPEN_METEO_ENABLED` is true |
-| `30 */6 * * *` | every 6 hours at :30 | NOAA GFS wind, humidity, and temperature for cells near active fires. Writes `weather/spread/latest.json` on the existing R2 bucket. |
+| `30 */6 * * *` | every 6 hours at :30 | NOAA GFS wind, humidity, and temperature for cells near verified fires. Writes `weather/spread/latest.json` on the existing R2 bucket. |
+| `0 1,7,13,19 * * *` | 01:00, 07:00, 13:00, 19:00 UTC = 08:00, 14:00, 20:00, 02:00 ICT | Mainstream RSS (`cháy rừng`, `cháy đồi`). Stores `news_matches`. Offset from 01:00, 04:00, and 07:00 ICT and from the other crons. |
+
+The news cron reads VnExpress, Tuổi Trẻ, Thanh Niên, VTV, VietnamPlus, Nhân Dân, and Báo Chính phủ. Egress hosts: `vnexpress.net`, `tuoitre.vn`, `thanhnien.vn`, `vtv.vn`, `vietnamplus.vn`, `nhandan.vn`, `baochinhphu.vn`, and the existing WorldCover host `esa-worldcover.s3.eu-central-1.amazonaws.com`. Overpass is used only by the offline mask script.
+
+Tech Assistant applies the urban mask after migration 0011, and does not run it from a pull request:
+
+```bash
+cd pipeline
+npx wrangler d1 migrations apply vn_wildfire --remote
+npm run urban:apply -- --apply
+```
+
+`npm run urban:apply` without `--apply` only prints the `wrangler d1 execute` commands. Until `news_matches` has a row at or above 0.75, the public map is empty on purpose. The next spread cron then refreshes `weather/spread/latest.json` from verified fires only.
+
+The news job matches `xã` / `phường` / `thị trấn` and `X commune` against the committed commune list in `src/news/communes.json`. That file is OpenStreetMap centroids for the post-2025 commune names and the older settlement names. It is bundled with the Worker. Only `http` and `https` links are stored, and the read API drops any other scheme. This does not add a migration, so the apply order above stays the same.
 
 With `FIRMS_INCLUDE_NOAA` true (the default), the NRT sources are `VIIRS_SNPP_NRT`, `VIIRS_NOAA20_NRT`, `VIIRS_NOAA21_NRT`, and `MODIS_NRT`. Eight runs times four sources is 32 transactions per day. Set the var to `"false"` to pull only S-NPP and MODIS.
 

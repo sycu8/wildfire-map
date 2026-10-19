@@ -2,10 +2,11 @@ import firesText from "../boundaries/provinces_with_fires.geojson";
 import provincesText from "../boundaries/vietnam_provinces_34.geojson";
 import { handleRequest, type ResponseCache } from "./api/http.ts";
 import { installBoundaryText } from "./boundaries/geojson-file.ts";
-import { CRON_FIRMS, CRON_FWI, CRON_SPREAD } from "./config.ts";
+import { CRON_FIRMS, CRON_FWI, CRON_NEWS, CRON_SPREAD } from "./config.ts";
 import { firmsIncludeNoaa, openMeteoEnabled } from "./flags.ts";
 import { runFirmsIncremental } from "./jobs/firms.ts";
 import { runFwiForecast } from "./jobs/fwi.ts";
+import { runNewsMatch } from "./jobs/news.ts";
 import { runSpreadRefresh } from "./jobs/spread.ts";
 import { recentFirePoints } from "./weather/points.ts";
 import { fixtureSource } from "./deepdive/fixtures.ts";
@@ -65,15 +66,15 @@ const emptyRead: FireRead = {
 };
 
 export async function runScheduled(cron: string, env: EnvWithSecret, now = new Date()): Promise<unknown> {
-  if (cron !== CRON_FIRMS && cron !== CRON_FWI && cron !== CRON_SPREAD) {
+  if (cron !== CRON_FIRMS && cron !== CRON_FWI && cron !== CRON_SPREAD && cron !== CRON_NEWS) {
     log("warn", "unknown_cron", { cron });
     return { ignored: true, cron };
   }
   const started = now.toISOString();
   const store = new D1FireStore(env.DB);
   const objects = new R2ObjectStore(env.ASSETS);
-  const job = cron === CRON_FIRMS ? "firms" : cron === CRON_SPREAD ? "spread" : "fwi";
-  const source = cron === CRON_FIRMS ? "FIRMS" : cron === CRON_SPREAD ? "noaa_gfs" : "fwi";
+  const job = cron === CRON_FIRMS ? "firms" : cron === CRON_SPREAD ? "spread" : cron === CRON_NEWS ? "news" : "fwi";
+  const source = cron === CRON_FIRMS ? "FIRMS" : cron === CRON_SPREAD ? "noaa_gfs" : cron === CRON_NEWS ? "rss" : "fwi";
   try {
     const result =
       cron === CRON_FIRMS
@@ -85,14 +86,16 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
             includeNoaa: firmsIncludeNoaa(env.FIRMS_INCLUDE_NOAA),
             now,
           })
-        : cron === CRON_SPREAD
-          ? await runSpreadRefresh({
-              objects,
-              fetch,
-              now,
-              points: await recentFirePoints(fireRead(env.DB), now),
-            })
-          : await runFwiForecast({ store, objects, fetch, now, enabled: openMeteoEnabled(env.OPEN_METEO_ENABLED) });
+        : cron === CRON_NEWS
+          ? await runNewsMatch({ db: env.DB, fetch, now })
+          : cron === CRON_SPREAD
+            ? await runSpreadRefresh({
+                objects,
+                fetch,
+                now,
+                points: await recentFirePoints(fireRead(env.DB), now),
+              })
+            : await runFwiForecast({ store, objects, fetch, now, enabled: openMeteoEnabled(env.OPEN_METEO_ENABLED) });
     await notePipelineRun(env.DB, {
       job,
       source,

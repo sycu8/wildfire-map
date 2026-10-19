@@ -29,6 +29,7 @@ export type FireNews = {
   url: string;
   summary: string;
   sourceName: string | null;
+  publishedAt: string | null;
 };
 
 export type ForestSusceptibility = {
@@ -248,7 +249,14 @@ export function parseFireDetail(body: unknown): FireDetail | null {
         const link = item as Record<string, unknown>;
         const url = httpsUrl(link.url);
         if (!url || typeof link.summary !== "string" || !link.summary) return [];
-        return [{ url, summary: link.summary, sourceName: typeof link.source_name === "string" ? link.source_name : null }];
+        return [
+          {
+            url,
+            summary: link.summary,
+            sourceName: typeof link.source_name === "string" ? link.source_name : null,
+            publishedAt: typeof link.published_at === "string" ? link.published_at : null,
+          },
+        ];
       })
     : [];
   const attribution = row.attribution && typeof row.attribution === "object" ? (row.attribution as Record<string, unknown>) : {};

@@ -1,6 +1,6 @@
-import { USER_AGENT } from "../config.ts";
+import { URBAN_BUFFER_M, USER_AGENT } from "../config.ts";
 import type { Detection } from "../types.ts";
-import { coordKey, sampleImageClasses, type ClassImage } from "./cog.ts";
+import { coordKey, nearestClassMetres, sampleImageClasses, type ClassImage } from "./cog.ts";
 import { worldcoverHttpUrl, worldcoverPixel } from "./sample.ts";
 
 export interface IngestLandcover {
@@ -26,11 +26,16 @@ export async function labelIngestLandcover(
     else byTile.set(tile, [detection]);
   }
   const classes = new Map<string, number | null>();
+  const near = new Set<string>();
   for (const [tile, points] of byTile) {
     try {
       const image = await openWorldcoverTile(worldcoverHttpUrl(tile), fetchImpl);
       const sampled = await sampleImageClasses(image, points);
       for (const [key, value] of sampled) classes.set(key, value);
+      const urban = await nearestClassMetres(image, points, 50, URBAN_BUFFER_M);
+      for (const [key, metres] of urban) {
+        if (metres != null) near.add(key);
+      }
     } catch {
       for (const point of points) classes.set(coordKey(point.lat, point.lon), null);
     }
@@ -45,6 +50,9 @@ export async function labelIngestLandcover(
     }
     detection.landcover_class = value;
     labeled++;
+  }
+  for (const detection of detections) {
+    if (near.has(coordKey(detection.lat, detection.lon))) detection.near_built_up = true;
   }
   return { labeled, missed };
 }

@@ -1308,6 +1308,12 @@ body.seo-page .disclaimer {
   .panel[data-sheet="peek"] .summary .info,
   .panel[data-sheet="peek"] .call-row,
   .panel[data-sheet="peek"] .checklist-link { display: none; }
+  .panel[data-sheet="peek"] .empty {
+    color: var(--ink);
+    font-size: 13px;
+    line-height: 1.35;
+    margin: 4px 0 0;
+  }
   .panel[data-sheet="half"] { height: 46vh; max-height: 46vh; }
   .panel[data-sheet="full"] { height: calc(100% - 8px); max-height: calc(100% - 8px); }
   .panel.is-dragging { max-height: none; }
