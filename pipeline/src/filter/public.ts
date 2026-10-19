@@ -22,7 +22,9 @@ import type { Detection } from "../types.ts";
  * A kept point is tree cover (10) or mangrove (95), one public dot after dedupe across MODIS, VIIRS, and NOAA.
  * `likely_fire` is a hotspot in forest, not a confirmed fire. It needs that forest class,
  * confidence that is not low, and another satellite or another pass within 24 h and 1 km.
- * A single forest detection stays a heat detection. `agricultural_burning` is not issued.
+ * A single forest detection stays the internal label `heat`. Both public wordings are
+ * điểm nhiệt trong vùng rừng / hotspot in forest. `agricultural_burning` is not issued
+ * and is not returned by the public API.
  */
 export const FILTER_RULES = {
   forestClasses: WORLDCOVER_FOREST_CLASSES,
@@ -58,10 +60,17 @@ export type FilterReason = (typeof FILTER_REASONS)[number];
 export type FireLabel = "heat" | "likely_fire" | "agricultural_burning";
 
 export const LABEL_TEXT: Record<FireLabel, { vi: string; en: string }> = {
-  heat: { vi: "phát hiện điểm nóng", en: "heat detection" },
+  heat: { vi: "điểm nhiệt trong vùng rừng", en: "hotspot in forest" },
   likely_fire: { vi: "điểm nhiệt trong vùng rừng", en: "hotspot in forest" },
+  /** Stored by an older classifier. The public API remaps this to `heat`. */
   agricultural_burning: { vi: "Đốt nương rẫy", en: "Agricultural burning" },
 };
+
+/** Wording and label key the public API returns. An old `agricultural_burning` value becomes `heat`. */
+export function publicLabel(label: string | null | undefined): { label: "heat" | "likely_fire"; vi: string; en: string } {
+  if (label === "likely_fire") return { label: "likely_fire", vi: LABEL_TEXT.likely_fire.vi, en: LABEL_TEXT.likely_fire.en };
+  return { label: "heat", vi: LABEL_TEXT.heat.vi, en: LABEL_TEXT.heat.en };
+}
 
 export const LANDCOVER_TEXT: Record<number, { vi: string; en: string }> = {
   10: { vi: "rừng cây", en: "tree cover" },
@@ -153,7 +162,7 @@ export function emptySummary(truncated = false): FilterSummary {
       coordinate_decimals: FILTER_RULES.coordinateDecimals,
       display_offset_hours: FILTER_RULES.displayOffsetHours,
       label:
-        "Public points are WorldCover tree cover (10) or mangrove (95) only. A null class, cropland including Sơn La, built-up, and every other class are hidden. Likely forest fire: forest on the shown point, confidence not low (VIIRS n/h or MODIS at least 30), and another satellite or pass within 24 h and 1 km. A single forest detection stays a heat detection. Persistent means at least 8 distinct months inside a rolling 12-month window, and not concentrated in February–April. Repeat seasons across years are not persistent. Public dots are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point, so a fire front is not one dot.",
+        "Public points are WorldCover tree cover (10) or mangrove (95) only. A null class, cropland including Sơn La, built-up, and every other class are hidden. Likely forest fire: forest on the shown point, confidence not low (VIIRS n/h or MODIS at least 30), and another satellite or pass within 24 h and 1 km. A single forest detection stays the internal label heat. Both public wordings are điểm nhiệt trong vùng rừng / hotspot in forest. Persistent means at least 8 distinct months inside a rolling 12-month window, and not concentrated in February–April. Repeat seasons across years are not persistent. Public dots are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point, so a fire front is not one dot.",
     },
     truncated,
   };

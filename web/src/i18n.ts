@@ -416,8 +416,8 @@ const SOURCE_LEAD_VI: Record<string, string> = {
 };
 
 const SOURCE_LEAD_EN: Record<string, string> = {
-  "nasa-firms": "Heat detections from NASA FIRMS.",
-  "NASA FIRMS": "Heat detections from NASA FIRMS.",
+  "nasa-firms": "Hotspots in forest from NASA FIRMS.",
+  "NASA FIRMS": "Hotspots in forest from NASA FIRMS.",
   "osm-provinces": "Vietnam provincial boundaries.",
   "Vietnam provincial boundaries": "Vietnam provincial boundaries.",
   "sentinel-2": "Sentinel-2 image.",

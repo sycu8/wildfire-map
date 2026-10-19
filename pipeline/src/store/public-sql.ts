@@ -31,7 +31,9 @@ export function publicDetectionWhere(alias = "d"): string {
 /**
  * A stored row the forest filter kept. Empty is the same as null.
  * A non-empty `filter_reason` is cropland, built-up, not forest, persistent,
- * or another drop. Sơn La cropland stays public because the fill stores no reason.
+ * or another drop. Public reads also require landcover_class 10 or 95 when
+ * that column exists, so Sơn La cropland and a null class stay hidden even
+ * when this fill has not stored a reason yet.
  */
 export function storedPublicReason(alias = ""): string {
   const column = alias ? `${alias}.filter_reason` : "filter_reason";

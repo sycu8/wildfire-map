@@ -131,7 +131,7 @@ npm run build-provinces
 
 That writes `boundaries/vietnam_provinces_34.geojson` (about 570 KB, 34 features). `npm run backfill` reads it and assigns `province` before writing the bulk SQL. The Worker cron does not load the polygons.
 
-The province layer on the map is the subset with at least one forest or other non-cropland detection: WorldCover class known and not 40.
+The province layer on the map is the subset with at least one WorldCover tree-cover (10) or mangrove (95) detection. Cropland, a null class, and every other class are left out.
 
 ```bash
 npm run provinces-with-fires -- --input data/firms --tiles data/worldcover --out out/provinces
@@ -139,9 +139,18 @@ npm run provinces-with-fires -- --input data/firms --tiles data/worldcover --out
 npm run provinces-with-fires -- --download-worldcover --input data/firms --out out/provinces
 ```
 
-The script writes `provinces_with_fires.json` (code, name_vi, name_en, old_provinces, detection_count, event_count) and `provinces_with_fires.geojson`. The same two files are also written under `out/provinces/r2/` at the R2 keys below. `detection_count` counts qualifying detections in the province. `event_count` counts events assigned to the province that include at least one qualifying detection.
+The script writes `provinces_with_fires.json` (code, name_vi, name_en, old_provinces, detection_count, event_count) and `provinces_with_fires.geojson`. The same two files are also written under `out/provinces/r2/` at the R2 keys below. `detection_count` counts WorldCover class 10 and 95 detections in the province. `event_count` counts events assigned to the province that include at least one such detection.
 
-A run on 2026-10-18 used the public country CSVs only (no `EARTHDATA_TOKEN`, no `FIRMS_MAP_KEY`). The output is committed as `boundaries/provinces_with_fires.json` and `boundaries/provinces_with_fires.geojson`. `vn_wildfire.as_of` is `2025-12-31T00:00:00.000Z`, the newest acquisition date in those CSVs, and `vn_wildfire.counts` is `snapshot`: the counts are that file, not a live read of D1.
+A run on 2026-10-18 used the public country CSVs only (no `EARTHDATA_TOKEN`, no `FIRMS_MAP_KEY`). That output is still committed as `boundaries/provinces_with_fires.json` and `boundaries/provinces_with_fires.geojson`. It counted every known class except 40, so Sơn La `detection_count` is 18040. Those numbers are not the forest-only count. Regenerating them needs the CSVs and WorldCover COGs, which are not in this repository. Do not read them from remote D1. From `pipeline/`:
+
+```bash
+npm run backfill -- --download --no-include-noaa --input data/firms --out out/backfill
+npm run provinces-with-fires -- --download-worldcover --input data/firms --tiles data/worldcover --out out/provinces
+cp out/provinces/provinces_with_fires.geojson boundaries/provinces_with_fires.geojson
+cp out/provinces/provinces_with_fires.json boundaries/provinces_with_fires.json
+```
+
+`vn_wildfire.as_of` on the committed file is `2025-12-31T00:00:00.000Z`, the newest acquisition date in those CSVs, and `vn_wildfire.counts` is `snapshot`: the counts are that file, not a live read of D1.
 
 - Sensors: VIIRS S-NPP and MODIS. NOAA-20 and NOAA-21 country files are not public, and no archive token was set, so they are not in the count.
 - Years: 2021, 2022, 2023, 2024, and 2025. The 2026 country URLs returned HTTP 404 that day.
@@ -267,7 +276,7 @@ Binding `ASSETS`, bucket name `vn-wildfire-assets`. The bucket is not created he
 | --- | --- | --- |
 | `fires/manifest.json` | Generation time, cluster parameters, counts. | Yes |
 | `fires/geojson/years/{yyyy}.geojson` | Event centroids for that year. | Yes |
-| `fires/geojson/provinces.geojson` | Boundaries of provinces with at least one non-cropland detection. | By `provinces-with-fires`, not the cron |
+| `fires/geojson/provinces.geojson` | Boundaries of provinces with at least one WorldCover class 10 or 95 detection. | By `provinces-with-fires`, not the cron |
 | `fires/provinces_with_fires.json` | Qualifying provinces: code, names, old_provinces, detection_count, event_count. | By `provinces-with-fires`, not the cron |
 | `fires/geojson/events/{event_id}.geojson` | Event bbox plus member detections. | Yes |
 | `fires/tiles/{yyyy}/{z}/{x}/{y}.json` | Compact points at z = 6, 8, 10. Backfill only. | Yes |

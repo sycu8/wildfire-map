@@ -255,6 +255,16 @@ test("satellite and certainty codes become plain words", () => {
     "vi",
   );
   assert.match(firms, /^Điểm nhiệt từ NASA FIRMS\./);
+  const firmsEn = formatSource(
+    {
+      id: "nasa-firms",
+      name: "NASA FIRMS",
+      licence: "NASA Earthdata open data",
+      attribution: "FIRMS acknowledgement",
+    },
+    "en",
+  );
+  assert.match(firmsEn, /^Hotspots in forest from NASA FIRMS\./);
   assert.match(firms, /We acknowledge the use of data and\/or imagery from NASA's Fire Information for Resource Management System \(FIRMS\)/);
   assert.match(firms, /Dữ liệu mở của NASA Earthdata/);
   assert.equal(firms.includes("NASA Earthdata open data"), false);

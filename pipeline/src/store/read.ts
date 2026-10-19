@@ -652,8 +652,7 @@ function forestAnd(cols: Set<string>, column = "landcover_class"): string {
 }
 
 function storedLabel(value: string | null | undefined): FireLabel {
-  if (value === "likely_fire" || value === "agricultural_burning" || value === "heat") return value;
-  return "heat";
+  return value === "likely_fire" ? "likely_fire" : "heat";
 }
 
 function storedFire(
