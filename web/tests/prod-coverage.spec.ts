@@ -262,8 +262,9 @@ test("province pills do not cover each other and islands stay put", async ({ pag
     await page.goto("/");
     await showPreset(page, preset, false);
     const pills = page.locator("#map .pill[data-fire='1']:not([hidden])");
-    const texts = await pills.allTextContents();
     const top = preset === "7d" ? "Nghệ An" : "Đắk Lắk";
+    await expect(pills.filter({ hasText: top })).toBeVisible();
+    const texts = await pills.allTextContents();
     expect(texts.some((text) => text.includes(top)), texts.join(" | ")).toBe(true);
     const boxes = await pills.evaluateAll((nodes) =>
       nodes.map((node) => {

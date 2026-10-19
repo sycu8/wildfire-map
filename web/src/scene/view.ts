@@ -243,6 +243,9 @@ export class FireScene {
     window.addEventListener("resize", this.onResize);
     void this.boot();
     this.requestDraw();
+    void document.fonts?.ready.then(() => {
+      if (!this.disposed) this.requestDraw();
+    });
   }
 
   whenReady(): Promise<void> {
@@ -1466,6 +1469,20 @@ function placeInView(
       const inside = final.left >= map.left - 1 && final.top >= map.top - 1 && final.right <= map.right + 1 && final.bottom <= map.bottom + 1;
       const clear = !blockers.some((block) => rectsOverlap(final, block)) && !placed.some((pill) => rectsOverlap(final, pill));
       if (inside && clear && final.width > 2) return;
+    }
+  }
+  if (protect) {
+    const ySlots = [78, 124, 170, 216];
+    const xSlots = [width * 0.28, width * 0.52, width * 0.74];
+    for (const py of ySlots) {
+      for (const px of xSlots) {
+        node.hidden = false;
+        node.style.transform = `translate(${px}px, ${py}px) translate(-50%, -120%)`;
+        const final = node.getBoundingClientRect();
+        const inside = final.width > 2 && final.left >= map.left - 1 && final.top >= map.top - 1 && final.right <= map.right + 1 && final.bottom <= map.bottom + 1;
+        const clear = !blockers.some((block) => rectsOverlap(final, block)) && !placed.some((pill) => rectsOverlap(final, pill));
+        if (inside && clear) return;
+      }
     }
   }
   node.hidden = true;
