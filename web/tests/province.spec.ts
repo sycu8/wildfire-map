@@ -101,7 +101,13 @@ test("province page shows hotspots, windows, and the 114 card", async ({ page })
   await expect(page.getByTestId("province-name")).toHaveText("Đà Nẵng");
   await expect(page.getByTestId("stat-7")).toHaveText("2");
   await expect(page.getByTestId("stat-30")).toHaveText("5");
-  await expect(page.getByTestId("stat-7-window")).toContainText("2026-10-12");
+  await expect(page.getByTestId("stat-7-window")).toContainText("2026");
+  await expect(page.getByTestId("stat-7-window")).not.toContainText("2026-10-12");
+  const closed = await page.getByTestId("hotspot-list").innerText();
+  expect(closed).toContain("Khá chắc");
+  expect(closed).not.toContain("VIIRS");
+  expect(closed).not.toContain("FRP");
+  await page.getByTestId("hotspot-list").locator("summary").click();
   await expect(page.getByTestId("hotspot-list")).toContainText("VIIRS");
   await expect(page.getByTestId("call-114")).toHaveAttribute("href", "tel:114");
   await expect(page.getByTestId("checklist-link")).toHaveAttribute("href", "/lam-gi");

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { GIBS_CLOSE_MAX_ZOOM, GIBS_CLOSE_TILES, SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
 import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
+import { HEAT_LEVELS, heatLevel } from "../plain.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
 import { fireDiscRadius, rawDiscRadii, separatedHeatRadius } from "./heat.ts";
@@ -885,7 +886,7 @@ export class FireScene {
       dummy.scale.set(width, height, width);
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
-      writeDisplay(color, heatHex(rank));
+      writeDisplay(color, levelHex(intensity));
       mesh.setColorAt(index, color);
       this.placeHalo(index, spot.lon, spot.lat, ground + radius * 0.6, Math.max(radius * 2.2, (3.5 + 4.5 * rank) * (1 + 0.35 * near) * mpp), color);
     });
@@ -923,7 +924,6 @@ export class FireScene {
     const color = this.discColor;
     const glowing = this.haloMesh != null;
     const mpp = this.metresPerPixel();
-    const maxFrp = Math.max(1, ...this.heatSpots.map((spot) => spot.frp ?? 1));
     this.heatSpots.forEach((spot, index) => {
       const metres = this.groundAt(spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
@@ -943,12 +943,10 @@ export class FireScene {
       dummy.scale.set(radius, 80, radius);
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
+      writeDisplay(color, levelHex(intensity));
       if (glowing) {
         const rank = this.markRank[index] ?? 0.5;
-        writeDisplay(color, heatHex(rank));
         this.placeHalo(index, spot.lon, spot.lat, ground + 200, Math.max(radius * 0.4, (2.5 + 3.5 * rank) * mpp), color);
-      } else {
-        writeDisplay(color, intensity / maxFrp > 0.66 ? 0xffd35a : intensity / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12);
       }
       mesh.setColorAt(index, color);
     });
@@ -2349,13 +2347,6 @@ function ribbonMaterial(hex: number): THREE.MeshBasicMaterial {
   });
 }
 
-/** Brand heat steps for the raised marks: amber for the hottest, ember for the quietest. */
-function heatHex(rank: number): number {
-  if (rank > 0.86) return 0xfec44f;
-  if (rank > 0.5) return 0xfe9929;
-  return 0xd95f0e;
-}
-
 /** The first-visit tour sits on top of the map. The fly-in waits until it is closed. */
 function tourIsOpen(): boolean {
   const tour = document.querySelector("[data-testid='tour']");
@@ -2376,6 +2367,12 @@ function discRim(shader: { vertexShader: string; fragmentShader: string }): void
 	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.10, 0.04), rim);
 	diffuseColor.a *= mix(1.0, 0.7, rim);`,
     );
+}
+
+/** Absolute heat level, the same three colours as the legend. */
+function levelHex(frp: number | null): number {
+  const level = heatLevel(frp) ?? "low";
+  return Number.parseInt(HEAT_LEVELS[level].color.slice(1), 16);
 }
 
 /** Hex is the colour we want on screen. The renderer writes linear values through unchanged. */
