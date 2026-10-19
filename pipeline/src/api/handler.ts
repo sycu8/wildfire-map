@@ -110,6 +110,7 @@ async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     total: all.length,
     truncated: all.length > points.length,
     limit: parsed.query.limit,
+    landcoverPending: await landcoverFlag(deps.api, bounds.start, bounds.end),
   });
 }
 
@@ -131,6 +132,7 @@ async function heatResponse(url: URL, deps: ApiDeps): Promise<Response> {
       ? [parsed.bbox.minLon, parsed.bbox.minLat, parsed.bbox.maxLon, parsed.bbox.maxLat]
       : null,
     bins,
+    landcoverPending: await landcoverFlag(deps.api, bounds.start, bounds.end),
   });
 }
 
@@ -243,7 +245,12 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     last_updated: lastUpdated,
     totals_from: totalsFrom,
     provinces,
+    landcoverPending: await landcoverFlag(deps.api, bounds.start, bounds.end),
   });
+}
+
+async function landcoverFlag(api: FireRead, start: string, end: string): Promise<boolean> {
+  return api.landcoverPending ? api.landcoverPending(start, end) : false;
 }
 
 function maxFrp(left: number | null, right: number | null): number | null {

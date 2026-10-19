@@ -117,6 +117,8 @@ npm run landcover:apply -- --apply
 
 That runs `npx wrangler d1 execute vn_wildfire --remote --file=...` once per file. Without `--apply` the script only prints those commands. The firms cron samples the same tiles over HTTP before insert, so a new detection stores `landcover_class` on the way in.
 
+Until that fill is on D1, a public read whose window is more than 5% null `landcover_class` returns the other public points (province set, no drop reason) and sets `landcoverPending` to true. The map shows “Đang cập nhật lớp phủ rừng” / “Updating forest cover”. At 5% or below, only classes 10 and 95 are public and the flag is false. A five-year `/api/stats` counts from `detections` while the flag is true, so an empty `province_daily_stats` table does not zero that total. After the fill, the forest rule returns and a covered five-year window reads the daily table again.
+
 ## Provinces
 
 The map uses Vietnam's 34 provincial units from Resolution 202/2025/QH15 (in force 1 July 2025). Codes are Decision 19/2025/QĐ-TTg. `old_provinces` lists the pre-merger provinces named in Article 1 of that resolution. Units the resolution left unchanged have an empty list. Huế was already a centrally-run city and is one of those eleven unchanged units.

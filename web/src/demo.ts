@@ -13,6 +13,7 @@ export type Bundle = {
   from: string;
   to: string;
   demo: boolean;
+  landcoverPending: boolean;
 };
 
 type ApiBodies = {
@@ -130,5 +131,6 @@ export function demoBundle(now = Date.now()): Bundle {
     from: range.from,
     to: range.to,
     demo: true,
+    landcoverPending: false,
   };
 }

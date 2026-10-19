@@ -36,5 +36,6 @@
   ],
   "total": 2,
   "truncated": false,
-  "limit": 5000
+  "limit": 5000,
+  "landcoverPending": false
 }

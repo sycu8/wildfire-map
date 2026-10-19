@@ -3,6 +3,11 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { copy, type CopyKey } from "./i18n.ts";
 
+test("forest cover note is the pending-fill sentence", () => {
+  assert.equal(copy.vi.landcoverPending, "Đang cập nhật lớp phủ rừng");
+  assert.equal(copy.en.landcoverPending, "Updating forest cover");
+});
+
 test("every locale has the same non-empty keys", () => {
   const viKeys = Object.keys(copy.vi).sort();
   const enKeys = Object.keys(copy.en).sort();

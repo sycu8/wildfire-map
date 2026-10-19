@@ -9,6 +9,7 @@ import {
   forestSql,
   isFilterReason,
   isForestClass,
+  landcoverSharePending,
   landcoverSql,
   withinCorroboration,
   type ClassifiedInput,
@@ -122,6 +123,11 @@ export interface FireRead {
   }): Promise<FirePoint[]>;
   queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]>;
   countFires(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<number>;
+  /**
+   * True when more than 5% of detections in `[start, end)` have a null
+   * `landcover_class`. Public reads then skip the forest predicate.
+   */
+  landcoverPending?(start: string, end: string): Promise<boolean>;
   heat(args: { start: string; end: string; bbox: BBoxQuery | null; cell: number }): Promise<HeatBin[]>;
   counts(start: string, end: string): Promise<ProvinceCount[]>;
   /** `daily` only when the full-rebuild marker covers `[start, end)`. */
@@ -160,6 +166,7 @@ interface FireDetailRow extends FireSqlRow {
 
 export class D1FireRead implements FireRead {
   private columnNames: Set<string> | null = null;
+  private pendingByKey = new Map<string, boolean>();
 
   constructor(private readonly db: D1Database) {}
 
@@ -168,9 +175,14 @@ export class D1FireRead implements FireRead {
     return points.slice(0, args.limit).map(toFirePoint);
   }
 
+  async landcoverPending(start: string, end: string): Promise<boolean> {
+    return this.pendingBetween(start, end);
+  }
+
   async queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]> {
     const cols = await this.columns();
-    const where = `province = ?1 AND acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3${forestAnd(cols)}`;
+    const pending = await this.landcoverPending(args.start, args.end);
+    const where = `province = ?1 AND acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3${forestAnd(cols, "landcover_class", pending)}`;
     const sql = cols.has("filter_reason")
       ? `SELECT lat, lon, frp, confidence, satellite, acq_datetime_utc, province_code
          FROM (${indexedPublicReadSql(
@@ -227,6 +239,7 @@ export class D1FireRead implements FireRead {
   }
 
   async counts(start: string, end: string): Promise<ProvinceCount[]> {
+    if (await this.landcoverPending(start, end)) return this.countsFromDetections(start, end);
     const window = coverageWindow(start, end);
     if (daySpan(window.fromDay, window.endDay) > API_MAX_RANGE_DAYS + 1 && (await this.coverageCovers(window))) {
       return this.countsFromDaily(window.fromDay, window.endDay);
@@ -235,6 +248,7 @@ export class D1FireRead implements FireRead {
   }
 
   async totalsFrom(start: string, end: string): Promise<"daily" | "detections"> {
+    if (await this.landcoverPending(start, end)) return "detections";
     const window = coverageWindow(start, end);
     if (daySpan(window.fromDay, window.endDay) <= API_MAX_RANGE_DAYS + 1) return "detections";
     return (await this.coverageCovers(window)) ? "daily" : "detections";
@@ -243,6 +257,7 @@ export class D1FireRead implements FireRead {
   /** One-year and shorter totals. Grouped by the province on the detection. */
   private async countsFromDetections(start: string, end: string): Promise<ProvinceCount[]> {
     const cols = await this.columns();
+    const pending = await this.landcoverPending(start, end);
     const sql = cols.has("filter_reason")
       ? `SELECT province_code,
                 COUNT(*) AS count,
@@ -250,7 +265,7 @@ export class D1FireRead implements FireRead {
                 MAX(frp) AS frp_max
          FROM (${indexedPublicReadSql(
            "province AS province_code, frp",
-           `acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("")}${forestAnd(cols)}`,
+           `acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("")}${forestAnd(cols, "landcover_class", pending)}`,
          )})
          GROUP BY province_code`
       : `SELECT province AS province_code,
@@ -258,7 +273,7 @@ export class D1FireRead implements FireRead {
                 COALESCE(SUM(frp), 0) AS frp_sum,
                 MAX(frp) AS frp_max
          FROM detections
-         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("detections")}${forestAnd(cols, "detections.landcover_class")}
+         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("detections")}${forestAnd(cols, "detections.landcover_class", pending)}
          GROUP BY province`;
     const response = await this.db.prepare(sql).bind(start, end).all<ProvinceCount>();
     return mapCounts(response.results ?? []);
@@ -311,13 +326,14 @@ export class D1FireRead implements FireRead {
 
   async provincesSince(start: string): Promise<string[]> {
     const cols = await this.columns();
+    const pending = await this.pendingBetween(start, null);
     if (cols.has("filter_reason")) {
       const province = cols.has("province") ? " AND province IS NOT NULL" : "";
       const response = await this.db
         .prepare(
           `SELECT DISTINCT province_code FROM (${indexedPublicReadSql(
             "province AS province_code",
-            `acq_datetime_utc >= ?1${province}${forestAnd(cols)}`,
+            `acq_datetime_utc >= ?1${province}${forestAnd(cols, "landcover_class", pending)}`,
           )})`,
         )
         .bind(start)
@@ -328,7 +344,7 @@ export class D1FireRead implements FireRead {
       .prepare(
         `SELECT DISTINCT province AS province_code
          FROM detections
-         WHERE ${publicWhere("")} AND acq_datetime_utc >= ?1${forestAnd(cols)}`,
+         WHERE ${publicWhere("")} AND acq_datetime_utc >= ?1${forestAnd(cols, "landcover_class", pending)}`,
       )
       .bind(start)
       .all<{ province_code: string }>();
@@ -350,12 +366,13 @@ export class D1FireRead implements FireRead {
 
   async freshness(): Promise<DataFreshness> {
     const cols = await this.columns();
+    const pending = await this.pendingBetween(null, null);
     const spanSql = cols.has("filter_reason")
       ? `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM (${indexedPublicReadSql(
           "acq_datetime_utc",
-          `${cols.has("province") ? "province IS NOT NULL" : "1=1"}${forestAnd(cols)}`,
+          `${cols.has("province") ? "province IS NOT NULL" : "1=1"}${forestAnd(cols, "landcover_class", pending)}`,
         )})`
-      : `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM detections WHERE ${await this.publicClause("detections")}`;
+      : `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM detections WHERE ${await this.publicClause("detections", pending)}`;
     const span = await this.db
       .prepare(spanSql)
       .all<{ start: string | null; latest: string | null }>();
@@ -395,6 +412,7 @@ export class D1FireRead implements FireRead {
 
   async getFire(id: string): Promise<StoredFire | null> {
     const cols = await this.columns();
+    const pending = await this.pendingBetween(null, null);
     const landcover = cols.has("landcover_class") ? "d.landcover_class" : "NULL";
     const type = cols.has("type") ? "d.type" : "NULL";
     const reason = cols.has("filter_reason") ? "d.filter_reason" : "NULL";
@@ -420,7 +438,7 @@ export class D1FireRead implements FireRead {
     if (cols.has("filter_reason")) {
       const stored = row.filter_reason ?? null;
       if (stored && stored !== "duplicate") return null;
-      if (cols.has("landcover_class") && !isForestClass(row.landcover_class)) return null;
+      if (cols.has("landcover_class") && !pending && !isForestClass(row.landcover_class)) return null;
       if (!stored) {
         if (cols.has("province") && row.province_code == null) return null;
         return storedFire(input, storedLabel(row.label), row, news);
@@ -429,7 +447,7 @@ export class D1FireRead implements FireRead {
       const start = new Date(Date.parse(row.acq_datetime_utc) - 24 * hour).toISOString();
       const end = new Date(Date.parse(row.acq_datetime_utc) + 24 * hour).toISOString();
       const province = cols.has("province") ? " AND province IS NOT NULL" : "";
-      const cover = forestAnd(cols);
+      const cover = forestAnd(cols, "landcover_class", pending);
       const neighbors = await this.db
         .prepare(
           `SELECT * FROM (${indexedPublicReadSql(
@@ -445,7 +463,7 @@ export class D1FireRead implements FireRead {
       if (!chosen) return null;
       return storedFire(chosen, chosen.label, row, news);
     }
-    const clause = await this.publicClause("detections");
+    const clause = await this.publicClause("detections", pending);
     const hour = 60 * 60 * 1000;
     const start = new Date(Date.parse(row.acq_datetime_utc) - 24 * hour).toISOString();
     const end = new Date(Date.parse(row.acq_datetime_utc) + 24 * hour).toISOString();
@@ -503,12 +521,13 @@ export class D1FireRead implements FireRead {
       binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
     }
     // Two equality searches. OR filter_reason = '' scans this index on a small table.
+    const pending = await this.landcoverPending(args.start, args.end);
     const sql = cols.has("filter_reason")
       ? `SELECT * FROM (${indexedPublicReadSql(
           selectList(cols),
-          `${where}${cols.has("province") ? " AND province IS NOT NULL" : ""}${forestAnd(cols)}`,
+          `${where}${cols.has("province") ? " AND province IS NOT NULL" : ""}${forestAnd(cols, "landcover_class", pending)}`,
         )}) ORDER BY acq_datetime_utc DESC, id DESC`
-      : `SELECT ${selectList(cols)} FROM detections WHERE ${where} AND ${await this.publicClause("detections")} ORDER BY acq_datetime_utc DESC, id DESC`;
+      : `SELECT ${selectList(cols)} FROM detections WHERE ${where} AND ${await this.publicClause("detections", pending)} ORDER BY acq_datetime_utc DESC, id DESC`;
     const response = await this.db.prepare(sql).bind(...binds).all<FireSqlRow>();
     const results = response.results ?? [];
     // Stored filter_reason is the only persistent test. Do not walk the table here.
@@ -580,7 +599,7 @@ export class D1FireRead implements FireRead {
       binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
     }
     if (cols.has("province")) where += " AND province IS NOT NULL";
-    where += forestAnd(cols);
+    where += forestAnd(cols, "landcover_class", await this.landcoverPending(args.start, args.end));
     const response = await this.db
       .prepare(`SELECT COUNT(*) AS total FROM (${indexedPublicReadSql("1", where)})`)
       .bind(...binds)
@@ -597,7 +616,7 @@ export class D1FireRead implements FireRead {
       binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
     }
     if (cols.has("province")) where += " AND province IS NOT NULL";
-    where += forestAnd(cols);
+    where += forestAnd(cols, "landcover_class", await this.landcoverPending(args.start, args.end));
     const sql = `SELECT
         CAST(ROUND(lon / ?1) AS INTEGER) AS lon_bin,
         CAST(ROUND(lat / ?1) AS INTEGER) AS lat_bin,
@@ -619,20 +638,53 @@ export class D1FireRead implements FireRead {
     }));
   }
 
-  private async publicClause(alias: string): Promise<string> {
+  private async publicClause(alias: string, pending = false): Promise<string> {
     const cols = await this.columns();
     if (cols.has("filter_reason")) {
       const province = cols.has("province") ? ` AND ${alias}.province IS NOT NULL` : "";
       // Indexed map reads use indexedPublicReadSql. This OR is only for a query
       // that does not pin idx_detections_filter_reason_time.
-      const cover = cols.has("landcover_class") ? ` AND ${forestSql(`${alias}.landcover_class`)}` : "";
+      const cover = forestAnd(cols, `${alias}.landcover_class`, pending);
       return `(${alias}.filter_reason IS NULL OR ${alias}.filter_reason = '')${province}${cover}`;
     }
     const parts = ["1=1"];
     if (cols.has("province")) parts.push(`${alias}.province IS NOT NULL`);
     if (cols.has("type")) parts.push(`(${alias}.type IS NULL OR ${alias}.type = 0)`);
-    if (cols.has("landcover_class")) parts.push(landcoverSql(alias));
+    if (cols.has("landcover_class") && !pending) parts.push(landcoverSql(alias));
     return parts.join(" AND ");
+  }
+
+  /**
+   * Null share of detections in the window. No start or end means the whole table.
+   * A missing landcover column is not pending: there is nothing to fill.
+   */
+  private async pendingBetween(start: string | null, end: string | null): Promise<boolean> {
+    const cols = await this.columns();
+    if (!cols.has("landcover_class")) return false;
+    const key = `${start ?? ""}\u0000${end ?? ""}`;
+    const cached = this.pendingByKey.get(key);
+    if (cached !== undefined) return cached;
+    const binds: string[] = [];
+    const where: string[] = [];
+    if (start) {
+      binds.push(start);
+      where.push(`acq_datetime_utc >= ?${binds.length}`);
+    }
+    if (end) {
+      binds.push(end);
+      where.push(`acq_datetime_utc < ?${binds.length}`);
+    }
+    const sql = `SELECT COUNT(*) AS total,
+            COALESCE(SUM(CASE WHEN landcover_class IS NULL THEN 1 ELSE 0 END), 0) AS missing
+     FROM detections${where.length ? ` WHERE ${where.join(" AND ")}` : ""}`;
+    const statement = this.db.prepare(sql);
+    const response = binds.length
+      ? await statement.bind(...binds).all<{ total: number; missing: number }>()
+      : await statement.all<{ total: number; missing: number }>();
+    const row = response.results?.[0];
+    const pending = landcoverSharePending(Number(row?.missing ?? 0), Number(row?.total ?? 0));
+    this.pendingByKey.set(key, pending);
+    return pending;
   }
 }
 
@@ -647,8 +699,9 @@ export function indexedPublicReadSql(select: string, where: string): string {
   return `${arm("IS NULL")} UNION ALL ${arm("= ''")}`;
 }
 
-function forestAnd(cols: Set<string>, column = "landcover_class"): string {
-  return cols.has("landcover_class") ? ` AND ${forestSql(column)}` : "";
+function forestAnd(cols: Set<string>, column = "landcover_class", pending = false): string {
+  if (pending || !cols.has("landcover_class")) return "";
+  return ` AND ${forestSql(column)}`;
 }
 
 function storedLabel(value: string | null | undefined): FireLabel {
