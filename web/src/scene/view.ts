@@ -210,6 +210,11 @@ export class FireScene {
   private readonly labelClock = window.setInterval(() => {
     if (!this.disposed) this.syncLabels();
   }, 60_000);
+  /** The spread overlay repaints after the scene frame, so labels move again once its caption lands. */
+  private readonly captionWatch = new MutationObserver((records) => {
+    if (records.some(touchesCaption)) this.scheduleLabels();
+  });
+  private labelRaf = 0;
   private atlas: THREE.Texture | null = null;
   private baseMetres: Float32Array | null = null;
   private baseCols = 0;
@@ -260,6 +265,7 @@ export class FireScene {
     this.pills = document.createElement("div");
     this.pills.className = "pills";
     this.container.appendChild(this.pills);
+    this.captionWatch.observe(this.container, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
     this.sky.visible = false;
     this.scene.add(this.sky, this.terrain, this.fireRoot);
     this.flatten = 1;
@@ -387,6 +393,8 @@ export class FireScene {
     this.disposed = true;
     clearTimeout(this.groundTimer);
     clearInterval(this.labelClock);
+    this.captionWatch.disconnect();
+    cancelAnimationFrame(this.labelRaf);
     cancelAnimationFrame(this.raf);
     cancelAnimationFrame(this.animRaf);
     this.container.removeEventListener("click", this.onClick);
@@ -1598,6 +1606,14 @@ export class FireScene {
     return box ? { box, step } : null;
   }
 
+  private scheduleLabels(): void {
+    if (this.labelRaf || this.disposed) return;
+    this.labelRaf = requestAnimationFrame(() => {
+      this.labelRaf = 0;
+      if (!this.disposed) this.syncLabels();
+    });
+  }
+
   private syncLabels(): void {
     if (this.view?.layers.labels === false) {
       this.pills.replaceChildren();
@@ -2067,13 +2083,21 @@ function toSpots(state: MapViewState): Spot[] {
   return fires.filter((spot) => Number.isFinite(spot.lon) && Number.isFinite(spot.lat));
 }
 
-const PILL_BLOCKERS = [".dock", ".compare", ".map-credit", ".panel", ".topbar", ".firms-row", ".disclaimer", ".legend"];
+/** Map captions drawn by other layers, such as the spread overlay's model-estimate text, block labels too. */
+const CAPTION_BLOCKERS = [".spread-overlay text", ".spread-map-label"];
+const PILL_BLOCKERS = [".dock", ".compare", ".map-credit", ".panel", ".topbar", ".firms-row", ".disclaimer", ".legend", ...CAPTION_BLOCKERS];
+
+function touchesCaption(record: MutationRecord): boolean {
+  const caption = CAPTION_BLOCKERS.join(",");
+  const inside = (node: Node) => node instanceof Element && (node.matches(caption) || node.closest(".spread-overlay") !== null);
+  return inside(record.target) || [...record.addedNodes].some(inside) || [...record.removedNodes].some(inside);
+}
 
 function pillBlockers(container: HTMLElement): DOMRect[] {
   const map = container.getBoundingClientRect();
   const rects: DOMRect[] = [];
   for (const node of document.querySelectorAll(PILL_BLOCKERS.join(","))) {
-    if (!(node instanceof HTMLElement) || node.hidden) continue;
+    if (!(node instanceof HTMLElement || node instanceof SVGElement) || node.closest("[hidden]")) continue;
     const style = getComputedStyle(node);
     if (style.display === "none" || style.visibility === "hidden") continue;
     const rect = node.getBoundingClientRect();

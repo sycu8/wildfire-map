@@ -375,3 +375,39 @@ test("compare title stays on one line at 390", async ({ page }) => {
   await expect(chip).toBeVisible();
   await expect(page.locator(".compare-body")).toBeHidden();
 });
+
+test("the Nghệ An label stays clear of the spread caption at 1366, 390 and 412", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockProd(page);
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 390, height: 844 },
+    { width: 412, height: 915 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await showPreset(page, "7d", false);
+    await expect(page.getByTestId("spread-label")).toBeVisible();
+    await expect(page.locator("#map .pill[data-fire='1']:not([hidden])").filter({ hasText: "Nghệ An" })).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const captions = [...document.querySelectorAll("#map .spread-overlay:not([hidden]) text, #map .spread-map-label")]
+              .map((node) => node.getBoundingClientRect())
+              .filter((rect) => rect.width > 1 && rect.height > 1);
+            if (!captions.length) return ["no caption"];
+            const hits: string[] = [];
+            for (const pill of document.querySelectorAll<HTMLElement>("#map .pill:not([hidden])")) {
+              const box = pill.getBoundingClientRect();
+              for (const cap of captions) {
+                if (box.left < cap.right && box.right > cap.left && box.top < cap.bottom && box.bottom > cap.top) hits.push(pill.textContent ?? "");
+              }
+            }
+            return hits;
+          }),
+        { message: `labels under the caption at ${viewport.width}`, timeout: 8_000 },
+      )
+      .toEqual([]);
+  }
+});
