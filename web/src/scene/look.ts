@@ -2,17 +2,17 @@ import * as THREE from "three";
 import { DEM_EAST, DEM_NORTH, DEM_SOUTH, DEM_WEST, mercatorX, mercatorY } from "./geo.ts";
 
 /**
- * Raised-view palette, as display hex. Cool dusk haze and deep water keep the land quiet,
- * so the heat ramp (palette.heat) is the only warm thing on screen.
+ * Raised-view palette, as display hex, after the reference clip: a pale daylight sky, warm
+ * aerial haze on far ridges, and muted steel water, so sunlit terrain carries the scene.
  */
 export const LOOK = {
-  skyZenith: 0x0b1620,
-  skyBand: 0x9b948c,
-  haze: 0x52687a,
-  seaDeep: 0x0b2230,
-  seaShallow: 0x1b4c5c,
+  skyZenith: 0x8da2b4,
+  skyBand: 0xe4ddcf,
+  haze: 0xbfc2bd,
+  seaDeep: 0x2a4f60,
+  seaShallow: 0x4d7c86,
   seaPale: 0xd4e3e8,
-  farLand: 0x26302b,
+  farLand: 0x5a5639,
 } as const;
 
 const ORIGIN_LON = 107.8;
@@ -36,7 +36,7 @@ uniform vec3 uSeaShallow;
 uniform vec3 uFarLand;
 vec3 seaColor(float coast, float glance) {
   vec3 c = mix(uSeaDeep, uSeaShallow, smoothstep(0.03, 0.62, coast));
-  return c * (1.0 + glance * 0.35);
+  return c * (1.0 + glance * 0.45);
 }
 `;
 
@@ -46,7 +46,7 @@ uniform vec2 uFog;
 uniform float uFogMax;
 vec3 applyFog(vec3 c, float dist) {
   float f = smoothstep(uFog.x, uFog.y, dist);
-  return mix(c, uFogColor, f * f * uFogMax);
+  return mix(c, uFogColor, f * (2.0 - f) * uFogMax);
 }
 `;
 
@@ -81,12 +81,16 @@ precision highp float;
 uniform sampler2D uMap;
 uniform sampler2D uRelief;
 uniform sampler2D uHeat;
+uniform sampler2D uBurn;
+uniform sampler2D uDetail;
+uniform float uBurnMix;
 uniform float uImagery;
 uniform float uArtistic;
 uniform float uContours;
 uniform float uTopo;
 uniform float uHeatGlow;
 uniform float uHasRelief;
+uniform vec2 uReliefSize;
 varying float vElev;
 varying float vRim;
 varying vec3 vNormalMix;
@@ -124,32 +128,57 @@ vec3 topoColor(vec3 img) {
   float lines = mix(coarse * 0.22, max(fine, coarse), topo) * onLand;
   vec3 ink = mix(vec3(0.96, 0.97, 0.95), vec3(0.28, 0.22, 0.16), topo);
   base = mix(base, ink, lines * uContours * mix(0.28, 0.4, topo));
+  float burn = texture2D(uBurn, clamp(vRuv, 0.0, 1.0)).r * onLand * uBurnMix;
+  base = mix(base, vec3(0.54, 0.16, 0.09), burn * 0.46);
   return mix(sea, base, smoothstep(0.0, 0.35, vRim));
 }
 vec3 raisedColor(vec3 img) {
   vec2 ruv = clamp(vRuv, 0.0, 1.0);
-  vec4 rel = texture2D(uRelief, ruv);
+  // Unsharp mask against a coarser mip: the imagery's own edges come back where the atlas has them.
+  vec3 soft = texture2D(uMap, vUv, 2.0).rgb;
+  img = clamp(img + (img - soft) * 0.8, 0.0, 1.0);
+  // Smoothstep between texels: one fetch, and the DEM's 5 km cells stop reading as flat facets up close.
+  vec2 texel = ruv * uReliefSize + 0.5;
+  vec2 cell = floor(texel);
+  vec2 f = texel - cell;
+  vec4 rel = texture2D(uRelief, (cell + f * f * (3.0 - 2.0 * f) - 0.5) / uReliefSize);
   float lum = dot(img, vec3(0.299, 0.587, 0.114));
-  vec3 graded = mix(vec3(lum), img, 0.78);
-  graded = pow(max(graded, vec3(0.0)), vec3(1.1)) * vec3(0.95, 1.0, 1.03);
-  vec3 hypso = mix(vec3(0.20, 0.25, 0.21), vec3(0.40, 0.37, 0.32), clamp(vElev / 2400.0, 0.0, 1.0));
+  // Daylight grade toward the clip's dry tan ground: lush green folds into olive, shadows stay green-dark.
+  float leaf = max(0.0, img.g - max(img.r, img.b));
+  vec3 graded = img + vec3(leaf * 0.55, leaf * 0.1, -leaf * 0.2);
+  graded = mix(vec3(lum), graded, 0.86) * vec3(1.16, 1.04, 0.84);
+  graded = pow(max(graded, vec3(0.0)), vec3(0.9)) * 1.08;
+  vec3 hypso = mix(vec3(0.46, 0.42, 0.30), vec3(0.70, 0.60, 0.46), clamp(vElev / 2400.0, 0.0, 1.0));
   vec3 land = mix(hypso, graded, uImagery);
   float meshLit = clamp(dot(normalize(vNormalMix), normalize(vec3(-0.55, 0.62, 0.48))), 0.0, 1.0);
   float hs = mix(meshLit * 0.9, rel.r, uHasRelief);
   float ridge = mix(0.0, rel.g - 0.5, uHasRelief);
-  float light = (0.30 + hs * 1.05) * (1.0 + ridge * 0.8);
-  vec3 shadowTint = vec3(0.78, 0.88, 1.04);
-  vec3 litTint = vec3(1.02, 1.0, 0.95);
-  land *= light * mix(shadowTint, litTint, smoothstep(0.35, 0.85, hs));
+  float light = (0.24 + hs * 1.3) * (1.0 + ridge * 1.1);
+  vec3 shadowTint = vec3(0.66, 0.72, 0.86);
+  vec3 litTint = vec3(1.10, 1.0, 0.84);
+  land *= light * mix(shadowTint, litTint, smoothstep(0.3, 0.85, hs));
+  // Ground grain finer than the 5 km DEM and the 600 m imagery. Mipmapped, so it averages out to 1 with distance.
+  float grain = texture2D(uDetail, ruv * vec2(900.0, 1080.0)).r * 0.6 + texture2D(uDetail, ruv * vec2(3100.0, 3720.0)).r * 0.4;
+  land *= 0.62 + 0.76 * grain;
+  // Sunlit tan ground in the clip sits near 0.38 saturation. Capping it keeps bare land from reading as fire.
+  float hi = max(land.r, max(land.g, land.b));
+  float sat = (hi - min(land.r, min(land.g, land.b))) / max(hi, 0.0001);
+  land = hi - (hi - land) * min(1.0, 0.42 / max(sat, 0.0001));
   float wet = 1.0 - smoothstep(0.0, 6.0, vElev);
   vec3 sea = seaColor(rel.b * uHasRelief, vGlance);
   vec3 base = mix(land, sea, wet * 0.94);
   float onLand = smoothstep(8.0, 22.0, vElev);
   float lines = band(480.0) * 0.85 * 0.22 * onLand;
-  base = mix(base, vec3(0.96, 0.97, 0.95), lines * uContours * 0.28);
-  float heat = texture2D(uHeat, ruv).r * onLand;
-  vec3 ember = mix(vec3(0.36, 0.06, 0.02), vec3(0.78, 0.30, 0.06), smoothstep(0.45, 1.0, heat));
-  base += ember * heat * uHeatGlow;
+  base = mix(base, vec3(0.96, 0.97, 0.95), lines * uContours * 0.34);
+  float heat = texture2D(uHeat, ruv).r * onLand * uHeatGlow;
+  // Burn scar draped on the relief, as in the clip's dNBR layer: shading survives under the tint.
+  // The red stays under 0.5 so a scar never reads as a saturated fire mark, only the marks glow.
+  float burn = texture2D(uBurn, ruv).r * onLand * uBurnMix;
+  float scar = max(smoothstep(0.1, 0.55, heat) * 0.86, burn * 0.66);
+  float shade = dot(base, vec3(0.3, 0.5, 0.2));
+  vec3 burnt = shade * vec3(1.75, 0.56, 0.4) + vec3(0.05, 0.0, 0.0);
+  burnt *= min(1.0, 0.48 / max(burnt.r, 0.001));
+  base = mix(base, burnt, scar * 0.82);
   vec3 edge = mix(sea, uFarLand, rel.a * uHasRelief);
   base = mix(edge, base, smoothstep(0.0, 0.35, vRim));
   return applyFog(base, vDist);
@@ -184,6 +213,7 @@ void main() {
 const SEA_FRAG = `
 precision highp float;
 uniform sampler2D uRelief;
+uniform sampler2D uDetail;
 uniform float uPale;
 uniform float uHasRelief;
 uniform vec3 uPaleColor;
@@ -206,11 +236,15 @@ void main() {
   // Past a land edge of the elevation grid (Laos, China), keep dim ground instead of open sea.
   // The blurred coast channel, not the hard mask: clamped edge texels smear outwards as streaks.
   float farLand = (1.0 - inside) * smoothstep(0.35, 0.8, rel.b) * uHasRelief;
-  c = mix(c, uFarLand, farLand);
+  if (farLand > 0.001) {
+    // Ridged like distant hills, so the grid's edge does not read as a flat slab against the relief.
+    float n = texture2D(uDetail, vWorld.xz / 120000.0).r * 0.55 + texture2D(uDetail, vWorld.xz / 30000.0).r * 0.45;
+    c = mix(c, uFarLand * (0.4 + 1.2 * n), farLand);
+  }
   c = applyFog(c, vDist);
   // Nothing past the grid is data, and clamped edge texels smear outwards: let it sink into the haze.
   float outside = length(max(abs(ruv - 0.5) - 0.5, 0.0));
-  c = mix(c, uFogColor, smoothstep(0.0, 0.3, outside) * step(0.001, uFogMax));
+  c = mix(c, uFogColor, smoothstep(0.1, 0.9, outside) * 0.75 * step(0.001, uFogMax));
   // Dissolve the plane's edge (4000 km out) into the haze so it never reads as a horizon line.
   c = mix(c, uFogColor, smoothstep(1.3e6, 3.4e6, length(vWorld.xz)) * step(0.001, uFogMax));
   gl_FragColor = vec4(c, 1.0);
@@ -245,7 +279,11 @@ void main() {
 export type LookUniforms = {
   uRelief: { value: THREE.Texture };
   uHeat: { value: THREE.Texture };
+  uBurn: { value: THREE.Texture };
+  uDetail: { value: THREE.Texture };
+  uBurnMix: { value: number };
   uHasRelief: { value: number };
+  uReliefSize: { value: THREE.Vector2 };
   uHeatGlow: { value: number };
   uBounds: { value: THREE.Vector4 };
   uOrigin: { value: THREE.Vector2 };
@@ -261,7 +299,11 @@ export function createLookUniforms(): LookUniforms {
   return {
     uRelief: { value: blankTexture([128, 128, 0, 0]) },
     uHeat: { value: blankTexture([0, 0, 0, 0]) },
+    uBurn: { value: blankTexture([0, 0, 0, 0]) },
+    uDetail: { value: detailTexture() },
+    uBurnMix: { value: 0 },
     uHasRelief: { value: 0 },
+    uReliefSize: { value: new THREE.Vector2(1, 1) },
     uHeatGlow: { value: 0 },
     uBounds: { value: new THREE.Vector4(DEM_WEST, DEM_EAST, DEM_SOUTH, DEM_NORTH) },
     uOrigin: { value: new THREE.Vector2(mercatorX(ORIGIN_LON), mercatorY(ORIGIN_LAT)) },
@@ -312,6 +354,80 @@ export function createSky(): THREE.Mesh {
 export function reliefTexture(data: Uint8Array, width: number, height: number): THREE.DataTexture {
   const texture = new THREE.DataTexture(data, width, height, THREE.RGBAFormat);
   configureGrid(texture);
+  return texture;
+}
+
+/** Burn areas painted onto a canvas over the DEM rectangle, so the scar follows the relief. */
+export function burnTexture(canvas: HTMLCanvasElement): THREE.CanvasTexture {
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.flipY = false;
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearFilter;
+  texture.generateMipmaps = false;
+  texture.wrapS = THREE.ClampToEdgeWrapping;
+  texture.wrapT = THREE.ClampToEdgeWrapping;
+  return texture;
+}
+
+/**
+ * Tiling ridged value noise, mean 0.5, for the terrain grain. Built once at startup (128 px, about 1 ms).
+ * Lattice values come from a fixed LCG so every load looks the same.
+ */
+export function detailTexture(): THREE.DataTexture {
+  const size = 128;
+  const field = new Float32Array(size * size);
+  let seed = 1234567;
+  const octaves = [
+    { period: 8, weight: 0.42, ridged: true },
+    { period: 16, weight: 0.28, ridged: true },
+    { period: 32, weight: 0.18, ridged: false },
+    { period: 64, weight: 0.12, ridged: false },
+  ];
+  for (const { period, weight, ridged } of octaves) {
+    const lattice = new Float32Array(period * period);
+    for (let i = 0; i < lattice.length; i += 1) {
+      seed = (seed * 16807) % 2147483647;
+      lattice[i] = seed / 2147483647;
+    }
+    const at = (x: number, y: number) => lattice[(y % period) * period + (x % period)];
+    for (let y = 0; y < size; y += 1) {
+      for (let x = 0; x < size; x += 1) {
+        const fx = (x / size) * period;
+        const fy = (y / size) * period;
+        const ix = Math.floor(fx);
+        const iy = Math.floor(fy);
+        const tx = (fx - ix) * (fx - ix) * (3 - 2 * (fx - ix));
+        const ty = (fy - iy) * (fy - iy) * (3 - 2 * (fy - iy));
+        const top = at(ix, iy) + (at(ix + 1, iy) - at(ix, iy)) * tx;
+        const bottom = at(ix, iy + 1) + (at(ix + 1, iy + 1) - at(ix, iy + 1)) * tx;
+        const n = top + (bottom - top) * ty;
+        field[y * size + x] += weight * (ridged ? 1 - Math.abs(2 * n - 1) : n);
+      }
+    }
+  }
+  let mean = 0;
+  let lo = Infinity;
+  let hi = -Infinity;
+  for (const v of field) {
+    mean += v / field.length;
+    lo = Math.min(lo, v);
+    hi = Math.max(hi, v);
+  }
+  const reach = Math.max(hi - mean, mean - lo, 1e-6);
+  const data = new Uint8Array(size * size);
+  field.forEach((v, i) => {
+    data[i] = Math.round(127.5 + ((v - mean) / reach) * 127.5);
+  });
+  const texture = new THREE.DataTexture(data, size, size, THREE.RedFormat);
+  texture.colorSpace = THREE.NoColorSpace;
+  texture.wrapS = THREE.RepeatWrapping;
+  texture.wrapT = THREE.RepeatWrapping;
+  texture.magFilter = THREE.LinearFilter;
+  texture.minFilter = THREE.LinearMipmapLinearFilter;
+  texture.generateMipmaps = true;
+  texture.unpackAlignment = 1;
+  texture.needsUpdate = true;
   return texture;
 }
 
