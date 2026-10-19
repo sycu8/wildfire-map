@@ -2,7 +2,8 @@ import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, reliefTiles, satelliteView } from "./config.ts";
 import { copy, loadLang, saveLang, type CopyKey, type Lang } from "./i18n.ts";
 import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
-import { plainConfidence, plainSatellite, type Geometry } from "./parse.ts";
+import { HEAT_LEVELS, heatLevel, plainDay, rawNumber, relativeText, sureLevel, trendOf, type HeatLevel, type SureLevel, type Trend } from "./plain.ts";
+import { plainSatellite, type Geometry } from "./parse.ts";
 
 const DISCLAIMER = "Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire";
 
@@ -244,20 +245,11 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       ui.parentLink.removeAttribute("href");
       ui.parentLink.textContent = "";
     }
-    ui.stat7.textContent = String(page.days7.count);
-    ui.stat30.textContent = String(page.days30.count);
-    ui.stat7Window.textContent = `${page.days7.from} – ${page.days7.to}`;
-    ui.stat30Window.textContent = `${page.days30.from} – ${page.days30.to}`;
+    fillStat(ui.stat7, ui.stat7Window, page.days7, page.hotspots, true);
+    fillStat(ui.stat30, ui.stat30Window, page.days30, page.hotspots, false);
     ui.noHotspots.hidden = page.hotspots.length > 0;
     ui.noHotspots.textContent = text("noHotspots");
-    ui.hotspots.replaceChildren(
-      ...page.hotspots.map((hotspot) => {
-        const item = document.createElement("li");
-        const heat = hotspot.frp == null ? "" : `${text("heat")} ${hotspot.frp.toFixed(1)} · `;
-        item.textContent = `${formatStamp(hotspot.time, lang)} · ${heat}${text("sat")} ${plainSatellite(hotspot.satellite)} · ${text("confidence")} ${plainConfidence(hotspot.confidence, lang)}`;
-        return item;
-      }),
-    );
+    ui.hotspots.replaceChildren(...page.hotspots.map((hotspot) => hotspotItem(hotspot)));
     ui.noNotices.hidden = page.notices.length > 0;
     ui.noNotices.textContent = text("noNotices");
     ui.notices.replaceChildren(
@@ -275,6 +267,142 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       }),
     );
     syncInfo();
+  }
+
+  function fillStat(
+    countNode: HTMLElement,
+    windowNode: HTMLElement,
+    stat: WindowStat,
+    hotspots: Hotspot[],
+    withTrend: boolean,
+  ): void {
+    countNode.textContent = String(stat.count);
+    windowNode.textContent = `${plainDay(stat.from, lang)} – ${plainDay(stat.to, lang)}`;
+    const extraId = countNode.dataset.testid === "stat-7" ? "stat-7-extra" : "stat-30-extra";
+    const extra = ensureExtra(countNode, extraId);
+    extra.replaceChildren();
+    const level = heatLevel(stat.frpMax);
+    if (level) {
+      const peak = document.createElement("span");
+      peak.textContent = text("levelPeak");
+      extra.append(peak, levelChip(level));
+    }
+    if (!withTrend || hotspots.length !== stat.count || stat.count === 0) return;
+    const fromMs = Date.parse(`${stat.from}T00:00:00+07:00`);
+    const toMs = Date.parse(`${stat.to}T23:59:59+07:00`);
+    const trend = trendOf(
+      hotspots.map((item) => item.time),
+      fromMs,
+      toMs,
+    );
+    if (trend) extra.append(trendIcon(trend));
+  }
+
+  function hotspotItem(hotspot: Hotspot): HTMLLIElement {
+    const item = document.createElement("li");
+    const main = document.createElement("div");
+    main.className = "hotspot-main";
+    const full = formatStamp(hotspot.time, lang);
+    const when = document.createElement("span");
+    when.className = "when";
+    when.title = full;
+    when.dataset.short = relativeText(hotspot.time, lang) ?? full;
+    when.dataset.fullText = full;
+    when.textContent = when.dataset.short;
+    when.addEventListener("click", () => {
+      const open = when.dataset.full === "1";
+      when.dataset.full = open ? "0" : "1";
+      when.textContent = open ? when.dataset.short ?? full : full;
+    });
+    main.append(when);
+    const level = heatLevel(hotspot.frp);
+    if (level) main.append(levelChip(level));
+    const sure = sureLevel(hotspot.confidence);
+    if (sure) {
+      const word = document.createElement("span");
+      word.className = "sure";
+      word.textContent = text(sureKey(sure));
+      main.append(word);
+    }
+    const details = document.createElement("details");
+    details.className = "tech";
+    const summary = document.createElement("summary");
+    summary.textContent = text("techDetails");
+    const body = document.createElement("div");
+    for (const [name, value] of [
+      [text("techFrp"), rawNumber(hotspot.frp) ?? text("noData")],
+      [text("techConfidence"), hotspot.confidence.trim() || text("noData")],
+      [text("techSensor"), plainSatellite(hotspot.satellite) || text("noData")],
+      [text("techUtc"), hotspot.time || text("noData")],
+    ] as const) {
+      const line = document.createElement("p");
+      line.className = "tech-row";
+      const label = document.createElement("span");
+      label.textContent = name;
+      const cell = document.createElement("span");
+      cell.textContent = value;
+      line.append(label, cell);
+      body.append(line);
+    }
+    details.append(summary, body);
+    item.append(main, details);
+    return item;
+  }
+
+  function ensureExtra(countNode: HTMLElement, testId: string): HTMLElement {
+    const parent = countNode.parentElement;
+    if (!parent) return countNode;
+    const found = parent.querySelector<HTMLElement>(`[data-testid='${testId}']`);
+    if (found) return found;
+    const extra = document.createElement("p");
+    extra.className = "stat-extra";
+    extra.dataset.testid = testId;
+    countNode.after(extra);
+    return extra;
+  }
+
+  function levelKey(level: HeatLevel): CopyKey {
+    if (level === "low") return "levelLow";
+    if (level === "medium") return "levelMid";
+    return "levelHigh";
+  }
+
+  function sureKey(level: SureLevel): CopyKey {
+    if (level === "low") return "sureLow";
+    if (level === "fair") return "sureFair";
+    return "sureHigh";
+  }
+
+  function levelChip(level: HeatLevel): HTMLSpanElement {
+    const chip = document.createElement("span");
+    chip.className = `level-chip level-${level}`;
+    const dot = document.createElement("span");
+    dot.className = "swatch";
+    dot.style.background = HEAT_LEVELS[level].color;
+    const label = document.createElement("span");
+    label.textContent = text(levelKey(level));
+    chip.append(dot, label);
+    return chip;
+  }
+
+  function trendIcon(trend: Trend): HTMLSpanElement {
+    const span = document.createElement("span");
+    span.className = `trend trend-${trend}`;
+    const label = text(trend === "up" ? "trendUp" : trend === "down" ? "trendDown" : "trendFlat");
+    span.title = label;
+    span.setAttribute("aria-label", label);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 20 20");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("fill", "currentColor");
+    path.setAttribute(
+      "d",
+      trend === "up" ? "M10 3l6 7h-4v7H8v-7H4z" : trend === "down" ? "M10 17l-6-7h4V3h4v7h4z" : "M3 9h14v2H3z",
+    );
+    svg.append(path);
+    span.append(svg);
+    return span;
   }
 
   async function load(): Promise<void> {
