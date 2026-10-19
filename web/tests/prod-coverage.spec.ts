@@ -83,6 +83,8 @@ function frameCount(page: Page): Promise<number> {
 /** The draw loop stops when the camera is still, so two equal counts mean the canvas has settled. */
 async function waitSettled(page: Page): Promise<void> {
   await page.waitForFunction(() => Number(document.querySelector("#map")?.dataset.frames ?? 0) >= 1);
+  // The three.js scene marks camera moves; frame gaps alone can exceed the poll interval on software GL.
+  await page.waitForFunction(() => document.querySelector("#map")?.getAttribute("data-moving") !== "1", undefined, { timeout: 15_000 });
   let previous = -1;
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const now = await frameCount(page);
