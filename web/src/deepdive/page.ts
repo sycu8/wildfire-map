@@ -474,6 +474,7 @@ export function startFire(root: HTMLElement, id: string): void {
     if (benchButton && scene && !benchButton.disabled) {
       benchButton.disabled = true;
       benchButton.textContent = t("sceneBenchRunning");
+      ui.stage.scrollIntoView({ block: "center" });
       void scene.benchmark(8).then((result) => {
         bench = result;
         if (dive) renderTech(dive);

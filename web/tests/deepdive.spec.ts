@@ -120,6 +120,11 @@ test("local 3D scene stays within its draw-call and particle caps and scrubs the
   await page.getByTestId("scene-play").click();
   await expect(page.getByTestId("scene-play")).toHaveAttribute("aria-pressed", "false");
   await page.getByTestId("scene-reset").click();
+
+  await page.getByTestId("dive-tech").locator("summary").click();
+  await page.getByTestId("scene-bench").click();
+  await expect(stage).toHaveAttribute("data-bench", /"frames":[1-9]/, { timeout: 30_000 });
+  await expect(page.getByTestId("bench-result")).toContainText("ms");
 });
 
 test("reduced motion keeps the scene still until asked to play", async ({ page }) => {

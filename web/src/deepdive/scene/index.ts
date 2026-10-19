@@ -284,7 +284,8 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
   }
 
   function shouldLoop(): boolean {
-    return visible && onscreen && (!reducedMotion || playing || benchDeltas != null);
+    if (benchDeltas) return visible;
+    return visible && onscreen && (!reducedMotion || playing);
   }
 
   function wake(): void {
