@@ -1,6 +1,7 @@
 import { SQL_MAX_FILE_BYTES, SQL_MAX_STATEMENT_BYTES, SQL_ROWS_PER_STATEMENT, SQL_STATEMENTS_PER_FILE } from "../config.ts";
 import { detectionToClassified, filterAssignment, type FilterAssignment } from "../filter/public.ts";
 import { displacedDailyStatsSql, swapDailyStatsSql } from "./vietnam-stats.ts";
+import { eventSwapPlan } from "./event-swap.ts";
 import { latE4, lonE4 } from "../ids.ts";
 import type { Detection, EventDailyStat, FireEvent } from "../types.ts";
 
@@ -303,10 +304,11 @@ export function fwiDailyInsertSql(
 
 /**
  * Full backfill SQL. Detections insert in place. Events are loaded into
- * staging tables and swapped in the last file, so a stopped run does not
- * empty fire_events. event_detail and news_links are left in place.
- * `resetEvents` deletes live events that are not in this load. Leave it
- * false for a remote run: cron rows outside this file must stay.
+ * `*_load` tables. Indexes, cron folds, the count check, the metadata
+ * rename, and the drop of `*_old` are separate files. A stopped run before
+ * the rename does not empty fire_events. `resetEvents` skips the cron fold,
+ * so the rename replaces every live event, including cron rows. Leave it
+ * false for a remote run.
  */
 export function backfillSqlFiles(input: {
   detections: readonly Detection[];
@@ -346,10 +348,23 @@ export function backfillSqlFiles(input: {
   );
   files.push(...withLoadTables(chunkFiles("sql/event_detections", memberSql, perFile, "-- stage event membership")));
   files.push(...withLoadTables(chunkFiles("sql/event_daily_stats", dailySql, perFile, "-- stage per-event UTC day stats")));
-  files.push({
-    relativePath: "sql/events_swap.sql",
-    contents: eventSwapSql(input.resetEvents === true),
+  const swapCounts = {
+    events: input.events.length,
+    members: input.events.reduce((total, event) => total + event.detection_ids.length, 0),
+    daily: input.daily.length,
+  };
+  const tableSql = loadTableStatements().join("\n");
+  const swapSteps = eventSwapPlan({
+    tableSql,
+    counts: swapCounts,
+    stamp: input.ingestedAt,
+    resetEvents: input.resetEvents === true,
   });
+  const resetAndIndexes = swapSteps.filter((step) => step.kind === "reset" || step.kind === "index");
+  const afterLoad = swapSteps.filter((step) => step.kind !== "reset" && step.kind !== "index");
+  const staged = files.filter((file) => !file.relativePath.startsWith("sql/detections"));
+  const detections = files.filter((file) => file.relativePath.startsWith("sql/detections"));
+  files.splice(0, files.length, ...detections, ...resetAndIndexes, ...staged, ...afterLoad);
   const order = files.map((file) => file.relativePath).join("\n") + "\n";
   files.push({
     relativePath: "sql/order.txt",
@@ -361,26 +376,6 @@ export function backfillSqlFiles(input: {
   });
   return files;
 }
-
-const EVENT_COLUMNS = [
-  "id",
-  "start",
-  "end",
-  "centroid_lat",
-  "centroid_lon",
-  "bbox_west",
-  "bbox_south",
-  "bbox_east",
-  "bbox_north",
-  "detection_count",
-  "max_frp",
-  "sum_frp",
-  "est_area_ha",
-  "province",
-  "cluster_eps_km",
-  "cluster_eps_hours",
-  "updated_at",
-] as const;
 
 function loadTableStatements(): string[] {
   return [
@@ -401,7 +396,10 @@ function loadTableStatements(): string[] {
   province TEXT,
   cluster_eps_km REAL NOT NULL,
   cluster_eps_hours REAL NOT NULL,
-  updated_at TEXT NOT NULL
+  updated_at TEXT NOT NULL,
+  forest_fraction REAL,
+  dominant_landcover INTEGER,
+  cropland_burn INTEGER
 );`,
     `CREATE TABLE IF NOT EXISTS event_detections_load (
   event_id TEXT NOT NULL,
@@ -439,6 +437,26 @@ export function backfillLoadTableSql(): string {
 export function backfillStagingPreludeSql(): string {
   return `${stagingPreludeSql().join("\n")}\n`;
 }
+
+const EVENT_COLUMNS = [
+  "id",
+  "start",
+  "end",
+  "centroid_lat",
+  "centroid_lon",
+  "bbox_west",
+  "bbox_south",
+  "bbox_east",
+  "bbox_north",
+  "detection_count",
+  "max_frp",
+  "sum_frp",
+  "est_area_ha",
+  "province",
+  "cluster_eps_km",
+  "cluster_eps_hours",
+  "updated_at",
+] as const;
 
 /**
  * Move staged clusters into the live tables.

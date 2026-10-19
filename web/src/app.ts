@@ -9,6 +9,7 @@ import { drawSeries } from "./scene/charts.ts";
 import { loadDem, sampleDem, type DemGrid } from "./scene/dem.ts";
 import { timeSeries, type Spot } from "./scene/events.ts";
 import { tileUrl, tileXY } from "./scene/geo.ts";
+import { islandLabel } from "./scene/labels.ts";
 import {
   centroid,
   filterByCursor,
@@ -117,7 +118,7 @@ export function start(root: HTMLElement): void {
           <h1>
             <picture>
               <source srcset="/brand/wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
-              <img class="wordmark" src="/brand/wordmark-light.svg" alt="FireTrace" width="125" height="32" />
+              <img class="wordmark" src="/brand/wordmark-light.svg" alt="FireTrace" width="147" height="32" />
             </picture>
           </h1>
           <p class="subtitle" data-i18n="subtitle"></p>
@@ -139,16 +140,18 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-preset="5y" data-testid="preset-5y" data-i18n="y5"></button>
             ${infoButton("window", true)}
           </div>
+          <p class="demo-banner" data-testid="demo-banner" hidden>
+            <span class="demo-long" data-i18n="demoLong"></span>
+            <span class="demo-short" data-i18n="demoShort"></span>
+          </p>
+        </div>
+        <div class="header-end">
           <div class="lang" role="group" data-tour="lang" data-i18n-aria="langLabel">
             <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
             <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
           </div>
           <a class="chip" href="/about" data-testid="about-link" data-i18n="aboutLink"></a>
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
-          <p class="demo-banner" data-testid="demo-banner" hidden>
-            <span class="demo-long" data-i18n="demoLong"></span>
-            <span class="demo-short" data-i18n="demoShort"></span>
-          </p>
         </div>
       </header>
       <div class="firms-row">
@@ -160,27 +163,33 @@ export function start(root: HTMLElement): void {
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
         <div id="map" tabindex="-1">
-          <section class="compare" data-testid="compare">
-            <div class="compare-head">
-              <span data-i18n="compareTitle"></span>
-              ${infoButton("compare", true)}
+          <section class="compare compare-collapsed" data-testid="compare">
+            <button type="button" class="chip compare-chip" data-testid="compare-toggle" data-i18n="compareChip"></button>
+            <div class="compare-body">
+              <div class="compare-head">
+                <span class="compare-title" data-i18n="compareTitle"></span>
+                <span class="compare-tools">
+                  ${infoButton("compare", true)}
+                  <button type="button" class="compare-close" data-testid="compare-close" data-i18n="close"></button>
+                </span>
+              </div>
+              <div class="compare-frame">
+                <img data-testid="compare-before" alt="" />
+                <img data-testid="compare-after" alt="" />
+              </div>
+              <label class="compare-slider">
+                <span data-i18n="compareBefore"></span>
+                <input data-testid="compare-slider" type="range" min="0" max="100" value="55" />
+                <span data-i18n="compareAfter"></span>
+              </label>
             </div>
-            <div class="compare-frame">
-              <img data-testid="compare-before" alt="" />
-              <img data-testid="compare-after" alt="" />
-            </div>
-            <label class="compare-slider">
-              <span data-i18n="compareBefore"></span>
-              <input data-testid="compare-slider" type="range" min="0" max="100" value="55" />
-              <span data-i18n="compareAfter"></span>
-            </label>
           </section>
           <section class="dock${dockOpen ? "" : " collapsed"}" data-testid="timeline-dock" data-tour="scene-time">
             <div class="dock-bar">
               <button type="button" class="chip" data-testid="play" data-i18n="play"></button>
               <button type="button" class="chip" data-testid="fire-tour" data-i18n="fireTour"></button>
               <span data-testid="playhead-label"></span>
-              ${infoButton("timeline", false)}
+              ${infoButton("timeline", true)}
               <button type="button" class="chip" data-testid="dock-toggle" data-i18n="dockToggle"></button>
             </div>
             <div class="dock-charts">
@@ -224,7 +233,6 @@ export function start(root: HTMLElement): void {
             <section class="detail" data-testid="detail" hidden>
               <div class="detail-head">
                 <h2 id="detail-title" tabindex="-1"></h2>
-                ${infoButton("confidence", false)}
                 <button type="button" class="chip" data-testid="detail-close" data-i18n="close"></button>
               </div>
               <p data-testid="detail-metrics"></p>
@@ -234,7 +242,6 @@ export function start(root: HTMLElement): void {
             <div class="slider" data-tour="timeline">
               <div class="slider-label" id="cursor-name">
                 <span data-i18n="until"></span>
-                ${infoButton("timeline", true)}
               </div>
               <input id="cursor" data-testid="cursor" type="range" min="0" max="100" value="100" aria-labelledby="cursor-name" />
               <span data-testid="cursor-label"></span>
@@ -986,6 +993,7 @@ export function start(root: HTMLElement): void {
       layers,
       lang,
       playhead: cursor,
+      preset,
       scar: null,
       provinces: {
         type: "FeatureCollection",
@@ -998,11 +1006,14 @@ export function start(root: HTMLElement): void {
       },
       labels: islands.map((province) => {
         const [lon, lat] = centroid(province.geometry);
+        const named = islandLabel(province.code, province.nameVi, lang);
+        const short = named?.short ?? (lang === "vi" ? province.nameVi : province.nameEn);
         return {
           code: province.code,
           lon,
           lat,
-          text: lang === "vi" ? province.nameVi : province.nameEn,
+          text: short,
+          title: named?.full ?? short,
         };
       }),
     };
@@ -1084,6 +1095,9 @@ export function start(root: HTMLElement): void {
     } else if (button.dataset.testid === "dock-toggle") {
       dockOpen = !dockOpen;
       render();
+    } else if (button.dataset.testid === "compare-toggle" || button.dataset.testid === "compare-close") {
+      button.closest(".compare")?.classList.toggle("compare-collapsed", button.dataset.testid === "compare-close");
+      window.dispatchEvent(new Event("resize"));
     } else if (button.dataset.testid === "detail-close") {
       selected = null;
       render();
