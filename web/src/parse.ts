@@ -393,8 +393,8 @@ export function plainConfidence(raw: string, lang: "vi" | "en"): string {
   const value = raw.trim().toLowerCase();
   const words =
     lang === "vi"
-      ? { n: "thường", nominal: "thường", l: "thấp", low: "thấp", h: "cao", high: "cao" }
-      : { n: "usual", nominal: "usual", l: "low", low: "low", h: "high", high: "high" };
+      ? { n: "bình thường", nominal: "bình thường", l: "thấp", low: "thấp", h: "cao", high: "cao" }
+      : { n: "normal", nominal: "normal", l: "low", low: "low", h: "high", high: "high" };
   if (value in words) return words[value as keyof typeof words];
   if (/^\d+(\.\d+)?$/.test(value)) return `${value}%`;
   return raw;

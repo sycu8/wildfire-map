@@ -236,13 +236,14 @@ test("satellite and certainty codes become plain words", () => {
   assert.equal(plainSatellite("N21"), "NOAA-21");
   assert.equal(plainSatellite("Terra"), "Terra");
   assert.equal(plainSatellite("Aqua"), "Aqua");
-  assert.equal(plainConfidence("n", "vi"), "thường");
+  assert.equal(plainConfidence("n", "vi"), "bình thường");
   assert.equal(plainConfidence("l", "vi"), "thấp");
   assert.equal(plainConfidence("h", "en"), "high");
   assert.equal(plainConfidence("70", "vi"), "70%");
   assert.equal(sourceName("osm-provinces", "Vietnam provincial boundaries", "vi"), "Ranh giới tỉnh Việt Nam");
   assert.equal(sourceName("nasa-firms", "NASA FIRMS", "vi"), "NASA FIRMS");
-  assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "en"), "Canadian Fire Weather Index");
+  assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "en"), "Model index");
+  assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "vi"), "Chỉ số mô hình");
   const firms = formatSource(
     {
       id: "nasa-firms",

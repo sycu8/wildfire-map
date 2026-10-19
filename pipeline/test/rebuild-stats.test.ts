@@ -3,7 +3,7 @@ import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
 import { clearProvinceCoverageSql, coverageMarkerSql, displacedDailyStatsSql, eventDetectionCountSql, extendCoverageEndSql, rebuildBatches, rebuildDailyStatsSql, rebuildFinalSql, vietnamDay } from "../src/export/vietnam-stats.ts";
 import { publicWhere, vietnamScopeWhere } from "../src/store/public-sql.ts";
-import { eventSwapSql } from "../src/export/sql.ts";
+import { eventSwapPlan } from "../src/export/event-swap.ts";
 import { fixturePath } from "./helpers.ts";
 
 function openDb(): DatabaseSync {
@@ -175,7 +175,12 @@ describe("Vietnam daily-stats rebuild", () => {
       start_day: "2021-01-01",
       end_day: "2026-10-19",
     });
-    const swap = eventSwapSql(false);
+    const swap = eventSwapPlan({
+      tableSql: "",
+      counts: { events: 0, members: 0, daily: 0 },
+      stamp: "2026-10-18T00:00:00Z",
+      resetEvents: false,
+    }).find((step) => step.kind === "drop-old")?.contents;
     expect(swap).toContain("DELETE FROM province_daily_coverage");
     expect(swap).not.toContain("INSERT OR REPLACE INTO province_daily_coverage");
     db.exec(clearProvinceCoverageSql());
