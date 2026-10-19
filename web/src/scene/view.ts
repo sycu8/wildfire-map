@@ -4,7 +4,8 @@ import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/col
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
 import { fireDiscRadius, rawDiscRadii, separatedHeatRadius } from "./heat.ts";
-import { hotspotLabel, provinceAt, provinceFirePills, provinceLabel } from "./labels.ts";
+import { hotspotLabel } from "./hotspot-label.ts";
+import { provinceAt, provinceFirePills, provinceLabel } from "./labels.ts";
 import { clusterSpots, growRing, type FireEvent, type Spot } from "./events.ts";
 import { FireBloom, GLOW_LAYER, OCCLUDER_LAYER, haloMaterial, pickQuality, poolMaterial, type SceneQuality } from "./glow.ts";
 import { createFireUniforms, flameGeometry, flameMaterial, frontGeometry, frontMaterial, leadingEdge, pathMaterial, smokeGeometry, smokeMaterial } from "./fire.ts";
