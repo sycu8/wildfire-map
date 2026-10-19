@@ -57,11 +57,11 @@ test("the public sentence uses a compass point and rounded kilometres", () => {
     leadSentence(copy.en, copy.en.spreadNorthEast, 12.4, 12),
     "May spread about 12 km to the north-east in the next 12 hours (model estimate)",
   );
-  assert.match(leadSentence(copy.vi, copy.vi.spreadEast, 0.2, 6), /dưới 1 km/);
+  assert.match(leadSentence(copy.vi, copy.vi.spreadEast, 0.2, 6), /chưa tới 1 km/);
   assert.doesNotMatch(lead, /°|m\/s|%|GFS/);
   assert.equal(windMs(18), "5.0 m/s");
   assert.equal(gfsRunLabel("20261019T06Z", copy.vi.spreadRunNone), "2026-10-19 06:00 UTC");
-  assert.equal(gfsRunLabel(null, copy.vi.spreadRunNone), "Chưa có lần chạy đã lưu.");
+  assert.equal(gfsRunLabel(null, copy.vi.spreadRunNone), "Chưa có lần chạy nào được lưu.");
   const feed = parseSpreadFeed({
     mode: "cache",
     run: "20261019T06Z",
