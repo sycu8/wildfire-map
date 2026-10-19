@@ -1699,7 +1699,9 @@ export class FireScene {
       const protect = item.fire && topFire;
       if (item.fire) topFire = false;
       placeInView(node, x, y, this.container, blockers, placed, protect);
-      if (!node.hidden) placed.push(node.getBoundingClientRect());
+      if (node.hidden) return;
+      const box = node.getBoundingClientRect();
+      placed.push(new DOMRect(box.x - PILL_GAP, box.y - PILL_GAP, box.width + PILL_GAP * 2, box.height + PILL_GAP * 2));
     });
   }
 
@@ -2082,6 +2084,9 @@ function toSpots(state: MapViewState): Spot[] {
       }));
   return fires.filter((spot) => Number.isFinite(spot.lon) && Number.isFinite(spot.lat));
 }
+
+/** Clear space between neighbouring pills, in px. Wider than the 5 px tail each pill hangs below its box. */
+const PILL_GAP = 8;
 
 /** Map captions drawn by other layers, such as the spread overlay's model-estimate text, block labels too. */
 const CAPTION_BLOCKERS = [".spread-overlay text", ".spread-map-label"];

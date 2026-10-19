@@ -251,7 +251,7 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
   expect(hidden.warm).toBeLessThan(0.006);
 });
 
-test("province pills do not cover each other and islands stay put", async ({ page }) => {
+test("province pills keep clear space between them and islands stay put", async ({ page }) => {
   test.setTimeout(180_000);
   await mockProd(page);
   for (const viewport of [
@@ -268,19 +268,21 @@ test("province pills do not cover each other and islands stay put", async ({ pag
     await expect(pills.filter({ hasText: top })).toBeVisible();
     const texts = await pills.allTextContents();
     expect(texts.some((text) => text.includes(top)), texts.join(" | ")).toBe(true);
-    const boxes = await pills.evaluateAll((nodes) =>
+    const boxes = await page.locator("#map .pill:not([hidden])").evaluateAll((nodes) =>
       nodes.map((node) => {
         const rect = node.getBoundingClientRect();
         return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, text: node.textContent ?? "" };
       }),
     );
+    // Neighbouring pills keep at least 8 px apart (half a pixel for rounding), so none read as touching.
+    const gap = 7.5;
     for (let i = 0; i < boxes.length; i += 1) {
       for (let j = i + 1; j < boxes.length; j += 1) {
         const a = boxes[i];
         const b = boxes[j];
         if (!a || !b) continue;
-        const overlaps = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-        expect(overlaps, `${a.text} on ${b.text}`).toBe(false);
+        const crowded = a.left < b.right + gap && a.right + gap > b.left && a.top < b.bottom + gap && a.bottom + gap > b.top;
+        expect(crowded, `${a.text} crowds ${b.text}`).toBe(false);
       }
     }
     const layout = await page.evaluate(() => {
