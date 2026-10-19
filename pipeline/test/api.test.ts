@@ -267,6 +267,24 @@ describe("read API", () => {
     expect(cache.puts).toBe(1);
   });
 
+  it("stores each deploy version under its own API cache key", async () => {
+    const cache = new MapCache();
+    const url = "https://firetrace.orangecloud.vn/api/fires?from=2024-01-01&to=2024-12-31&bbox=107,15,109,17";
+    const first = await handleRequest(new Request(url), { ...deps(cache), cacheVersion: "build-a" });
+    expect(first.status).toBe(200);
+    const firstBody = await first.json();
+    const second = await handleRequest(new Request(url), { ...deps(cache), cacheVersion: "build-b" });
+    expect(second.status).toBe(200);
+    expect(cache.puts).toBe(2);
+    const again = await handleRequest(new Request(url), { ...deps(cache), cacheVersion: "build-a" });
+    expect(await again.json()).toEqual(firstBody);
+    expect(cache.puts).toBe(2);
+    const keys = cache.urls();
+    expect(keys.some((key) => key.includes("/__cache/build-a/"))).toBe(true);
+    expect(keys.some((key) => key.includes("/__cache/build-b/"))).toBe(true);
+    expect(keys.every((key) => !key.startsWith("https://firetrace.orangecloud.vn/api/"))).toBe(true);
+  });
+
   it("returns FIRMS and province attribution and rejects another origin", async () => {
     const cross = await handleRequest(
       new Request("https://firetrace.orangecloud.vn/api/meta", { headers: { Origin: "https://evil.example" } }),
@@ -445,6 +463,10 @@ describe("read API", () => {
 class MapCache implements ResponseCache {
   puts = 0;
   private readonly values = new Map<string, Response>();
+
+  urls(): string[] {
+    return [...this.values.keys()];
+  }
 
   async match(request: Request): Promise<Response | undefined> {
     const hit = this.values.get(request.url);

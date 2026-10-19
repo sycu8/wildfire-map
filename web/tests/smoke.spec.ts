@@ -176,7 +176,7 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await english.click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.getByText(copy.en.sources, { exact: true }).click();
-  await expect(page.getByTestId("sources")).toContainText("Heat detections from NASA FIRMS.");
+  await expect(page.getByTestId("sources")).toContainText("Hotspots in forest from NASA FIRMS.");
   await expect(page.getByTestId("sources")).toContainText("NASA Earthdata open data");
   await expect(page.getByTestId("sources")).not.toContainText("Published Forestry Canada");
   await expect(page.getByTestId("firms")).toHaveText(copy.en.firms);

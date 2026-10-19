@@ -442,9 +442,10 @@ describe("public D1 filter", () => {
     expect(response.status).toBe(404);
     const trees = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/trees"), { api: read });
     expect(trees.status).toBe(200);
-    const body = (await trees.json()) as { label: string; label_en: string; landcover_class: number };
+    const body = (await trees.json()) as { label: string; label_vi: string; label_en: string; landcover_class: number };
     expect(body.label).toBe("heat");
-    expect(body.label_en).toBe("heat detection");
+    expect(body.label_en).toBe("hotspot in forest");
+    expect(body.label_vi).toBe("điểm nhiệt trong vùng rừng");
     expect(body.landcover_class).toBe(10);
     const summary = await read.filterSummary();
     expect(summary.counts).not.toHaveProperty("no_landcover");
@@ -563,8 +564,8 @@ describe("public D1 filter", () => {
     };
     expect(swidden.id).toBe("sonla-forest");
     expect(swidden.label).toBe("heat");
-    expect(swidden.label_vi).toBe("phát hiện điểm nóng");
-    expect(swidden.label_en).toBe("heat detection");
+    expect(swidden.label_vi).toBe("điểm nhiệt trong vùng rừng");
+    expect(swidden.label_en).toBe("hotspot in forest");
     expect(swidden.forest_susceptibility).not.toHaveProperty("score");
     expect(swidden.forest_susceptibility.type_vi).toBeNull();
     expect(swidden.forest_susceptibility.doi).toBe(THACH_DOI);
@@ -846,6 +847,15 @@ describe("public D1 filter", () => {
     expect(await read.countFires(window)).toBe(1);
     expect(await read.getFire("unknown")).toBeNull();
     expect(await read.getFire("swidden")).toBeNull();
+    db.prepare("UPDATE detections SET label = 'agricultural_burning' WHERE id = 'trees'").run();
+    const stale = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/trees"), { api: read });
+    expect(stale.status).toBe(200);
+    const staleBody = (await stale.json()) as { label: string; label_vi: string; label_en: string };
+    expect(staleBody.label).toBe("heat");
+    expect(staleBody.label_vi).toBe("điểm nhiệt trong vùng rừng");
+    expect(staleBody.label_en).toBe("hotspot in forest");
+    expect(JSON.stringify(staleBody)).not.toContain("agricultural_burning");
+    expect(JSON.stringify(staleBody)).not.toContain("Đốt nương rẫy");
     expect(await read.counts(window.start, window.end)).toEqual([
       { province_code: "48", count: 1, frp_sum: 5, frp_max: 5 },
     ]);
