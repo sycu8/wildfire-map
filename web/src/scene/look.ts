@@ -134,9 +134,11 @@ vec3 topoColor(vec3 img) {
 }
 vec3 raisedColor(vec3 img) {
   vec2 ruv = clamp(vRuv, 0.0, 1.0);
+#ifndef TERRAIN_LOW
   // Unsharp mask against a coarser mip: the imagery's own edges come back where the atlas has them.
   vec3 soft = texture2D(uMap, vUv, 2.0).rgb;
   img = clamp(img + (img - soft) * 0.8, 0.0, 1.0);
+#endif
   // Smoothstep between texels: one fetch, and the DEM's 5 km cells stop reading as flat facets up close.
   vec2 texel = ruv * uReliefSize + 0.5;
   vec2 cell = floor(texel);
@@ -158,7 +160,11 @@ vec3 raisedColor(vec3 img) {
   vec3 litTint = vec3(1.10, 1.0, 0.84);
   land *= light * mix(shadowTint, litTint, smoothstep(0.3, 0.85, hs));
   // Ground grain finer than the 5 km DEM and the 600 m imagery. Mipmapped, so it averages out to 1 with distance.
+#ifdef TERRAIN_LOW
+  float grain = texture2D(uDetail, ruv * vec2(1300.0, 1560.0)).r;
+#else
   float grain = texture2D(uDetail, ruv * vec2(900.0, 1080.0)).r * 0.6 + texture2D(uDetail, ruv * vec2(3100.0, 3720.0)).r * 0.4;
+#endif
   land *= 0.62 + 0.76 * grain;
   // Sunlit tan ground in the clip sits near 0.38 saturation. Capping it keeps bare land from reading as fire.
   float hi = max(land.r, max(land.g, land.b));
@@ -341,12 +347,12 @@ export function createSky(): THREE.Mesh {
     fragmentShader: SKY_FRAG,
     side: THREE.BackSide,
     depthWrite: false,
-    depthTest: false,
   });
   material.toneMapped = false;
   const sky = new THREE.Mesh(new THREE.SphereGeometry(1, 24, 12), material);
   sky.frustumCulled = false;
-  sky.renderOrder = -100;
+  // Last of the opaque pass, on the far plane: it only fills pixels the ground and sea left empty.
+  sky.renderOrder = 100;
   return sky;
 }
 

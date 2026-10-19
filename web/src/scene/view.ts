@@ -192,7 +192,7 @@ export class FireScene {
     this.look.uBurn.value = burnTexture(this.burnCanvas);
     this.atlasZ = atlasZoom(options.imageryMaxZoom);
     this.stride = options.detail === "low" ? 3 : software ? 2 : 1;
-    this.maxPatches = options.detail === "low" ? 9 : 12;
+    this.maxPatches = options.detail === "low" ? 4 : 12;
     this.renderer = new THREE.WebGLRenderer({
       antialias: options.detail === "high" && !software,
       alpha: false,
@@ -465,9 +465,13 @@ export class FireScene {
     const sea = new THREE.Mesh(seaFrame(grid), createSeaMaterial(this.look));
     sea.position.y = -30;
     sea.frustumCulled = false;
-    // 30 m under the coast is far below depth precision at country scale; draw it first instead.
-    sea.renderOrder = -50;
-    (sea.material as THREE.Material).depthWrite = false;
+    // After the terrain, so the ground it hides is never shaded. 30 m under the coast is below depth
+    // precision at country scale, so a polygon offset keeps it behind instead.
+    sea.renderOrder = 50;
+    const seaMaterial = sea.material as THREE.Material;
+    seaMaterial.polygonOffset = true;
+    seaMaterial.polygonOffsetFactor = 4;
+    seaMaterial.polygonOffsetUnits = 4;
     this.sea = sea;
     this.scene.add(sea);
   }
@@ -485,6 +489,8 @@ export class FireScene {
       },
       vertexShader: TERRAIN_VERT,
       fragmentShader: TERRAIN_FRAG,
+      // Phones skip the unsharp pass and the second grain octave: two fewer texture reads per pixel.
+      defines: this.quality.tier === "low" ? { TERRAIN_LOW: 1 } : {},
     });
     material.toneMapped = false;
     material.userData.photo = Boolean(map);
@@ -555,12 +561,18 @@ export class FireScene {
   /**
    * The raised camera sees most of the map at a grazing angle, where plain bilinear sampling
    * smears the imagery. Mipmaps plus anisotropic filtering keep the far slopes crisp.
+   * Software GL pays twice per read for trilinear filtering, so it keeps plain bilinear.
    */
   private sharpen(texture: THREE.Texture): void {
+    if (this.software) {
+      texture.generateMipmaps = false;
+      texture.minFilter = THREE.LinearFilter;
+      return;
+    }
     texture.generateMipmaps = true;
     texture.minFilter = THREE.LinearMipmapLinearFilter;
     texture.magFilter = THREE.LinearFilter;
-    texture.anisotropy = this.software ? 1 : Math.min(this.renderer.capabilities.getMaxAnisotropy(), this.options.detail === "low" ? 4 : 8);
+    texture.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), this.options.detail === "low" ? 4 : 8);
   }
 
   private styleTerrain(): void {
@@ -1143,6 +1155,8 @@ export class FireScene {
   }
 
   private syncPatches(now: number): void {
+    // Detail only pays off at rest: each patch shades its ground again, and mid-flight nobody sees it.
+    for (const patch of this.patches.values()) patch.mesh.visible = !this.flight && patch.mesh.userData.ready === true;
     if (this.flight) return;
     const wanted = Math.round(this.cam.zoom + 0.5);
     if (wanted <= this.atlasZ) {
@@ -1159,18 +1173,26 @@ export class FireScene {
         if (event.provinceCode === this.view.selected && event.spots[0]) seeds.push(event.spots[0]);
       }
     }
+    // Each patch shades its ground a second time over the base, so the budget goes to the tiles
+    // nearest each seed (the view centre first), not to whichever row of the 3x3 comes first.
     for (const seed of seeds) {
-      const tile = tileXY(seed.lon, seed.lat, zoom);
+      const n = 2 ** zoom;
+      const fx = ((seed.lon + 180) / 360) * n;
+      const fy = ((1 - Math.asinh(Math.tan((seed.lat * Math.PI) / 180)) / Math.PI) / 2) * n;
+      const near: { key: string; d: number }[] = [];
       for (let dy = -1; dy <= 1; dy += 1) {
         for (let dx = -1; dx <= 1; dx += 1) {
-          const x = tile.x + dx;
-          const y = tile.y + dy;
+          const x = Math.floor(fx) + dx;
+          const y = Math.floor(fy) + dy;
           if (x < 0 || y < 0) continue;
-          const bounds = tileBounds(x, y, zoom);
-          if (!this.tileHasLand(bounds)) continue;
-          keys.add(`${zoom}/${x}/${y}`);
-          if (keys.size >= this.maxPatches) break;
+          if (!this.tileHasLand(tileBounds(x, y, zoom))) continue;
+          near.push({ key: `${zoom}/${x}/${y}`, d: Math.hypot(x + 0.5 - fx, y + 0.5 - fy) });
         }
+      }
+      near.sort((a, b) => a.d - b.d);
+      for (const item of near) {
+        if (keys.size >= this.maxPatches) break;
+        keys.add(item.key);
       }
     }
     for (const [key, patch] of this.patches) {
@@ -1254,7 +1276,8 @@ export class FireScene {
         material.userData.photo = true;
         material.uniforms.uMap.value = texture;
         material.uniforms.uImagery.value = this.view?.layers.imagery === false ? 0 : 1;
-        mesh.visible = true;
+        mesh.userData.ready = true;
+        mesh.visible = !this.flight;
         this.requestDraw();
       });
     const terrain = this.options.terrainTemplate;
