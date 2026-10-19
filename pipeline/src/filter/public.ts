@@ -2,8 +2,6 @@ import { ARCHIPELAGOS, PROVINCE_CATALOG, provinceCodeAt, type ProvinceIndex } fr
 import { COORD_DECIMALS, LOCAL_UTC_OFFSET_HOURS, WORLDCOVER_CROPLAND_CLASS, WORLDCOVER_FOREST_CLASSES } from "../config.ts";
 import { haversineKm } from "../cluster/geo.ts";
 import type { Detection } from "../types.ts";
-import { SON_LA_PROVINCE, isSonLaSwidden } from "./sonla.ts";
-
 /**
  * Public map rules. A detection is shown only when every drop check fails.
  * Reasons are stored for audit. The public JSON never includes the dropped points.
@@ -11,22 +9,20 @@ import { SON_LA_PROVINCE, isSonLaSwidden } from "./sonla.ts";
  * Order is first match:
  * 1. outside_vn — not inside the OSM land polygons (province units, Hoàng Sa, Trường Sa).
  * 2. non_vegetation — FIRMS type is present and not 0 (volcano, static land, offshore).
- * 3. cropland — WorldCover 40, except Sơn La. Cropland there stays public and is labelled agricultural burning (nương rẫy on the 2017 Sơn La scale), not a forest fire.
+ * 3. cropland — WorldCover 40, including Sơn La. The 2017 scale still names that class; the point is not public.
  * 4. built_up — WorldCover 50. WorldCover has no separate industrial class.
- * 5. not_forest — any other known class (shrub, grass, water, bare, wetland, …).
+ * 5. not_forest — a null class, or any other known class (shrub, grass, water, bare, wetland, …).
  * 6. persistent — the same ~1 km cell is detected in at least 8 distinct months
  *    inside some rolling 12-month window, and those days are not concentrated in
- *    February–April. Repeat burning across years is not persistent.
+ *    February–April. Repeat burning across years is not persistent. Only a forest class can be persistent.
  *
- * A null landcover_class is unknown. It stays public with the heat label until
- * WorldCover is stored, including when the cell would otherwise be persistent.
- * Only an explicit non-forest class is dropped.
+ * Undefined landcover_class means the column is absent. Null means WorldCover was not stored:
+ * the point is not public.
  *
- * A kept point is one public dot after dedupe across MODIS, VIIRS, and NOAA.
- * `likely_fire` is a hotspot in forest, not a confirmed fire. It needs an explicit
- * forest class (10 or 95) on the shown point, confidence that is not low, and
- * another satellite or another pass within 24 h and 1 km.
- * Anything else that is kept is only a heat detection.
+ * A kept point is tree cover (10) or mangrove (95), one public dot after dedupe across MODIS, VIIRS, and NOAA.
+ * `likely_fire` is a hotspot in forest, not a confirmed fire. It needs that forest class,
+ * confidence that is not low, and another satellite or another pass within 24 h and 1 km.
+ * A single forest detection stays a heat detection. `agricultural_burning` is not issued.
  */
 export const FILTER_RULES = {
   forestClasses: WORLDCOVER_FOREST_CLASSES,
@@ -103,7 +99,7 @@ export interface ClassifiedInput {
   province_code?: string | null;
   /**
    * Undefined means the land-cover column is absent.
-   * Null is unknown: the point stays public with the heat label until WorldCover is stored.
+   * Null is missing WorldCover: the point is not public.
    */
   landcover_class?: number | null;
   type?: number | null;
@@ -157,7 +153,7 @@ export function emptySummary(truncated = false): FilterSummary {
       coordinate_decimals: FILTER_RULES.coordinateDecimals,
       display_offset_hours: FILTER_RULES.displayOffsetHours,
       label:
-        "Likely forest fire: WorldCover forest (10 or 95) on the shown point, confidence not low (VIIRS n/h or MODIS at least 30), and another satellite or pass within 24 h and 1 km. A null landcover class is unknown and stays a heat detection until WorldCover is stored. Only an explicit non-forest class is dropped. Persistent means at least 8 distinct months inside a rolling 12-month window, and not concentrated in February–April. Repeat seasons across years are not persistent. A point with no land cover stays public. Cropland in Sơn La stays public as agricultural burning (Đốt nương rẫy), not a forest fire. Public dots are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point, so a fire front is not one dot.",
+        "Public points are WorldCover tree cover (10) or mangrove (95) only. A null class, cropland including Sơn La, built-up, and every other class are hidden. Likely forest fire: forest on the shown point, confidence not low (VIIRS n/h or MODIS at least 30), and another satellite or pass within 24 h and 1 km. A single forest detection stays a heat detection. Persistent means at least 8 distinct months inside a rolling 12-month window, and not concentrated in February–April. Repeat seasons across years are not persistent. Public dots are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point, so a fire front is not one dot.",
     },
     truncated,
   };
@@ -293,17 +289,12 @@ export function dropReason(
       : !index || !insideVietnam(row.lon, row.lat, index);
   if (outside) return "outside_vn";
   if (row.type != null && row.type !== 0) return "non_vegetation";
-  const swidden = isSonLaSwidden(row);
-  if (row.landcover_class === FILTER_RULES.croplandClass && !swidden) return "cropland";
+  if (row.landcover_class === undefined) return null;
+  if (row.landcover_class === null) return "not_forest";
+  if (row.landcover_class === FILTER_RULES.croplandClass) return "cropland";
   if (row.landcover_class === FILTER_RULES.builtUpClass) return "built_up";
-  if (
-    row.landcover_class != null &&
-    !swidden &&
-    !FILTER_RULES.forestClasses.includes(row.landcover_class as 10 | 95)
-  ) {
-    return "not_forest";
-  }
-  if (row.landcover_class != null && persistent.has(row.id)) return "persistent";
+  if (!isForestClass(row.landcover_class)) return "not_forest";
+  if (persistent.has(row.id)) return "persistent";
   return null;
 }
 
@@ -401,7 +392,7 @@ export function detectionToClassified(row: Detection): ClassifiedInput {
     instrument: row.instrument,
     acq_datetime_utc: row.acq_datetime_utc,
     province_code: row.province ?? null,
-    landcover_class: row.landcover_class ?? null,
+    landcover_class: row.landcover_class,
     type: row.type,
   };
 }
@@ -443,14 +434,12 @@ export function dedupeKept(kept: readonly ClassifiedInput[]): {
   return { publicPoints, duplicates };
 }
 
-function isKnownForest(landcover: number | null | undefined): boolean {
+export function isForestClass(landcover: number | null | undefined): boolean {
   return landcover != null && FILTER_RULES.forestClasses.includes(landcover as 10 | 95);
 }
 
 function labelCluster(members: readonly ClassifiedInput[]): FireLabel {
-  if (members.every(isSonLaSwidden)) return "agricultural_burning";
-  // Unknown cover stays a heat detection even when a second satellite sees it.
-  if (!isKnownForest(pickRepresentative(members).landcover_class)) return "heat";
+  if (!isForestClass(pickRepresentative(members).landcover_class)) return "heat";
   const hours = FILTER_RULES.corroborationHours * 3_600_000;
   const times = members.map((member) => Date.parse(member.acq_datetime_utc));
   for (let i = 0; i < members.length; i++) {
@@ -521,7 +510,6 @@ function clusterKept(kept: readonly ClassifiedInput[]): ClassifiedInput[][] {
       for (const other of candidates) {
         if (assigned[other]) continue;
         const candidate = order[other];
-        if (isSonLaSwidden(seed.row) !== isSonLaSwidden(candidate.row)) continue;
         if (haversineKm(seed.row.lat, seed.row.lon, candidate.row.lat, candidate.row.lon) > km) continue;
         let nearMember = false;
         for (const member of memberIdx) {
@@ -548,12 +536,9 @@ export function forestSql(column: string): string {
   return `${column} IN (${FILTER_RULES.forestClasses.join(", ")})`;
 }
 
-/** Forest, Sơn La cropland, or a null class. Null is unknown and stays public. */
+/** Tree cover (10) or mangrove (95). A null class is not public. */
 export function landcoverSql(alias: string): string {
-  const column = `${alias}.landcover_class`;
-  const forest = forestSql(column);
-  const swidden = `(${alias}.province = '${SON_LA_PROVINCE}' AND ${column} = ${FILTER_RULES.croplandClass})`;
-  return `(${forest} OR ${swidden} OR ${column} IS NULL)`;
+  return forestSql(`${alias}.landcover_class`);
 }
 
 export function isFilterReason(value: string): value is FilterReason {

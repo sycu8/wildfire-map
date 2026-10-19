@@ -116,7 +116,7 @@ export const copy = locales(
       "Độ tin cậy là mức vệ tinh chắc rằng nó ghi nhận nhiệt: thấp, bình thường hoặc cao. Một số vệ tinh ghi phần trăm. Nó không xác nhận có cháy.",
     infoLabelLabel: "Giải thích nhãn điểm nóng",
     infoLabel:
-      "Ẩn điểm ngoài đất Việt Nam, và điểm đã có lớp phủ không phải rừng. Điểm chưa có lớp WorldCover vẫn hiện, nhãn là phát hiện điểm nóng. Nhiệt quanh năm (ít nhất 8 tháng trong 12 tháng, không dồn vào tháng 2–4) bị ẩn. Cháy lặp theo mùa vẫn hiện. 'Điểm nhiệt trong vùng rừng' khi lớp phủ là rừng, độ tin cậy không thấp, và có thêm một lần vệ tinh thấy nhiệt trong 24 giờ, cách dưới 1 km. Điểm trên đất trồng ở Sơn La được ghi là 'Đốt nương rẫy', không phải cháy rừng. Giờ lưu ở UTC và hiện theo UTC+7.",
+      "Chỉ hiện điểm có lớp phủ WorldCover là rừng cây (10) hoặc rừng ngập mặn (95). Điểm chưa có lớp phủ, đất trồng kể cả Sơn La, đất xây dựng, và lớp khác bị ẩn. 'Điểm nhiệt trong vùng rừng' khi lớp phủ là rừng, độ tin cậy không thấp, và có thêm một lần vệ tinh thấy nhiệt trong 24 giờ, cách dưới 1 km. Điểm rừng không đủ điều kiện đó vẫn hiện. Nhiệt quanh năm (ít nhất 8 tháng trong 12 tháng, không dồn vào tháng 2–4) bị ẩn. Cháy lặp theo mùa vẫn hiện. Giờ lưu ở UTC và hiện theo UTC+7.",
     infoCoverLabel: "Giải thích loại rừng",
     infoCover: "Loại rừng lấy từ bản đồ ESA WorldCover. Đó không phải kiểm tra dưới đất.",
     infoWeatherLabel: "Giải thích thời tiết",
@@ -125,7 +125,7 @@ export const copy = locales(
     infoArea: "Diện tích cháy chỉ hiện khi có số đã kiểm. Vệt pixel của vệ tinh không phải diện tích cháy.",
     infoSusceptibilityLabel: "Giải thích mức dễ cháy theo loại rừng",
     infoSusceptibility:
-      "Thang của Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017), Bảng 2, chỉ cho Sơn La. Các lớp là rừng lá rộng thường xanh giàu (IIIa), nương rẫy, và tre, nứa, Loi, rừng phục hồi (NR), rừng trồng thông hoặc keo (RT). Điểm trên đất trồng ở Sơn La hiện nhãn nương rẫy. Loại rừng khác chưa khớp thì hiện không có dữ liệu. Bài báo không được chép bản đồ.",
+      "Thang của Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017), Bảng 2, chỉ cho Sơn La. Các lớp là rừng lá rộng thường xanh giàu (IIIa), nương rẫy, và tre, nứa, Loi, rừng phục hồi (NR), rừng trồng thông hoặc keo (RT). Đất trồng ở Sơn La không hiện trên bản đồ. Tên lớp nương rẫy vẫn nằm trong thang. Loại rừng khác chưa khớp thì hiện không có dữ liệu. Bài báo không được chép bản đồ.",
     infoImageryLabel: "Giải thích ảnh trước và sau",
     infoImagery: "Ảnh là Sentinel-2 nếu đã lưu. Không có thì dùng ảnh NASA GIBS. Ngày ghi dưới ảnh.",
     noData: "không có dữ liệu",
@@ -323,7 +323,7 @@ export const copy = locales(
       "Confidence is how sure the satellite is that it recorded heat: low, normal, or high. Some satellites use a percent. It does not confirm a fire.",
     infoLabelLabel: "Explain the heat label",
     infoLabel:
-      "A dot is hidden outside Vietnam, or when a stored land-cover class is not forest. A point with no WorldCover class stays on the map as a heat detection. Year-round heat (at least 8 of 12 months, and not concentrated in February–April) is hidden. Repeat seasonal burning stays. 'Hotspot in forest' needs forest cover, confidence that is not low, and another pass within 24 hours and about 1 km. Heat on cropland in Sơn La is labelled 'Agricultural burning', not a forest fire. Times are stored in UTC and shown in UTC+7.",
+      "Only a WorldCover tree-cover (10) or mangrove (95) point stays on the map. A point with no class, cropland including Sơn La, built-up, and any other class is hidden. 'Hotspot in forest' needs forest cover, confidence that is not low, and another pass within 24 hours and about 1 km. A forest point without that second pass stays on the map. Year-round heat (at least 8 of 12 months, and not concentrated in February–April) is hidden. Repeat seasonal burning stays. Times are stored in UTC and shown in UTC+7.",
     infoCoverLabel: "Explain forest type",
     infoCover: "Forest type comes from the ESA WorldCover map. It is not a check on the ground.",
     infoWeatherLabel: "Explain the weather",
@@ -332,7 +332,7 @@ export const copy = locales(
     infoArea: "Burned area appears only when a checked number exists. A satellite pixel is not a burned area.",
     infoSusceptibilityLabel: "Explain forest-type susceptibility",
     infoSusceptibility:
-      "Classes from Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017), Table 2, for Sơn La only. The classes are rich evergreen broadleaf (IIIa), a swidden field (nương rẫy), and bamboo, nứa, Loi, regenerating forest (NR), and pine or acacia plantation (RT). Heat on cropland in Sơn La is labelled swidden field. Any other forest type with no match shows no data. The paper's maps are not copied.",
+      "Classes from Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017), Table 2, for Sơn La only. The classes are rich evergreen broadleaf (IIIa), a swidden field (nương rẫy), and bamboo, nứa, Loi, regenerating forest (NR), and pine or acacia plantation (RT). Cropland in Sơn La is not shown on the map. The scale still names a swidden field. Any other forest type with no match shows no data. The paper's maps are not copied.",
     infoImageryLabel: "Explain the before and after pictures",
     infoImagery: "The picture is Sentinel-2 when one is stored. Otherwise it is a NASA GIBS picture. The date is under the picture.",
     noData: "no data",

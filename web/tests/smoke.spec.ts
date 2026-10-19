@@ -727,7 +727,7 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   expect(sheet && sheet.y).toBeLessThan(844 * 0.5);
 });
 
-test("Sơn La cropland is agricultural burning, not a forest fire", async ({ page }) => {
+test("Sơn La cropland does not use an agricultural-burning label", async ({ page }) => {
   const seen = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
   const timeUtc = seen.toISOString();
   await mockApi(page);
@@ -759,6 +759,7 @@ test("Sơn La cropland is agricultural burning, not a forest fire", async ({ pag
         id: "det-swidden",
         label_vi: "Đốt nương rẫy",
         label_en: "Agricultural burning",
+        label: "agricultural_burning",
         forest_type_vi: "đất trồng",
         forest_type_en: "cropland",
         forest_susceptibility: {
@@ -773,11 +774,12 @@ test("Sơn La cropland is agricultural burning, not a forest fire", async ({ pag
   await page.goto("/");
   await page.getByRole("button", { name: "Sơn La" }).click();
   await page.getByTestId("fire-link").click();
-  await expect(page.getByTestId("fire-label")).toHaveText("Đốt nương rẫy");
+  await expect(page.getByTestId("fire-label")).toHaveText(copy.vi.noData);
+  await expect(page.getByTestId("fire-label")).not.toHaveText("Đốt nương rẫy");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("nương rẫy");
-  await expect(page.getByTestId("fire-label")).not.toHaveText("điểm nhiệt trong vùng rừng");
   await page.getByTestId("lang-en").click();
-  await expect(page.getByTestId("fire-label")).toHaveText("Agricultural burning");
+  await expect(page.getByTestId("fire-label")).toHaveText("no data");
+  await expect(page.getByTestId("fire-label")).not.toHaveText("Agricultural burning");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("swidden field");
 });
 

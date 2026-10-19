@@ -274,11 +274,11 @@ test("a fire record keeps stored fields and drops a guessed picture", () => {
   assert.equal(detail?.susceptibility?.doi, "https://doi.org/10.25073/2588-1094/vnuees.4088");
   const burning = parseFireDetail({
     id: "det-swidden",
-    label_vi: "Đốt nương rẫy",
-    label_en: "Agricultural burning",
+    label_vi: "điểm nhiệt trong vùng rừng",
+    label_en: "hotspot in forest",
     forest_susceptibility: { score: 3, type_vi: "nương rẫy", type_en: "swidden field", doi: "http://insecure.example/doi" },
   });
-  assert.equal(burning?.labelVi, "Đốt nương rẫy");
+  assert.equal(burning?.labelVi, "điểm nhiệt trong vùng rừng");
   assert.equal(burning?.susceptibility?.typeVi, "nương rẫy");
   assert.equal(burning?.susceptibility?.typeEn, "swidden field");
   assert.equal(Object.hasOwn(burning?.susceptibility ?? {}, "score"), false);

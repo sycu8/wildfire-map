@@ -927,10 +927,8 @@ export function start(root: HTMLElement): void {
     ui.fireCard.hidden = false;
     ui.sheet.classList.add("fire-open");
     const detail = fireDetail && fire.id && fireDetail.id === fire.id ? fireDetail : null;
-    const label =
-      lang === "vi"
-        ? detail?.labelVi || localLabel(fire.label, "vi")
-        : detail?.labelEn || localLabel(fire.label, "en");
+    const fromApi = lang === "vi" ? detail?.labelVi : detail?.labelEn;
+    const label = fire.label === "agricultural_burning" ? "" : fromApi || localLabel(fire.label, lang);
     ui.fireLabel.textContent = label || text("noData");
     ui.fireNote.hidden = fireNote !== "loading" && fireNote !== "missing";
     ui.fireNote.textContent = fireNote === "loading" ? text("loading") : fireNote === "missing" ? text("fireMissing") : "";
@@ -1058,7 +1056,6 @@ export function start(root: HTMLElement): void {
   function localLabel(label: string | undefined, language: Lang): string {
     if (label === "likely_fire") return language === "vi" ? "điểm nhiệt trong vùng rừng" : "hotspot in forest";
     if (label === "heat") return language === "vi" ? "phát hiện điểm nóng" : "heat detection";
-    if (label === "agricultural_burning") return language === "vi" ? "Đốt nương rẫy" : "Agricultural burning";
     return "";
   }
 
