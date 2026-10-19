@@ -18,10 +18,20 @@ import { timeSeries, type Spot } from "./scene/events.ts";
 import { tileUrl, tileXY } from "./scene/geo.ts";
 import { islandLabel } from "./scene/labels.ts";
 import {
+  HEAT_LEVELS,
+  heatLevel,
+  rawNumber,
+  relativeText,
+  sureLevel,
+  trendOfTimes,
+  type HeatLevel,
+  type SureLevel,
+  type Trend,
+} from "./plain.ts";
+import {
   centroid,
   filterByCursor,
   isIsland,
-  plainConfidence,
   plainSatellite,
   mapWindow,
   rangeMillis,
@@ -57,6 +67,7 @@ const INFO = {
   spreadSourceDemo: { body: "infoSpreadSourceDemo", label: "infoSpreadSourceLabel" },
   spreadSourceLive: { body: "infoSpreadSourceLive", label: "infoSpreadSourceLabel" },
   spreadIndex: { body: "infoIndex", label: "infoIndexLabel" },
+  trend: { body: "infoTrend", label: "infoTrendLabel" },
 } as const;
 
 type InfoId = keyof typeof INFO;
@@ -184,9 +195,11 @@ export function start(root: HTMLElement): void {
       <p class="stats-fallback" data-testid="stats-fallback" hidden></p>
       <div class="firms-row">
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
-        ${infoButton("detection", true)}
-        ${infoButton("confidence", true)}
-        ${infoButton("label", true)}
+        <div class="firms-tools">
+          ${infoButton("detection", true)}
+          ${infoButton("confidence", true)}
+          ${infoButton("label", true)}
+        </div>
       </div>
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
@@ -254,7 +267,9 @@ export function start(root: HTMLElement): void {
               </p>
               <p class="totals">
                 <span data-i18n="total"></span> <strong data-testid="total"></strong>
-                <span data-testid="total-heat" hidden> · <span data-i18n="heat"></span> <strong data-testid="total-frp"></strong></span>
+                <span data-testid="total-trend" hidden></span>
+                <span data-testid="total-heat" hidden></span>
+                ${infoButton("trend", true)}
               </p>
               <p class="notice landcover-note" data-testid="landcover-note" hidden></p>
             </div>
@@ -274,12 +289,18 @@ export function start(root: HTMLElement): void {
               <ul data-testid="detail-fires"></ul>
               <section class="fire-card" data-testid="fire-card" hidden>
                 <div class="detail-head">
-                  <h3 data-testid="fire-label"></h3>
-                  ${infoButton("fireLabel", false)}
+                  <div class="fire-title">
+                    <h3 data-testid="fire-label"></h3>
+                    ${infoButton("fireLabel", false)}
+                  </div>
                   <button type="button" class="chip" data-testid="fire-close" data-i18n="fireClose"></button>
                 </div>
                 <p class="notice" data-testid="fire-note" hidden></p>
                 <dl data-testid="fire-fields"></dl>
+                <details class="tech" data-testid="fire-tech">
+                  <summary data-i18n="techDetails"></summary>
+                  <div data-testid="fire-tech-body"></div>
+                </details>
                 <div class="fire-photos" data-testid="fire-photos"></div>
                 <div data-testid="fire-news"></div>
                 <p class="fire-credit" data-testid="fire-credit"></p>
@@ -293,9 +314,10 @@ export function start(root: HTMLElement): void {
               <span data-testid="cursor-label"></span>
               <p class="notice" data-testid="cursor-note" hidden></p>
             </div>
-            <div class="legend">
-              <span class="swatch pulse" data-testid="glow"></span>
-              <span data-i18n="heat"></span>
+            <div class="legend" data-testid="legend">
+              <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
+              <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
+              <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>
               ${infoButton("frp", true)}
             </div>
             <fieldset class="layers" data-testid="layers">
@@ -350,7 +372,7 @@ export function start(root: HTMLElement): void {
     updated: must<HTMLTimeElement>("[data-testid='updated']"),
     total: must<HTMLElement>("[data-testid='total']"),
     totalHeat: must<HTMLElement>("[data-testid='total-heat']"),
-    totalFrp: must<HTMLElement>("[data-testid='total-frp']"),
+    totalTrend: must<HTMLElement>("[data-testid='total-trend']"),
     landcoverNote: must<HTMLElement>("[data-testid='landcover-note']"),
     detail: must<HTMLElement>("[data-testid='detail']"),
     detailTitle: must<HTMLElement>("#detail-title"),
@@ -362,6 +384,7 @@ export function start(root: HTMLElement): void {
     fireLabel: must<HTMLElement>("[data-testid='fire-label']"),
     fireNote: must<HTMLElement>("[data-testid='fire-note']"),
     fireFields: must<HTMLElement>("[data-testid='fire-fields']"),
+    fireTech: must<HTMLElement>("[data-testid='fire-tech-body']"),
     firePhotos: must<HTMLElement>("[data-testid='fire-photos']"),
     fireNews: must<HTMLElement>("[data-testid='fire-news']"),
     fireCredit: must<HTMLElement>("[data-testid='fire-credit']"),
@@ -434,6 +457,11 @@ export function start(root: HTMLElement): void {
     render();
     pushMap();
   });
+  for (const node of [ui.updated, ui.cursorLabel, ui.playheadLabel]) {
+    node.classList.add("when");
+    node.addEventListener("click", () => toggleWhen(node));
+  }
+
   ui.sheetToggle.addEventListener("click", () => {
     collapsed = !collapsed;
     ui.sheet.classList.toggle("collapsed", collapsed);
@@ -628,6 +656,15 @@ export function start(root: HTMLElement): void {
     return known.reduce((sum, value) => sum + value, 0);
   }
 
+  function peakFrp(values: (number | null)[]): number | null {
+    let peak: number | null = null;
+    for (const value of values) {
+      if (value == null || !Number.isFinite(value)) continue;
+      if (peak == null || value > peak) peak = value;
+    }
+    return peak;
+  }
+
   function creditLine(): string {
     const view = satelliteView();
     const imagery = view.kind === "gibs" ? `${text("gibsLead")} ${view.attribution}` : view.attribution;
@@ -655,17 +692,14 @@ export function start(root: HTMLElement): void {
 
   function metrics(code: string, fires: FirePoint[]): { count: number | null; frp: number | null } {
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
+    const rows = fires.filter((fire) => fire.provinceCode === code);
+    const peak = peakFrp(rows.map((fire) => fire.frp));
     if (bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999)) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
-      if (row) {
-        if (row.frp != null) return { count: row.count, frp: row.frp };
-        const rows = fires.filter((fire) => fire.provinceCode === code);
-        return { count: row.count, frp: sumFrp(rows.map((fire) => fire.frp)) };
-      }
+      if (row) return { count: row.count, frp: row.frpMax ?? peak };
     }
-    const rows = fires.filter((fire) => fire.provinceCode === code);
     if (statsDown && rows.length === 0) return { count: null, frp: null };
-    return { count: rows.length, frp: sumFrp(rows.map((fire) => fire.frp)) };
+    return { count: rows.length, frp: peak };
   }
 
   function selectedProvince(): ProvinceFeature | null {
@@ -731,15 +765,19 @@ export function start(root: HTMLElement): void {
     ui.creditBody.hidden = !creditOpen;
     ui.creditToggle.setAttribute("aria-expanded", String(creditOpen));
     const updatedAt = bundle?.meta.latestDetection ?? null;
-    ui.updated.textContent = formatStamp(updatedAt, lang);
+    showWhen(ui.updated, updatedAt);
     ui.updated.dateTime = updatedAt ?? "";
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
     ui.total.textContent = statsDown && totalCount === 0 ? "—" : String(totalCount);
+    const level = heatLevel(totalFrp);
+    ui.totalHeat.hidden = level == null;
+    ui.totalHeat.replaceChildren(level ? levelChip(level) : "");
+    const trend = bundle && !bundle.truncated ? trendOfTimes(fires.map((fire) => fire.time)) : null;
+    ui.totalTrend.hidden = trend == null;
+    ui.totalTrend.replaceChildren(trend ? trendIcon(trend) : "");
     const coverPending = Boolean(bundle?.landcoverPending && !bundle.demo);
     ui.landcoverNote.hidden = !coverPending;
     ui.landcoverNote.textContent = coverPending ? text("landcoverPending") : "";
-    ui.totalHeat.hidden = !hasHeat(totalFrp);
-    ui.totalFrp.textContent = hasHeat(totalFrp) ? String(Math.round(totalFrp)) : "";
     ui.empty.textContent = text("empty");
     ui.empty.hidden = !(bundle && ui.status.dataset.state === "" && totalCount === 0);
     const scrub = preset === "5y" || !bundle?.truncated;
@@ -786,11 +824,12 @@ export function start(root: HTMLElement): void {
 
     const range = cursorRange();
     const cut = new Date(range.fromMs + (range.toMs - range.fromMs) * cursor).toISOString();
-    ui.cursorLabel.textContent = formatStamp(cut, lang);
-    ui.playheadLabel.textContent = ui.cursorLabel.textContent;
-    ui.cursor.setAttribute("aria-valuetext", ui.cursorLabel.textContent);
+    showWhen(ui.cursorLabel, cut);
+    showWhen(ui.playheadLabel, cut);
+    const fullCut = formatStamp(cut, lang);
+    ui.cursor.setAttribute("aria-valuetext", fullCut);
     ui.playhead.value = String(Math.round(cursor * 100));
-    ui.playhead.setAttribute("aria-valuetext", ui.cursorLabel.textContent);
+    ui.playhead.setAttribute("aria-valuetext", fullCut);
     paintCharts();
     paintCompare();
     syncPanel(fires);
@@ -813,13 +852,95 @@ export function start(root: HTMLElement): void {
     }
   }
 
-  function pointsLabel(count: number): string {
-    return count === 1 ? text("point") : text("points");
+  function showWhen(node: HTMLElement, iso: string | null): void {
+    const full = formatStamp(iso, lang);
+    const short = iso ? relativeText(iso, lang) ?? full : full;
+    node.title = full;
+    node.dataset.short = short;
+    node.dataset.fullText = full;
+    node.textContent = node.dataset.full === "1" ? full : short;
   }
 
-  function heatText(frp: number | null): string {
-    if (!hasHeat(frp)) return "";
-    return `${Math.round(frp)} ${text("heat")}`;
+  function toggleWhen(node: HTMLElement): void {
+    if (!node.dataset.fullText) return;
+    node.dataset.full = node.dataset.full === "1" ? "0" : "1";
+    node.textContent = node.dataset.full === "1" ? node.dataset.fullText ?? "" : node.dataset.short ?? "";
+  }
+
+  function levelKey(level: HeatLevel): CopyKey {
+    if (level === "low") return "levelLow";
+    if (level === "medium") return "levelMid";
+    return "levelHigh";
+  }
+
+  function sureKey(level: SureLevel): CopyKey {
+    if (level === "low") return "sureLow";
+    if (level === "fair") return "sureFair";
+    return "sureHigh";
+  }
+
+  function levelChip(level: HeatLevel): HTMLSpanElement {
+    const chip = document.createElement("span");
+    chip.className = `level-chip level-${level}`;
+    const dot = document.createElement("span");
+    dot.className = "swatch";
+    dot.style.background = HEAT_LEVELS[level].color;
+    const label = document.createElement("span");
+    label.textContent = text(levelKey(level));
+    chip.append(dot, label);
+    return chip;
+  }
+
+  function trendIcon(trend: Trend): HTMLSpanElement {
+    const span = document.createElement("span");
+    span.className = `trend trend-${trend}`;
+    const label = text(trend === "up" ? "trendUp" : trend === "down" ? "trendDown" : "trendFlat");
+    span.title = label;
+    span.setAttribute("aria-label", label);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 20 20");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("fill", "currentColor");
+    path.setAttribute(
+      "d",
+      trend === "up" ? "M10 3l6 7h-4v7H8v-7H4z" : trend === "down" ? "M10 17l-6-7h4V3h4v7h4z" : "M3 9h14v2H3z",
+    );
+    svg.append(path);
+    span.append(svg);
+    return span;
+  }
+
+  function provinceTrend(code: string, fires: FirePoint[]): Trend | null {
+    if (!bundle || bundle.truncated) return null;
+    return trendOfTimes(fires.filter((fire) => fire.provinceCode === code).map((fire) => fire.time));
+  }
+
+  function fireField(key: string, label: CopyKey, value: string, info?: InfoId, title?: string): HTMLDivElement {
+    const row = document.createElement("div");
+    row.className = "fire-field";
+    const term = document.createElement("dt");
+    term.className = "fire-k";
+    const name = document.createElement("span");
+    name.textContent = text(label);
+    term.append(name);
+    if (info) term.append(infoElement(info));
+    const cell = document.createElement("dd");
+    cell.dataset.testid = `fire-${key}`;
+    cell.textContent = value;
+    if (title) {
+      cell.title = title;
+      cell.classList.add("when");
+      cell.dataset.short = value;
+      cell.dataset.fullText = title;
+      cell.addEventListener("click", () => toggleWhen(cell));
+    }
+    row.append(term, cell);
+    return row;
+  }
+
+  function pointsLabel(count: number): string {
+    return count === 1 ? text("point") : text("points");
   }
 
   function row(province: ProvinceFeature, fires: FirePoint[], max: number): HTMLButtonElement {
@@ -834,9 +955,15 @@ export function start(root: HTMLElement): void {
     name.textContent = lang === "vi" ? province.nameVi : province.nameEn;
     const meta = document.createElement("span");
     meta.className = "chart-meta";
-    const heat = heatText(value.frp);
-    meta.textContent =
-      value.count == null ? "—" : heat ? `${value.count} ${pointsLabel(value.count)} · ${heat}` : `${value.count} ${pointsLabel(value.count)}`;
+    if (value.count == null) {
+      meta.textContent = "—";
+    } else {
+      meta.append(document.createTextNode(`${value.count} ${pointsLabel(value.count)}`));
+      const level = heatLevel(value.frp);
+      if (level) meta.append(levelChip(level));
+      const trend = provinceTrend(province.code, fires);
+      if (trend) meta.append(trendIcon(trend));
+    }
     const track = document.createElement("span");
     track.className = "bar-track";
     const bar = document.createElement("span");
@@ -895,9 +1022,16 @@ export function start(root: HTMLElement): void {
     ui.detailPage.hidden = false;
     ui.detailPage.href = `/tinh/${pageSlug(province)}`;
     ui.detailPage.textContent = isIsland(province) ? text("zonePage") : text("provincePage");
-    const heat = heatText(value.frp);
-    ui.detailMetrics.textContent =
-      value.count == null ? "—" : heat ? `${value.count} ${pointsLabel(value.count)} · ${heat}` : `${value.count} ${pointsLabel(value.count)}`;
+    ui.detailMetrics.replaceChildren();
+    if (value.count == null) {
+      ui.detailMetrics.textContent = "—";
+    } else {
+      ui.detailMetrics.append(document.createTextNode(`${value.count} ${pointsLabel(value.count)}`));
+      const level = heatLevel(value.frp);
+      if (level) ui.detailMetrics.append(levelChip(level));
+      const trend = provinceTrend(province.code, fires);
+      if (trend) ui.detailMetrics.append(trendIcon(trend));
+    }
     renderHistorical(province.code);
     const recent = fires
       .filter((fire) => fire.provinceCode === province.code)
@@ -911,10 +1045,21 @@ export function start(root: HTMLElement): void {
         button.type = "button";
         button.className = "fire-link";
         button.dataset.testid = "fire-link";
-        const heatPart = fire.frp != null && hasHeat(fire.frp) ? `${text("heat")} ${fire.frp.toFixed(1)} · ` : "";
-        const satellite = plainSatellite(fire.satellite);
-        const certainty = plainConfidence(fire.confidence, lang);
-        button.textContent = `${formatStamp(fire.time, lang)} · ${heatPart}${text("sat")} ${satellite} · ${text("confidence")} ${certainty}`;
+        const when = document.createElement("span");
+        when.className = "when";
+        const full = formatStamp(fire.time, lang);
+        when.textContent = relativeText(fire.time, lang) ?? full;
+        when.title = full;
+        button.append(when);
+        const level = heatLevel(fire.frp);
+        if (level) button.append(levelChip(level));
+        const sure = sureLevel(fire.confidence);
+        if (sure) {
+          const certainty = document.createElement("span");
+          certainty.className = "sure";
+          certainty.textContent = text(sureKey(sure));
+          button.append(certainty);
+        }
         button.addEventListener("click", () => chooseFire(fire));
         item.append(button);
         return item;
@@ -1000,29 +1145,51 @@ export function start(root: HTMLElement): void {
       .join(" · ");
     const lat = detail && Number.isFinite(detail.displayLat) ? detail.displayLat : round4(fire.lat);
     const lon = detail && Number.isFinite(detail.displayLon) ? detail.displayLon : round4(fire.lon);
-    const rows: { key: string; label: CopyKey; value: string; info?: InfoId }[] = [
-      { key: "time", label: "fireTime", value: detail?.timeUtc7 ? `${detail.timeUtc7} (${text("utc")})` : formatStamp(fire.time, lang) },
-      { key: "place", label: "firePlace", value: blank(place) },
-      { key: "coords", label: "fireCoords", value: Number.isFinite(lat) && Number.isFinite(lon) ? `${lat}, ${lon}` : text("noData") },
-      { key: "sensor", label: "fireSensor", value: blank(detail?.sensor || plainSatellite(fire.satellite)) },
-      { key: "confidence", label: "fireConfidence", value: blank(plainConfidence(detail?.confidence || fire.confidence, lang)), info: "confidence" },
-      { key: "heat", label: "fireHeat", value: (detail?.frp ?? fire.frp) == null ? text("noData") : String(detail?.frp ?? fire.frp), info: "frp" },
-      { key: "forest", label: "fireForest", value: blank(lang === "vi" ? detail?.forestVi : detail?.forestEn), info: "cover" },
-      ...(fire.provinceCode === "14" || detail?.susceptibility
-        ? [{ key: "susceptibility", label: "fireSusceptibility" as const, value: susceptibilityLine(detail), info: "susceptibility" as const }]
-        : []),
-      { key: "weather", label: "fireWeather", value: weatherLine(detail), info: "weather" },
-      { key: "area", label: "fireArea", value: detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), info: "area" },
+    const seenAt = detail?.timeUtc7 || fire.time;
+    const fullWhen = formatStamp(seenAt, lang);
+    const shortWhen = relativeText(seenAt, lang) ?? fullWhen;
+    const sure = sureLevel(detail?.confidence || fire.confidence);
+    const level = heatLevel(detail?.frp ?? fire.frp);
+    const fields: HTMLDivElement[] = [
+      fireField("time", "fireTime", shortWhen, undefined, fullWhen),
+      fireField("place", "firePlace", blank(place)),
     ];
-    ui.fireFields.replaceChildren(
-      ...rows.flatMap((row) => {
-        const term = document.createElement("dt");
-        term.textContent = text(row.label);
-        if (row.info) term.append(infoElement(row.info));
-        const value = document.createElement("dd");
-        value.dataset.testid = `fire-${row.key}`;
+    if (sure) fields.push(fireField("confidence", "fireConfidence", text(sureKey(sure)), "confidence"));
+    if (level) {
+      const heat = fireField("heat-level", "fireHeat", "", "frp");
+      heat.querySelector("dd")?.replaceChildren(levelChip(level));
+      fields.push(heat);
+    }
+    fields.push(fireField("forest", "fireForest", blank(lang === "vi" ? detail?.forestVi : detail?.forestEn), "cover"));
+    if (fire.provinceCode === "14" || detail?.susceptibility) {
+      fields.push(fireField("susceptibility", "fireSusceptibility", susceptibilityLine(detail), "susceptibility"));
+    }
+    fields.push(fireField("weather", "fireWeather", weatherLine(detail), "weather"));
+    fields.push(fireField("area", "fireArea", detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), "area"));
+    ui.fireFields.replaceChildren(...fields);
+    const techRows: { key: CopyKey; value: string; testId: string }[] = [
+      { key: "techFrp", value: rawNumber(detail?.frp ?? fire.frp) ?? text("noData"), testId: "fire-heat" },
+      { key: "techConfidence", value: blank(detail?.confidence || fire.confidence), testId: "fire-confidence-raw" },
+      { key: "techSensor", value: blank(detail?.sensor || plainSatellite(fire.satellite)), testId: "fire-sensor" },
+      {
+        key: "techCoords",
+        value: Number.isFinite(lat) && Number.isFinite(lon) ? `${lat}, ${lon}` : text("noData"),
+        testId: "fire-coords",
+      },
+      { key: "techUtc", value: blank(detail?.timeUtc || fire.time), testId: "fire-time-utc" },
+      { key: "techLocal", value: blank(detail?.timeUtc7), testId: "fire-time-local" },
+    ];
+    ui.fireTech.replaceChildren(
+      ...techRows.map((row) => {
+        const line = document.createElement("p");
+        line.className = "tech-row";
+        const name = document.createElement("span");
+        name.textContent = text(row.key);
+        const value = document.createElement("span");
+        value.dataset.testid = row.testId;
         value.textContent = row.value;
-        return [term, value];
+        line.append(name, value);
+        return line;
       }),
     );
     ui.firePhotos.replaceChildren(photoFigure(detail?.before ?? null, "fireBefore"), photoFigure(detail?.after ?? null, "fireAfter"));
@@ -1679,10 +1846,6 @@ function setPhoto(img: HTMLImageElement, src: string, alt: string): void {
     if (fallback !== src) img.src = fallback;
   };
   img.src = src;
-}
-
-function hasHeat(frp: number | null): frp is number {
-  return frp != null && Number.isFinite(frp) && frp > 0;
 }
 
 function tourSeen(): boolean {

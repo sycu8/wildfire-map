@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
 import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
+import { HEAT_LEVELS, heatLevel } from "../plain.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
 import { fireDiscRadius, rawDiscRadii, separatedHeatRadius } from "./heat.ts";
@@ -585,7 +586,6 @@ export class FireScene {
   private placeColumns(): void {
     const mesh = this.columnMesh;
     if (!mesh) return;
-    const maxFrp = Math.max(1, ...this.columnSpots.map((spot) => spot.frp ?? 1));
     const dummy = this.discDummy;
     const color = this.discColor;
     this.columnSpots.forEach((spot, index) => {
@@ -599,8 +599,7 @@ export class FireScene {
       dummy.scale.set(radius, shown, radius);
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
-      const heat = intensity ?? 0;
-      writeDisplay(color, heat / maxFrp > 0.66 ? 0xffd35a : heat / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12);
+      writeDisplay(color, levelHex(intensity));
       mesh.setColorAt(index, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
@@ -613,7 +612,6 @@ export class FireScene {
     if (!mesh) return;
     const dummy = this.discDummy;
     const color = this.discColor;
-    const maxFrp = Math.max(1, ...this.heatSpots.map((spot) => spot.frp ?? 1));
     this.heatSpots.forEach((spot, index) => {
       const metres = sampleDem(this.grid, spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
@@ -630,7 +628,7 @@ export class FireScene {
       dummy.scale.set(radius, 80, radius);
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
-      writeDisplay(color, intensity / maxFrp > 0.66 ? 0xffd35a : intensity / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12);
+      writeDisplay(color, levelHex(intensity));
       mesh.setColorAt(index, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
@@ -1642,6 +1640,12 @@ function discRim(shader: { vertexShader: string; fragmentShader: string }): void
 	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.10, 0.04), rim);
 	diffuseColor.a *= mix(1.0, 0.7, rim);`,
     );
+}
+
+/** Absolute heat level, the same three colours as the legend. */
+function levelHex(frp: number | null): number {
+  const level = heatLevel(frp) ?? "low";
+  return Number.parseInt(HEAT_LEVELS[level].color.slice(1), 16);
 }
 
 /** Hex is the colour we want on screen. The renderer writes linear values through unchanged. */

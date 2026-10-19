@@ -8,10 +8,12 @@ import {
   contrastRatio,
   darkPalette,
   frpFill,
+  hexRgb,
   palette,
   relativeLuminance,
   type BrandPalette,
 } from "./palette.ts";
+import { HEAT_LEVELS } from "../plain.ts";
 
 const brandDir = path.dirname(fileURLToPath(import.meta.url));
 const webRoot = path.resolve(brandDir, "../..");
@@ -145,12 +147,15 @@ test("heat ramp stays ordered for colour-vision deficiency", () => {
   }
 });
 
-test("frp fills use the heat ramp and keep the old thresholds", () => {
-  assert.deepEqual(frpFill(0).slice(0, 3), [...frpFill(7)].slice(0, 3));
-  assert.notDeepEqual(frpFill(8).slice(0, 3), frpFill(7).slice(0, 3));
-  assert.notDeepEqual(frpFill(20).slice(0, 3), frpFill(8).slice(0, 3));
-  assert.notDeepEqual(frpFill(50).slice(0, 3), frpFill(20).slice(0, 3));
-  assert.deepEqual(frpFill(50).slice(0, 3), frpFill(80).slice(0, 3));
+test("frp fills use the same three levels as the legend", () => {
+  assert.deepEqual(frpFill(0).slice(0, 3), hexRgb(HEAT_LEVELS.low.color));
+  assert.deepEqual(frpFill(7).slice(0, 3), hexRgb(HEAT_LEVELS.low.color));
+  assert.deepEqual(frpFill(8).slice(0, 3), hexRgb(HEAT_LEVELS.medium.color));
+  assert.deepEqual(frpFill(19.9).slice(0, 3), hexRgb(HEAT_LEVELS.medium.color));
+  assert.deepEqual(frpFill(20).slice(0, 3), hexRgb(HEAT_LEVELS.high.color));
+  assert.deepEqual(frpFill(49.9).slice(0, 3), hexRgb(HEAT_LEVELS.high.color));
+  assert.deepEqual(frpFill(50).slice(0, 3), hexRgb(HEAT_LEVELS.high.color));
+  assert.deepEqual(frpFill(80).slice(0, 3), frpFill(20).slice(0, 3));
 });
 
 test("type is self-hosted Be Vietnam Pro with Vietnamese ranges", async () => {
