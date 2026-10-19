@@ -21,6 +21,12 @@ import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
 import { unitByCode, unitBySlug } from "../province/units.ts";
 import type { ObjectStore } from "../store/types.ts";
 import { readSpreadCache, spreadApiBody } from "../weather/spread-cache.ts";
+import { parseNoonGridFile } from "../weather/opendata.ts";
+import { buildDeepDive, sceneBox, usablePoints } from "../deepdive/build.ts";
+import type { OsmTiles } from "../deepdive/osm.ts";
+import { sceneGrids, type OpenTiff } from "../deepdive/scene.ts";
+import type { VerifiedFireSource } from "../deepdive/types.ts";
+import { log } from "../log.ts";
 import { parseDateWindow, parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
 
 export const FIRE_COLUMNS = [
@@ -48,6 +54,12 @@ export interface ApiDeps extends ProvincePageDeps {
   objects?: Pick<ObjectStore, "getJson"> | null;
   weatherFetch?: (url: string, init?: RequestInit) => Promise<Response>;
   cache?: ResponseCacheLike | null;
+  /** Verified fires for the deep dive. Null until a store is wired. */
+  verified?: VerifiedFireSource | null;
+  /** Bundled OSM context tiles (web/public/osm/v1). */
+  osm?: OsmTiles | null;
+  /** Range reader for the Copernicus DEM and WorldCover COGs of the 3D scene. */
+  openTiff?: OpenTiff | null;
 }
 
 export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
@@ -59,6 +71,8 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/filter-summary") return summaryResponse(url, deps);
   if (url.pathname === "/api/notices") return noticesResponse(url, deps);
   if (url.pathname === "/api/spread") return spreadResponse(deps);
+  const verified = /^\/api\/verified-fires\/([A-Za-z0-9_-]{1,96})(\/scene)?$/.exec(url.pathname);
+  if (verified) return verified[2] ? verifiedSceneResponse(verified[1], deps) : verifiedFireResponse(verified[1], deps);
   const fireId = firePathId(url.pathname);
   if (fireId) return fireResponse(fireId, deps);
   const provincePage = /^\/api\/tinh\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
@@ -70,6 +84,33 @@ async function spreadResponse(deps: ApiDeps): Promise<Response> {
   const now = deps.now ?? new Date();
   const body = spreadApiBody(deps.objects ? await readSpreadCache(deps.objects, now) : null);
   return json(body, 200, { "x-spread-mode": body.mode });
+}
+
+async function verifiedFireResponse(id: string, deps: ApiDeps): Promise<Response> {
+  const fire = deps.verified ? await deps.verified.get(id) : null;
+  if (!fire) return json({ error: "not_found" }, 404);
+  const now = deps.now ?? new Date();
+  const spread = deps.objects ? await readSpreadCache(deps.objects, now).catch(() => null) : null;
+  const noon = deps.objects
+    ? parseNoonGridFile(await deps.objects.getJson(r2Keys.weatherNoon(localDay(now.toISOString()))).catch(() => null))
+    : null;
+  const body = await buildDeepDive(fire, { now, spread, noon, osm: deps.osm ?? null });
+  if (!body) return json({ error: "not_found" }, 404);
+  return json(body);
+}
+
+async function verifiedSceneResponse(id: string, deps: ApiDeps): Promise<Response> {
+  const fire = deps.verified ? await deps.verified.get(id) : null;
+  const points = fire ? usablePoints(fire.points) : [];
+  if (!fire || points.length === 0) return json({ error: "not_found" }, 404);
+  const { bbox } = sceneBox(points);
+  if (!deps.openTiff) return json({ error: "scene_unavailable" }, 503);
+  const grids = await sceneGrids(id, bbox, deps.openTiff, (what, error) =>
+    log("warn", "scene_grid_failed", { id, what, message: error instanceof Error ? error.message : "unknown" }),
+  );
+  // Only 200 and 404 are cached, so a failed read is retried on the next request.
+  if (!grids.dem && !grids.landcover) return json({ error: "scene_unavailable" }, 503);
+  return json(grids);
 }
 
 function firePathId(pathname: string): string | null {
@@ -369,6 +410,7 @@ export async function firePayload(fire: StoredFire, deps: ApiDeps): Promise<Reco
     imagery,
     burned_area_ha: null,
     news: fire.news,
+    verified_fire_id: deps.verified && fire.id ? await deps.verified.idForDetection(fire.id) : null,
     attribution: {
       gibs: gibsAttribution(),
       power: POWER_ATTRIBUTION,
@@ -389,6 +431,7 @@ export function cacheSeconds(pathname: string): number {
   if (pathname === "/api/meta") return 120;
   if (pathname === "/api/filter-summary") return 300;
   if (pathname.startsWith("/api/fire/")) return 300;
+  if (/^\/api\/verified-fires\/[^/]+\/scene$/.test(pathname)) return 604_800;
   if (pathname.startsWith("/data/")) return 86_400;
   return 300;
 }
