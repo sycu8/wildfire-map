@@ -88,6 +88,16 @@ export async function runFirmsIncremental(args: {
   const ingestedAt = now.toISOString();
   // INSERT OR IGNORE keeps the first province, so the cron must set it before the row is stored.
   assignProvinceCodes(fresh, [], bundledProvinceIndex);
+  if (fresh.length > 0) {
+    try {
+      const { labelIngestLandcover } = await import("../worldcover/ingest.ts");
+      const landcover = await labelIngestLandcover(fresh, args.fetch);
+      log("info", "firms_landcover", { labeled: landcover.labeled, missed: landcover.missed });
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown error";
+      log("error", "firms_landcover_failed", { message });
+    }
+  }
   base.inserted = await args.store.upsertDetections(fresh, ingestedAt);
   // Only this run's new rows, plus current-window cells whose month stats changed.
   // A miss here must not skip clustering or the R2 export.

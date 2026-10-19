@@ -8,6 +8,7 @@
   "unassigned_frp_max": 1,
   "last_updated": "2026-10-18T03:00:00.000Z",
   "totals_from": "detections",
+  "landcoverPending": false,
   "provinces": [
     {
       "id": "01",

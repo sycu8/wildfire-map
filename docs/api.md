@@ -42,7 +42,7 @@ The window is UTC. `from` starts at `T00:00:00Z`. `to` includes that calendar da
 
 `400` is `{ "error", "param" }` with `error` one of `invalid_date`, `invalid_range`, `invalid_bbox`, `invalid_limit`.
 
-Rows are ordered by `acq_datetime_utc` descending, then `id` descending, so a capped window keeps the newest detections. `total` is the full match count before the limit. `truncated` is true when `total` is greater than the number of rows returned.
+Rows are ordered by `acq_datetime_utc` descending, then `id` descending, so a capped window keeps the newest detections. `total` is the full match count before the limit. `truncated` is true when `total` is greater than the number of rows returned. `landcoverPending` is true when more than 5% of detections in that window have a null `landcover_class`. The read then returns every other public point (a province is set, and `filter_reason` is null or empty), including rows that are not class 10 or 95. Exactly 5% keeps the forest rule and sets `landcoverPending` to false. The same flag is on `/api/fires`, `/api/heat`, and `/api/stats`.
 
 ```json
 {
@@ -50,7 +50,8 @@ Rows are ordered by `acq_datetime_utc` descending, then `id` descending, so a ca
   "rows": [[16.0, 108.0, 10.0, "n", "N", "2024-03-01T00:00:00Z", "48", "det_N_20240301T000000Z_160000_1080000", "heat"]],
   "total": 1,
   "truncated": false,
-  "limit": 5000
+  "limit": 5000,
+  "landcoverPending": false
 }
 ```
 
@@ -109,7 +110,7 @@ The same geometries, without `in_scope`, are the public files below.
 
 `from` and `to` use the same date rules as `/api/detections`, except the inclusive span may be up to 2,200 days. A span of 366 days or less is counted from `detections`, grouped by `detections.province`. A longer span is the sum of `province_daily_stats` (one row per province per UTC day, built from those same detections) only when `province_daily_coverage` covers that window. The coverage row is written by a full rebuild and holds an inclusive `start_day` and an exclusive `end_day`. `end_day` means coverage is complete through that day. The read compares it with the Vietnam dates converted to UTC: the `from` day starts at 17:00Z on the previous date, and `to` runs through 17:00Z on that date, so the exclusive UTC end is the next date. The read does not change `start_day`. The cron does not insert the marker. After a successful run it rewrites every UTC day from the day before `end_day` through today UTC and through the UTC day that contains the end of the current Vietnam day, including a day with no fires, in the same transaction as the `end_day` update. That same batch also rewrites empty days through the Vietnam day that contains three hours after the run, matching the `0 */3 * * *` slot, and `end_day` becomes the later of the current bound and the exclusive UTC day that covers that Vietnam day. The past-day range does not change. A gap in that set does not move `end_day`. A failed batch leaves `end_day` where it is. A partial table, a gap, or a cleared marker uses the detection query instead, and the JSON sets `totals_from` to `detections`. A covered window sets `totals_from` to `daily`. A detection is attributed to the province stored on the detection in both windows, not to the event's province. `Cache-Control` on a 200 is `public, max-age=300`. If the read fails, the route retries once and then returns 503 `{ "error": "stats_unavailable" }` with `Cache-Control: no-store` and `Retry-After: 30`. It does not answer 200 with empty totals, and that 503 is not cached.
 
-A detection with `province` null is outside Vietnam and is omitted from `/api/detections`, `/api/heat`, and these totals (one year, five years, and any other window). Hoàng Sa (`hoang-sa`) and Trường Sa (`truong-sa`) have province codes and are included. The rows stay in D1. The predicate is `publicWhere`, which composes `vietnamScopeWhere` (`province IS NOT NULL`). A later forest filter is added in `publicWhere` only.
+While `landcoverPending` is true for this window, the total is counted from `detections` even when `province_daily_coverage` covers a longer span, and `totals_from` is `detections`. A detection with `province` null is outside Vietnam and is omitted from `/api/detections`, `/api/heat`, and these totals (one year, five years, and any other window). Hoàng Sa (`hoang-sa`) and Trường Sa (`truong-sa`) have province codes and are included. The rows stay in D1. The predicate is `publicWhere`, which composes `vietnamScopeWhere` (`province IS NOT NULL`). A later forest filter is added in `publicWhere` only.
 
 ```json
 {
@@ -121,6 +122,7 @@ A detection with `province` null is outside Vietnam and is omitted from `/api/de
   "unassigned_frp": 1,
   "unassigned_frp_max": 1,
   "last_updated": "2026-10-18T03:00:00.000Z",
+  "landcoverPending": false,
   "provinces": [
     {
       "id": "01",

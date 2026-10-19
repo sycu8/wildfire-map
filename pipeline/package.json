@@ -17,6 +17,8 @@
     "fwi-history": "tsx scripts/fwi-history.ts",
     "fwi-open-data": "tsx scripts/fwi-open-data.ts",
     "worldcover": "tsx scripts/worldcover.ts",
+    "landcover:fill": "tsx scripts/fill-landcover.ts",
+    "landcover:apply": "tsx scripts/apply-landcover.ts",
     "content": "tsx scripts/bundle-articles.ts",
     "classify-sample": "tsx scripts/classify-sample.ts",
     "fill-filter": "tsx scripts/fill-filter.ts",

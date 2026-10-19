@@ -256,6 +256,7 @@ export function start(root: HTMLElement): void {
                 <span data-i18n="total"></span> <strong data-testid="total"></strong>
                 <span data-testid="total-heat" hidden> · <span data-i18n="heat"></span> <strong data-testid="total-frp"></strong></span>
               </p>
+              <p class="notice landcover-note" data-testid="landcover-note" hidden></p>
             </div>
             <p class="notice" data-testid="truncation" hidden></p>
             <p class="status" data-testid="status" role="status"></p>
@@ -350,6 +351,7 @@ export function start(root: HTMLElement): void {
     total: must<HTMLElement>("[data-testid='total']"),
     totalHeat: must<HTMLElement>("[data-testid='total-heat']"),
     totalFrp: must<HTMLElement>("[data-testid='total-frp']"),
+    landcoverNote: must<HTMLElement>("[data-testid='landcover-note']"),
     detail: must<HTMLElement>("[data-testid='detail']"),
     detailTitle: must<HTMLElement>("#detail-title"),
     detailMetrics: must<HTMLElement>("[data-testid='detail-metrics']"),
@@ -738,6 +740,9 @@ export function start(root: HTMLElement): void {
     ui.updated.dateTime = updatedAt ?? "";
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
     ui.total.textContent = statsDown && totalCount === 0 ? "—" : String(totalCount);
+    const coverPending = Boolean(bundle?.landcoverPending && !bundle.demo);
+    ui.landcoverNote.hidden = !coverPending;
+    ui.landcoverNote.textContent = coverPending ? text("landcoverPending") : "";
     ui.totalHeat.hidden = !hasHeat(totalFrp);
     ui.totalFrp.textContent = hasHeat(totalFrp) ? String(Math.round(totalFrp)) : "";
     ui.empty.textContent = text("empty");
