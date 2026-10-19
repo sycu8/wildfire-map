@@ -78,7 +78,9 @@ varying vec2 vUv;
 varying vec2 vRuv;
 varying float vDist;
 varying float vGlance;
+varying vec2 vMuv;
 uniform float uFlatten;
+uniform vec4 uMidRect;
 #ifdef TERRAIN_PATCH
 attribute float blend;
 attribute vec2 auv;
@@ -95,6 +97,7 @@ void main() {
   vAuv = auv;
 #endif
   vRuv = reliefUv(position);
+  vMuv = (position.xz - uMidRect.xy) / uMidRect.zw;
   vec3 lifted = mix(vec3(0.0, 1.0, 0.0), normalize(normal), clamp(uFlatten, 0.0, 1.0));
   vNormalMix = normalize(lifted);
   vec4 mv = modelViewMatrix * vec4(position, 1.0);
@@ -126,7 +129,12 @@ varying vec2 vUv;
 varying vec2 vRuv;
 varying float vDist;
 varying float vGlance;
+// Regional mosaic from the close imagery around the view, between the country atlas and the patches.
+uniform sampler2D uMid;
+uniform float uMidMix;
+varying vec2 vMuv;
 #ifdef TERRAIN_PATCH
+uniform float uPatchFade;
 // The patch's own relief from its 30 m elevation, in place of the country grid's 5 km bake.
 uniform sampler2D uPatchRelief;
 uniform float uPatchHasRelief;
@@ -143,6 +151,10 @@ uniform int uHoleCount;
 ${SEA}
 ${FAR}
 ${FOG}
+float midWeight() {
+  vec2 e = min(vMuv, 1.0 - vMuv);
+  return smoothstep(0.0, 0.06, min(e.x, e.y)) * uMidMix;
+}
 float band(float step) {
   float coord = vElev / step;
   float w = max(fwidth(coord), 0.002);
@@ -180,8 +192,11 @@ vec3 raisedColor(vec3 img) {
 #ifndef TERRAIN_LOW
   // Unsharp mask against a coarser mip: the imagery's own edges come back where the atlas has them.
   vec3 soft = texture2D(uMap, vUv, 2.0).rgb;
+  vec3 midSoft = texture2D(uMid, vMuv, 2.0).rgb;
 #ifdef TERRAIN_PATCH
-  soft = mix(texture2D(uAtlas, vAuv, 2.0).rgb, soft, vBlend);
+  soft = mix(mix(texture2D(uAtlas, vAuv, 2.0).rgb, midSoft, midWeight()), soft, vBlend * uPatchFade);
+#else
+  soft = mix(soft, midSoft, midWeight());
 #endif
   img = clamp(img + (img - soft) * 0.8, 0.0, 1.0);
 #endif
@@ -203,8 +218,8 @@ vec3 raisedColor(vec3 img) {
   float ridge = mix(0.0, rel.g - 0.5, uHasRelief);
 #ifdef TERRAIN_PATCH
   vec4 fine = texture2D(uPatchRelief, vUv);
-  hs = mix(hs, fine.r, uPatchHasRelief * vBlend);
-  ridge = mix(ridge, (fine.g - 0.5) * 0.8, uPatchHasRelief * vBlend);
+  hs = mix(hs, fine.r, uPatchHasRelief * vBlend * uPatchFade);
+  ridge = mix(ridge, (fine.g - 0.5) * 0.8, uPatchHasRelief * vBlend * uPatchFade);
 #endif
   float light = (0.18 + hs * 1.42) * (1.0 + ridge * 1.4);
   vec3 shadowTint = vec3(0.66, 0.72, 0.86);
@@ -218,7 +233,7 @@ vec3 raisedColor(vec3 img) {
 #endif
 #ifdef TERRAIN_PATCH
   // 30 m imagery carries its own texture; the grain only stands in for detail the atlas lacks.
-  land *= mix(0.62 + 0.76 * grain, 0.88 + 0.24 * grain, vBlend);
+  land *= mix(0.62 + 0.76 * grain, 0.88 + 0.24 * grain, vBlend * uPatchFade);
 #else
   land *= 0.62 + 0.76 * grain;
 #endif
@@ -254,8 +269,12 @@ void main() {
   }
 #endif
   vec3 img = texture2D(uMap, vUv).rgb;
+  vec3 mid = texture2D(uMid, vMuv).rgb;
 #ifdef TERRAIN_PATCH
-  if (vBlend < 0.999) img = mix(texture2D(uAtlas, vAuv).rgb, img, vBlend);
+  float shown = vBlend * uPatchFade;
+  if (shown < 0.999) img = mix(mix(texture2D(uAtlas, vAuv).rgb, mid, midWeight()), img, shown);
+#else
+  img = mix(img, mid, midWeight());
 #endif
   // A statement, not a ternary: a select can evaluate both sides, and software GL pays for both.
   vec3 color;
@@ -364,6 +383,10 @@ export type LookUniforms = {
   uSeaDeep: { value: THREE.Color };
   uSeaShallow: { value: THREE.Color };
   uFarLand: { value: THREE.Color };
+  uMid: { value: THREE.Texture };
+  /** World x, z of the mosaic's north-west corner, then its width and depth. */
+  uMidRect: { value: THREE.Vector4 };
+  uMidMix: { value: number };
 };
 
 export function createLookUniforms(): LookUniforms {
@@ -384,6 +407,9 @@ export function createLookUniforms(): LookUniforms {
     uSeaDeep: { value: displayColor(LOOK.seaDeep) },
     uSeaShallow: { value: displayColor(LOOK.seaShallow) },
     uFarLand: { value: displayColor(LOOK.farLand) },
+    uMid: { value: blankTexture([0, 0, 0, 255]) },
+    uMidRect: { value: new THREE.Vector4(0, 0, 1, 1) },
+    uMidMix: { value: 0 },
   };
 }
 
