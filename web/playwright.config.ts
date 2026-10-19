@@ -7,15 +7,16 @@ export default defineConfig({
   use: {
     baseURL: "http://127.0.0.1:4173",
     ...devices["Desktop Chrome"],
+    serviceWorkers: "block",
     viewport: { width: 1280, height: 800 },
     launchOptions: {
       args: ["--use-gl=angle", "--use-angle=swiftshader"],
     },
   },
   webServer: {
-    command: "npm run preview -- --host 127.0.0.1 --port 4173 --strictPort",
+    command: `${process.env.CI ? "" : "npm run build && "}cd ../pipeline && CI=true npx wrangler d1 migrations apply vn_wildfire --local && npx wrangler dev --port 4173 --ip 127.0.0.1`,
     url: "http://127.0.0.1:4173",
     reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    timeout: 180_000,
   },
 });
