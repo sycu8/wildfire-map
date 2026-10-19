@@ -8,7 +8,7 @@ import { bundledArticles, parseArticleSource, type Article } from "../src/seo/ar
 import { readArticleDirectory } from "../src/seo/articles-fs.ts";
 import { CANONICAL_ORIGIN, DISCLAIMER, canonicalUrl } from "../src/seo/copy.ts";
 import { sitemapPaths } from "../src/seo/files.ts";
-import { extractSpaTags } from "../src/seo/html.ts";
+import { articleBody, extractSpaTags } from "../src/seo/html.ts";
 import { handleSite, type SiteAssets } from "../src/seo/routes.ts";
 import { PROVINCE_PAGES } from "../src/seo/provinces.ts";
 import { validateGraph } from "../src/seo/schema.ts";
@@ -75,6 +75,7 @@ const sample: Article = {
   updated: "2026-10-18",
   bodyVi: "Đoạn một.\n\nĐoạn hai & <nhiệt>.",
   bodyEn: "Paragraph one.",
+  faqs: [],
 };
 
 function graphs(html: string): unknown[] {
@@ -123,8 +124,18 @@ describe("public SEO files", () => {
     expect(locs).toEqual(sitemapPaths(bundledArticles).map((pathname) => canonicalUrl(pathname)));
     expect(locs).toContain(`${CANONICAL_ORIGIN}/`);
     expect(locs).toContain(`${CANONICAL_ORIGIN}/about`);
+    expect(locs).toContain(`${CANONICAL_ORIGIN}/bai-viet`);
     expect(locs.filter((loc) => loc.includes("/tinh/"))).toHaveLength(36);
-    expect(locs.some((loc) => loc.includes("/bai-viet/"))).toBe(false);
+    for (const slug of [
+      "cach-doc-firetrace",
+      "cap-du-bao-chay-rung",
+      "diem-nhiet-ve-tinh",
+      "khi-o-gan-chay-rung",
+      "mua-chay-rung",
+      "nguon-du-lieu-va-gioi-han",
+    ]) {
+      expect(locs).toContain(`${CANONICAL_ORIGIN}/bai-viet/${slug}`);
+    }
     expect(new Set(locs).size).toBe(locs.length);
     expect(body).not.toContain("chayrung");
     expect(PROVINCE_PAGES).toHaveLength(36);
@@ -140,7 +151,86 @@ describe("public SEO files", () => {
     expect(body).toContain(`${CANONICAL_ORIGIN}/sitemap.xml`);
     expect(body).toContain(`${CANONICAL_ORIGIN}/tinh/ha-noi`);
     expect(body).toContain("NASA FIRMS");
+    expect(body).toContain(`${CANONICAL_ORIGIN}/bai-viet/diem-nhiet-ve-tinh`);
     expect(body).not.toContain("chayrung");
+  });
+
+  it("serves a published article with the disclaimer as text, not raw markdown", async () => {
+    const response = await text("/bai-viet/diem-nhiet-ve-tinh");
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain("<strong>Điểm nhiệt không phải đám cháy đã xác nhận.</strong>");
+    expect(html).toContain("<li>Hỏi đáp NASA FIRMS:");
+    expect(html).toContain(DISCLAIMER);
+    expect(html).not.toContain("[cần kiểm chứng]");
+    const article = html.slice(html.indexOf("<article>"), html.indexOf("</article>"));
+    expect(article).not.toContain("**");
+    expect(article).toContain('<a href="https://www.earthdata.nasa.gov/data/tools/firms/faq">');
+    expect(article).not.toMatch(/\[[a-z0-9]+(?:-[a-z0-9]+)*\]/);
+    expect(article).not.toContain("`");
+    expect(html).toContain("overflow-wrap: anywhere");
+    expect(html).toContain("Điểm nhiệt có phải đám cháy đã xác nhận không?");
+    expect(html).toContain("Is a hotspot a confirmed fire?");
+    expect(html).not.toContain("Điểm nhiệt tại Điểm nhiệt vệ tinh là gì");
+    expect(html).not.toContain("Is a hotspot in What a satellite hotspot is");
+    const graph = graphs(html) as { "@type"?: string; articleBody?: string; mainEntity?: { name?: string }[] }[];
+    const faq = graph.find((node) => node["@type"] === "FAQPage");
+    expect(faq?.mainEntity?.[0]?.name).toContain("Điểm nhiệt có phải đám cháy đã xác nhận không?");
+    const schemaBody = graph.find((node) => node["@type"] === "Article")?.articleBody ?? "";
+    expect(schemaBody).not.toContain("**");
+    expect(schemaBody).not.toMatch(/\[[a-z0-9]+(?:-[a-z0-9]+)*\]/);
+    expect(validateGraph(graph, true)).toEqual([]);
+  });
+
+  it("links the Sơn La DOI and cites the consolidated Penal Code", async () => {
+    const season = await text("/bai-viet/mua-chay-rung");
+    const seasonHtml = await season.text();
+    expect(seasonHtml).toContain('href="https://doi.org/10.25073/2588-1094/vnuees.4088"');
+    expect(seasonHtml).toContain("Nguyễn Ngọc Thạch");
+    expect(seasonHtml).toContain("Đặng Ngô Bảo Toàn");
+    expect(seasonHtml).toContain("Phạm Xuân Cảnh");
+    const sources = await text("/bai-viet/nguon-du-lieu-va-gioi-han");
+    expect(await sources.text()).toContain('href="https://doi.org/10.25073/2588-1094/vnuees.4088"');
+    const law = await text("/bai-viet/khi-o-gan-chay-rung");
+    const lawHtml = await law.text();
+    expect(lawHtml).toContain("văn bản hợp nhất 135/VBHN-VPQH");
+    expect(lawHtml).not.toContain("sửa đổi năm 2017");
+    expect(lawHtml).not.toContain("as amended in 2017");
+  });
+
+  it("omits the FAQ block when the article front matter has none", async () => {
+    const response = await handleSite(new Request(`${CANONICAL_ORIGIN}/bai-viet/vi-du`), assets, [
+      { ...sample, bodyVi: "Thân **đậm** [nguon].", bodyEn: "Body **bold** [source]." },
+    ]);
+    const html = await response.text();
+    expect(html).not.toContain("Câu hỏi thường gặp");
+    expect(html).not.toContain("Điểm nhiệt tại");
+    const graph = graphs(html) as { "@type"?: string; articleBody?: string }[];
+    expect(graph.some((node) => node["@type"] === "FAQPage")).toBe(false);
+    const schemaBody = graph.find((node) => node["@type"] === "Article")?.articleBody ?? "";
+    expect(schemaBody).toBe("Thân đậm.\n\nBody bold.");
+    expect(validateGraph(graph, true, false)).toEqual([]);
+  });
+
+  it("lists every article at /bai-viet without an Article node", async () => {
+    const response = await text("/bai-viet");
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    expect(html).toContain('href="/bai-viet"');
+    expect(html).toContain("overflow-wrap: anywhere");
+    for (const slug of [
+      "cach-doc-firetrace",
+      "cap-du-bao-chay-rung",
+      "diem-nhiet-ve-tinh",
+      "khi-o-gan-chay-rung",
+      "mua-chay-rung",
+      "nguon-du-lieu-va-gioi-han",
+    ]) {
+      expect(html).toContain(`href="/bai-viet/${slug}"`);
+    }
+    expect(validateGraph(graphs(html), false)).toEqual([]);
+    const graph = graphs(html) as { "@type"?: string }[];
+    expect(graph.some((node) => node["@type"] === "Article")).toBe(false);
   });
 });
 
@@ -238,6 +328,14 @@ describe("server-rendered pages", () => {
     expect(html).toContain("Đoạn một.");
     expect(html).toContain("Paragraph one.");
     expect(html).toContain("Đoạn hai &amp; &lt;nhiệt&gt;.");
+    const marked = articleBody({
+      ...sample,
+      bodyVi: "**Đậm.**\n\n- Một\n- Hai & <ba>",
+      bodyEn: "1. First\n2. Second",
+    });
+    expect(marked).toContain("<strong>Đậm.</strong>");
+    expect(marked).toContain("<ul><li>Một</li><li>Hai &amp; &lt;ba&gt;</li></ul>");
+    expect(marked).toContain("<ol><li>First</li><li>Second</li></ol>");
     expect(html).toContain(DISCLAIMER);
     expect(html).toContain('data-hydrate="page"');
     expect(html).toContain('property="og:type" content="article"');
@@ -247,7 +345,9 @@ describe("server-rendered pages", () => {
     expect(html).toContain('name="twitter:image" content="https://firetrace.orangecloud.vn/og/article.png"');
     expect(html).toContain(`"image":"${CANONICAL_ORIGIN}/og/article.png"`);
     expect(html).not.toMatch(/og:image" content="[^"]*(eox|googleapis|esri|bing\.com|openfreemap)/i);
-    expect(validateGraph(graphs(html), true)).toEqual([]);
+    expect(html).not.toContain("Câu hỏi thường gặp");
+    expect(html).not.toContain("Điểm nhiệt tại Điểm nhiệt là gì");
+    expect(validateGraph(graphs(html), true, false)).toEqual([]);
     const sitemap = await handleSite(new Request(`${CANONICAL_ORIGIN}/sitemap.xml`), null, [sample]);
     expect(await sitemap.text()).toContain(`${CANONICAL_ORIGIN}/bai-viet/vi-du`);
   });
@@ -330,6 +430,9 @@ describe("server-rendered pages", () => {
     const slash = await text("/about/");
     expect(slash.status).toBe(301);
     expect(slash.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/about`);
+    const articlesSlash = await text("/bai-viet/");
+    expect(articlesSlash.status).toBe(301);
+    expect(articlesSlash.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/bai-viet`);
     const index = await text("/index.html");
     expect(index.status).toBe(301);
     expect(index.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/`);
@@ -390,6 +493,7 @@ Paragraph one.
           updated: "2026-10-18",
           bodyVi: "Đoạn một.",
           bodyEn: "Paragraph one.",
+          faqs: [],
         },
       ]);
       expect(parseArticleSource("note.json", JSON.stringify({
