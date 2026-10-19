@@ -83,7 +83,9 @@ class WorldcoverClient {
   }> {
     const headers = new Headers(options?.headers);
     if (!headers.has("user-agent")) headers.set("user-agent", USER_AGENT);
-    const response = await this.fetchImpl(this.url, {
+    // Called as a method, the Workers runtime's fetch throws "Illegal invocation".
+    const fetchImpl = this.fetchImpl;
+    const response = await fetchImpl(this.url, {
       headers,
       signal: options?.signal,
     });

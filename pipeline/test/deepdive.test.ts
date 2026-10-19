@@ -18,6 +18,7 @@ import { DEMO_VERIFIED_FIRE_IDS, fixtureFire, fixtureSource } from "../src/deepd
 import { decodeLine, osmImpact, parseOsmTile, tileKeysAround, type OsmTile, type OsmTiles } from "../src/deepdive/osm.ts";
 import { copDemUrl, demGrid, sampleTiles, type GridImage, type OpenTiff } from "../src/deepdive/scene.ts";
 import { isVerifiedFireId, type VerifiedFire } from "../src/deepdive/types.ts";
+import { openRemoteTiff } from "../src/worldcover/ingest.ts";
 import { handleSite, matchSitePath } from "../src/seo/routes.ts";
 import { EMPTY_FRESHNESS, type FireRead, type StoredFire } from "../src/store/read.ts";
 import type { SpreadCacheFile } from "../src/weather/spread-cache.ts";
@@ -343,6 +344,21 @@ function stubRead(fire: Partial<StoredFire> | null): FireRead {
     },
   };
 }
+
+describe("remote COG client", () => {
+  it("calls fetch unbound, as the Workers runtime requires", async () => {
+    const calls: unknown[] = [];
+    // Workers' fetch throws "Illegal invocation" when `this` is anything but the global scope.
+    const strictFetch = function (this: unknown, ..._args: unknown[]) {
+      calls.push(this);
+      if (this !== undefined && this !== globalThis) return Promise.reject(new TypeError("Illegal invocation"));
+      return Promise.resolve(new Response(new ArrayBuffer(0), { status: 416 }));
+    } as unknown as typeof fetch;
+    await openRemoteTiff(copDemUrl(19.08, 104.7), strictFetch).catch(() => undefined);
+    expect(calls.length).toBeGreaterThan(0);
+    expect(calls.every((value) => value === undefined || value === globalThis)).toBe(true);
+  });
+});
 
 describe("deep-dive API", () => {
   const objects = {
