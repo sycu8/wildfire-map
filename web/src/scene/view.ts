@@ -160,7 +160,7 @@ export class FireScene {
   private selectProvince: (code: string) => void = () => {};
   private selectFire: (fire: { lon: number; lat: number; provinceCode: string }) => void = () => {};
   private raf = 0;
-  /** Flames, smoke and the front flicker on their own ~30 fps loop that repaints without counting as a settled frame. */
+  /** Flames, smoke and the front flicker on their own throttled loop that repaints without counting as a settled frame. */
   private animRaf = 0;
   private animLast = 0;
   private frames = 0;
@@ -1524,8 +1524,9 @@ export class FireScene {
     this.scheduleAnim();
   };
 
+  /** Software GL takes ~100 ms a frame at desktop size, so it keeps still flames like reduced motion. */
   private animates(): boolean {
-    if (this.options.reducedMotion || !this.glowing) return false;
+    if (this.software || this.options.reducedMotion || !this.glowing) return false;
     return this.columnMesh != null || this.terrain.children.some((child) => child.userData.kind === "front" || child.userData.kind === "path");
   }
 
@@ -1537,8 +1538,8 @@ export class FireScene {
   private readonly animTick = (now: number) => {
     this.animRaf = 0;
     if (this.disposed || !this.animates()) return;
-    // A pending full frame paints anyway; otherwise repaint at about 30 fps for the flicker alone.
-    if (!this.raf && now - this.animLast >= 32) {
+    // A pending full frame paints anyway; otherwise repaint at about 30 fps (20 on phones) for the flicker alone.
+    if (!this.raf && now - this.animLast >= (this.quality.tier === "low" ? 48 : 32)) {
       this.animLast = now;
       this.fire.uTime.value = (now / 1000) % 3600;
       this.paint();
@@ -1557,23 +1558,20 @@ export class FireScene {
   }
 
   /**
-   * Time the frames of each flight on real GPUs. A flight that ran under 45 fps steps the
-   * quality down once: device pixel ratio first, then a smaller bloom, then no bloom.
-   * Software GL is already on the low tier and is not stepped further.
+   * Time camera-move frames on real GPUs in windows of 30. A window that ran under 45 fps steps
+   * the quality down once: device pixel ratio first, then a smaller bloom, then no bloom.
+   * Windows span flights, so short or interrupted moves still count, and a slow device steps
+   * down mid-flight instead of after it. Software GL is already on the low tier and is not stepped further.
    */
   private sampleFrame(now: number, moving: boolean): void {
     const last = this.lastTick;
     this.lastTick = moving ? now : 0;
-    if (moving) {
-      if (last > 0) this.frameTimes.push(now - last);
-      return;
-    }
-    const samples = this.frameTimes;
+    if (!moving || last <= 0) return;
+    this.frameTimes.push(now - last);
+    if (this.software || this.frameTimes.length < 30) return;
+    const samples = this.frameTimes.sort((a, b) => a - b);
     this.frameTimes = [];
-    if (this.software || samples.length < 24) return;
-    samples.sort((a, b) => a - b);
-    const median = samples[Math.floor(samples.length / 2)] ?? 0;
-    if (median > 1000 / 45) this.degrade();
+    if ((samples[15] ?? 0) > 1000 / 45) this.degrade();
   }
 
   private degrade(): void {
