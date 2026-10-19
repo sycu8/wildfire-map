@@ -19,6 +19,8 @@ import type { FirePoint, FireRead, ProvinceCount, StoredFire } from "../store/re
 import { dataSources } from "./meta.ts";
 import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
 import { unitByCode, unitBySlug } from "../province/units.ts";
+import type { ObjectStore } from "../store/types.ts";
+import { readSpreadCache, spreadApiBody } from "../weather/spread-cache.ts";
 import { parseDateWindow, parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
 
 export const FIRE_COLUMNS = [
@@ -33,10 +35,6 @@ export const FIRE_COLUMNS = [
   "label",
 ] as const;
 
-export interface JsonStore {
-  getJson(key: string): Promise<unknown>;
-}
-
 export interface ResponseCacheLike {
   match(request: Request): Promise<Response | undefined>;
   put(request: Request, response: Response): Promise<void>;
@@ -46,7 +44,8 @@ export interface ApiDeps extends ProvincePageDeps {
   api: FireRead;
   now?: Date;
   openMeteo?: string;
-  objects?: JsonStore | null;
+  /** R2. Reads use getJson only. GET /api/spread does not call NOMADS. */
+  objects?: Pick<ObjectStore, "getJson"> | null;
   weatherFetch?: (url: string, init?: RequestInit) => Promise<Response>;
   cache?: ResponseCacheLike | null;
 }
@@ -59,11 +58,18 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/meta") return metaResponse(deps);
   if (url.pathname === "/api/filter-summary") return summaryResponse(url, deps);
   if (url.pathname === "/api/notices") return noticesResponse(url, deps);
+  if (url.pathname === "/api/spread") return spreadResponse(deps);
   const fireId = firePathId(url.pathname);
   if (fireId) return fireResponse(fireId, deps);
   const provincePage = /^\/api\/tinh\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
   if (provincePage) return provincePageResponse(provincePage[1], deps);
   return json({ error: "not_found" }, 404);
+}
+
+async function spreadResponse(deps: ApiDeps): Promise<Response> {
+  const now = deps.now ?? new Date();
+  const body = spreadApiBody(deps.objects ? await readSpreadCache(deps.objects, now) : null);
+  return json(body, 200, { "x-spread-mode": body.mode });
 }
 
 function firePathId(pathname: string): string | null {

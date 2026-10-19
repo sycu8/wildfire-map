@@ -1,6 +1,7 @@
 import type { CameraTarget, MapAdapterOptions, MapViewState, WildfireMapAdapter } from "./adapter.ts";
 import type { SceneDetail } from "./engine.ts";
 import { createStaticAdapter } from "./static-adapter.ts";
+import { installSpreadHook } from "../spread/three-hook.ts";
 import { FireScene } from "../scene/view.ts";
 
 class ThreeAdapter implements WildfireMapAdapter {
@@ -10,6 +11,7 @@ class ThreeAdapter implements WildfireMapAdapter {
   private pendingFly: CameraTarget | null = null;
   private pendingProvince: ((code: string) => void) | null = null;
   private closed = false;
+  private uninstallSpread: (() => void) | null = null;
   private ready: Promise<void> = Promise.resolve();
   private readonly reduced = window.matchMedia("(prefers-reduced-motion: reduce)");
   private readonly onMotion = () => this.scene?.setReducedMotion(this.reduced.matches);
@@ -33,6 +35,7 @@ class ThreeAdapter implements WildfireMapAdapter {
       return;
     }
     try {
+      this.uninstallSpread = installSpreadHook();
       container.dataset.engine = "three";
       container.dataset.viewMaxZoom = "10";
       container.dataset.north = "23.50";
@@ -99,6 +102,8 @@ class ThreeAdapter implements WildfireMapAdapter {
 
   destroy(): void {
     this.closed = true;
+    this.uninstallSpread?.();
+    this.uninstallSpread = null;
     this.reduced.removeEventListener("change", this.onMotion);
     this.scene?.destroy();
     this.fallback?.destroy();

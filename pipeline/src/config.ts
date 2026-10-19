@@ -54,6 +54,12 @@ export const CRON_FIRMS = "0 */3 * * *";
 /** 18:00 UTC = 01:00 Asia/Ho_Chi_Minh, after the previous local noon. */
 export const CRON_FWI = "0 18 * * *";
 
+/**
+ * Every 6 hours, 30 minutes past, so it does not share an invocation with the
+ * FIRMS cron at minute 0. Reads cells near active fires and writes one R2 object.
+ */
+export const CRON_SPREAD = "30 */6 * * *";
+
 export const LOCAL_UTC_OFFSET_HOURS = 7;
 
 /** 0.25° cell centers. Plan estimate was ~600 land cells; see weather/grid.ts. */

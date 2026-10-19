@@ -4,6 +4,8 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { frpFill, heatRange, palette } from "../brand/palette.ts";
+import { spreadCollection, spreadFronts } from "../spread/animate.ts";
+import { spreadSnapshot } from "../spread/state.ts";
 import { SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
 import { columnHeightMeters, columnIntensity, glowRadiusMeters, withinColumnCap } from "./columns.ts";
 import { flattenTerrariumSea } from "./sea-level.ts";
@@ -94,6 +96,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private fireHandler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void = () => {};
   private pendingFly: CameraTarget | null = null;
   private listenersBound = false;
+  private spreadMoveBound = false;
   private restyling = false;
   private resolveReady = () => {};
   private ready = new Promise<void>((resolve) => {
@@ -333,10 +336,71 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     map.on("zoomend", () => this.syncDeck());
   }
 
+  private syncSpread(): void {
+    const map = this.map;
+    if (!map) return;
+    const show = this.view?.layers.spread !== false;
+    const data = spreadCollection(show ? spreadFronts(spreadSnapshot()) : []);
+    const source = map.getSource("spread");
+    if (!(source && source.type === "geojson")) {
+      map.addSource("spread", { type: "geojson", data: data as never });
+      map.addLayer({
+        id: "spread-fill",
+        type: "fill",
+        source: "spread",
+        paint: { "fill-color": "#9a3412", "fill-opacity": 0.16 },
+      });
+      map.addLayer({
+        id: "spread-line",
+        type: "line",
+        source: "spread",
+        paint: { "line-color": "#9a3412", "line-width": 2 },
+      });
+    } else {
+      (source as maplibregl.GeoJSONSource).setData(data as never);
+    }
+    if (!this.spreadMoveBound) {
+      this.spreadMoveBound = true;
+      map.on("move", () => this.placeSpreadLabel());
+    }
+    this.placeSpreadLabel();
+  }
+
+  /** Same model-estimate words as the 3D overlay, placed on this shape. */
+  private placeSpreadLabel(): void {
+    const map = this.map;
+    if (!map) return;
+    const container = map.getContainer();
+    const snapshot = spreadSnapshot();
+    const front = snapshot.enabled ? spreadFronts(snapshot)[0] : undefined;
+    let label = container.querySelector<HTMLElement>("[data-testid='spread-label']");
+    if (!front || !snapshot.label) {
+      label?.remove();
+      return;
+    }
+    if (!label) {
+      label = document.createElement("p");
+      label.dataset.testid = "spread-label";
+      label.className = "spread-map-label";
+      container.append(label);
+    }
+    label.textContent = snapshot.label;
+    const point = map.project(front.head);
+    const width = container.clientWidth;
+    const textWidth = 220;
+    let x = point.x + 8;
+    let y = point.y - 18;
+    if (x + textWidth > width - 8) x = Math.max(8, width - textWidth - 8);
+    if (y < 8) y = point.y + 12;
+    label.style.left = `${Math.round(x)}px`;
+    label.style.top = `${Math.round(y)}px`;
+  }
+
   private syncData(): void {
     if (!this.map || !this.view || this.restyling) return;
     try {
       this.addProvinces();
+      this.syncSpread();
       this.paintSelection();
       this.syncLabels();
       this.syncPitch();
