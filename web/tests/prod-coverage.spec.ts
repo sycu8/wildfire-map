@@ -9,7 +9,6 @@ const prodDir = join(fixtureDir, "prod");
 const meta = JSON.parse(readFileSync(join(fixtureDir, "api/meta.json"), "utf8"));
 meta.freshness.latest_detection_utc = "2026-10-18T18:26:00Z";
 const stats = JSON.parse(readFileSync(join(fixtureDir, "api/stats.json"), "utf8"));
-const names = JSON.parse(readFileSync(join(prodDir, "names.json"), "utf8")) as Record<string, { vi: string; en: string }>;
 const week = JSON.parse(readFileSync(join(prodDir, "7d.json"), "utf8"));
 const month = JSON.parse(readFileSync(join(prodDir, "30d.json"), "utf8"));
 const yearHeat = JSON.parse(readFileSync(join(prodDir, "1y-heat.json"), "utf8"));
@@ -31,48 +30,12 @@ const WARM_FLOOR_DESK = {
   "5y": 0.0042,
 } as const;
 
-/** r3 kept the largest fused red blob at or under 0.31%. */
+/** Largest connected saturated-warm region, rim included, stays at or under 0.31%. */
 const SOLID_CAP = 0.0031;
 
-function box(code: string, nameVi: string, nameEn: string, lon: number, lat: number) {
-  const w = 0.45;
-  const h = 0.35;
-  return {
-    type: "Feature",
-    properties: { id: code, code, province_code: code, name_vi: nameVi, name_en: nameEn, parent_id: null, kind: "province" },
-    geometry: {
-      type: "Polygon",
-      coordinates: [[
-        [lon - w, lat + h],
-        [lon + w, lat + h],
-        [lon + w, lat - h],
-        [lon - w, lat - h],
-        [lon - w, lat + h],
-      ]],
-    },
-  };
-}
-
-function provinces() {
-  const sums = new Map<string, { lon: number; lat: number; n: number }>();
-  for (const row of [...week.rows, ...month.rows] as [number, number, number, string, string, string, string][]) {
-    const code = row[6];
-    const current = sums.get(code) ?? { lon: 0, lat: 0, n: 0 };
-    current.lon += row[1];
-    current.lat += row[0];
-    current.n += 1;
-    sums.set(code, current);
-  }
-  const features = [...sums.entries()].map(([code, sum]) => {
-    const name = names[code] ?? { vi: code, en: code };
-    return box(code, name.vi, name.en, sum.lon / sum.n, sum.lat / sum.n);
-  });
-  features.push(box("hoang-sa", "Hoàng Sa", "Hoàng Sa", 110.55, 16.35));
-  features.push(box("truong-sa", "Trường Sa", "Trường Sa", 109.9, 12.4));
-  return { type: "FeatureCollection", features };
-}
-
-const provinceCollection = provinces();
+const provinceCollection = JSON.parse(
+  readFileSync(join(dirname(fileURLToPath(import.meta.url)), "../../pipeline/boundaries/vietnam_provinces_34.geojson"), "utf8"),
+);
 
 const emptyDetections = {
   cols: week.cols,
@@ -148,20 +111,21 @@ async function showPreset(page: Page, preset: string, flat: boolean): Promise<vo
   }
 }
 
-async function paint(page: Page): Promise<{ warm: number; solid: number; largest: number }> {
+async function paint(page: Page): Promise<{ warm: number; solid: number; largest: number; coreLargest: number }> {
   return page.evaluate(() => {
     const canvas = [...document.querySelectorAll("#map canvas")].sort((a, b) => b.width * b.height - a.width * a.height)[0];
-    if (!(canvas instanceof HTMLCanvasElement)) return { warm: 0, solid: 1, largest: 1 };
+    if (!(canvas instanceof HTMLCanvasElement)) return { warm: 0, solid: 1, largest: 1, coreLargest: 1 };
     const copy = document.createElement("canvas");
     copy.width = canvas.width;
     copy.height = canvas.height;
     const ctx = copy.getContext("2d", { willReadFrequently: true });
-    if (!ctx) return { warm: 0, solid: 1, largest: 1 };
+    if (!ctx) return { warm: 0, solid: 1, largest: 1, coreLargest: 1 };
     ctx.drawImage(canvas, 0, 0);
     const data = ctx.getImageData(0, 0, copy.width, copy.height).data;
     const width = copy.width;
     const height = copy.height;
     const mask = new Uint8Array(width * height);
+    const coreMask = new Uint8Array(width * height);
     let warm = 0;
     let solid = 0;
     for (let p = 0, i = 0; p < mask.length; p += 1, i += 4) {
@@ -178,42 +142,73 @@ async function paint(page: Page): Promise<{ warm: number; solid: number; largest
       else if (delta > 0) hue = (r - g) / delta + 4;
       hue *= 60;
       if (hue < 0) hue += 360;
-      if (max >= 140 && sat >= 0.45 && hue <= 48) warm += 1;
-      if (r >= 180 && g <= 90 && b <= 70 && r > g + 90 && r > b + 100) {
-        mask[p] = 1;
-        solid += 1;
+      const core = max >= 140 && sat >= 0.45 && hue <= 48;
+      if (core) {
+        warm += 1;
+        coreMask[p] = 1;
       }
+      // Dark rim of a disc. Kept only beside a saturated core, so terrain red cannot join separate fires.
+      const rim = !core && hue <= 34 && sat >= 0.34 && r >= 28 && r <= 176 && r > g + 16 && r > b + 22;
+      if (rim) mask[p] = 2;
+      if (r >= 180 && g <= 90 && b <= 70 && r > g + 90 && r > b + 100) solid += 1;
     }
-    const seen = new Uint8Array(mask.length);
-    let largest = 0;
-    const stack: number[] = [];
-    for (let start = 0; start < mask.length; start += 1) {
-      if (!mask[start] || seen[start]) continue;
-      let size = 0;
-      stack.push(start);
-      seen[start] = 1;
-      while (stack.length) {
-        const cur = stack.pop() ?? 0;
-        size += 1;
-        const x = cur % width;
-        const neighbors = [cur - 1, cur + 1, cur - width, cur + width];
-        for (const next of neighbors) {
-          if (next < 0 || next >= mask.length || seen[next] || !mask[next]) continue;
-          if ((next === cur - 1 && x === 0) || (next === cur + 1 && x === width - 1)) continue;
-          seen[next] = 1;
-          stack.push(next);
+    for (let p = 0; p < coreMask.length; p += 1) {
+      if (!coreMask[p]) continue;
+      const x = p % width;
+      const y = Math.floor(p / width);
+      for (let dy = -1; dy <= 1; dy += 1) {
+        for (let dx = -1; dx <= 1; dx += 1) {
+          const nx = x + dx;
+          const ny = y + dy;
+          if (nx < 0 || ny < 0 || nx >= width || ny >= height) continue;
+          const next = ny * width + nx;
+          if (coreMask[next] || mask[next] === 2) mask[next] = 1;
         }
       }
-      if (size > largest) largest = size;
     }
+    for (let p = 0; p < mask.length; p += 1) {
+      if (coreMask[p]) mask[p] = 1;
+      else if (mask[p] !== 1) mask[p] = 0;
+    }
+    const largestOf = (bits: Uint8Array) => {
+      const seen = new Uint8Array(bits.length);
+      let largest = 0;
+      const stack: number[] = [];
+      for (let start = 0; start < bits.length; start += 1) {
+        if (!bits[start] || seen[start]) continue;
+        let size = 0;
+        stack.push(start);
+        seen[start] = 1;
+        while (stack.length) {
+          const cur = stack.pop() ?? 0;
+          size += 1;
+          const x = cur % width;
+          const neighbors = [cur - 1, cur + 1, cur - width, cur + width];
+          for (const next of neighbors) {
+            if (next < 0 || next >= bits.length || seen[next] || !bits[next]) continue;
+            if ((next === cur - 1 && x === 0) || (next === cur + 1 && x === width - 1)) continue;
+            seen[next] = 1;
+            stack.push(next);
+          }
+        }
+        if (size > largest) largest = size;
+      }
+      return largest;
+    };
     const pixels = width * height;
-    return { warm: warm / pixels, solid: solid / pixels, largest: largest / pixels };
+    return {
+      warm: warm / pixels,
+      solid: solid / pixels,
+      largest: largestOf(mask) / pixels,
+      coreLargest: largestOf(coreMask) / pixels,
+    };
   });
 }
 
 test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
   test.setTimeout(180_000);
   await mockProd(page);
+  const measured: string[] = [];
   for (const viewport of [
     { width: 390, height: 844 },
     { width: 1366, height: 768 },
@@ -223,6 +218,9 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
       await page.goto("/");
       await showPreset(page, preset, true);
       const color = await paint(page);
+      const line = `${viewport.width} ${preset} flat warm=${color.warm.toFixed(4)} largest=${color.largest.toFixed(4)} core=${color.coreLargest.toFixed(4)} solid=${color.solid.toFixed(4)}`;
+      measured.push(line);
+      console.log(line);
       const floor = viewport.width === 390 ? WARM_FLOOR[preset] : WARM_FLOOR_DESK[preset];
       expect(color.warm, `${preset} at ${viewport.width} warm ${color.warm} solid ${color.solid} slab ${color.largest}`).toBeGreaterThanOrEqual(floor);
       expect(color.largest, `${preset} at ${viewport.width} slab ${color.largest} solid ${color.solid}`).toBeLessThanOrEqual(SOLID_CAP);
@@ -233,12 +231,13 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
           rows.map((row) => ({ lat: row[0], lon: row[1], intensity: row[2] ?? 0.4 })),
           height,
         );
-        const quiet = Math.min(...radii.map((radius) => overviewDiscPixels(radius, height)));
+        const quiet = Math.min(...radii.filter((radius) => radius > 0).map((radius) => overviewDiscPixels(radius, height)));
         expect(quiet, `${preset} at ${viewport.width} disc ${quiet}`).toBeGreaterThanOrEqual(10);
         expect(overviewDiscPixels(fireDiscRadius(0.4), height)).toBeGreaterThanOrEqual(10);
       }
     }
   }
+  console.log(measured.join("\n"));
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/");
   await showPreset(page, "7d", true);
@@ -251,18 +250,19 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
 });
 
 test("province pills do not cover each other and islands stay put", async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   await mockProd(page);
   for (const viewport of [
     { width: 390, height: 844 },
     { width: 1366, height: 768 },
   ]) {
     await page.setViewportSize(viewport);
-    for (const preset of ["7d", "30d"] as const) {
+    const presets = viewport.width === 1366 ? (["7d", "30d", "1y", "5y"] as const) : (["7d", "30d"] as const);
+    for (const preset of presets) {
     await page.goto("/");
     await showPreset(page, preset, false);
     const pills = page.locator("#map .pill[data-fire='1']:not([hidden])");
-    const top = preset === "7d" ? "Nghệ An" : "Đắk Lắk";
+    const top = preset === "7d" ? "Nghệ An" : preset === "30d" ? "Đắk Lắk" : "An Giang";
     await expect(pills.filter({ hasText: top })).toBeVisible();
     const texts = await pills.allTextContents();
     expect(texts.some((text) => text.includes(top)), texts.join(" | ")).toBe(true);
@@ -319,6 +319,34 @@ test("province pills do not cover each other and islands stay put", async ({ pag
     expect(layout, `${preset} at ${viewport.width}`).toEqual({ problems: [], zones: [] });
     }
   }
+});
+
+test("raised columns at 1366 stay as warm as the flat discs", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockProd(page);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  const measured: string[] = [];
+  for (const preset of ["1y", "5y"] as const) {
+    await page.goto("/");
+    await showPreset(page, preset, false);
+    await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
+    const color = await paint(page);
+    measured.push(`1366 ${preset} raised warm=${color.warm.toFixed(4)} largest=${color.largest.toFixed(4)} core=${color.coreLargest.toFixed(4)}`);
+    expect(color.warm, `${preset} raised warm ${color.warm}`).toBeGreaterThanOrEqual(WARM_FLOOR_DESK[preset]);
+    expect(color.largest, `${preset} raised slab ${color.largest}`).toBeLessThanOrEqual(SOLID_CAP);
+    const anGiang = page.locator("#map .pill[data-fire='1']:not([hidden])").filter({ hasText: "An Giang" });
+    await expect(anGiang).toBeVisible();
+    const hit = await anGiang.evaluate((node) => {
+      const box = node.getBoundingClientRect();
+      const dock = document.querySelector(".dock");
+      if (!(dock instanceof HTMLElement)) return "missing dock";
+      const block = dock.getBoundingClientRect();
+      const overlaps = box.left < block.right && box.right > block.left && box.top < block.bottom && box.bottom > block.top;
+      return overlaps ? `under dock ${Math.round(box.top)},${Math.round(box.left)}` : "";
+    });
+    expect(hit, `${preset} An Giang`).toBe("");
+  }
+  console.log(measured.join("\n"));
 });
 
 test("compare title stays on one line at 390", async ({ page }) => {

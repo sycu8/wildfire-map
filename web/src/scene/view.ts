@@ -537,13 +537,14 @@ export class FireScene {
     if (!spots.length) return;
     const geometry = new THREE.CylinderGeometry(1, 1, 1, this.options.detail === "low" ? 12 : 16);
     const material = new THREE.MeshBasicMaterial({
-      color: displayColor(columns ? 0xff7a1a : 0xffffff),
+      color: displayColor(0xffffff),
       transparent: true,
-      opacity: columns ? 0.92 : 0.82,
+      opacity: 0.82,
       depthWrite: false,
+      blending: THREE.NormalBlending,
     });
     material.toneMapped = false;
-    if (!columns) material.onBeforeCompile = discRim;
+    material.onBeforeCompile = columns ? columnRim : discRim;
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
@@ -580,7 +581,7 @@ export class FireScene {
       const metres = sampleDem(this.grid, spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count });
       const height = columnHeightMeters(intensity);
-      const radius = Math.min(1_800, 420 + height * 0.028);
+      const radius = Math.min(3_200, 900 + height * 0.05);
       const shown = height;
       const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + shown * 0.5);
       dummy.position.set(p.x, p.y, p.z);
@@ -588,7 +589,7 @@ export class FireScene {
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
       const heat = intensity ?? 0;
-      color.copy(displayColor(heat / maxFrp > 0.66 ? 0xffd35a : heat / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12));
+      writeDisplay(color, heat / maxFrp > 0.66 ? 0xffd35a : heat / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12);
       mesh.setColorAt(index, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
@@ -606,12 +607,19 @@ export class FireScene {
       const metres = sampleDem(this.grid, spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
       const radius = this.heatRadius > 0 ? this.heatRadius : (this.discRadii[index] ?? fireDiscRadius(intensity));
+      if (radius <= 0) {
+        dummy.position.set(0, 0, 0);
+        dummy.scale.set(0, 0, 0);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(index, dummy.matrix);
+        return;
+      }
       const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + 60);
       dummy.position.set(p.x, p.y, p.z);
       dummy.scale.set(radius, 80, radius);
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
-      color.copy(displayColor(intensity / maxFrp > 0.66 ? 0xffd35a : intensity / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12));
+      writeDisplay(color, intensity / maxFrp > 0.66 ? 0xffd35a : intensity / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12);
       mesh.setColorAt(index, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
@@ -638,6 +646,29 @@ export class FireScene {
     }
   }
 
+  /** Keep the spread path from painting over itself inside a dense cluster. */
+  private simplifyPath(spots: Spot[]): Spot[] {
+    if (spots.length < 3) return spots;
+    const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
+    const fov = (this.camera.fov * Math.PI) / 180;
+    const height = Math.max(1, this.container.clientHeight || 560);
+    const step = ((2 * distance * Math.tan(fov / 2)) / height) * 8;
+    const kept: Spot[] = [];
+    for (const spot of spots) {
+      const prev = kept[kept.length - 1];
+      if (!prev) {
+        kept.push(spot);
+        continue;
+      }
+      const dx = (spot.lon - prev.lon) * 111_320 * Math.cos((spot.lat * Math.PI) / 180);
+      const dy = (spot.lat - prev.lat) * 110_540;
+      if (Math.hypot(dx, dy) >= step) kept.push(spot);
+    }
+    const last = spots[spots.length - 1];
+    if (last && kept[kept.length - 1] !== last) kept.push(last);
+    return kept;
+  }
+
   private addBurn(event: FireEvent): void {
     const override = this.view?.scar && this.view.scar.code === event.provinceCode ? this.view.scar.ring : null;
     const ring = override ?? growRing(event.spots.map((spot) => ({ lon: spot.lon, lat: spot.lat })));
@@ -661,17 +692,20 @@ export class FireScene {
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
     geometry.setIndex(index);
     const flat = (this.view?.flat ?? false) || this.flattenGoal === 0;
-    const material = new THREE.MeshBasicMaterial({
-      color: displayColor(flat ? 0xd4452a : 0x8a2a16),
-      transparent: true,
-      opacity: flat ? 0.38 : 0.46,
-      depthWrite: false,
-      side: THREE.DoubleSide,
-    });
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.userData.kind = "burn";
-    mesh.renderOrder = 2;
-    this.terrain.add(mesh);
+    if (flat) geometry.dispose();
+    if (!flat) {
+      const material = new THREE.MeshBasicMaterial({
+        color: displayColor(0x8a2a16),
+        transparent: true,
+        opacity: 0.46,
+        depthWrite: false,
+        side: THREE.DoubleSide,
+      });
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.userData.kind = "burn";
+      mesh.renderOrder = 2;
+      this.terrain.add(mesh);
+    }
     if (flat) {
       const loop = new THREE.BufferGeometry().setFromPoints(
         [...body, body[0]].map((pair) => {
@@ -681,7 +715,7 @@ export class FireScene {
       );
       const line = new THREE.Line(
         loop,
-        new THREE.LineBasicMaterial({ color: displayColor(0x9a3412) }),
+        new THREE.LineBasicMaterial({ color: displayColor(0x3d342c) }),
       );
       line.userData.kind = "burn";
       this.terrain.add(line);
@@ -690,7 +724,9 @@ export class FireScene {
 
   private addPath(event: FireEvent, front: boolean): void {
     const spots = [...event.spots].sort((a, b) => a.time - b.time);
-    const used = front ? spots.slice(Math.max(0, spots.length - 2)) : spots;
+    const span = (spots[spots.length - 1]?.time ?? 0) - (spots[0]?.time ?? 0);
+    if (!front && span < 60_000) return;
+    const used = front ? spots.slice(Math.max(0, spots.length - 2)) : this.simplifyPath(spots);
     const raw = used.map((spot) => {
       const p = project(spot.lon, spot.lat, sampleDem(this.grid, spot.lon, spot.lat) * EXAG + (front ? 180 : 90));
       return new THREE.Vector3(p.x, p.y, p.z);
@@ -701,7 +737,7 @@ export class FireScene {
     const material = new THREE.ShaderMaterial({
       uniforms: {
         uTime: { value: this.options.reducedMotion ? 0 : this.clock },
-        uColor: { value: displayColor(front ? 0xffc14d : 0xff6a1a) },
+        uColor: { value: displayColor((this.view?.flat || this.flattenGoal === 0) ? 0x3d342c : front ? 0xffc14d : 0xff6a1a) },
         uAlpha: { value: front ? 0.95 : 0.82 },
         uChevrons: { value: front ? 0 : 1 },
       },
@@ -1472,17 +1508,29 @@ function placeInView(
     }
   }
   if (protect) {
-    const ySlots = [78, 124, 170, 216];
-    const xSlots = [width * 0.28, width * 0.52, width * 0.74];
-    for (const py of ySlots) {
-      for (const px of xSlots) {
+    let bestX = 0;
+    let bestY = 0;
+    let bestDist = Infinity;
+    for (let py = 56; py < height - 28; py += 32) {
+      for (let px = 28; px < width - 28; px += 40) {
         node.hidden = false;
         node.style.transform = `translate(${px}px, ${py}px) translate(-50%, -120%)`;
         const final = node.getBoundingClientRect();
         const inside = final.width > 2 && final.left >= map.left - 1 && final.top >= map.top - 1 && final.right <= map.right + 1 && final.bottom <= map.bottom + 1;
-        const clear = !blockers.some((block) => rectsOverlap(final, block)) && !placed.some((pill) => rectsOverlap(final, pill));
-        if (inside && clear) return;
+        const clear = inside && !blockers.some((block) => rectsOverlap(final, block)) && !placed.some((pill) => rectsOverlap(final, pill));
+        if (!clear) continue;
+        const dist = Math.hypot(px - x, py - y);
+        if (dist < bestDist) {
+          bestDist = dist;
+          bestX = px;
+          bestY = py;
+        }
       }
+    }
+    if (bestDist < Infinity) {
+      node.hidden = false;
+      node.style.transform = `translate(${bestX}px, ${bestY}px) translate(-50%, -120%)`;
+      return;
     }
   }
   node.hidden = true;
@@ -1595,6 +1643,23 @@ function softwareRenderer(): boolean {
   }
 }
 
+/** Saturated column core, thin darker edge, normal-blended like the discs. */
+function columnRim(shader: { vertexShader: string; fragmentShader: string }): void {
+  shader.vertexShader = shader.vertexShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vColumnNormal;")
+    .replace("#include <defaultnormal_vertex>", "#include <defaultnormal_vertex>\n\tvColumnNormal = normalize(transformedNormal);");
+  shader.fragmentShader = shader.fragmentShader
+    .replace("#include <common>", "#include <common>\nvarying vec3 vColumnNormal;")
+    .replace(
+      "#include <color_fragment>",
+      `#include <color_fragment>
+	float facing = abs(normalize(vColumnNormal).z);
+	float rim = smoothstep(0.55, 0.12, facing);
+	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.10, 0.04), rim);
+	diffuseColor.a *= mix(1.0, 0.75, rim);`,
+    );
+}
+
 /** Saturated middle, darker rim, so overlapping discs do not bloom into one slab. */
 function discRim(shader: { vertexShader: string; fragmentShader: string }): void {
   shader.vertexShader = shader.vertexShader
@@ -1612,9 +1677,13 @@ function discRim(shader: { vertexShader: string; fragmentShader: string }): void
 }
 
 /** Hex is the colour we want on screen. The renderer writes linear values through unchanged. */
+function writeDisplay(color: THREE.Color, hex: number): void {
+  color.setRGB(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, THREE.LinearSRGBColorSpace);
+}
+
 function displayColor(hex: number): THREE.Color {
   const color = new THREE.Color();
-  color.setRGB(((hex >> 16) & 255) / 255, ((hex >> 8) & 255) / 255, (hex & 255) / 255, THREE.LinearSRGBColorSpace);
+  writeDisplay(color, hex);
   return color;
 }
 

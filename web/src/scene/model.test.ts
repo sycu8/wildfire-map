@@ -3,11 +3,12 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { parseFireScar } from "../parse.ts";
 import { decodeDem, sampleDem, suppressSeaSpecks } from "./dem.ts";
-import { fireDiscRadius, overviewDiscPixels, rawDiscRadii, separatedHeatRadius, shownDiscRadius } from "./heat.ts";
+import { fireDiscRadius, overviewDiscPixels, overviewRadiusForPixels, rawDiscRadii, separatedHeatRadius, shownDiscRadius } from "./heat.ts";
 import { hotspotLabel, islandLabel, provinceAt, provinceFirePills } from "./labels.ts";
+import type { ProvinceCollection } from "../map/adapter.ts";
 import { STATIC_MAP_NOTE } from "../map/static-adapter.ts";
 import { clusterSpots, convexHull, timeSeries } from "./events.ts";
-import { easeInOutCubic, terrariumHeight, tileXY } from "./geo.ts";
+import { easeInOutCubic, pointInRing, terrariumHeight, tileXY } from "./geo.ts";
 
 test("terrarium height decodes the Mapzen offset", () => {
   assert.equal(terrariumHeight(128, 0, 0), 0);
@@ -129,10 +130,11 @@ test("raw fire discs stay visible at the overview", () => {
     { lon: 105.705, lat: 19.19, intensity: 2 },
   ];
   const stacked = rawDiscRadii(cluster, 667);
-  stacked.forEach((radius, index) => {
-    assert.equal(radius, fireDiscRadius(cluster[index]?.intensity ?? 0));
-    assert.ok(overviewDiscPixels(radius, 667) >= 10, `stacked px ${overviewDiscPixels(radius, 667)}`);
-  });
+  const floor = overviewRadiusForPixels(10, 667);
+  const drawn = stacked.filter((radius) => radius > 0);
+  assert.equal(drawn.length, 1);
+  assert.equal(drawn[0], floor);
+  assert.ok(overviewDiscPixels(drawn[0] ?? 0, 667) >= 10);
   const separable = rawDiscRadii(
     [
       { lon: 107, lat: 16, intensity: 40 },
@@ -149,14 +151,19 @@ test("raw fire discs stay visible at the overview", () => {
     week.rows.map((row) => ({ lat: row[0], lon: row[1], intensity: row[2] ?? 0.4 })),
     667,
   );
+  const weekFloor = overviewRadiusForPixels(10, 667);
   let unchanged = 0;
+  let floored = 0;
   prod.forEach((radius, index) => {
     const row = week.rows[index];
     const natural = fireDiscRadius(row?.[2] ?? 0.4);
+    if (radius <= 0) return;
     assert.ok(overviewDiscPixels(radius, 667) >= 10, `prod px ${overviewDiscPixels(radius, 667)}`);
     if (radius === natural) unchanged += 1;
+    if (Math.abs(radius - weekFloor) < 1) floored += 1;
   });
-  assert.ok(unchanged / prod.length > 0.9, `unchanged ${unchanged}/${prod.length}`);
+  assert.ok(unchanged > 0, "isolated fires keep the intensity radius");
+  assert.ok(floored > 0, "overlapping fires that cannot separate use the 10 px floor");
 });
 
 test("a year pill names the province and counts fires", () => {
@@ -265,6 +272,65 @@ test("a cell just outside a border follows the outline, not the centroid", () =>
   };
   assert.equal(provinceAt(provinces, 107.15, 16), "near");
   assert.equal(provinceAt(provinces, 103, 16.1), "near");
+});
+
+test("real province edges keep a point just outside the outline", () => {
+  const parsed = JSON.parse(
+    readFileSync(new URL("../../../pipeline/boundaries/vietnam_provinces_34.geojson", import.meta.url), "utf8"),
+  ) as {
+    features: {
+      properties: { code: string };
+      geometry: { type: string; coordinates: number[][][] | number[][][][] };
+    }[];
+  };
+  const collection = { type: "FeatureCollection" as const, features: parsed.features };
+  const covers = (geometry: { type: string; coordinates: number[][][] | number[][][][] }, lon: number, lat: number) => {
+    const polygons = geometry.type === "Polygon" ? [geometry.coordinates as number[][][]] : (geometry.coordinates as number[][][][]);
+    return polygons.some((polygon) => {
+      const ring = polygon[0];
+      return ring ? pointInRing(lon, lat, ring) && !polygon.slice(1).some((hole) => pointInRing(lon, lat, hole)) : false;
+    });
+  };
+  let checked = 0;
+  let kept = 0;
+  for (const feature of collection.features) {
+    const code = feature.properties.code;
+    const polygons = feature.geometry.type === "Polygon"
+      ? [feature.geometry.coordinates as number[][][]]
+      : (feature.geometry.coordinates as number[][][][]);
+    for (const polygon of polygons) {
+      const ring = polygon[0];
+      if (!code || !ring || ring.length < 4) continue;
+      const step = Math.max(1, Math.floor(ring.length / 8));
+      for (let i = 0; i < ring.length - 1; i += step) {
+        const a = ring[i];
+        const b = ring[i + 1];
+        if (!a || !b) continue;
+        const dx = (b[0] ?? 0) - (a[0] ?? 0);
+        const dy = (b[1] ?? 0) - (a[1] ?? 0);
+        const len = Math.hypot(dx, dy) || 1;
+        const mx = ((a[0] ?? 0) + (b[0] ?? 0)) / 2;
+        const my = ((a[1] ?? 0) + (b[1] ?? 0)) / 2;
+        const ox = (-dy / len) * 0.03;
+        const oy = (dx / len) * 0.03;
+        const candidates = [
+          [mx + ox, my + oy],
+          [mx - ox, my - oy],
+        ];
+        const point = candidates.find((pair) => !covers(feature.geometry, pair[0] ?? 0, pair[1] ?? 0));
+        if (!point) continue;
+        const lon = point[0] ?? 0;
+        const lat = point[1] ?? 0;
+        if (collection.features.some((other) => covers(other.geometry, lon, lat))) continue;
+        checked += 1;
+        if (provinceAt(collection as ProvinceCollection, lon, lat) === code) kept += 1;
+      }
+    }
+  }
+  assert.ok(checked >= 80, `sampled ${checked} edge points`);
+  assert.ok(kept / checked >= 0.8, `edge survival ${kept}/${checked}`);
+  assert.equal(provinceAt(collection as ProvinceCollection, 105.85, 21.03), "01");
+  assert.equal(provinceAt(collection as ProvinceCollection, 109, 5), "");
 });
 
 test("static fallback names the missing 3D map in both languages", () => {

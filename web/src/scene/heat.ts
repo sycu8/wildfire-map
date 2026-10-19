@@ -38,10 +38,11 @@ function metresBetween(a: { lon: number; lat: number }, b: { lon: number; lat: n
 
 /**
  * Radius for each raw fire, in metres.
- * A fire keeps its intensity radius. It shrinks only when its disc overlaps a
- * neighbour on screen and the two can still separate at a 10 px disc.
- * Stacked detections, like a normal week of fires a kilometre apart, stay at
- * the intensity radius instead of dropping to a shared floor.
+ * A fire keeps its intensity radius when nothing overlaps it.
+ * An overlapping neighbour shrinks it until the discs separate, but not below
+ * a 10 px overview disc. When even that floor still overlaps, the disc is drawn
+ * at 10 px and intensity is carried by colour. A later disc that would still
+ * cover that mark is omitted, so the marks cannot pile into one band.
  */
 export function rawDiscRadii(
   spots: { lon: number; lat: number; intensity: number }[],
@@ -83,8 +84,52 @@ export function rawDiscRadii(
         }
       }
     }
-    const separated = nearest * 0.48;
-    radii[index] = Number.isFinite(nearest) && separated >= minRadius ? Math.max(minRadius, separated) : (natural[index] ?? 0);
+    const gapMetres = overviewRadiusForPixels(10, viewportHeight) * 2;
+    const separated = Number.isFinite(nearest) ? Math.max(0, (nearest - gapMetres) / 2) : Infinity;
+    const naturalRadius = natural[index] ?? 0;
+    if (!Number.isFinite(nearest)) radii[index] = naturalRadius;
+    else if (separated >= minRadius) radii[index] = Math.max(minRadius, separated);
+    else radii[index] = minRadius;
+  }
+  // Floor-sized discs that still intersect are one mark, not a stack.
+  const gap = overviewRadiusForPixels(10, viewportHeight) * 2;
+  const keptCell = 0.45;
+  const keptBuckets = new Map<string, number[]>();
+  const order = spots
+    .map((_, index) => index)
+    .sort((a, b) => (radii[b] ?? 0) - (radii[a] ?? 0) || (spots[b]?.intensity ?? 0) - (spots[a]?.intensity ?? 0));
+  for (const index of order) {
+    const origin = spots[index];
+    const radius = radii[index] ?? 0;
+    if (!origin || radius <= 0) continue;
+    const cx = Math.floor(origin.lon / keptCell);
+    const cy = Math.floor(origin.lat / keptCell);
+    const atFloor = Math.abs(radius - minRadius) <= 1;
+    if (atFloor) {
+      let blocked = false;
+      for (let dy = -3; dy <= 3 && !blocked; dy += 1) {
+        for (let dx = -3; dx <= 3 && !blocked; dx += 1) {
+          const list = keptBuckets.get(`${cx + dx}:${cy + dy}`);
+          if (!list) continue;
+          for (const otherIndex of list) {
+            const other = spots[otherIndex];
+            if (!other) continue;
+            if (metresBetween(origin, other) < radius + (radii[otherIndex] ?? 0) + gap) {
+              blocked = true;
+              break;
+            }
+          }
+        }
+      }
+      if (blocked) {
+        radii[index] = 0;
+        continue;
+      }
+    }
+    const key = `${cx}:${cy}`;
+    const list = keptBuckets.get(key);
+    if (list) list.push(index);
+    else keptBuckets.set(key, [index]);
   }
   return radii;
 }

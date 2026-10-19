@@ -18,11 +18,13 @@ function box(code: string, nameVi: string, nameEn: string, lon: number, lat: num
     geometry: {
       type: "Polygon",
       coordinates: [[
-        [lon - w, lat + h],
-        [lon + w, lat + h],
-        [lon + w, lat - h],
-        [lon - w, lat - h],
-        [lon - w, lat + h],
+        [lon - w, lat - h * 0.1],
+        [lon - w * 0.25, lat - h],
+        [lon + w * 0.4, lat - h * 0.35],
+        [lon + w, lat + h * 0.15],
+        [lon + w * 0.1, lat + h],
+        [lon - w * 0.5, lat + h * 0.45],
+        [lon - w, lat - h * 0.1],
       ]],
     },
   };
