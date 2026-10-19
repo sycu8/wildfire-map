@@ -482,8 +482,10 @@ export function startFire(root: HTMLElement, id: string): void {
   });
   ui.timeline.addEventListener("input", () => {
     if (!scene) return;
+    const progress = Number(ui.timeline.value) / 1000;
     scene.pause();
-    scene.setProgress(Number(ui.timeline.value) / 1000);
+    scene.setProgress(progress);
+    ui.timeline.value = String(Math.round(progress * 1000));
     syncScene();
   });
   document.addEventListener("keydown", (event) => {
