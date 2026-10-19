@@ -1,5 +1,12 @@
 import rawArticles from "../../../web/content/articles.json" with { type: "json" };
 
+export interface ArticleFaq {
+  qVi: string;
+  qEn: string;
+  aVi: string;
+  aEn: string;
+}
+
 export interface Article {
   slug: string;
   titleVi: string;
@@ -10,6 +17,7 @@ export interface Article {
   updated: string;
   bodyVi: string;
   bodyEn: string;
+  faqs: readonly ArticleFaq[];
 }
 
 const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
@@ -34,15 +42,20 @@ export function isArticle(value: unknown): value is Article {
     typeof row.bodyVi === "string" &&
     row.bodyVi.trim() !== "" &&
     typeof row.bodyEn === "string" &&
-    row.bodyEn.trim() !== ""
+    row.bodyEn.trim() !== "" &&
+    Array.isArray(row.faqs)
   );
 }
 
 function assertArticles(value: unknown): Article[] {
   if (!Array.isArray(value)) throw new Error("web/content/articles.json must be an array");
   return value.map((row, index) => {
-    if (!isArticle(row)) throw new Error(`web/content/articles.json[${index}] is not a valid article`);
-    return row;
+    const candidate =
+      typeof row === "object" && row != null && !Array.isArray((row as { faqs?: unknown }).faqs)
+        ? { ...(row as object), faqs: [] }
+        : row;
+    if (!isArticle(candidate)) throw new Error(`web/content/articles.json[${index}] is not a valid article`);
+    return candidate;
   });
 }
 
@@ -62,12 +75,37 @@ interface ArticleFields {
   description_vi?: string;
   description_en?: string;
   updated?: string;
+  faq?: string;
 }
 
 function slugFromFilename(filename: string): string {
   const base = filename.split(/[/\\]/).pop() ?? filename;
   const stem = base.replace(/\.(md|json)$/i, "");
   return stem.toLowerCase();
+}
+
+function parseFaqs(filename: string, raw: unknown): ArticleFaq[] {
+  if (raw == null || raw === "") return [];
+  let parsed: unknown = raw;
+  if (typeof raw === "string") {
+    if (raw.trim() === "") return [];
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      throw new Error(`${filename} has an FAQ line that is not JSON`);
+    }
+  }
+  if (!Array.isArray(parsed)) throw new Error(`${filename} FAQ must be a list`);
+  return parsed.map((item, index) => {
+    if (typeof item !== "object" || item == null) throw new Error(`${filename} FAQ ${index} is not an object`);
+    const row = item as Record<string, unknown>;
+    for (const key of ["q_vi", "q_en", "a_vi", "a_en"] as const) {
+      if (typeof row[key] !== "string" || row[key].trim() === "") {
+        throw new Error(`${filename} FAQ ${index} is missing ${key}`);
+      }
+    }
+    return { qVi: row.q_vi as string, qEn: row.q_en as string, aVi: row.a_vi as string, aEn: row.a_en as string };
+  });
 }
 
 function articleFromFields(filename: string, fields: ArticleFields, bodyVi: string, bodyEn: string): Article {
@@ -80,6 +118,7 @@ function articleFromFields(filename: string, fields: ArticleFields, bodyVi: stri
     updated: fields.updated?.trim() ?? "",
     bodyVi: bodyVi.trim(),
     bodyEn: bodyEn.trim(),
+    faqs: parseFaqs(filename, fields.faq),
   };
   if (!isArticle(article)) throw new Error(`${filename} is missing a title, description, date, or bilingual body`);
   return article;

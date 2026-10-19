@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { createRequire } from "node:module";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import test from "node:test";
@@ -209,6 +210,7 @@ test("favicon, manifest icons, and OG templates are the expected sizes", async (
   const wordmark = await readFile(path.join(webRoot, "public/brand/wordmark-light.svg"), "utf8");
   assert.match(wordmark, /FireTrace/);
   assert.match(wordmark, /font\/woff2/);
+  assert.ok(wordmarkMargin(wordmark) >= 8, "the last letter of FireTrace needs space inside the wordmark");
   for (const name of ["home", "province", "article"]) {
     const svg = await readFile(path.join(webRoot, "public/og", `${name}.svg`), "utf8");
     assert.match(svg, /width="1200"/);
@@ -231,6 +233,26 @@ test("favicon, manifest icons, and OG templates are the expected sizes", async (
   }
   assert.deepEqual(hits, []);
 });
+
+function wordmarkMargin(svg: string): number {
+  const { Resvg } = createRequire(path.join(webRoot, "package.json"))("@resvg/resvg-js") as {
+    Resvg: new (svg: string, options: { fitTo: { mode: "height"; value: number } }) => {
+      render: () => { width: number; height: number; pixels: Uint8Array };
+    };
+  };
+  const rendered = new Resvg(svg, { fitTo: { mode: "height", value: 64 } }).render();
+  let right = 0;
+  for (let y = 0; y < rendered.height; y += 1) {
+    for (let x = rendered.width - 1; x >= 0; x -= 1) {
+      const alpha = rendered.pixels[(y * rendered.width + x) * 4 + 3] ?? 0;
+      if (alpha > 12) {
+        right = Math.max(right, x);
+        break;
+      }
+    }
+  }
+  return rendered.width - 1 - right;
+}
 
 async function walk(dir: string): Promise<string[]> {
   const out: string[] = [];

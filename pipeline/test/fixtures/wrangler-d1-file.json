@@ -1,0 +1,22 @@
+[
+  {
+    "results": [
+      {
+        "Total queries executed": 1,
+        "Rows read": 1,
+        "Rows written": 0,
+        "Database size (MB)": "0.02"
+      }
+    ],
+    "success": true,
+    "finalBookmark": "00000000-0000-0000-0000-000000000001",
+    "meta": {
+      "duration": 12.34,
+      "rows_read": 1,
+      "rows_written": 0,
+      "size_after": 16384,
+      "changed_db": false,
+      "changes": 0
+    }
+  }
+]

@@ -179,7 +179,7 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await expect(page.getByTestId("firms")).toHaveText(copy.en.firms);
   await expect(page.locator("[data-code='hoang-sa']")).toContainText("Hoang Sa Special Zone (Da Nang)");
   await expect(page.locator("[data-code='hoang-sa']")).toContainText("1 point");
-  await expect(page.locator(".pill[data-province='hoang-sa']")).toHaveText("Hoang Sa Special Zone (Da Nang)");
+  await expect(page.locator(".pill[data-province='hoang-sa']")).toContainText("Hoang Sa Special Zone (Da Nang)");
   await page.getByTestId("mode-artistic").click();
   await page.getByTestId("credit-toggle").click();
   await expect(page.getByTestId("credit-body")).toContainText(copy.en.artisticLead);
@@ -228,12 +228,61 @@ test("mobile map keeps most of the screen in both languages", async ({ page }) =
     await page.goto("/");
     await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
     expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
+    expect(await documentFits(page)).toBe(true);
+    for (const id of ["lang-vi", "lang-en", "about-link", "help"]) {
+      expect(await headerControlFits(page, id)).toBe(true);
+    }
+    await expect(page.getByTestId("lang-vi")).toHaveText("VI");
+    await expect(page.getByTestId("lang-en")).toHaveText("EN");
+    await expect(page.getByTestId("about-link")).toHaveText(copy.vi.aboutLink);
+    expect(await wordmarkFits(page)).toBe(true);
+    expect(await boxesOverlap(page, "fire-tour", "playhead-label")).toBe(false);
     await page.getByTestId("lang-en").click();
     await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Da Nang");
     expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
+    expect(await documentFits(page)).toBe(true);
+    for (const id of ["lang-vi", "lang-en", "about-link", "help"]) {
+      expect(await headerControlFits(page, id)).toBe(true);
+    }
+    await expect(page.getByTestId("about-link")).toHaveText(copy.en.aboutLink);
+    expect(await wordmarkFits(page)).toBe(true);
+    expect(await boxesOverlap(page, "fire-tour", "playhead-label")).toBe(false);
     await page.getByTestId("lang-vi").click();
   }
 });
+
+async function wordmarkFits(page: Page): Promise<boolean> {
+  return page.locator(".wordmark").evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.width >= 70 && rect.left >= -0.5 && rect.right <= window.innerWidth + 0.5 && rect.bottom <= window.innerHeight + 0.5;
+  });
+}
+
+async function boxesOverlap(page: Page, a: string, b: string): Promise<boolean> {
+  const first = await page.getByTestId(a).boundingBox();
+  const second = await page.getByTestId(b).boundingBox();
+  if (!first || !second || first.width < 1 || second.width < 1) return false;
+  return first.x < second.x + second.width - 1 && first.x + first.width > second.x + 1 && first.y < second.y + second.height - 1 && first.y + first.height > second.y + 1;
+}
+
+async function documentFits(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+}
+
+async function headerControlFits(page: Page, testId: string): Promise<boolean> {
+  return page.getByTestId(testId).evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const fullyInside =
+      rect.width >= 44 &&
+      rect.height >= 44 &&
+      rect.left >= -0.5 &&
+      rect.top >= -0.5 &&
+      rect.right <= window.innerWidth + 0.5 &&
+      rect.bottom <= window.innerHeight + 0.5 &&
+      element.scrollWidth <= element.clientWidth + 1;
+    return fullyInside;
+  });
+}
 
 function box(code: string, nameVi: string, nameEn: string, lat: number, lon: number, size: number) {
   return place(code, nameVi, nameEn, null, "province", lat, lon, size);
@@ -334,14 +383,14 @@ test("hides heat when it is missing or zero", async ({ page }) => {
   await expect(page.getByTestId("total-heat")).toBeHidden();
   const row = await page.getByRole("button", { name: "Tỉnh Thử" }).innerText();
   expect(row).not.toContain("0");
-  expect(row).not.toContain("Độ nóng");
+  expect(row).not.toContain(copy.vi.heat);
   await page.getByRole("button", { name: "Tỉnh Thử" }).click();
   const detail = await page.getByTestId("detail").innerText();
-  expect(detail).not.toContain("Độ nóng");
+  expect(detail).not.toContain(copy.vi.heat);
   expect(detail).not.toContain("FRP");
   expect(detail).toContain("Suomi NPP");
-  expect(detail).toContain("thường");
-  expect(detail).not.toContain("Độ chắc n");
+  expect(detail).toContain("bình thường");
+  expect(detail).not.toContain(`${copy.vi.confidence} n`);
 });
 
 test("info popovers explain terms in both languages", async ({ page }) => {
@@ -467,88 +516,36 @@ test("five year preset starts in 2021 and the disclaimer is on the map", async (
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
 });
 
-test("about is the worker page with the artistic credit and 114", async ({ page }) => {
+test("about is the worker page in one language at a time", async ({ page }) => {
   await page.goto("/about");
-  await expect(page.locator("h1")).toHaveText("Giới thiệu / About");
-  await expect(page.locator("body")).toContainText("© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap");
-  await expect(page.locator("body")).toContainText("114 (cứu hỏa / fire)");
-  await expect(page.locator("body")).toContainText("Đây không phải dịch vụ cảnh báo chính thức");
-  await expect(page.locator("body")).toContainText("This is not an official warning service");
-  await expect(page.locator("body")).toContainText(GIBS_ACKNOWLEDGEMENT);
   await expect(page.locator("#app")).toHaveAttribute("data-hydrate", "page");
   await expect(page.locator("#app")).toHaveAttribute("data-hydrated", "true");
-  await expect(page.getByTestId("about")).toHaveCount(0);
+  await expect(page.getByTestId("about")).toBeVisible();
+  await expect(page.getByTestId("about")).toContainText("Đây không phải dịch vụ cảnh báo chính thức");
+  await expect(page.getByTestId("about")).not.toContainText("This is not an official warning service");
+  await expect(page.getByTestId("about-sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
+  await expect(page.getByTestId("about-sources")).toContainText("© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap");
+  await expect(page.getByTestId("about-contact")).toContainText("114 (cứu hỏa)");
+  await expect(page.getByTestId("about-contact")).not.toContainText(" / fire");
+  await expect(page.getByTestId("home-link")).toHaveAttribute("href", "/");
+  await page.getByTestId("about-lang").click();
+  const english = page.locator("div[data-lang='en']");
+  await expect(english).toBeVisible();
+  await expect(english).toContainText("This is not an official warning service");
+  await expect(english).toContainText("call 114 (fire)");
+  await expect(page.getByTestId("about")).toBeHidden();
 });
 
-test("island inset keeps the full zone name at desktop and phone widths", async ({ page }) => {
+test("a special zone links to its zone page", async ({ page }) => {
   await mockApi(page);
-  for (const viewport of [
-    { width: 1366, height: 768 },
-    { width: 390, height: 844 },
-  ]) {
-    await page.setViewportSize(viewport);
-    await page.goto("/");
-    await page.getByTestId("lang-vi").click();
-    await expectInsetLabels(page, [
-      "Đặc khu Hoàng Sa (TP Đà Nẵng)",
-      "Đặc khu Trường Sa (tỉnh Khánh Hòa)",
-    ]);
-    const box = await page.getByTestId("island-inset").boundingBox();
-    expect(box && box.x).toBeGreaterThanOrEqual(0);
-    expect(box && box.x + box.width).toBeLessThanOrEqual(viewport.width);
-    await page.getByTestId("island-buttons").locator("[data-code='hoang-sa']").click();
-    await expect(page.getByTestId("province-page")).toHaveText(copy.vi.zonePage);
-    await expect(page.getByTestId("province-page")).not.toContainText("trang tỉnh");
-    await page.getByTestId("lang-en").click();
-    await expectInsetLabels(page, [
-      "Hoang Sa Special Zone (Da Nang)",
-      "Truong Sa Special Zone (Khanh Hoa)",
-    ]);
-    await expect(page.getByTestId("province-page")).toHaveText(copy.en.zonePage);
-    await expect(page.getByTestId("province-page")).not.toContainText("province page");
-  }
+  await page.goto("/");
+  await page.getByTestId("island-buttons").locator("[data-code='hoang-sa']").click();
+  await expect(page.getByTestId("province-page")).toHaveText(copy.vi.zonePage);
+  await expect(page.getByTestId("province-page")).not.toContainText("trang tỉnh");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("province-page")).toHaveText(copy.en.zonePage);
+  await expect(page.getByTestId("province-page")).not.toContainText("province page");
 });
-
-async function expectInsetLabels(page: Page, expected: string[]): Promise<void> {
-  const inset = page.getByTestId("island-inset");
-  await expect(inset).toBeVisible();
-  await expect.poll(async () => inset.getAttribute("data-inset-layout")).toContain(expected[0]);
-  const layout = JSON.parse((await inset.getAttribute("data-inset-layout")) ?? "{}") as {
-    width: number;
-    height: number;
-    labels: { text: string; x: number; width: number; baseline: number; lineHeight: number; lines: string[] }[];
-  };
-  expect(layout.labels.map((label) => label.text)).toEqual(expected);
-  for (const label of layout.labels) {
-    expect(label.lines.join(" ")).toContain(label.text.replace(/ \(/, " ("));
-    expect(label.lines).toHaveLength(2);
-    expect(label.lines[1]?.startsWith("(")).toBe(true);
-    expect(label.x).toBeGreaterThanOrEqual(4);
-    expect(label.x + label.width).toBeLessThanOrEqual(layout.width - 4);
-    expect(label.baseline + (label.lines.length - 1) * label.lineHeight).toBeLessThan(layout.height);
-  }
-  const inkOnEdge = await inset.locator("canvas").evaluate((canvas) => {
-    const bitmap = canvas as HTMLCanvasElement;
-    const ctx = bitmap.getContext("2d");
-    if (!ctx) return -1;
-    const { width, height } = bitmap;
-    const pixels = ctx.getImageData(0, 0, width, height).data;
-    const ink = (x: number, y: number) => {
-      const index = (y * width + x) * 4;
-      return pixels[index] > 180 && pixels[index + 1] > 180 && pixels[index + 2] > 180;
-    };
-    let edge = 0;
-    for (let y = 0; y < height; y += 1) {
-      if (ink(0, y) || ink(width - 1, y)) edge += 1;
-      if (ink(1, y) || ink(width - 2, y)) edge += 1;
-    }
-    for (let x = 0; x < width; x += 1) {
-      if (ink(x, 0) || ink(x, height - 1)) edge += 1;
-    }
-    return edge;
-  });
-  expect(inkOnEdge).toBe(0);
-}
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });

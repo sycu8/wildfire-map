@@ -46,17 +46,17 @@ export function suppressSeaSpecks(grid: DemGrid): void {
       if (metres <= 0 || metres > 80) continue;
       const lon = west + (col / (width - 1)) * (east - west);
       if (lon < 110.2) continue;
-      let open = true;
-      for (let dr = -1; dr <= 1 && open; dr += 1) {
+      let neighbors = 0;
+      for (let dr = -1; dr <= 1; dr += 1) {
         for (let dc = -1; dc <= 1; dc += 1) {
           if (dr === 0 && dc === 0) continue;
           const nextRow = row + dr;
           const nextCol = col + dc;
           if (nextRow < 0 || nextCol < 0 || nextRow >= height || nextCol >= width) continue;
-          if ((meters[nextRow * width + nextCol] ?? 0) > 0) open = false;
+          if ((meters[nextRow * width + nextCol] ?? 0) > 0) neighbors += 1;
         }
       }
-      if (open) drop[index] = 1;
+      if (neighbors < 3) drop[index] = 1;
     }
   }
   for (let index = 0; index < meters.length; index += 1) {

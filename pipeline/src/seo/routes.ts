@@ -7,6 +7,7 @@ import { llmsTxt, robotsTxt, sitemapXml } from "./files.ts";
 import {
   aboutDocument,
   articleDocument,
+  articlesIndexDocument,
   extractSpaTags,
   homeDocument,
   notFoundDocument,
@@ -33,6 +34,7 @@ type PageKind =
   | { kind: "home" }
   | { kind: "about" }
   | { kind: "province"; slug: string }
+  | { kind: "articles" }
   | { kind: "article"; slug: string }
   | { kind: "robots" }
   | { kind: "sitemap" }
@@ -65,6 +67,7 @@ function pageFor(stripped: string, articles: readonly Article[]): PageKind | nul
     if (!provinceBySlug(province[1])) return null;
     return { kind: "province", slug: province[1] };
   }
+  if (lower === "/bai-viet") return { kind: "articles" };
   const article = /^\/bai-viet\/([^/]+)$/.exec(lower);
   if (article) {
     if (!articleBySlug(article[1], articles)) return null;
@@ -80,6 +83,7 @@ function canonicalPath(page: PageKind): string {
   if (page.kind === "sitemap") return "/sitemap.xml";
   if (page.kind === "llms") return "/llms.txt";
   if (page.kind === "province") return `/tinh/${page.slug}`;
+  if (page.kind === "articles") return "/bai-viet";
   return `/bai-viet/${page.slug}`;
 }
 
@@ -249,6 +253,7 @@ export async function handleSite(
   const tags = await spaTags(assets, request.url);
   if (page.kind === "home") return htmlResponse(renderDocument(homeDocument(tags)), 200, request.method);
   if (page.kind === "about") return htmlResponse(renderDocument(aboutDocument(tags)), 200, request.method);
+  if (page.kind === "articles") return htmlResponse(renderDocument(articlesIndexDocument(articles, tags)), 200, request.method);
   if (page.kind === "province") {
     const province = provinceBySlug(page.slug);
     if (!province) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);

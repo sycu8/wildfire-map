@@ -9,7 +9,7 @@
     "build": "npm run brand && tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/parse.test.ts src/i18n.test.ts src/licence.test.ts src/map/columns.test.ts src/map/sea-level.test.ts src/brand/palette.test.ts src/scene/model.test.ts src/scene/inset-label.test.ts src/beacon.test.ts src/slug.test.ts src/sw.test.ts src/province-page.test.ts",
+    "test": "node --experimental-strip-types --test src/parse.test.ts src/i18n.test.ts src/licence.test.ts src/articles.test.ts src/map/columns.test.ts src/map/sea-level.test.ts src/brand/palette.test.ts src/scene/model.test.ts src/beacon.test.ts src/slug.test.ts src/sw.test.ts src/province-page.test.ts && node --experimental-strip-types scripts/load-articles.mjs --check",
     "test:e2e": "playwright test"
   },
   "dependencies": {

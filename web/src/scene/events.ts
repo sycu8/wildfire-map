@@ -4,6 +4,8 @@ export type Spot = {
   frp: number | null;
   time: number;
   provinceCode: string;
+  /** Detections inside a heat cell. A raw fire is one detection. */
+  count?: number;
 };
 
 export type FireEvent = {
