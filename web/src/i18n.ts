@@ -147,6 +147,7 @@ export const copy = locales(
     chartFrp: "Độ nóng",
     chartElev: "Độ cao",
     compareTitle: "Trước và sau",
+    compareChip: "Trước/sau",
     compareBefore: "Trước",
     compareAfter: "Sau",
     reliefTerrarium:
@@ -293,6 +294,7 @@ export const copy = locales(
     chartFrp: "Heat",
     chartElev: "Elevation",
     compareTitle: "Before and after",
+    compareChip: "Before/after",
     compareBefore: "Before",
     compareAfter: "After",
     reliefTerrarium:

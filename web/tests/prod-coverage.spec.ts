@@ -280,18 +280,42 @@ test("province pills do not cover each other and islands stay put", async ({ pag
         expect(overlaps, `${a.text} on ${b.text}`).toBe(false);
       }
     }
-    const drift = await page.locator("#map .pill[data-fire='0']:not([hidden])").evaluateAll((nodes) =>
-      nodes.map((node) => {
-        const el = node as HTMLElement;
-        const match = /translate\(([-\d.]+)px,\s*([-\d.]+)px\)/.exec(el.style.transform);
-        const ax = Number(el.dataset.anchorX);
-        const ay = Number(el.dataset.anchorY);
-        if (!match) return 999;
-        return Math.hypot(Number(match[1]) - ax, Number(match[2]) - ay);
-      }),
-    );
-    expect(drift.length).toBeGreaterThan(0);
-    for (const pixels of drift) expect(pixels).toBeLessThan(2);
+    const layout = await page.evaluate(() => {
+      const map = document.querySelector("#map");
+      if (!(map instanceof HTMLElement)) return { problems: ["missing map"], zones: ["missing"] };
+      const mapBox = map.getBoundingClientRect();
+      const overlays = [...document.querySelectorAll(".topbar, .firms-row, .disclaimer, .compare, .dock, .panel, .legend, .map-credit")].flatMap((node) => {
+        if (!(node instanceof HTMLElement) || node.hidden) return [];
+        const style = getComputedStyle(node);
+        if (style.display === "none" || style.visibility === "hidden") return [];
+        const rect = node.getBoundingClientRect();
+        if (rect.width < 2 || rect.height < 2) return [];
+        if (rect.right < mapBox.left || rect.left > mapBox.right || rect.bottom < mapBox.top || rect.top > mapBox.bottom) return [];
+        return [{ name: node.className, left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom }];
+      });
+      const problems: string[] = [];
+      const zones = new Map<string, number>();
+      for (const node of map.querySelectorAll(".pill")) {
+        if (!(node instanceof HTMLElement)) continue;
+        const code = node.dataset.province ?? "";
+        zones.set(code, (zones.get(code) ?? 0) + 1);
+        if (node.hidden) continue;
+        const box = node.getBoundingClientRect();
+        const text = (node.textContent ?? "").trim();
+        if (box.left < mapBox.left - 1 || box.top < mapBox.top - 1 || box.right > mapBox.right + 1 || box.bottom > mapBox.bottom + 1) {
+          problems.push(`outside: ${text}`);
+        }
+        for (const overlay of overlays) {
+          const hit = box.left < overlay.right && box.right > overlay.left && box.top < overlay.bottom && box.bottom > overlay.top;
+          if (hit) problems.push(`${text} under ${overlay.name}`);
+        }
+      }
+      return {
+        problems,
+        zones: [...zones.entries()].filter(([, count]) => count !== 1).map(([code, count]) => `${code}:${count}`),
+      };
+    });
+    expect(layout, `${preset} at ${viewport.width}`).toEqual({ problems: [], zones: [] });
     }
   }
 });
@@ -300,11 +324,23 @@ test("compare title stays on one line at 390", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockProd(page);
   await page.goto("/");
+  const chip = page.getByTestId("compare-toggle");
+  await expect(chip).toBeVisible();
+  await expect(chip).toHaveText("Trước/sau");
+  await expect(page.locator(".compare-body")).toBeHidden();
+  const chipBox = await chip.boundingBox();
+  const mapBox = await page.locator("#map").boundingBox();
+  expect(chipBox && mapBox ? (chipBox.width * chipBox.height) / (mapBox.width * mapBox.height) : 1).toBeLessThan(0.08);
+  await chip.click();
   const title = page.locator(".compare-title");
+  await expect(title).toBeVisible();
   await expect(title).toHaveText("Trước và sau");
   const lines = await title.evaluate((node) => node.getClientRects().length);
   expect(lines).toBe(1);
   const info = await page.locator(".compare .info").boundingBox();
   expect(info?.width ?? 99).toBeLessThanOrEqual(32);
   expect(info?.height ?? 99).toBeLessThanOrEqual(32);
+  await page.getByTestId("compare-close").click();
+  await expect(chip).toBeVisible();
+  await expect(page.locator(".compare-body")).toBeHidden();
 });

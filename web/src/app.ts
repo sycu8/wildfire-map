@@ -160,20 +160,26 @@ export function start(root: HTMLElement): void {
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
         <div id="map" tabindex="-1">
-          <section class="compare" data-testid="compare">
-            <div class="compare-head">
-              <span class="compare-title" data-i18n="compareTitle"></span>
-              ${infoButton("compare", true)}
+          <section class="compare compare-collapsed" data-testid="compare">
+            <button type="button" class="chip compare-chip" data-testid="compare-toggle" data-i18n="compareChip"></button>
+            <div class="compare-body">
+              <div class="compare-head">
+                <span class="compare-title" data-i18n="compareTitle"></span>
+                <span class="compare-tools">
+                  ${infoButton("compare", true)}
+                  <button type="button" class="compare-close" data-testid="compare-close" data-i18n="close"></button>
+                </span>
+              </div>
+              <div class="compare-frame">
+                <img data-testid="compare-before" alt="" />
+                <img data-testid="compare-after" alt="" />
+              </div>
+              <label class="compare-slider">
+                <span data-i18n="compareBefore"></span>
+                <input data-testid="compare-slider" type="range" min="0" max="100" value="55" />
+                <span data-i18n="compareAfter"></span>
+              </label>
             </div>
-            <div class="compare-frame">
-              <img data-testid="compare-before" alt="" />
-              <img data-testid="compare-after" alt="" />
-            </div>
-            <label class="compare-slider">
-              <span data-i18n="compareBefore"></span>
-              <input data-testid="compare-slider" type="range" min="0" max="100" value="55" />
-              <span data-i18n="compareAfter"></span>
-            </label>
           </section>
           <section class="dock${dockOpen ? "" : " collapsed"}" data-testid="timeline-dock" data-tour="scene-time">
             <div class="dock-bar">
@@ -1060,6 +1066,9 @@ export function start(root: HTMLElement): void {
     } else if (button.dataset.testid === "dock-toggle") {
       dockOpen = !dockOpen;
       render();
+    } else if (button.dataset.testid === "compare-toggle" || button.dataset.testid === "compare-close") {
+      button.closest(".compare")?.classList.toggle("compare-collapsed", button.dataset.testid === "compare-close");
+      window.dispatchEvent(new Event("resize"));
     } else if (button.dataset.testid === "detail-close") {
       selected = null;
       render();

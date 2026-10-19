@@ -1002,23 +1002,36 @@ export class FireScene {
     }
     const items: { key: string; lon: number; lat: number; text: string; title: string; code: string; fire: boolean }[] = [];
     const narrow = window.innerWidth <= 760;
-    for (const label of this.view?.labels ?? []) {
-      const full = label.title || label.text;
+    const lang = this.view?.lang ?? "vi";
+    const limit = narrow ? 3 : 6;
+    const counted = this.events.flatMap((event) => event.spots);
+    const ranked = provinceFirePills(counted, 400);
+    const byCode = new Map(ranked.map((pill) => [pill.code, pill]));
+    const labels = this.view?.labels ?? [];
+    const islandCodes = new Set(labels.map((label) => label.code));
+    for (const label of labels) {
+      const fullName = label.title || label.text;
+      const shortName = label.text;
       const open = !narrow || this.openIslandLabels.has(label.code);
+      const shownName = open ? fullName : shortName;
+      const fires = byCode.get(label.code);
+      const text = fires ? hotspotLabel({ name: shownName, count: fires.count, lang }) : shownName;
+      const title = fires ? hotspotLabel({ name: fullName, count: fires.count, lang }) : fullName;
       items.push({
         key: label.code,
         lon: label.lon,
         lat: label.lat,
-        text: open ? full : label.text,
-        title: full,
+        text,
+        title,
         code: label.code,
         fire: false,
       });
     }
-    const lang = this.view?.lang ?? "vi";
-    const limit = window.innerWidth <= 760 ? 3 : 6;
-    const counted = this.events.flatMap((event) => event.spots);
-    for (const pill of provinceFirePills(counted, limit)) {
+    let firesShown = 0;
+    for (const pill of ranked) {
+      if (islandCodes.has(pill.code)) continue;
+      if (firesShown >= limit) break;
+      firesShown += 1;
       const name = provinceLabel(this.view?.provinces, pill.code, lang);
       const text = hotspotLabel({ name, count: pill.count, lang });
       items.push({
@@ -1058,20 +1071,13 @@ export class FireScene {
       const vector = this.labelPoint.set(p.x, p.y, p.z).project(this.camera);
       const x = (vector.x * 0.5 + 0.5) * this.container.clientWidth;
       const y = (-vector.y * 0.5 + 0.5) * this.container.clientHeight;
-      if (vector.z >= 1 || x < -30 || y < -30 || x > this.container.clientWidth + 30 || y > this.container.clientHeight + 30) {
+      if (vector.z >= 1 || x < -360 || y < -140 || x > this.container.clientWidth + 360 || y > this.container.clientHeight + 180) {
         node.hidden = true;
         return;
       }
-      if (!item.fire) {
-        placeAnchored(node, x, y);
-        if (!node.hidden) placed.push(node.getBoundingClientRect());
-        return;
-      }
-      const protect = topFire;
-      topFire = false;
-      settlePill(node, x, y, this.container, blockers);
-      if (node.hidden && protect) forcePillInside(node, x, y, this.container);
-      avoidPills(node, x, y, this.container, blockers, placed, protect);
+      const protect = item.fire && topFire;
+      if (item.fire) topFire = false;
+      placeInView(node, x, y, this.container, blockers, placed, protect);
       if (!node.hidden) placed.push(node.getBoundingClientRect());
     });
   }
@@ -1403,33 +1409,12 @@ function pillBlockers(container: HTMLElement): DOMRect[] {
   return rects;
 }
 
-/** Island names stay on the point they name. */
-function placeAnchored(node: HTMLElement, x: number, y: number): void {
-  node.hidden = false;
-  node.dataset.anchorX = String(Math.round(x));
-  node.dataset.anchorY = String(Math.round(y));
-  node.style.transform = `translate(${x}px, ${y}px) translate(-50%, -120%)`;
-}
-
-/** The busiest province stays on screen even when a later pill would cover it. */
-function forcePillInside(node: HTMLElement, x: number, y: number, container: HTMLElement): void {
-  node.hidden = false;
-  node.style.transform = `translate(${x}px, ${y}px) translate(-50%, -120%)`;
-  const map = container.getBoundingClientRect();
-  const box = node.getBoundingClientRect();
-  let dx = 0;
-  let dy = 0;
-  if (box.left < map.left + 2) dx += map.left + 2 - box.left;
-  if (box.right > map.right - 2) dx += map.right - 2 - box.right;
-  if (box.top < map.top + 2) dy += map.top + 2 - box.top;
-  if (box.bottom > map.bottom - 2) dy += map.bottom - 2 - box.bottom;
-  node.style.transform = `translate(${x + dx}px, ${y + dy}px) translate(-50%, -120%)`;
-}
-
-const PILL_NUDGE = [0, -28, 28, -56, 56, -84, 84];
-
-/** Move a lower pill off a higher-ranked one. Hide it when no gap remains. */
-function avoidPills(
+/**
+ * Draw a label inside the map and off the header, notice, compare card, dock, and panel.
+ * Flip the anchor toward the open side, then slide the box into the free rect.
+ * Hide it when the point is off the map or no clear spot remains.
+ */
+function placeInView(
   node: HTMLElement,
   x: number,
   y: number,
@@ -1438,79 +1423,77 @@ function avoidPills(
   placed: DOMRect[],
   protect: boolean,
 ): void {
-  const map = container.getBoundingClientRect();
-  const origin = node.style.transform;
-  const fits = (box: DOMRect) => {
-    const inside = box.left >= map.left - 1 && box.top >= map.top - 1 && box.right <= map.right + 1 && box.bottom <= map.bottom + 1;
-    return inside && !blockers.some((block) => rectsOverlap(box, block)) && !placed.some((pill) => rectsOverlap(box, pill));
-  };
-  let box = node.getBoundingClientRect();
-  if (!node.hidden && fits(box)) return;
-  for (const dy of PILL_NUDGE) {
-    for (const dx of [0, -64, 64, -128, 128]) {
-      if (dx === 0 && dy === 0) continue;
-      node.hidden = false;
-      node.style.transform = `translate(${x + dx}px, ${y + dy}px) translate(-50%, -120%)`;
-      box = node.getBoundingClientRect();
-      if (fits(box)) return;
-    }
-  }
-  if (protect) {
-    node.hidden = false;
-    node.style.transform = origin;
+  node.dataset.anchorX = String(Math.round(x));
+  node.dataset.anchorY = String(Math.round(y));
+  const width = container.clientWidth;
+  const height = container.clientHeight;
+  if (x < -320 || y < -120 || x > width + 320 || y > height + 160) {
+    node.hidden = true;
     return;
+  }
+  const map = container.getBoundingClientRect();
+  const horizontal = x > width * 0.62 ? (["-100%", "-50%", "0%"] as const) : x < width * 0.38 ? (["0%", "-50%", "-100%"] as const) : (["-50%", "-100%", "0%"] as const);
+  const vertical = y > height * 0.62 ? (["-120%", "12px"] as const) : y < 96 ? (["12px", "-120%"] as const) : (["-120%", "12px"] as const);
+  const driftCap = protect ? 300 : 240;
+  node.hidden = false;
+  for (const ay of vertical) {
+    for (const ax of horizontal) {
+      node.style.transform = `translate(${x}px, ${y}px) translate(${ax}, ${ay})`;
+      const box = node.getBoundingClientRect();
+      if (box.width < 2 || box.height < 2) continue;
+      let dx = 0;
+      let dy = 0;
+      if (box.left < map.left + 2) dx += map.left + 2 - box.left;
+      if (box.right > map.right - 2) dx += map.right - 2 - box.right;
+      if (box.top < map.top + 2) dy += map.top + 2 - box.top;
+      if (box.bottom > map.bottom - 2) dy += map.bottom - 2 - box.bottom;
+      for (let attempt = 0; attempt < 6; attempt += 1) {
+        const shifted = new DOMRect(box.x + dx, box.y + dy, box.width, box.height);
+        const hit = blockers.find((block) => rectsOverlap(shifted, block)) ?? placed.find((pill) => rectsOverlap(shifted, pill));
+        if (!hit) break;
+        const push = separateBox(shifted, hit, map);
+        dx += push.dx;
+        dy += push.dy;
+      }
+      const shifted = new DOMRect(box.x + dx, box.y + dy, box.width, box.height);
+      if (shifted.left < map.left + 2) dx += map.left + 2 - shifted.left;
+      if (shifted.right > map.right - 2) dx += map.right - 2 - shifted.right;
+      if (shifted.top < map.top + 2) dy += map.top + 2 - shifted.top;
+      if (shifted.bottom > map.bottom - 2) dy += map.bottom - 2 - shifted.bottom;
+      if (Math.hypot(dx, dy) > driftCap) continue;
+      node.style.transform = `translate(${x + dx}px, ${y + dy}px) translate(${ax}, ${ay})`;
+      const final = node.getBoundingClientRect();
+      const inside = final.left >= map.left - 1 && final.top >= map.top - 1 && final.right <= map.right + 1 && final.bottom <= map.bottom + 1;
+      const clear = !blockers.some((block) => rectsOverlap(final, block)) && !placed.some((pill) => rectsOverlap(final, pill));
+      if (inside && clear && final.width > 2) return;
+    }
   }
   node.hidden = true;
 }
 
-/** Keep a pill inside the map and off the header, dock, legend, and panel. */
-function settlePill(node: HTMLElement, x: number, y: number, container: HTMLElement, blockers: DOMRect[]): void {
-  const map = container.getBoundingClientRect();
-  let px = x;
-  let py = y;
-  node.hidden = false;
-  for (let attempt = 0; attempt < 8; attempt += 1) {
-    node.style.transform = `translate(${px}px, ${py}px) translate(-50%, -120%)`;
-    const box = node.getBoundingClientRect();
-    let dx = 0;
-    let dy = 0;
-    if (box.left < map.left + 2) dx += map.left + 2 - box.left;
-    if (box.right > map.right - 2) dx += map.right - 2 - box.right;
-    if (box.top < map.top + 2) dy += map.top + 2 - box.top;
-    if (box.bottom > map.bottom - 2) dy += map.bottom - 2 - box.bottom;
-    const shifted = new DOMRect(box.x + dx, box.y + dy, box.width, box.height);
-    for (const block of blockers) {
-      if (!rectsOverlap(shifted, block)) continue;
-      const push = minimumPush(shifted, block);
-      dx += push.dx;
-      dy += push.dy;
-      break;
-    }
-    px += dx;
-    py += dy;
-    if (Math.abs(dx) < 0.5 && Math.abs(dy) < 0.5) break;
-  }
-  node.style.transform = `translate(${px}px, ${py}px) translate(-50%, -120%)`;
-  const final = node.getBoundingClientRect();
-  const inside = final.left >= map.left - 1 && final.top >= map.top - 1 && final.right <= map.right + 1 && final.bottom <= map.bottom + 1;
-  const covered = blockers.some((block) => rectsOverlap(final, block));
-  const drifted = Math.hypot(px - x, py - y) > 120;
-  node.hidden = !inside || covered || drifted;
+function separateBox(box: DOMRect, block: DOMRect, map: DOMRect): { dx: number; dy: number } {
+  const options = [
+    { dx: block.left - box.right - 2, dy: 0 },
+    { dx: block.right - box.left + 2, dy: 0 },
+    { dx: 0, dy: block.top - box.bottom - 2 },
+    { dx: 0, dy: block.bottom - box.top + 2 },
+  ];
+  options.sort((a, b) => {
+    const aInside = staysInside(box, a, map) ? 0 : 1;
+    const bInside = staysInside(box, b, map) ? 0 : 1;
+    return aInside - bInside || Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy);
+  });
+  return options[0] ?? { dx: 0, dy: 0 };
+}
+
+function staysInside(box: DOMRect, push: { dx: number; dy: number }, map: DOMRect): boolean {
+  const left = box.left + push.dx;
+  const top = box.top + push.dy;
+  return left >= map.left + 1 && top >= map.top + 1 && left + box.width <= map.right - 1 && top + box.height <= map.bottom - 1;
 }
 
 function rectsOverlap(a: DOMRect, b: DOMRect): boolean {
   return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-}
-
-function minimumPush(box: DOMRect, block: DOMRect): { dx: number; dy: number } {
-  const options = [
-    { dx: block.left - box.right, dy: 0 },
-    { dx: block.right - box.left, dy: 0 },
-    { dx: 0, dy: block.top - box.bottom },
-    { dx: 0, dy: block.bottom - box.top },
-  ];
-  options.sort((a, b) => Math.hypot(a.dx, a.dy) - Math.hypot(b.dx, b.dy));
-  return options[0] ?? { dx: 0, dy: 0 };
 }
 
 function outerRings(geometry: { type: string; coordinates: unknown }): number[][][] {

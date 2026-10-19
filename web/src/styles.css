@@ -274,6 +274,16 @@ h1 {
 
 .compare-head { justify-content: space-between; font-weight: 600; font-size: 13px; }
 .compare-title { white-space: nowrap; }
+.compare-tools { display: flex; align-items: center; gap: 2px; }
+.compare-chip, .compare-close { display: none; }
+.compare-close {
+  border: 0;
+  background: transparent;
+  color: var(--ink);
+  font: 600 13px/1 "Be Vietnam Pro", sans-serif;
+  min-height: 44px;
+  padding: 0 8px;
+}
 
 .compare-frame {
   position: relative;
@@ -647,6 +657,18 @@ body.seo-page .disclaimer {
   }
   .firms { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
   .compare { width: min(210px, 62vw); }
+  .compare.compare-collapsed {
+    top: 8px;
+    right: 8px;
+    width: auto;
+    padding: 0;
+    background: transparent;
+    border: 0;
+    box-shadow: none;
+  }
+  .compare.compare-collapsed .compare-body { display: none; }
+  .compare.compare-collapsed .compare-chip { display: inline-flex; }
+  .compare:not(.compare-collapsed) .compare-close { display: inline-flex; }
   .panel {
     position: absolute;
     left: 0;
