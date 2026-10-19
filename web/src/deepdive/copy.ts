@@ -179,6 +179,12 @@ export function compass16(deg: number, lang: Lang): string {
   return COMPASS[lang][index];
 }
 
+/** Eight points, matching the plain spread sentence from the API. */
+export function compass8(deg: number, lang: Lang): string {
+  const index = Math.round((((deg % 360) + 360) % 360) / 45) % 8;
+  return COMPASS[lang][index * 2];
+}
+
 export function formatNumber(value: number, lang: Lang, digits = 1): string {
   return new Intl.NumberFormat(lang === "vi" ? "vi-VN" : "en-GB", { maximumFractionDigits: digits }).format(value);
 }

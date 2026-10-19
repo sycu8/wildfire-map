@@ -1,6 +1,6 @@
 import { loadLang, saveLang, type Lang } from "../i18n.ts";
 import { HEAT_LEVELS } from "../plain.ts";
-import { compass16, DIVE_COPY, fill, formatNumber, gfsRun, type DiveKey } from "./copy.ts";
+import { compass16, compass8, DIVE_COPY, fill, formatNumber, gfsRun, type DiveKey } from "./copy.ts";
 import "./deepdive.css";
 import type { BenchResult, FireScene, SceneStats } from "./scene/index.ts";
 import { parseDeepDive, parseSceneGrids, type DeepDive, type SceneGrids } from "./types.ts";
@@ -263,7 +263,7 @@ export function startFire(root: HTMLElement, id: string): void {
         p
           ? `<div class="dive-pair">
               <p><span>${escapeHtml(t("spreadArea"))}</span><strong data-testid="dive-area">${num(p.areaHa, 0)} ha</strong></p>
-              <p><span>${escapeHtml(t("spreadHead"))}</span><strong data-testid="dive-head">${num(p.headKm)} km ${escapeHtml(compass16(p.headingDeg, lang))}</strong></p>
+              <p><span>${escapeHtml(t("spreadHead"))}</span><strong data-testid="dive-head">${num(p.headKm)} km ${escapeHtml(compass8(p.headingDeg, lang))}</strong></p>
             </div>`
           : `<p class="dive-muted" data-testid="dive-spread-none">${escapeHtml(t("spreadNone"))}</p>`
       }

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import test from "node:test";
-import { compass16, fill, gfsRun } from "./copy.ts";
+import { compass16, compass8, fill, gfsRun } from "./copy.ts";
 import { frameStats } from "./scene/bench.ts";
 import { arrivalAt, buildField, FRONT_BAND, HISTORY, NEVER, progressFor, ringRadii, rng, sitesByArrival } from "./scene/field.ts";
 import { DRAW_CALL_CAP, FrameMonitor, nextDegrade, pickTier, settingsFor, type DeviceHints } from "./scene/quality.ts";
@@ -62,6 +62,8 @@ test("copy helpers fill templates, name compass points, and shorten a GFS run", 
   assert.equal(compass16(0, "vi"), "bắc");
   assert.equal(compass16(339, "en"), "north-northwest");
   assert.equal(compass16(-90, "en"), "west");
+  assert.equal(compass8(339, "vi"), "bắc");
+  assert.equal(compass8(320, "en"), "northwest");
   assert.equal(gfsRun("20261019T06Z"), "06Z 19/10");
 });
 
