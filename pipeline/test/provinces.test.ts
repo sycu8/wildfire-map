@@ -6,6 +6,8 @@ import {
   assignProvinceCodes,
   provinceCodeAt,
   provinceIndexFromGeoJson,
+  PROVINCE_FIRE_COUNTS_NOTE,
+  PROVINCE_FIRE_COUNT_RULE,
   provincesWithFires,
   type ProvinceCatalogEntry,
 } from "../src/admin/provinces.ts";
@@ -103,7 +105,11 @@ describe("province point in polygon", () => {
     expect(tied.province).toBe("56");
   });
 
-  it("counts only detections whose WorldCover class is not cropland", () => {
+  it("counts only WorldCover tree cover and mangrove", () => {
+    expect(PROVINCE_FIRE_COUNT_RULE).toContain("10");
+    expect(PROVINCE_FIRE_COUNT_RULE).toContain("95");
+    expect(PROVINCE_FIRE_COUNTS_NOTE).toContain("newest acquisition date");
+    expect(PROVINCE_FIRE_COUNTS_NOTE).toContain("not a live query of D1");
     const forest = detection({
       id: "forest",
       lat: 16,
@@ -111,12 +117,26 @@ describe("province point in polygon", () => {
       acq_datetime_utc: "2024-03-01T00:00:00Z",
       landcover_class: 10,
     });
+    const mangrove = detection({
+      id: "mangrove",
+      lat: 8.65,
+      lon: 111.95,
+      acq_datetime_utc: "2024-03-01T03:00:00Z",
+      landcover_class: 95,
+    });
     const field = detection({
       id: "field",
       lat: 16.1,
       lon: 108.3,
       acq_datetime_utc: "2024-03-01T01:00:00Z",
       landcover_class: 40,
+    });
+    const grass = detection({
+      id: "grass",
+      lat: 16.2,
+      lon: 108.4,
+      acq_datetime_utc: "2024-03-01T01:30:00Z",
+      landcover_class: 30,
     });
     const unknown = detection({
       id: "unknown",
@@ -157,9 +177,25 @@ describe("province point in polygon", () => {
         cluster_eps_hours: 36,
       },
     ];
-    assignProvinceCodes([forest, field, unknown], events, index);
-    const counts = provincesWithFires(index, [forest, field, unknown], events);
-    expect(counts.map((row) => row.code)).toEqual(["48"]);
+    events.push({
+      id: "evt_mangrove",
+      start: mangrove.acq_datetime_utc,
+      end: mangrove.acq_datetime_utc,
+      centroid: { lat: 8.65, lon: 111.95 },
+      bbox: { west: 111.95, south: 8.65, east: 111.95, north: 8.65 },
+      detection_count: 1,
+      max_frp: 1,
+      sum_frp: 1,
+      est_area_ha: 1,
+      province: null,
+      detection_ids: ["mangrove"],
+      cluster_eps_km: 1.5,
+      cluster_eps_hours: 36,
+    });
+    const rows = [forest, mangrove, field, grass, unknown];
+    assignProvinceCodes(rows, events, index);
+    const counts = provincesWithFires(index, rows, events);
+    expect(counts.map((row) => row.code)).toEqual(["48", "56"]);
     expect(counts[0]).toMatchObject({
       name_vi: "Đà Nẵng",
       name_en: "Da Nang",
@@ -167,6 +203,7 @@ describe("province point in polygon", () => {
       detection_count: 1,
       event_count: 1,
     });
+    expect(counts[1]).toMatchObject({ code: "56", detection_count: 1, event_count: 1 });
   });
 });
 

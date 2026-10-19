@@ -1,6 +1,7 @@
 import { demoBundle, type Bundle } from "./demo.ts";
 import {
   parseDetections,
+  parseFireDetail,
   parseFireScar,
   parseHeat,
   parseMeta,
@@ -9,6 +10,7 @@ import {
   mapWindow,
   parseStats,
   rangeFor,
+  type FireDetail,
   type Preset,
 } from "./parse.ts";
 
@@ -169,6 +171,13 @@ export function loadBundle(
   signal?: AbortSignal,
 ): Promise<Bundle> {
   return demo ? Promise.resolve(demoBundle()) : fetchBundle(preset, cursor, onUpdate, signal);
+}
+
+/** One public fire. A 404 or a bad body is null, so the panel can say there is no record. */
+export async function fetchFire(id: string): Promise<FireDetail | null> {
+  const response = await fetch(`/api/fire/${encodeURIComponent(id)}`);
+  if (!response.ok) return null;
+  return parseFireDetail(await response.json());
 }
 
 /** `GET /api/fire/:id` when the route exists. A missing route leaves the drawn scar in place. */

@@ -119,9 +119,13 @@ export function dailyStats(event: FireEvent, members: readonly Detection[]): Eve
 }
 
 function isPublicDetection(detection: Detection): boolean {
-  // Same predicate as the public read and the rebuild SQL: a stored province, and no filter reason.
-  // Unknown codes are outside_vn only after classification writes filter_reason.
-  return detection.province != null && (detection.filter_reason == null || detection.filter_reason === "");
+  // Same predicate as the public read and the rebuild SQL: a stored province, no filter reason,
+  // and WorldCover tree cover or mangrove when the class is present.
+  // Undefined means the column was not loaded. Null is not public.
+  if (detection.province == null) return false;
+  if (detection.filter_reason != null && detection.filter_reason !== "") return false;
+  if (detection.landcover_class === undefined) return true;
+  return detection.landcover_class === 10 || detection.landcover_class === 95;
 }
 
 export function defaultEventId(members: readonly Detection[]): string {

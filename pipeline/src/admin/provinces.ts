@@ -1,3 +1,4 @@
+import { WORLDCOVER_FOREST_CLASSES } from "../config.ts";
 import { pointInPolygon } from "../weather/grid.ts";
 import type { Detection, FireEvent } from "../types.ts";
 
@@ -351,11 +352,20 @@ export interface ProvinceFireCount {
   event_count: number;
 }
 
+const FOREST_CLASSES = new Set<number>(WORLDCOVER_FOREST_CLASSES);
+
+/** Snapshot rule for `provinces_with_fires`. Counts are tree cover (10) and mangrove (95) only. */
+export const PROVINCE_FIRE_COUNT_RULE =
+  "A province qualifies when at least one detection has WorldCover class 10 (tree cover) or 95 (mangrove). Cropland, a null class, and every other class do not qualify.";
+
+export const PROVINCE_FIRE_COUNTS_NOTE =
+  "detection_count and event_count count only WorldCover tree cover (10) and mangrove (95). They are a snapshot of the CSVs in --input. as_of is the newest acquisition date in those files, not the time this script ran. They are not a live query of D1.";
+
 /**
- * Provinces with at least one detection whose WorldCover class is known and
- * is not 40 (cropland). `detection_count` counts those detections in the
- * province. `event_count` counts events assigned to the province that include
- * at least one such detection.
+ * Provinces with at least one WorldCover tree-cover (10) or mangrove (95)
+ * detection. `detection_count` counts those detections in the province.
+ * `event_count` counts events assigned to the province that include at least
+ * one such detection. Cropland, a null class, and every other class are omitted.
  */
 export function provincesWithFires(
   index: ProvinceIndex,
@@ -365,7 +375,7 @@ export function provincesWithFires(
   const detectionCount = new Map<string, number>();
   const qualifyingIds = new Set<string>();
   for (const detection of detections) {
-    if (detection.landcover_class == null || detection.landcover_class === 40) continue;
+    if (detection.landcover_class == null || !FOREST_CLASSES.has(detection.landcover_class)) continue;
     if (!detection.province) continue;
     detectionCount.set(detection.province, (detectionCount.get(detection.province) ?? 0) + 1);
     qualifyingIds.add(detection.id);

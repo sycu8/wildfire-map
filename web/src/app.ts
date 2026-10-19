@@ -1,4 +1,4 @@
-import { ApiError, loadBundle, type Bundle } from "./api.ts";
+import { ApiError, fetchFire, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
@@ -24,6 +24,7 @@ import {
   mapWindow,
   rangeMillis,
   splitProvinces,
+  type FireDetail,
   type FirePoint,
   type Preset,
   type ProvinceFeature,
@@ -40,6 +41,12 @@ const INFO = {
   fresh: { body: "infoFresh", label: "infoFreshLabel" },
   confidence: { body: "infoConfidence", label: "infoConfidenceLabel" },
   label: { body: "infoLabel", label: "infoLabelLabel" },
+  fireLabel: { body: "infoLabel", label: "infoLabelLabel" },
+  cover: { body: "infoCover", label: "infoCoverLabel" },
+  weather: { body: "infoWeather", label: "infoWeatherLabel" },
+  area: { body: "infoArea", label: "infoAreaLabel" },
+  susceptibility: { body: "infoSusceptibility", label: "infoSusceptibilityLabel" },
+  imagery: { body: "infoImagery", label: "infoImageryLabel" },
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
   layers: { body: "infoLayers", label: "infoLayersLabel" },
   compare: { body: "infoCompare", label: "infoCompareLabel" },
@@ -109,6 +116,10 @@ export function start(root: HTMLElement): void {
   let horizonHours: 6 | 12 | 24 = 12;
   let spreadFeed: SpreadFeed = { live: false, attribution: null, run: null, cells: [] };
   let selected: string | null = null;
+  let openFire: FirePoint | null = null;
+  let fireDetail: FireDetail | null = null;
+  let fireNote: "local" | "loading" | "missing" | "ready" = "local";
+  let fireToken = 0;
   let collapsed = false;
   let dockOpen = !window.matchMedia("(max-width: 760px)").matches;
   let bundle: Bundle | null = null;
@@ -255,8 +266,21 @@ export function start(root: HTMLElement): void {
               <p data-testid="detail-metrics"></p>
               <div data-testid="fire-panel" hidden></div>
               <div data-testid="weather-panel"></div>
+              <p class="notice" data-testid="historical-note" hidden></p>
               <p><a class="text-link" data-testid="province-page" hidden></a></p>
               <ul data-testid="detail-fires"></ul>
+              <section class="fire-card" data-testid="fire-card" hidden>
+                <div class="detail-head">
+                  <h3 data-testid="fire-label"></h3>
+                  ${infoButton("fireLabel", false)}
+                  <button type="button" class="chip" data-testid="fire-close" data-i18n="fireClose"></button>
+                </div>
+                <p class="notice" data-testid="fire-note" hidden></p>
+                <dl data-testid="fire-fields"></dl>
+                <div class="fire-photos" data-testid="fire-photos"></div>
+                <div data-testid="fire-news"></div>
+                <p class="fire-credit" data-testid="fire-credit"></p>
+              </section>
             </section>
             <div class="slider" data-tour="timeline">
               <div class="slider-label" id="cursor-name">
@@ -327,8 +351,16 @@ export function start(root: HTMLElement): void {
     detail: must<HTMLElement>("[data-testid='detail']"),
     detailTitle: must<HTMLElement>("#detail-title"),
     detailMetrics: must<HTMLElement>("[data-testid='detail-metrics']"),
+    historical: must<HTMLElement>("[data-testid='historical-note']"),
     detailPage: must<HTMLAnchorElement>("[data-testid='province-page']"),
     detailFires: must<HTMLElement>("[data-testid='detail-fires']"),
+    fireCard: must<HTMLElement>("[data-testid='fire-card']"),
+    fireLabel: must<HTMLElement>("[data-testid='fire-label']"),
+    fireNote: must<HTMLElement>("[data-testid='fire-note']"),
+    fireFields: must<HTMLElement>("[data-testid='fire-fields']"),
+    firePhotos: must<HTMLElement>("[data-testid='fire-photos']"),
+    fireNews: must<HTMLElement>("[data-testid='fire-news']"),
+    fireCredit: must<HTMLElement>("[data-testid='fire-credit']"),
     list: must<HTMLElement>("[data-testid='province-list']"),
     islands: must<HTMLElement>("[data-testid='island-buttons']"),
     sources: must<HTMLElement>("[data-testid='sources']"),
@@ -401,6 +433,7 @@ export function start(root: HTMLElement): void {
   ui.sheetToggle.addEventListener("click", () => {
     collapsed = !collapsed;
     ui.sheet.classList.toggle("collapsed", collapsed);
+    ui.sheet.classList.toggle("fire-open", openFire != null);
     adapter?.resize();
     render();
   });
@@ -438,6 +471,7 @@ export function start(root: HTMLElement): void {
       adapter.mount(ui.map);
       render();
       adapter.onSelectProvince((code) => {
+        if (selected !== code) clearFire();
         selected = code;
         moveFocus = true;
         const province = selectedProvince();
@@ -446,12 +480,18 @@ export function start(root: HTMLElement): void {
         pushMap();
       });
       adapter.onSelectFire?.((fire) => {
-        selected = fire.provinceCode;
+        if (fire.provinceCode) selected = fire.provinceCode;
         moveFocus = true;
         collapsed = false;
         ui.sheet.classList.remove("collapsed");
         flyPoint(fire.lon, fire.lat, 9.6);
-        render();
+        const match =
+          (bundle?.fires ?? []).find((item) => fire.id && item.id === fire.id) ??
+          (bundle?.fires ?? []).find(
+            (item) => item.lon === fire.lon && item.lat === fire.lat && item.provinceCode === fire.provinceCode,
+          );
+        if (match) chooseFire(match);
+        else render();
         pushMap();
       });
       if (queuedFly) adapter.flyTo(queuedFly);
@@ -836,6 +876,8 @@ export function start(root: HTMLElement): void {
       ui.detailPage.hidden = true;
       ui.detailPage.removeAttribute("href");
       ui.detailFires.replaceChildren();
+      ui.fireCard.hidden = true;
+      renderHistorical(null);
       return;
     }
     const value = metrics(province.code, fires);
@@ -846,6 +888,7 @@ export function start(root: HTMLElement): void {
     const heat = heatText(value.frp);
     ui.detailMetrics.textContent =
       value.count == null ? "—" : heat ? `${value.count} ${pointsLabel(value.count)} · ${heat}` : `${value.count} ${pointsLabel(value.count)}`;
+    renderHistorical(province.code);
     const recent = fires
       .filter((fire) => fire.provinceCode === province.code)
       .slice()
@@ -854,13 +897,225 @@ export function start(root: HTMLElement): void {
     ui.detailFires.replaceChildren(
       ...recent.map((fire) => {
         const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "fire-link";
+        button.dataset.testid = "fire-link";
         const heatPart = fire.frp != null && hasHeat(fire.frp) ? `${text("heat")} ${fire.frp.toFixed(1)} · ` : "";
         const satellite = plainSatellite(fire.satellite);
         const certainty = plainConfidence(fire.confidence, lang);
-        item.textContent = `${formatStamp(fire.time, lang)} · ${heatPart}${text("sat")} ${satellite} · ${text("confidence")} ${certainty}`;
+        button.textContent = `${formatStamp(fire.time, lang)} · ${heatPart}${text("sat")} ${satellite} · ${text("confidence")} ${certainty}`;
+        button.addEventListener("click", () => chooseFire(fire));
+        item.append(button);
         return item;
       }),
     );
+    renderFire(fires);
+  }
+
+  function renderHistorical(code: string | null): void {
+    if (code !== "14") {
+      ui.historical.hidden = true;
+      ui.historical.replaceChildren();
+      return;
+    }
+    ui.historical.hidden = false;
+    const title = document.createElement("strong");
+    title.textContent = text("fireHistory");
+    const link = document.createElement("a");
+    link.href = THACH_DOI;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = THACH_DOI;
+    ui.historical.replaceChildren(title, document.createTextNode(` ${text("fireHistoryBody")} `), link);
+  }
+
+  function clearFire(): void {
+    openFire = null;
+    fireDetail = null;
+    fireNote = "local";
+    fireToken += 1;
+  }
+
+  function chooseFire(fire: FirePoint): void {
+    openFire = fire;
+    fireDetail = null;
+    collapsed = false;
+    ui.sheet.classList.remove("collapsed");
+    const id = fire.id?.trim();
+    if (id && bundle && !bundle.demo) {
+      fireNote = "loading";
+      const token = ++fireToken;
+      void fetchFire(id).then((detail) => {
+        if (token !== fireToken) return;
+        fireDetail = detail;
+        fireNote = detail ? "ready" : "missing";
+        render();
+        adapter?.resize();
+      });
+    } else {
+      fireNote = "local";
+      fireToken += 1;
+    }
+    render();
+    adapter?.resize();
+  }
+
+  function blank(value: string | null | undefined): string {
+    return value && value.trim() ? value : text("noData");
+  }
+
+  function renderFire(fires: FirePoint[]): void {
+    const fire = openFire && fires.some((item) => sameFire(item, openFire as FirePoint)) ? openFire : null;
+    if (!fire) {
+      if (openFire) clearFire();
+      ui.fireCard.hidden = true;
+      ui.sheet.classList.remove("fire-open");
+      return;
+    }
+    ui.fireCard.hidden = false;
+    ui.sheet.classList.add("fire-open");
+    const detail = fireDetail && fire.id && fireDetail.id === fire.id ? fireDetail : null;
+    const fromApi = lang === "vi" ? detail?.labelVi : detail?.labelEn;
+    const label = fire.label === "agricultural_burning" ? "" : fromApi || localLabel(fire.label, lang);
+    ui.fireLabel.textContent = label || text("noData");
+    ui.fireNote.hidden = fireNote !== "loading" && fireNote !== "missing";
+    ui.fireNote.textContent = fireNote === "loading" ? text("loading") : fireNote === "missing" ? text("fireMissing") : "";
+    const province = selectedProvince();
+    const place = [
+      lang === "vi" ? detail?.provinceNameVi || province?.nameVi : detail?.provinceNameEn || province?.nameEn,
+      detail?.district,
+    ]
+      .filter((part) => part && part.trim())
+      .join(" · ");
+    const lat = detail && Number.isFinite(detail.displayLat) ? detail.displayLat : round4(fire.lat);
+    const lon = detail && Number.isFinite(detail.displayLon) ? detail.displayLon : round4(fire.lon);
+    const rows: { key: string; label: CopyKey; value: string; info?: InfoId }[] = [
+      { key: "time", label: "fireTime", value: detail?.timeUtc7 ? `${detail.timeUtc7} (${text("utc")})` : formatStamp(fire.time, lang) },
+      { key: "place", label: "firePlace", value: blank(place) },
+      { key: "coords", label: "fireCoords", value: Number.isFinite(lat) && Number.isFinite(lon) ? `${lat}, ${lon}` : text("noData") },
+      { key: "sensor", label: "fireSensor", value: blank(detail?.sensor || plainSatellite(fire.satellite)) },
+      { key: "confidence", label: "fireConfidence", value: blank(plainConfidence(detail?.confidence || fire.confidence, lang)), info: "confidence" },
+      { key: "heat", label: "fireHeat", value: (detail?.frp ?? fire.frp) == null ? text("noData") : String(detail?.frp ?? fire.frp), info: "frp" },
+      { key: "forest", label: "fireForest", value: blank(lang === "vi" ? detail?.forestVi : detail?.forestEn), info: "cover" },
+      ...(fire.provinceCode === "14" || detail?.susceptibility
+        ? [{ key: "susceptibility", label: "fireSusceptibility" as const, value: susceptibilityLine(detail), info: "susceptibility" as const }]
+        : []),
+      { key: "weather", label: "fireWeather", value: weatherLine(detail), info: "weather" },
+      { key: "area", label: "fireArea", value: detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), info: "area" },
+    ];
+    ui.fireFields.replaceChildren(
+      ...rows.flatMap((row) => {
+        const term = document.createElement("dt");
+        term.textContent = text(row.label);
+        if (row.info) term.append(infoElement(row.info));
+        const value = document.createElement("dd");
+        value.dataset.testid = `fire-${row.key}`;
+        value.textContent = row.value;
+        return [term, value];
+      }),
+    );
+    ui.firePhotos.replaceChildren(photoFigure(detail?.before ?? null, "fireBefore"), photoFigure(detail?.after ?? null, "fireAfter"));
+    renderNews(detail);
+    const credits = [detail?.gibsAttribution, detail?.powerAttribution || detail?.weather?.attribution].filter(
+      (line): line is string => Boolean(line),
+    );
+    ui.fireCredit.textContent = [...new Set(credits)].join(" ");
+  }
+
+  function susceptibilityLine(detail: FireDetail | null): string {
+    const type = lang === "vi" ? detail?.susceptibility?.typeVi : detail?.susceptibility?.typeEn;
+    return type || text("noData");
+  }
+
+  function weatherLine(detail: FireDetail | null): string {
+    const weather = detail?.weather;
+    if (!weather) return text("noData");
+    const parts: string[] = [];
+    if (weather.tempC != null) parts.push(`${weather.tempC}°C`);
+    if (weather.rhPct != null) parts.push(`${text("fireHum")} ${weather.rhPct}%`);
+    if (weather.windMs != null) parts.push(`${text("fireWind")} ${weather.windMs} m/s`);
+    if (weather.precipMm != null) parts.push(`${text("fireRain")} ${weather.precipMm} mm`);
+    return parts.length ? parts.join(" · ") : text("noData");
+  }
+
+  function photoFigure(photo: FireDetail["before"], label: "fireBefore" | "fireAfter"): HTMLElement {
+    const figure = document.createElement("figure");
+    const caption = document.createElement("figcaption");
+    caption.append(infoElement("imagery"), document.createTextNode(` ${text(label)}`));
+    if (!photo) {
+      const empty = document.createElement("p");
+      empty.textContent = text("noData");
+      figure.append(empty, caption);
+      return figure;
+    }
+    const link = document.createElement("a");
+    link.href = photo.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const image = document.createElement("img");
+    image.src = photo.thumbnailUrl;
+    image.alt = `${text(label)} ${photo.date}`;
+    link.append(image);
+    caption.append(document.createTextNode(` · ${photo.date} · ${photo.source === "sentinel-2" ? "Sentinel-2" : "NASA GIBS"}`));
+    figure.append(link, caption);
+    return figure;
+  }
+
+  function renderNews(detail: FireDetail | null): void {
+    const title = document.createElement("p");
+    title.textContent = text("fireNews");
+    if (!detail?.news.length) {
+      const empty = document.createElement("p");
+      empty.dataset.testid = "fire-news-empty";
+      empty.textContent = text("noData");
+      ui.fireNews.replaceChildren(title, empty);
+      return;
+    }
+    const list = document.createElement("ul");
+    for (const item of detail.news) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.sourceName ? `${item.sourceName}: ${item.summary}` : item.summary;
+      li.append(link);
+      list.append(li);
+    }
+    ui.fireNews.replaceChildren(title, list);
+  }
+
+  function infoElement(id: InfoId): HTMLButtonElement {
+    const spec = INFO[id];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "info";
+    button.dataset.info = id;
+    button.setAttribute("aria-label", text(spec.label));
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-haspopup", "dialog");
+    const mark = document.createElement("span");
+    mark.setAttribute("aria-hidden", "true");
+    mark.textContent = "ⓘ";
+    button.append(mark);
+    return button;
+  }
+
+  function localLabel(label: string | undefined, language: Lang): string {
+    if (label === "likely_fire" || label === "heat") {
+      return language === "vi" ? "điểm nhiệt trong vùng rừng" : "hotspot in forest";
+    }
+    return "";
+  }
+
+  function sameFire(left: FirePoint, right: FirePoint): boolean {
+    if (left.id && right.id) return left.id === right.id;
+    return left.time === right.time && left.lat === right.lat && left.lon === right.lon;
+  }
+
+  function round4(value: number): number {
+    return Math.round(value * 1e4) / 1e4;
   }
 
   function sourceListItem(line: { text: string; href?: string }): HTMLLIElement {
@@ -915,6 +1170,7 @@ export function start(root: HTMLElement): void {
   }
 
   function choose(province: ProvinceFeature): void {
+    if (selected !== province.code) clearFire();
     selected = province.code;
     collapsed = false;
     ui.sheet.classList.remove("collapsed");
@@ -1094,6 +1350,7 @@ export function start(root: HTMLElement): void {
             frp: fire.frp,
             provinceCode: fire.provinceCode,
             time: fire.time,
+            ...(fire.id ? { id: fire.id } : {}),
           })),
       layers,
       lang,
@@ -1207,13 +1464,19 @@ export function start(root: HTMLElement): void {
     } else if (button.dataset.testid === "dock-toggle") {
       dockOpen = !dockOpen;
       render();
+    } else if (button.dataset.testid === "fire-close") {
+      clearFire();
+      render();
+      adapter?.resize();
     } else if (button.dataset.testid === "compare-toggle" || button.dataset.testid === "compare-close") {
       button.closest(".compare")?.classList.toggle("compare-collapsed", button.dataset.testid === "compare-close");
       window.dispatchEvent(new Event("resize"));
     } else if (button.dataset.testid === "detail-close") {
       selected = null;
+      clearFire();
       render();
       pushMap();
+      adapter?.resize();
     }
   }
 
@@ -1236,6 +1499,12 @@ export function start(root: HTMLElement): void {
       creditOpen = false;
       render();
       ui.creditToggle.focus();
+      return;
+    }
+    if (openFire) {
+      clearFire();
+      render();
+      adapter?.resize();
       return;
     }
     if (!selected) return;

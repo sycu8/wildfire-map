@@ -7,6 +7,14 @@ export type MapFire = {
   provinceCode: string;
   /** ISO time, when the detection row has one. Heat bins omit it. */
   time?: string;
+  id?: string;
+};
+
+export type SelectedFire = {
+  lon: number;
+  lat: number;
+  provinceCode: string;
+  id?: string;
 };
 
 export type LayerFlags = {
@@ -89,8 +97,8 @@ export interface WildfireMapAdapter {
   setViewState(state: MapViewState): void;
   flyTo(target: CameraTarget): void;
   onSelectProvince(handler: (code: string) => void): void;
-  /** Optional. The three.js scene reports a clicked hotspot so the camera can fly to that point. */
-  onSelectFire?(handler: (fire: { lon: number; lat: number; provinceCode: string }) => void): void;
+  /** A clicked hotspot. The three.js scene may omit `id`; MapLibre includes it when the point has one. */
+  onSelectFire?(handler: (fire: SelectedFire) => void): void;
   whenReady(): Promise<void>;
   /** One-time flyover. A second call does nothing. The app waits until the tour closes. */
   playIntro(): void;
