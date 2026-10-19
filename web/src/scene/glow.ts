@@ -47,7 +47,7 @@ varying vec3 vColor;
 varying vec2 vQuad;
 uniform float uLift;
 void main() {
-  vColor = instanceColor / max(max(instanceColor.r, instanceColor.g), 1e-3);
+  vColor = instanceColor;
   // The tail is under 1% past r = 0.75, so the quad stops there and skips that fill.
   vQuad = position.xy * 0.75;
   float size = length(instanceMatrix[0].xyz);

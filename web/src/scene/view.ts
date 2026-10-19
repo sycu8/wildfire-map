@@ -686,7 +686,10 @@ export class FireScene {
     this.glowing = glowing && spots.length > 0;
     this.markSpots = spots;
     this.markRank = rankWeights(spots.map((spot) => columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0));
-    const cap = this.quality.tier === "low" ? LOW_FLAME_CAP : FIRE_COLUMN_CAP;
+    // Heat bins are a regular grid of cells, not fires: a flame on every one reads as a lattice and
+    // the glows fuse along the rows, so only the hottest third burn and the rest glow.
+    const tierCap = this.quality.tier === "low" ? LOW_FLAME_CAP : FIRE_COLUMN_CAP;
+    const cap = this.view?.heat?.length ? Math.min(tierCap, Math.ceil(spots.length / 3)) : tierCap;
     this.flameOf =
       spots.length <= cap
         ? spots.map((_, index) => index)
@@ -836,7 +839,7 @@ export class FireScene {
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count });
       const rank = this.markRank[index] ?? 0.5;
       writeDisplay(color, levelHex(intensity));
-      let glow = (3.5 + 4.5 * rank) * (1 + 0.35 * near) * mpp;
+      let glow = (3 + 3.5 * rank) * (1 + 0.35 * near) * mpp;
       let base = ground;
       if (this.flameOf[flame] === index) {
         const width = (5 + 4 * rank + 26 * near) * mpp;
