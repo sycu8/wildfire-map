@@ -156,6 +156,7 @@ export function start(root: HTMLElement): void {
       <div class="firms-row">
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
         ${infoButton("detection", true)}
+        ${infoButton("confidence", true)}
       </div>
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">

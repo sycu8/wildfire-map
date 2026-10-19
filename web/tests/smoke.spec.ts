@@ -381,14 +381,14 @@ test("hides heat when it is missing or zero", async ({ page }) => {
   await expect(page.getByTestId("total-heat")).toBeHidden();
   const row = await page.getByRole("button", { name: "Tỉnh Thử" }).innerText();
   expect(row).not.toContain("0");
-  expect(row).not.toContain("Độ nóng");
+  expect(row).not.toContain(copy.vi.heat);
   await page.getByRole("button", { name: "Tỉnh Thử" }).click();
   const detail = await page.getByTestId("detail").innerText();
-  expect(detail).not.toContain("Độ nóng");
+  expect(detail).not.toContain(copy.vi.heat);
   expect(detail).not.toContain("FRP");
   expect(detail).toContain("Suomi NPP");
-  expect(detail).toContain("thường");
-  expect(detail).not.toContain("Độ chắc n");
+  expect(detail).toContain("bình thường");
+  expect(detail).not.toContain(`${copy.vi.confidence} n`);
 });
 
 test("info popovers explain terms in both languages", async ({ page }) => {
@@ -402,9 +402,10 @@ test("info popovers explain terms in both languages", async ({ page }) => {
   await page.keyboard.press("Escape");
   await expect(pop).toBeHidden();
   await page.getByTestId("info-detection").click();
-  await expect(pop).toContainText(copy.vi.infoConfidence);
-  await expect(page.locator(".firms-row [data-info]")).toHaveCount(1);
   await page.locator("h1").click();
+  await expect(pop).toBeHidden();
+  await page.getByTestId("info-confidence").click();
+  await page.getByTestId("popover-close").click();
   await expect(pop).toBeHidden();
   await page.getByTestId("lang-en").click();
   const ids = [
@@ -414,6 +415,7 @@ test("info popovers explain terms in both languages", async ({ page }) => {
     "info-mode",
     "info-islands",
     "info-fresh",
+    "info-confidence",
     "info-timeline",
   ] as const;
   const keys = [
@@ -423,6 +425,7 @@ test("info popovers explain terms in both languages", async ({ page }) => {
     "infoMode",
     "infoIslands",
     "infoFresh",
+    "infoConfidence",
     "infoTimeline",
   ] as const;
   for (let index = 0; index < ids.length; index += 1) {
@@ -515,9 +518,11 @@ test("about page explains the map in both languages", async ({ page }) => {
   await page.goto("/about");
   await expect(page.getByTestId("about")).toBeVisible();
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
+  await expect(page.getByTestId("about")).not.toContainText("This is not an official warning service");
   await expect(page.getByTestId("about-sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
   await expect(page.getByTestId("about-contact")).toContainText("không phải dịch vụ cảnh báo chính thức");
-  await expect(page.getByTestId("about-contact")).toContainText("114 (cứu hỏa / fire)");
+  await expect(page.getByTestId("about-contact")).toContainText("114 (cứu hỏa)");
+  await expect(page.getByTestId("about-contact")).not.toContainText(" / fire");
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("about")).toContainText(copy.en.aboutWhat);
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);

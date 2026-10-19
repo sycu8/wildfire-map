@@ -19,6 +19,7 @@ import {
   tileXY,
   unproject,
 } from "./geo.ts";
+import { bindScenePointer } from "./pointer.ts";
 
 /** Metres are tiny next to a country-sized map, so ridges are stretched to read. */
 const EXAG = 16;
@@ -171,10 +172,6 @@ export class FireScene {
   private columnSpots: ColumnSpot[] = [];
   private readonly images = new Map<string, Promise<ImageBitmap | null>>();
   private readonly openIslandLabels = new Set<string>();
-  private readonly panNdc = new THREE.Vector2();
-  private readonly panRay = new THREE.Raycaster();
-  private drag: { x: number; y: number; lon: number; lat: number; glon: number; glat: number } | null = null;
-  private dragged = false;
   private grid: DemGrid = emptyDem();
   private view: MapViewState | null = null;
   private cam: Cam = { lon: 107.6, lat: 15.8, zoom: 4.62, pitch: 58, bearing: -16 };
@@ -196,11 +193,8 @@ export class FireScene {
   private readonly maxPatches: number;
   private readonly onClick: (event: MouseEvent) => void;
   private readonly onResize = () => this.resize();
-  private readonly onPointerDown = (event: PointerEvent) => this.beginPan(event);
-  private readonly onPointerMove = (event: PointerEvent) => this.movePan(event);
-  private readonly onPointerUp = () => {
-    this.drag = null;
-  };
+  private unbindPointer: (() => void) | null = null;
+  private skipClick = false;
   private readyResolve = () => {};
   private readonly readyPromise: Promise<void>;
 
@@ -237,9 +231,25 @@ export class FireScene {
     this.markFrame(23.5);
     this.onClick = (event) => this.pick(event);
     this.container.addEventListener("click", this.onClick);
-    this.container.addEventListener("pointerdown", this.onPointerDown);
-    window.addEventListener("pointermove", this.onPointerMove);
-    window.addEventListener("pointerup", this.onPointerUp);
+    this.unbindPointer = bindScenePointer({
+      element: this.container,
+      dom: this.renderer.domElement,
+      camera: this.camera,
+      isFlat: () => Boolean(this.view?.flat) || this.flattenGoal === 0,
+      getCam: () => this.cam,
+      setCam: (cam) => {
+        this.cam = cam;
+        this.applyCam(this.cam);
+      },
+      cancelFlight: () => {
+        this.flight = null;
+      },
+      redraw: () => this.requestDraw(),
+      onDrag: () => {
+        this.skipClick = true;
+      },
+      maxZoom: () => (this.view?.mode === "satellite" ? SATELLITE_VIEW_MAX_ZOOM : 12),
+    });
     window.addEventListener("resize", this.onResize);
     void this.boot();
     this.requestDraw();
@@ -272,6 +282,7 @@ export class FireScene {
     const first = this.view == null;
     const flatChanged = this.view != null && this.view.flat !== state.flat;
     this.view = state;
+    this.container.dataset.mode = state.mode;
     this.flattenGoal = state.flat ? 0 : 1;
     if (first) {
       this.flatten = this.flattenGoal;
@@ -329,9 +340,8 @@ export class FireScene {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.container.removeEventListener("click", this.onClick);
-    this.container.removeEventListener("pointerdown", this.onPointerDown);
-    window.removeEventListener("pointermove", this.onPointerMove);
-    window.removeEventListener("pointerup", this.onPointerUp);
+    this.unbindPointer?.();
+    this.unbindPointer = null;
     window.removeEventListener("resize", this.onResize);
     this.pills.remove();
     this.renderer.dispose();
@@ -434,7 +444,7 @@ export class FireScene {
         uImagery: { value: map ? 1 : 0 },
         uArtistic: { value: this.view?.mode === "artistic" ? 1 : 0 },
         uContours: { value: this.view?.layers.contours === false ? 0 : 1 },
-        uTopo: { value: this.flatten < 0.2 || this.view?.flat ? 1 : 0 },
+        uTopo: { value: this.view?.mode === "artistic" ? 1 : 0 },
         uFlatten: { value: this.flatten },
       },
       vertexShader: TERRAIN_VERT,
@@ -500,11 +510,11 @@ export class FireScene {
       material.uniforms.uArtistic.value = artistic;
       material.uniforms.uContours.value = contours;
       material.uniforms.uFlatten.value = this.flatten;
-      if (material.uniforms.uTopo) material.uniforms.uTopo.value = this.flatten < 0.2 || this.view?.flat ? 1 : 0;
+      if (material.uniforms.uTopo) material.uniforms.uTopo.value = artistic;
       if (imagery === 0) material.uniforms.uImagery.value = 0;
       else if (material.userData.photo) material.uniforms.uImagery.value = 1;
     }
-    const pale = Boolean(this.view?.flat || this.view?.mode === "artistic" || this.flatten < 0.2);
+    const pale = this.view?.mode === "artistic";
     const seaColor = displayColor(pale ? 0xd4e3e8 : 0x1c4a66);
     this.renderer.setClearColor(seaColor, 1);
     const seaMaterial = this.sea?.material;
@@ -789,7 +799,7 @@ export class FireScene {
     this.islandRings = offshore;
     this.drawIslandRibbons();
     if (!segments.length) return;
-    const satellite = this.view?.mode !== "artistic" && !this.view?.flat;
+    const satellite = this.view?.mode !== "artistic";
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute("position", new THREE.Float32BufferAttribute(segments, 3));
     const selected = this.view?.selected;
@@ -826,7 +836,7 @@ export class FireScene {
     }
     this.ribbonZoom = this.cam.zoom;
     if (!this.islandRings.length) return;
-    const satellite = this.view?.mode !== "artistic" && !this.view?.flat;
+    const satellite = this.view?.mode !== "artistic";
     const half = this.islandStrokeMetres();
     for (const ring of this.islandRings) {
       const points = ring.map((pair) => {
@@ -1122,8 +1132,8 @@ export class FireScene {
   }
 
   private pick(event: MouseEvent): void {
-    if (this.dragged) {
-      this.dragged = false;
+    if (this.skipClick) {
+      this.skipClick = false;
       return;
     }
     const target = event.target;
@@ -1173,55 +1183,6 @@ export class FireScene {
       }
     }
     return null;
-  }
-
-  private beginPan(event: PointerEvent): void {
-    if (event.button !== 0) return;
-    const target = event.target;
-    if (target instanceof Element && target.closest("button, input, a, .compare, .dock, .panel")) return;
-    const ground = this.pointerGround(event.clientX, event.clientY);
-    if (!ground) return;
-    this.drag = { x: event.clientX, y: event.clientY, lon: this.cam.lon, lat: this.cam.lat, glon: ground.lon, glat: ground.lat };
-    this.dragged = false;
-  }
-
-  private movePan(event: PointerEvent): void {
-    const drag = this.drag;
-    if (!drag) return;
-    if (!this.dragged && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
-    this.dragged = true;
-    this.flight = null;
-    this.cam.lon = drag.lon;
-    this.cam.lat = drag.lat;
-    this.applyCam(this.cam);
-    const under = this.pointerGround(event.clientX, event.clientY);
-    if (!under) return;
-    const next = this.clampOverview(drag.lon + (drag.glon - under.lon), drag.lat + (drag.glat - under.lat));
-    this.cam.lon = next.lon;
-    this.cam.lat = next.lat;
-    this.applyCam(this.cam);
-    this.requestDraw();
-  }
-
-  /** Keep a dragged view over Vietnam, including both archipelagos. */
-  private clampOverview(lon: number, lat: number): { lon: number; lat: number } {
-    return {
-      lon: Math.min(DEM_EAST - 1, Math.max(DEM_WEST + 1, lon)),
-      lat: Math.min(DEM_NORTH - 1.2, Math.max(DEM_SOUTH + 1.2, lat)),
-    };
-  }
-
-  private pointerGround(clientX: number, clientY: number): { lon: number; lat: number } | null {
-    const rect = this.renderer.domElement.getBoundingClientRect();
-    if (rect.width < 1 || rect.height < 1) return null;
-    this.panNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
-    this.panRay.setFromCamera(this.panNdc, this.camera);
-    const dir = this.panRay.ray.direction;
-    if (dir.y > -0.02) return null;
-    const origin = this.panRay.ray.origin;
-    const t = -origin.y / dir.y;
-    if (t <= 0) return null;
-    return unproject(origin.x + dir.x * t, origin.z + dir.z * t);
   }
 
   private warmTiles(cam: Cam): void {
@@ -1326,6 +1287,11 @@ export class FireScene {
     this.camera.near = Math.max(40, distance / 90);
     this.camera.far = Math.max(2_500_000, distance * 40);
     this.camera.updateProjectionMatrix();
+    this.container.dataset.lon = cam.lon.toFixed(3);
+    this.container.dataset.lat = cam.lat.toFixed(3);
+    this.container.dataset.zoom = cam.zoom.toFixed(2);
+    this.container.dataset.bearing = cam.bearing.toFixed(1);
+    this.container.dataset.mode = this.view?.mode ?? "satellite";
   }
 
   private northLat(): number {
