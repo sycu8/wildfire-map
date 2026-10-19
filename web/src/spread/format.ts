@@ -59,6 +59,11 @@ export function conditionsSentence(copy: Record<string, string>, feel: string, t
     .replace("{air}", air);
 }
 
+/** Map label for one shape. A simulated shape never wears the live NOAA name. */
+export function mapLabel(simulated: boolean, demo: string, estimate: string): string {
+  return simulated ? `${demo} · ${estimate}` : estimate;
+}
+
 export function windMs(kmh: number): string {
   const ms = kmh / 3.6;
   return `${ms < 10 ? ms.toFixed(1) : String(Math.round(ms))} m/s`;

@@ -51,9 +51,17 @@ const empty: SpreadSnapshot = {
 };
 
 let current: SpreadSnapshot = empty;
+const listeners = new Set<() => void>();
 
 export function publishSpread(next: SpreadSnapshot): void {
   current = next;
+  for (const listener of listeners) listener();
+}
+
+/** Fires after a snapshot change. The map repaints from this, not from every frame. */
+export function onSpread(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
 export function spreadSnapshot(): SpreadSnapshot {

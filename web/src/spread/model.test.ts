@@ -2,8 +2,9 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { copy } from "../i18n.ts";
 import { parseSpreadFeed } from "./feed.ts";
-import { airKey, directionKey, gfsRunLabel, leadSentence, windKey, windMs } from "./format.ts";
+import { airKey, directionKey, gfsRunLabel, leadSentence, mapLabel, windKey, windMs } from "./format.ts";
 import { headRateKmh, modelIndex, spreadShape } from "./model.ts";
+import { groundPixelsPerKm, projectEllipse, projectLonLat } from "./screen.ts";
 
 test("the head moves downwind and a longer time reaches farther", () => {
   const sample = { tempC: 32, rhPct: 40, windKmh: 20, windFromDeg: 0 };
@@ -42,6 +43,14 @@ test("spread copy is plain in both languages and does not say FWI", () => {
   }
   assert.match(copy.vi.spreadEstimate, /ước tính từ mô hình/);
   assert.match(copy.en.spreadEstimate, /model estimate/i);
+  assert.match(copy.vi.infoSpread, /elip/);
+  assert.match(copy.en.infoSpread, /ellipse/);
+  assert.doesNotMatch(copy.vi.infoSpread, /mũi tên|dài hơn/);
+  assert.doesNotMatch(copy.en.infoSpread, /arrow|drawn longer/i);
+  assert.match(copy.vi.spreadCredit, /NOAA/);
+  assert.match(copy.en.spreadCredit, /NOAA/);
+  assert.equal(mapLabel(true, copy.vi.spreadDemo, copy.vi.spreadEstimate), "Mô phỏng · ước tính từ mô hình");
+  assert.equal(mapLabel(false, copy.en.spreadDemo, copy.en.spreadEstimate), "model estimate");
   assert.match(copy.vi.infoIndex, /chỉ số mô hình/i);
   assert.match(copy.vi.spreadLead, /ước tính từ mô hình/);
   assert.match(copy.en.spreadLead, /model estimate/i);
@@ -69,4 +78,29 @@ test("the public sentence uses a compass point and rounded kilometres", () => {
   });
   assert.equal(feed.run, "20261019T06Z");
   assert.equal(parseSpreadFeed({ mode: "simulation", cells: [] }).run, null);
+});
+
+test("an ellipse stays true to kilometres on a phone and on a desktop", () => {
+  const phone = { lon: 107.6, lat: 15.8, zoom: 4.62, bearing: -16, pitch: 0, width: 390, height: 844 };
+  const desktop = { lon: 107.6, lat: 15.8, zoom: 4.62, bearing: -16, pitch: 58, width: 1366, height: 768 };
+  const weather = { tempC: 32, rhPct: 40, windKmh: 20, windFromDeg: 90 };
+  const shape = spreadShape({ lon: 108, lat: 16 }, weather, 12);
+  for (const camera of [phone, desktop]) {
+    const ring = projectEllipse(shape.ring, 0, camera, 0, shape.headKm);
+    assert.ok(ring);
+    const xs = ring.map((point) => point.x);
+    const ys = ring.map((point) => point.y);
+    const span = Math.max(Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys));
+    const expected = shape.headKm * 2 * groundPixelsPerKm(camera.zoom, camera.height);
+    assert.ok(span < camera.width * 0.45, `span ${span} covers ${camera.width}`);
+    assert.ok(span < Math.max(64, expected * 5));
+    assert.ok(span > 1);
+  }
+  const close = { ...phone, zoom: 9 };
+  const origin = projectLonLat(108, 16, 0, close, 0);
+  const east = projectLonLat(108 + 10 / (111.32 * Math.cos((16 * Math.PI) / 180)), 16, 0, close, 0);
+  assert.ok(origin && east);
+  const pixels = Math.hypot(east.x - origin.x, east.y - origin.y);
+  const perKm = groundPixelsPerKm(close.zoom, close.height);
+  assert.ok(pixels > perKm * 6 && pixels < perKm * 14, `10 km is ${pixels}px, scale ${perKm}`);
 });

@@ -68,9 +68,8 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
 
 async function spreadResponse(deps: ApiDeps): Promise<Response> {
   const now = deps.now ?? new Date();
-  if (!deps.objects) return json(spreadApiBody(null));
-  const file = await readSpreadCache(deps.objects, now);
-  return json(spreadApiBody(file));
+  const body = spreadApiBody(deps.objects ? await readSpreadCache(deps.objects, now) : null);
+  return json(body, 200, { "x-spread-mode": body.mode });
 }
 
 function firePathId(pathname: string): string | null {

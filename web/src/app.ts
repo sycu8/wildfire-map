@@ -6,6 +6,8 @@ import { THACH_DOI, copy, formatSource, loadLang, saveLang, sourceShown, type Co
 import { pageSlug } from "./slug.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
 import { loadSpreadFeed, type SpreadFeed } from "./spread/feed.ts";
+import { spreadFronts } from "./spread/animate.ts";
+import { mapLabel } from "./spread/format.ts";
 import { renderSpreadPanel } from "./spread/panel.ts";
 import { publishSpread } from "./spread/state.ts";
 import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
@@ -633,10 +635,10 @@ export function start(root: HTMLElement): void {
 
   function mapCredit(): string {
     const base = creditLine();
-    if (mode === "satellite" && !flat && isAwsTerrain(reliefTiles())) {
-      return `${base} ${text("terrainLead")} ${TERRAIN_ATTRIBUTION}`;
-    }
-    return base;
+    const terrain =
+      mode === "satellite" && !flat && isAwsTerrain(reliefTiles()) ? ` ${text("terrainLead")} ${TERRAIN_ATTRIBUTION}` : "";
+    const spread = layers.spread !== false ? ` ${text("spreadCredit")}` : "";
+    return `${base}${terrain}${spread}`;
   }
 
   function reliefLine(): string | null {
@@ -842,7 +844,7 @@ export function start(root: HTMLElement): void {
 
   function syncSpread(fires: FirePoint[]): void {
     const range = cursorRange();
-    publishSpread({
+    const next = {
       enabled: layers.spread !== false,
       lang,
       horizonHours,
@@ -853,7 +855,7 @@ export function start(root: HTMLElement): void {
       cells: spreadFeed.cells,
       live: spreadFeed.live,
       run: spreadFeed.run,
-      label: spreadFeed.live ? text("spreadEstimate") : `${text("spreadDemo")} · ${text("spreadEstimate")}`,
+      label: "",
       fires: fires
         .filter((fire) => Number.isFinite(Date.parse(fire.time)))
         .map((fire) => ({
@@ -863,7 +865,10 @@ export function start(root: HTMLElement): void {
           frp: fire.frp,
           provinceCode: fire.provinceCode,
         })),
-    });
+    };
+    const front = spreadFronts(next)[0];
+    next.label = front ? mapLabel(front.simulated, text("spreadDemo"), text("spreadEstimate")) : "";
+    publishSpread(next);
     renderSpreadPanel(ui.weatherPanel, copy[lang]);
   }
 

@@ -92,6 +92,7 @@ export const copy = locales(
     reliefLabel: "Bản đồ phẳng hoặc 3D",
     helpLabel: "Mở hướng dẫn",
     creditLabel: "Nguồn ảnh bản đồ",
+    spreadCredit: "Gió và độ ẩm: dự báo NOAA GFS, dữ liệu công khai.",
     utc: "UTC+7",
     gibsLead: "Ảnh vệ tinh của NASA.",
     gibsNote: "Ảnh vệ tinh NASA GIBS Blue Marble, tháng 1 năm 2004.",
@@ -262,7 +263,7 @@ export const copy = locales(
     spreadHour: "{hours} giờ",
     infoSpreadLabel: "Giải thích ước tính cháy lan",
     infoSpread:
-      "Đây là ước tính từ mô hình, không phải đám cháy đã được xác nhận. Vùng cháy lan trên bản đồ lớn dần khi bạn bấm phát hoặc kéo thanh thời gian. Khi vùng lan còn nhỏ, mũi tên được vẽ dài hơn để dễ thấy hướng. Số km trong bảng là khoảng cách do mô hình ước tính.",
+      "Đây là ước tính từ mô hình, không phải đám cháy đã được xác nhận. Bản đồ vẽ một hình elip mờ, có viền. Hình lớn dần khi bạn bấm phát hoặc kéo thanh thời gian, và kích thước khớp với số km. Số km trong bảng là khoảng cách do mô hình ước tính.",
     infoSpreadSourceLabel: "Nguồn gió và độ ẩm",
     infoSpreadSourceDemo:
       "Chưa có dữ liệu thời tiết đã lưu. Gió trên bản đồ là gió mô phỏng, chỉ để minh họa hướng lan, không phải số đo thật.",
@@ -351,6 +352,7 @@ export const copy = locales(
     reliefLabel: "Flat or 3D map",
     helpLabel: "Open the guide",
     creditLabel: "Map image credit",
+    spreadCredit: "Wind and humidity: NOAA GFS public data.",
     utc: "UTC+7",
     gibsLead: "NASA satellite image.",
     gibsNote: "NASA GIBS Blue Marble satellite image, January 2004.",
@@ -521,7 +523,7 @@ export const copy = locales(
     spreadHour: "{hours} h",
     infoSpreadLabel: "Explain the spread estimate",
     infoSpread:
-      "This is a model estimate, not a confirmed fire. The shape grows when you play or drag the time bar. If the spread is short, the arrow is drawn longer so the direction is visible. The kilometres in the panel are the model distance.",
+      "This is a model estimate, not a confirmed fire. The map draws a faint ellipse with an outline. The shape grows when you play or drag the time bar, and its size matches the kilometres. The kilometres in the panel are the model distance.",
     infoSpreadSourceLabel: "Wind and humidity source",
     infoSpreadSourceDemo: "No weather is stored yet. The wind on the map is a simulation, so you can see the spread direction. It is not a measurement.",
     infoSpreadSourceLive:

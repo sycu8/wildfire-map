@@ -84,25 +84,34 @@ export function renderSpreadPanel(host: HTMLElement, copy: Copy): void {
     copy[windKey(weather.windKmh)] ?? "",
     copy[airKey(weather.rhPct)] ?? "",
   );
-  host.append(lead, plain);
+  const toward = document.createElement("p");
+  toward.className = "spread-toward";
+  toward.dataset.testid = "spread-toward";
+  toward.textContent = `${copy.spreadToward} ${direction}`;
+  host.append(lead, toward, plain);
 
+  const horizon = document.createElement("p");
+  horizon.className = "spread-horizon";
+  horizon.id = "spread-horizon-label";
+  horizon.dataset.testid = "spread-horizon";
+  horizon.textContent = copy.spreadHorizon ?? "";
   const hours = document.createElement("div");
   hours.className = "spread-hours";
   hours.setAttribute("role", "group");
-  hours.setAttribute("aria-label", copy.spreadHorizon);
-  for (const horizon of [6, 12, 24] as const) {
+  hours.setAttribute("aria-labelledby", horizon.id);
+  for (const choiceHours of [6, 12, 24] as const) {
     const choice = document.createElement("button");
     choice.type = "button";
     choice.className = "chip";
-    choice.dataset.spreadHours = String(horizon);
-    choice.dataset.testid = `spread-h-${horizon}`;
-    choice.textContent = copy.spreadHour.replace("{hours}", String(horizon));
-    choice.setAttribute("aria-pressed", String(snapshot.horizonHours === horizon));
+    choice.dataset.spreadHours = String(choiceHours);
+    choice.dataset.testid = `spread-h-${choiceHours}`;
+    choice.textContent = copy.spreadHour.replace("{hours}", String(choiceHours));
+    choice.setAttribute("aria-pressed", String(snapshot.horizonHours === choiceHours));
     hours.append(choice);
   }
-  host.append(hours);
+  host.append(horizon, hours);
 
-  const simulated = !snapshot.live;
+  const simulated = front.simulated;
   const note = document.createElement("p");
   note.className = "spread-note";
   note.dataset.testid = "spread-note";
@@ -127,12 +136,12 @@ export function renderSpreadPanel(host: HTMLElement, copy: Copy): void {
   const index = line(copy.spreadIndex, String(front.modelIndex));
   index.append(button("spreadIndex", copy.infoIndexLabel, "info-spread-index"));
   metrics.append(
-    line(copy.spreadTemp, `${weather.tempC.toFixed(1)} °C`),
+    line(copy.spreadTemp, `${Math.round(weather.tempC)} °C`),
     line(copy.spreadHumidity, `${Math.round(weather.rhPct)}%`),
     line(copy.spreadWind, windMs(weather.windKmh)),
-    line(copy.spreadFrom, `${Math.round(weather.windFromDeg)}°`),
+    line(copy.spreadFrom, copy[directionKey(weather.windFromDeg)] ?? ""),
     index,
-    line(copy.spreadRun, gfsRunLabel(snapshot.run, copy.spreadRunNone ?? "")),
+    line(copy.spreadRun, simulated ? (copy.spreadRunNone ?? "") : gfsRunLabel(snapshot.run, copy.spreadRunNone ?? "")),
   );
   details.append(summary, metrics);
   host.append(details);

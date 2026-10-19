@@ -12,14 +12,16 @@ Same-origin only. A missing `Origin` sends no `Access-Control-Allow-Origin`. A p
 
 | Path | `Cache-Control` |
 | --- | --- |
-| `/api/detections`, `/api/fires`, `/api/heat`, `/api/stats`, `/api/spread` | `public, max-age=300` |
+| `/api/detections`, `/api/fires`, `/api/heat`, `/api/stats` | `public, max-age=300` |
+| `/api/spread` when `mode` is `cache` | `public, max-age=300` |
+| `/api/spread` when `mode` is `simulation` | `no-store`. Not written to the Workers Cache API |
 | `/api/meta` | `public, max-age=120` |
 | `/api/provinces` | `public, max-age=3600` |
 | `/data/provinces.geojson`, `/data/provinces_with_fires.geojson` | `public, max-age=86400` |
 | `/tiles/sentinel/...`, `/tiles/terrain/...` when the object exists | `public, max-age=31536000, immutable` |
 | those tile paths when the object is missing | `public, max-age=60` |
 
-Successful JSON and both tile statuses are also stored in the Workers Cache API. Tile entries use the request URL. JSON entries use that URL with the Worker version id (`CF_VERSION_METADATA.id`) in the path, so a deploy does not serve the previous JSON. Error JSON uses `Cache-Control: no-store`.
+Successful JSON and both tile statuses are also stored in the Workers Cache API, except `GET /api/spread` when `mode` is `simulation`. Tile entries use the request URL. JSON entries use that URL with the Worker version id (`CF_VERSION_METADATA.id`) in the path, so a deploy does not serve the previous JSON. Error JSON uses `Cache-Control: no-store`.
 
 ## `GET /health`
 
@@ -219,7 +221,7 @@ If the read fails, the route retries once and then returns 503 `{ "error": "meta
 
 No query parameters. Reads one R2 object, `weather/spread/latest.json`. It does not call NOAA, ECMWF, or D1.
 
-The object is written by the `30 */6 * * *` cron for up to 12 grid cells. Those cells come from the same public detection read as `/api/detections` over the last 48 hours, at most 400 points. A fresh object with cells is `mode: "cache"`. A missing, empty, or expired object is `mode: "simulation"` and `cells: []`. The map then draws a labelled simulation instead of treating the gap as a forecast. The ellipses are drawn on the points the map already shows.
+The object is written by the `30 */6 * * *` cron for up to 12 grid cells. Those cells come from the same public detection read as `/api/detections` over the last 48 hours, at most 400 points. That read keeps WorldCover tree cover (10) and mangrove (95) only. A fresh object with cells is `mode: "cache"` and may be cached for 300 seconds. A missing, empty, or expired object is `mode: "simulation"` and `cells: []`, with `Cache-Control: no-store`, and that reply is not stored in the Workers Cache API. The map then draws a labelled simulation instead of treating the gap as a forecast. The ellipses are drawn on the points the map already shows.
 
 `model_index` is a 0–100 number from humidity, temperature, and wind. The field is not named FWI.
 

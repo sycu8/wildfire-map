@@ -70,6 +70,8 @@ export async function handleRequest(request: Request, deps: HttpDeps): Promise<R
     return withCors(json({ ok: true, service: "vn-wildfire" }), cors);
   }
 
+  if (url.pathname === "/api/spread") return withCors(await spreadCached(request, deps), cors);
+
   const seconds = cacheSeconds(url.pathname);
   const response = await cached(
     request,
@@ -110,6 +112,29 @@ async function handleTiles(request: Request, deps: HttpDeps): Promise<Response> 
     (status) => (status === 200 ? null : status === 404 ? null : "no-store"),
   );
   return withCors(response, cors);
+}
+
+/**
+ * A live spread object can sit in the cache for five minutes.
+ * A simulation must not: the next cron may have written real cells.
+ */
+async function spreadCached(request: Request, deps: HttpDeps): Promise<Response> {
+  const version = deps.cacheVersion ?? null;
+  const key = version ? apiCacheKey(request, version) : new Request(request.url, { method: "GET" });
+  const cache = deps.cache ?? null;
+  if (cache && request.method === "GET") {
+    const hit = await cache.match(key);
+    const control = hit?.headers.get("Cache-Control") ?? "";
+    if (hit && control.includes("max-age") && !control.includes("no-store")) return hit;
+  }
+  const produced = await routeApi(new URL(request.url), deps);
+  const headers = new Headers(produced.headers);
+  const live = headers.get("x-spread-mode") === "cache" && produced.status === 200;
+  headers.delete("x-spread-mode");
+  headers.set("Cache-Control", live ? "public, max-age=300" : "no-store");
+  const response = new Response(produced.body, { status: produced.status, headers });
+  if (live && cache && request.method === "GET") await cache.put(key, response.clone());
+  return response;
 }
 
 async function cached(

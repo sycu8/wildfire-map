@@ -68,6 +68,23 @@ test("the layer switch clears every front", () => {
   assert.equal(spreadFronts(snapshot({ enabled: false })).length, 0);
 });
 
+test("an empty newest fire does not take a top slot", () => {
+  const fires = [
+    { lon: 108.2, lat: 16.05, time: 24 * hour, frp: 500, provinceCode: "NEW" },
+    ...Array.from({ length: 8 }, (_, index) => ({
+      lon: 103 + index * 0.4,
+      lat: 10 + index * 0.4,
+      time: 2 * hour,
+      frp: 10 + index,
+      provinceCode: `P${index}`,
+    })),
+  ];
+  const fronts = spreadFronts(snapshot({ cursor: 1, fires, fromMs: 0, toMs: 24 * hour }));
+  assert.equal(fronts.length, 8);
+  assert.equal(fronts.some((front) => front.provinceCode === "NEW"), false);
+  assert.ok(fronts.every((front) => front.ring.length > 3));
+});
+
 test("the horizon caps an old detection", () => {
   const fronts = spreadFronts(snapshot({ cursor: 1, horizonHours: 6 }));
   const daNang = fronts.find((front) => front.provinceCode === "DN");

@@ -50,7 +50,10 @@ export function spreadFronts(snapshot: SpreadSnapshot, limit = 8): SpreadFront[]
   const pool = snapshot.selected ? visible.filter((fire) => fire.provinceCode === snapshot.selected) : visible;
   const ranked = (pool.length ? pool : visible).slice().sort((a, b) => (b.frp ?? 0) - (a.frp ?? 0) || a.time - b.time);
   const live = snapshot.live && snapshot.cells.length > 0;
-  return ranked.slice(0, limit).map((fire) => frontFor(fire, cut, snapshot.horizonHours, live ? nearestCell(fire.lat, fire.lon, snapshot.cells) : null));
+  const drawn = ranked
+    .map((fire) => frontFor(fire, cut, snapshot.horizonHours, live ? nearestCell(fire.lat, fire.lon, snapshot.cells) : null))
+    .filter((front) => front.ring.length > 3);
+  return drawn.slice(0, limit);
 }
 
 function frontFor(fire: SpreadFire, cut: number, horizonHours: number, cell: SpreadCell | null): SpreadFront {

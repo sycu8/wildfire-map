@@ -42,6 +42,9 @@ test("spread layer toggles on the desktop map and follows play and scrub", async
 
   await page.getByTestId("province-list").getByRole("button", { name: "Nghệ An" }).click();
   await expect(page.getByTestId("spread-lead")).toContainText(copy.vi.spreadEstimate);
+  await expect(page.getByTestId("spread-toward")).toContainText(copy.vi.spreadToward);
+  await expect(page.getByTestId("spread-horizon")).toBeVisible();
+  await expect(page.getByTestId("spread-horizon")).toContainText(copy.vi.spreadHorizon);
   await expect(page.getByTestId("spread-plain")).toContainText(copy.vi.spreadWindLight);
   const details = page.getByTestId("spread-technical");
   await expect(details).not.toHaveAttribute("open");
@@ -49,6 +52,9 @@ test("spread layer toggles on the desktop map and follows play and scrub", async
   await details.locator("summary").click();
   await expect(page.getByTestId("spread-metrics")).toContainText(copy.vi.spreadIndex);
   await expect(page.getByTestId("spread-metrics")).toContainText("m/s");
+  await expect(page.getByTestId("spread-metrics")).not.toContainText(/\d+°/);
+  await page.getByTestId("credit-toggle").click();
+  await expect(page.getByTestId("credit-body")).toContainText("NOAA GFS");
   await page.getByTestId("layers").getByTestId("info-spread").click();
   await expect(page.getByTestId("popover-body")).toContainText("ước tính từ mô hình");
   await page.getByTestId("popover-close").click();
@@ -71,6 +77,12 @@ test("spread layer toggles on a phone and a narrow android width", async ({ page
     await layer.scrollIntoViewIfNeeded();
     await expect(layer).toBeChecked();
     await expect(page.getByTestId("spread-overlay")).toBeVisible();
+    const mapBox = await page.locator("#map").boundingBox();
+    const pathBox = await page.getByTestId("spread-overlay").locator("path").first().boundingBox();
+    expect(mapBox).toBeTruthy();
+    expect(pathBox).toBeTruthy();
+    expect(pathBox!.width).toBeLessThan(mapBox!.width * 0.45);
+    expect(pathBox!.height).toBeLessThan(mapBox!.height * 0.45);
     await layer.uncheck();
     await expect(page.getByTestId("spread-overlay")).toBeHidden();
     await layer.check();
