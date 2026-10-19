@@ -139,30 +139,43 @@ VALUES ('backfill', 'coverage', ${sqlString(started)}, ${sqlString(finished)}, $
  * Pull the JSON array out of wrangler d1 execute --json output.
  * Wrangler pretty-prints that array (`[\n  {`), so a search for `[{` misses it.
  */
-export function rowsFromWranglerJson(text: string): RecordedRun[] {
+/**
+ * Rows from `wrangler d1 execute --json`. Null when the output has no results
+ * array, so a catalog read can fail closed instead of looking like zero tables.
+ */
+export function wranglerResultRows(text: string): Record<string, unknown>[] | null {
   const parsed = parseWranglerJsonArray(text);
-  if (parsed == null) return [];
-  if (!Array.isArray(parsed)) return [];
-  const rows: RecordedRun[] = [];
+  if (!Array.isArray(parsed)) return null;
+  const rows: Record<string, unknown>[] = [];
+  let sawResults = false;
   for (const item of parsed) {
     if (!item || typeof item !== "object") continue;
     const results = (item as { results?: unknown }).results;
     if (!Array.isArray(results)) continue;
+    sawResults = true;
     for (const row of results) {
-      if (!row || typeof row !== "object") continue;
-      const record = row as Record<string, unknown>;
-      rows.push({
-        source: typeof record.source === "string" ? record.source : "",
-        detail: typeof record.detail === "string" ? record.detail : null,
-        status: typeof record.status === "string" ? record.status : "",
-      });
+      if (row && typeof row === "object") rows.push(row as Record<string, unknown>);
     }
+  }
+  return sawResults ? rows : null;
+}
+
+export function rowsFromWranglerJson(text: string): RecordedRun[] {
+  const parsed = wranglerResultRows(text);
+  if (parsed == null) return [];
+  const rows: RecordedRun[] = [];
+  for (const row of parsed) {
+    rows.push({
+      source: typeof row.source === "string" ? row.source : "",
+      detail: typeof row.detail === "string" ? row.detail : null,
+      status: typeof row.status === "string" ? row.status : "",
+    });
   }
   return rows;
 }
 
 /** First `[` whose next non-whitespace character is `{`, through the matching `]`. */
-function parseWranglerJsonArray(text: string): unknown {
+export function parseWranglerJsonArray(text: string): unknown {
   let start = -1;
   for (let index = 0; index < text.length; index++) {
     if (text[index] !== "[") continue;

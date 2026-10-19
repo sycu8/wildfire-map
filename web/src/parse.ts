@@ -6,6 +6,61 @@ export type FirePoint = {
   satellite: string;
   time: string;
   provinceCode: string;
+  id?: string;
+  label?: string;
+};
+
+export type FirePhoto = {
+  source: string;
+  date: string;
+  url: string;
+  thumbnailUrl: string;
+};
+
+export type FireWeather = {
+  tempC: number | null;
+  rhPct: number | null;
+  windMs: number | null;
+  precipMm: number | null;
+  attribution: string;
+};
+
+export type FireNews = {
+  url: string;
+  summary: string;
+  sourceName: string | null;
+};
+
+export type ForestSusceptibility = {
+  typeVi: string | null;
+  typeEn: string | null;
+  doi: string | null;
+};
+
+export type FireDetail = {
+  id: string;
+  timeUtc: string;
+  timeUtc7: string;
+  sensor: string;
+  confidence: string;
+  frp: number | null;
+  displayLat: number;
+  displayLon: number;
+  provinceNameVi: string | null;
+  provinceNameEn: string | null;
+  district: string | null;
+  forestVi: string | null;
+  forestEn: string | null;
+  labelVi: string;
+  labelEn: string;
+  susceptibility: ForestSusceptibility | null;
+  weather: FireWeather | null;
+  before: FirePhoto | null;
+  after: FirePhoto | null;
+  burnedAreaHa: number | null;
+  news: FireNews[];
+  gibsAttribution: string | null;
+  powerAttribution: string | null;
 };
 
 export type Geometry = {
@@ -17,6 +72,7 @@ export type ProvinceFeature = {
   code: string;
   nameVi: string;
   nameEn: string;
+  slug?: string;
   geometry: Geometry;
 };
 
@@ -32,6 +88,8 @@ export type Stats = {
   lastUpdated: string | null;
   totalCount: number;
   totalFrp: number | null;
+  /** `detections` means the five-year rollup was not complete. */
+  totalsFrom: "daily" | "detections" | null;
   provinces: ProvinceStat[];
 };
 
@@ -62,9 +120,6 @@ export type HeatBin = {
 };
 
 export type Preset = "24h" | "7d" | "30d" | "1y" | "5y";
-
-/** First day of the public FIRMS history this map offers. */
-export const HISTORY_FROM = "2021-01-01";
 
 /** `/api/heat` cell sizes, in degrees. `0.25` is the API default. */
 export const HEAT_CELLS = ["0.1", "0.25", "0.5"] as const;
@@ -97,7 +152,13 @@ function fireFrom(row: Record<string, unknown>): FirePoint | null {
     satellite: String(row.satellite ?? ""),
     time: String(row.acq_datetime_utc ?? row.time ?? ""),
     provinceCode: String(row.province_code ?? row.provinceCode ?? ""),
+    id: textOrEmpty(row.id),
+    label: textOrEmpty(row.label),
   };
+}
+
+function textOrEmpty(value: unknown): string {
+  return typeof value === "string" ? value : value == null ? "" : String(value);
 }
 
 export function parseFires(body: unknown): FirePoint[] {
@@ -126,10 +187,92 @@ export function parseFires(body: unknown): FirePoint[] {
       satellite: at(row, "satellite"),
       acq_datetime_utc: at(row, "acq_datetime_utc"),
       province_code: at(row, "province_code"),
+      id: index.has("id") ? at(row, "id") : "",
+      label: index.has("label") ? at(row, "label") : "",
     });
     if (fire) fires.push(fire);
   }
   return fires;
+}
+
+function httpsUrl(value: unknown): string | null {
+  return typeof value === "string" && value.startsWith("https://") ? value : null;
+}
+
+function susceptibilityFrom(value: unknown): ForestSusceptibility | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  return {
+    typeVi: typeof row.type_vi === "string" && row.type_vi ? row.type_vi : null,
+    typeEn: typeof row.type_en === "string" && row.type_en ? row.type_en : null,
+    doi: httpsUrl(row.doi),
+  };
+}
+
+function weatherFrom(raw: Record<string, unknown> | null): FireWeather | null {
+  if (!raw) return null;
+  const weather: FireWeather = {
+    tempC: optionalNumber(raw.temp_c),
+    rhPct: optionalNumber(raw.rh_pct),
+    windMs: optionalNumber(raw.wind_ms),
+    precipMm: optionalNumber(raw.precip_mm),
+    attribution: typeof raw.attribution === "string" ? raw.attribution : "",
+  };
+  if (weather.tempC == null && weather.rhPct == null && weather.windMs == null && weather.precipMm == null) return null;
+  return weather;
+}
+
+function photoFrom(value: unknown): FirePhoto | null {
+  if (!value || typeof value !== "object") return null;
+  const row = value as Record<string, unknown>;
+  const url = httpsUrl(row.url);
+  const thumbnail = httpsUrl(row.thumbnail_url) ?? url;
+  if (!url || !thumbnail || typeof row.date !== "string" || !row.date) return null;
+  return { source: String(row.source ?? ""), date: row.date, url, thumbnailUrl: thumbnail };
+}
+
+/** One public fire from `GET /api/fire/:id`. Missing pieces stay null. */
+export function parseFireDetail(body: unknown): FireDetail | null {
+  if (!body || typeof body !== "object") return null;
+  const row = body as Record<string, unknown>;
+  if (typeof row.id !== "string" || !row.id) return null;
+  const imagery = row.imagery && typeof row.imagery === "object" ? (row.imagery as Record<string, unknown>) : {};
+  const weatherRaw = row.weather && typeof row.weather === "object" ? (row.weather as Record<string, unknown>) : null;
+  const news = Array.isArray(row.news)
+    ? row.news.flatMap((item) => {
+        if (!item || typeof item !== "object") return [];
+        const link = item as Record<string, unknown>;
+        const url = httpsUrl(link.url);
+        if (!url || typeof link.summary !== "string" || !link.summary) return [];
+        return [{ url, summary: link.summary, sourceName: typeof link.source_name === "string" ? link.source_name : null }];
+      })
+    : [];
+  const attribution = row.attribution && typeof row.attribution === "object" ? (row.attribution as Record<string, unknown>) : {};
+  return {
+    id: row.id,
+    timeUtc: typeof row.time_utc === "string" ? row.time_utc : "",
+    timeUtc7: typeof row.time_utc7 === "string" ? row.time_utc7 : "",
+    sensor: typeof row.sensor === "string" ? row.sensor : "",
+    confidence: typeof row.confidence === "string" ? row.confidence : "",
+    frp: optionalNumber(row.frp),
+    displayLat: optionalNumber(row.display_lat) ?? Number(row.lat),
+    displayLon: optionalNumber(row.display_lon) ?? Number(row.lon),
+    provinceNameVi: typeof row.province_name_vi === "string" ? row.province_name_vi : null,
+    provinceNameEn: typeof row.province_name_en === "string" ? row.province_name_en : null,
+    district: typeof row.district === "string" && row.district ? row.district : null,
+    forestVi: typeof row.forest_type_vi === "string" ? row.forest_type_vi : null,
+    forestEn: typeof row.forest_type_en === "string" ? row.forest_type_en : null,
+    labelVi: typeof row.label_vi === "string" ? row.label_vi : "",
+    labelEn: typeof row.label_en === "string" ? row.label_en : "",
+    susceptibility: susceptibilityFrom(row.forest_susceptibility),
+    weather: weatherFrom(weatherRaw),
+    before: photoFrom(imagery.before),
+    after: photoFrom(imagery.after),
+    burnedAreaHa: optionalNumber(row.burned_area_ha),
+    news,
+    gibsAttribution: typeof attribution.gibs === "string" ? attribution.gibs : null,
+    powerAttribution: typeof attribution.power === "string" ? attribution.power : null,
+  };
 }
 
 /** `/api/detections`: newest first, with the full total and a truncated flag. */
@@ -183,6 +326,7 @@ export function parseProvinces(body: unknown): ProvinceFeature[] {
       code,
       nameVi: nameVi || code,
       nameEn: String(props.name_en ?? props.name ?? nameVi ?? code),
+      slug: typeof props.slug === "string" ? props.slug : "",
       geometry: row.geometry,
     });
   }
@@ -190,7 +334,7 @@ export function parseProvinces(body: unknown): ProvinceFeature[] {
 }
 
 export function parseStats(body: unknown): Stats {
-  const empty: Stats = { lastUpdated: null, totalCount: 0, totalFrp: null, provinces: [] };
+  const empty: Stats = { lastUpdated: null, totalCount: 0, totalFrp: null, totalsFrom: null, provinces: [] };
   if (!body || typeof body !== "object") return empty;
   const record = body as Record<string, unknown>;
   const provinces: ProvinceStat[] = [];
@@ -213,6 +357,7 @@ export function parseStats(body: unknown): Stats {
   const totals =
     record.totals && typeof record.totals === "object" ? (record.totals as Record<string, unknown>) : {};
   const last = record.last_updated ?? record.lastUpdated;
+  const totalsFrom = record.totals_from === "daily" || record.totals_from === "detections" ? record.totals_from : null;
   const totalCount =
     Number(record.total_count ?? record.total ?? totals.count ?? totals.fires ?? 0) ||
     provinces.reduce((sum, row) => sum + row.count, 0);
@@ -222,6 +367,7 @@ export function parseStats(body: unknown): Stats {
     lastUpdated: typeof last === "string" ? last : null,
     totalCount,
     totalFrp,
+    totalsFrom,
     provinces,
   };
 }
@@ -258,14 +404,28 @@ function presetSpan(preset: Exclude<Preset, "5y">): number {
   return 365 * 86_400_000;
 }
 
-function utcDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+/** Calendar day in Vietnam (UTC+7). */
+function vietnamDay(ms: number): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(ms);
 }
 
-/** Calendar days for the stats query. `to` is an inclusive UTC day. Five years starts in 2021. */
+function shiftDay(day: string, days: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
+}
+
+/** Calendar days for the stats query. `to` is the Vietnam day. `from` counts back from that day. */
 export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: string } {
-  if (preset === "5y") return { from: HISTORY_FROM, to: utcDay(now) };
-  return { from: utcDay(now - presetSpan(preset)), to: utcDay(now) };
+  const to = vietnamDay(now);
+  if (preset === "5y") return { from: yearsBack(now, 5), to };
+  if (preset === "1y") return { from: yearsBack(now, 1), to };
+  const back = preset === "24h" ? 1 : preset === "7d" ? 7 : 30;
+  return { from: shiftDay(to, -back), to };
 }
 
 /**
@@ -277,11 +437,12 @@ export function mapWindow(preset: Preset, cursor = 1, now = Date.now()): { from:
   const span = rangeMillis("5y", now);
   const clamped = Math.min(1, Math.max(0, cursor));
   const at = span.fromMs + (span.toMs - span.fromMs) * clamped;
-  const day = new Date(at).toISOString().slice(0, 10);
+  const day = vietnamDay(at);
   const year = day.slice(0, 4);
-  const today = utcDay(now);
+  const today = vietnamDay(now);
+  const opened = vietnamDay(span.fromMs);
   let from = `${year}-01-01`;
-  if (from < HISTORY_FROM) from = HISTORY_FROM;
+  if (from < opened) from = opened;
   let to = `${year}-12-31`;
   if (to > today) to = today;
   if (to < from) to = from;
@@ -290,8 +451,14 @@ export function mapWindow(preset: Preset, cursor = 1, now = Date.now()): { from:
 
 /** Cursor window in milliseconds. `toMs` is now, so the last day is not clipped at midnight. */
 export function rangeMillis(preset: Preset, now = Date.now()): { fromMs: number; toMs: number } {
-  if (preset === "5y") return { fromMs: Date.parse(`${HISTORY_FROM}T00:00:00Z`), toMs: now };
+  if (preset === "5y") return { fromMs: Date.parse(`${yearsBack(now, 5)}T00:00:00Z`), toMs: now };
   return { fromMs: now - presetSpan(preset), toMs: now };
+}
+
+/** Vietnam calendar day `years` before `now`. A 29 February target becomes 1 March. */
+function yearsBack(now: number, years: number): string {
+  const [year, month, date] = vietnamDay(now).split("-").map(Number);
+  return new Date(Date.UTC(year - years, month - 1, date)).toISOString().slice(0, 10);
 }
 
 export function filterByCursor(fires: FirePoint[], fromMs: number, toMs: number, cursor: number): FirePoint[] {
@@ -371,8 +538,8 @@ export function plainConfidence(raw: string, lang: "vi" | "en"): string {
   const value = raw.trim().toLowerCase();
   const words =
     lang === "vi"
-      ? { n: "thường", nominal: "thường", l: "thấp", low: "thấp", h: "cao", high: "cao" }
-      : { n: "usual", nominal: "usual", l: "low", low: "low", h: "high", high: "high" };
+      ? { n: "bình thường", nominal: "bình thường", l: "thấp", low: "thấp", h: "cao", high: "cao" }
+      : { n: "normal", nominal: "normal", l: "low", low: "low", h: "high", high: "high" };
   if (value in words) return words[value as keyof typeof words];
   if (/^\d+(\.\d+)?$/.test(value)) return `${value}%`;
   return raw;

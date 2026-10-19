@@ -1,7 +1,9 @@
-import { ApiError, loadBundle, type Bundle } from "./api.ts";
+import { ApiError, fetchFire, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
+import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
-import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
+import { THACH_DOI, copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
+import { pageSlug } from "./slug.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
 import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import { createWildfireMap, preferFlatView, webgl2Available } from "./map/engine.ts";
@@ -10,6 +12,7 @@ import { drawSeries } from "./scene/charts.ts";
 import { loadDem, sampleDem, type DemGrid } from "./scene/dem.ts";
 import { timeSeries, type Spot } from "./scene/events.ts";
 import { tileUrl, tileXY } from "./scene/geo.ts";
+import { islandLabel } from "./scene/labels.ts";
 import {
   centroid,
   filterByCursor,
@@ -19,6 +22,7 @@ import {
   mapWindow,
   rangeMillis,
   splitProvinces,
+  type FireDetail,
   type FirePoint,
   type Preset,
   type ProvinceFeature,
@@ -34,9 +38,17 @@ const INFO = {
   islands: { body: "infoIslands", label: "infoIslandsLabel" },
   fresh: { body: "infoFresh", label: "infoFreshLabel" },
   confidence: { body: "infoConfidence", label: "infoConfidenceLabel" },
+  label: { body: "infoLabel", label: "infoLabelLabel" },
+  fireLabel: { body: "infoLabel", label: "infoLabelLabel" },
+  cover: { body: "infoCover", label: "infoCoverLabel" },
+  weather: { body: "infoWeather", label: "infoWeatherLabel" },
+  area: { body: "infoArea", label: "infoAreaLabel" },
+  susceptibility: { body: "infoSusceptibility", label: "infoSusceptibilityLabel" },
+  imagery: { body: "infoImagery", label: "infoImageryLabel" },
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
   layers: { body: "infoLayers", label: "infoLayersLabel" },
   compare: { body: "infoCompare", label: "infoCompareLabel" },
+  call114: { body: "infoCall114", label: "infoCall114Label" },
 } as const;
 
 type InfoId = keyof typeof INFO;
@@ -95,16 +107,19 @@ export function start(root: HTMLElement): void {
     provinces: true,
   };
   let selected: string | null = null;
+  let openFire: FirePoint | null = null;
+  let fireDetail: FireDetail | null = null;
+  let fireNote: "local" | "loading" | "missing" | "ready" = "local";
+  let fireToken = 0;
   let collapsed = false;
   const phoneQuery = window.matchMedia(PHONE_MEDIA);
   type SheetState = "peek" | "half" | "full";
   let sheetState: SheetState = phoneQuery.matches ? "peek" : "half";
   let sheetDragged = false;
-  let insetOpen = false;
-  let compareOpen = false;
   let dockOpen = !phoneQuery.matches;
   let bundle: Bundle | null = null;
   let request = 0;
+  let live: AbortController | null = null;
   let adapter: WildfireMapAdapter | null = null;
   let queuedFly: { center: [number, number]; zoom: number } | null = null;
   let moveFocus = false;
@@ -123,7 +138,7 @@ export function start(root: HTMLElement): void {
           <h1>
             <picture>
               <source srcset="/brand/wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
-              <img class="wordmark" src="/brand/wordmark-light.svg" alt="FireTrace" width="125" height="32" />
+              <img class="wordmark" src="/brand/wordmark-light.svg" alt="FireTrace" width="147" height="32" />
             </picture>
           </h1>
           <p class="subtitle" data-i18n="subtitle"></p>
@@ -145,45 +160,53 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-preset="5y" data-testid="preset-5y" data-i18n="y5"></button>
             ${infoButton("window", true)}
           </div>
+          <p class="demo-banner" data-testid="demo-banner" hidden>
+            <span class="demo-long" data-i18n="demoLong"></span>
+            <span class="demo-short" data-i18n="demoShort"></span>
+          </p>
+        </div>
+        <div class="header-end">
           <div class="lang" role="group" data-tour="lang" data-i18n-aria="langLabel">
             <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
             <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
           </div>
           <a class="chip" href="/about" data-testid="about-link" data-i18n="aboutLink"></a>
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
-          <p class="demo-banner" data-testid="demo-banner" hidden>
-            <span class="demo-long" data-i18n="demoLong"></span>
-            <span class="demo-short" data-i18n="demoShort"></span>
-          </p>
         </div>
       </header>
+      <p class="stats-fallback" data-testid="stats-fallback" hidden></p>
       <div class="firms-row">
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
         ${infoButton("detection", true)}
         ${infoButton("confidence", true)}
+        ${infoButton("label", true)}
       </div>
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
-        <div id="map" tabindex="-1" data-inset="closed" data-compare="closed">
+        <div id="map" tabindex="-1">
           <div class="map-tools">
-            <button type="button" class="chip phone-only" data-testid="inset-toggle" data-i18n="insetShow" aria-pressed="false"></button>
-            <button type="button" class="chip phone-only" data-testid="compare-toggle" data-i18n="compareShow" aria-pressed="false"></button>
             <button type="button" class="chip view-toggle phone-only" data-testid="view-toggle" data-i18n="view2d" data-i18n-aria="viewFlatLabel"></button>
           </div>
-          <section class="compare" data-testid="compare">
-            <div class="compare-head">
-              <span data-i18n="compareTitle"></span>
-              ${infoButton("compare", true)}
+          <section class="compare compare-collapsed" data-testid="compare">
+            <button type="button" class="chip compare-chip" data-testid="compare-toggle" data-i18n="compareChip"></button>
+            <div class="compare-body">
+              <div class="compare-head">
+                <span class="compare-title" data-i18n="compareTitle"></span>
+                <span class="compare-tools">
+                  ${infoButton("compare", true)}
+                  <button type="button" class="compare-close" data-testid="compare-close" data-i18n="close"></button>
+                </span>
+              </div>
+              <div class="compare-frame">
+                <img data-testid="compare-before" alt="" />
+                <img data-testid="compare-after" alt="" />
+              </div>
+              <label class="compare-slider">
+                <span data-i18n="compareBefore"></span>
+                <input data-testid="compare-slider" type="range" min="0" max="100" value="55" />
+                <span data-i18n="compareAfter"></span>
+              </label>
             </div>
-            <div class="compare-frame">
-              <img data-testid="compare-before" alt="" />
-              <img data-testid="compare-after" alt="" />
-            </div>
-            <label class="compare-slider">
-              <span data-i18n="compareBefore"></span>
-              <input data-testid="compare-slider" type="range" min="0" max="100" value="55" />
-              <span data-i18n="compareAfter"></span>
-            </label>
           </section>
           <section class="dock${dockOpen ? "" : " collapsed"}" data-testid="timeline-dock" data-tour="scene-time">
             <button type="button" class="dock-handle" data-testid="dock-handle" data-i18n-aria="dockHandleOpen" aria-expanded="false">
@@ -193,7 +216,7 @@ export function start(root: HTMLElement): void {
               <button type="button" class="chip play-button" data-testid="play" data-i18n="play"></button>
               <button type="button" class="chip" data-testid="fire-tour" data-i18n="fireTour"></button>
               <span data-testid="playhead-label"></span>
-              ${infoButton("timeline", false)}
+              ${infoButton("timeline", true)}
               <button type="button" class="chip" data-testid="dock-toggle" data-i18n="dockToggle"></button>
             </div>
             <div class="dock-charts">
@@ -223,6 +246,8 @@ export function start(root: HTMLElement): void {
             <span data-testid="sheet-label" data-i18n="sheetPeek"></span>
           </button>
           <div class="panel-body">
+            ${callCardHtml()}
+            <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi" data-i18n="checklistLink"></a></p>
             <div class="summary">
               <p class="fresh">
                 <span data-i18n="updated"></span>
@@ -240,17 +265,29 @@ export function start(root: HTMLElement): void {
             <section class="detail" data-testid="detail" hidden>
               <div class="detail-head">
                 <h2 id="detail-title" tabindex="-1"></h2>
-                ${infoButton("confidence", false)}
                 <button type="button" class="chip" data-testid="detail-close" data-i18n="close"></button>
               </div>
               <p data-testid="detail-metrics"></p>
               <div data-testid="fire-panel" hidden></div>
+              <p class="notice" data-testid="historical-note" hidden></p>
+              <p><a class="text-link" data-testid="province-page" hidden></a></p>
               <ul data-testid="detail-fires"></ul>
+              <section class="fire-card" data-testid="fire-card" hidden>
+                <div class="detail-head">
+                  <h3 data-testid="fire-label"></h3>
+                  ${infoButton("fireLabel", false)}
+                  <button type="button" class="chip" data-testid="fire-close" data-i18n="fireClose"></button>
+                </div>
+                <p class="notice" data-testid="fire-note" hidden></p>
+                <dl data-testid="fire-fields"></dl>
+                <div class="fire-photos" data-testid="fire-photos"></div>
+                <div data-testid="fire-news"></div>
+                <p class="fire-credit" data-testid="fire-credit"></p>
+              </section>
             </section>
             <div class="slider" data-tour="timeline">
               <div class="slider-label" id="cursor-name">
                 <span data-i18n="until"></span>
-                ${infoButton("timeline", true)}
               </div>
               <input id="cursor" data-testid="cursor" type="range" min="0" max="100" value="100" aria-labelledby="cursor-name" />
               <span data-testid="cursor-label"></span>
@@ -315,7 +352,16 @@ export function start(root: HTMLElement): void {
     detail: must<HTMLElement>("[data-testid='detail']"),
     detailTitle: must<HTMLElement>("#detail-title"),
     detailMetrics: must<HTMLElement>("[data-testid='detail-metrics']"),
+    historical: must<HTMLElement>("[data-testid='historical-note']"),
+    detailPage: must<HTMLAnchorElement>("[data-testid='province-page']"),
     detailFires: must<HTMLElement>("[data-testid='detail-fires']"),
+    fireCard: must<HTMLElement>("[data-testid='fire-card']"),
+    fireLabel: must<HTMLElement>("[data-testid='fire-label']"),
+    fireNote: must<HTMLElement>("[data-testid='fire-note']"),
+    fireFields: must<HTMLElement>("[data-testid='fire-fields']"),
+    firePhotos: must<HTMLElement>("[data-testid='fire-photos']"),
+    fireNews: must<HTMLElement>("[data-testid='fire-news']"),
+    fireCredit: must<HTMLElement>("[data-testid='fire-credit']"),
     list: must<HTMLElement>("[data-testid='province-list']"),
     islands: must<HTMLElement>("[data-testid='island-buttons']"),
     sources: must<HTMLElement>("[data-testid='sources']"),
@@ -326,6 +372,7 @@ export function start(root: HTMLElement): void {
     cursor: must<HTMLInputElement>("[data-testid='cursor']"),
     cursorLabel: must<HTMLElement>("[data-testid='cursor-label']"),
     cursorNote: must<HTMLElement>("[data-testid='cursor-note']"),
+    statsFallback: must<HTMLElement>("[data-testid='stats-fallback']"),
     playhead: must<HTMLInputElement>("[data-testid='playhead']"),
     playheadLabel: must<HTMLElement>("[data-testid='playhead-label']"),
     play: must<HTMLButtonElement>("[data-testid='play']"),
@@ -447,6 +494,7 @@ export function start(root: HTMLElement): void {
       adapter.mount(ui.map);
       render();
       adapter.onSelectProvince((code) => {
+        if (selected !== code) clearFire();
         selected = code;
         moveFocus = true;
         revealSelection();
@@ -456,11 +504,17 @@ export function start(root: HTMLElement): void {
         pushMap();
       });
       adapter.onSelectFire?.((fire) => {
-        selected = fire.provinceCode;
+        if (fire.provinceCode) selected = fire.provinceCode;
         moveFocus = true;
         revealSelection();
         flyPoint(fire.lon, fire.lat, 9.6);
-        render();
+        const match =
+          (bundle?.fires ?? []).find((item) => fire.id && item.id === fire.id) ??
+          (bundle?.fires ?? []).find(
+            (item) => item.lon === fire.lon && item.lat === fire.lat && item.provinceCode === fire.provinceCode,
+          );
+        if (match) chooseFire(match);
+        else render();
         pushMap();
       });
       if (queuedFly) adapter.flyTo(queuedFly);
@@ -481,6 +535,16 @@ export function start(root: HTMLElement): void {
     return copy[lang][key];
   }
 
+  function setStatus(key: "loading" | "updating" | "error" | "errorRange" | null): void {
+    if (key == null) {
+      delete ui.status.dataset.key;
+      ui.status.textContent = "";
+      return;
+    }
+    ui.status.dataset.key = key;
+    ui.status.textContent = text(key);
+  }
+
   function applyStatic(): void {
     document.documentElement.lang = lang;
     document.title = text("pageTitle");
@@ -499,30 +563,51 @@ export function start(root: HTMLElement): void {
     ui.sheet.setAttribute("aria-label", text("panelLabel"));
   }
 
+  function applyBundle(next: Bundle, token: number): void {
+    if (token !== request) return;
+    bundle = next;
+    ui.banner.hidden = !next.demo;
+    if (!next.demo && (!next.statsLive || !next.metaLive)) {
+      ui.status.dataset.state = "updating";
+      setStatus("updating");
+    } else {
+      ui.status.dataset.state = "";
+      setStatus(null);
+    }
+    render();
+    pushMap();
+  }
+
   async function reload(): Promise<void> {
+    live?.abort();
+    const controller = new AbortController();
+    live = controller;
     const token = ++request;
     ui.status.dataset.state = "loading";
-    ui.status.textContent = text("loading");
+    setStatus("loading");
     try {
-      const next = await loadBundle(preset, isDemoMode(), cursor);
+      const next = await loadBundle(
+        preset,
+        isDemoMode(),
+        cursor,
+        (updated) => applyBundle(updated, token),
+        controller.signal,
+      );
       if (token !== request) return;
-      bundle = next;
-      ui.banner.hidden = !next.demo;
-      ui.status.dataset.state = "";
-      ui.status.textContent = "";
       if (next.truncated && preset !== "5y") {
         cursor = 1;
         ui.cursor.value = "100";
       }
+      applyBundle(next, token);
     } catch (error) {
-      if (token !== request) return;
+      if (token !== request || controller.signal.aborted) return;
       bundle = null;
       ui.banner.hidden = true;
       ui.status.dataset.state = "error";
-      ui.status.textContent = text(error instanceof ApiError && error.status === 400 ? "errorRange" : "error");
+      setStatus(error instanceof ApiError && error.status === 400 ? "errorRange" : "error");
+      render();
+      pushMap();
     }
-    render();
-    pushMap();
   }
 
   let windowTimer = 0;
@@ -581,8 +666,9 @@ export function start(root: HTMLElement): void {
     return text("reliefLive");
   }
 
-  function metrics(code: string, fires: FirePoint[]): { count: number; frp: number | null } {
-    if (bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999)) {
+  function metrics(code: string, fires: FirePoint[]): { count: number | null; frp: number | null } {
+    const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
+    if (bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999)) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
       if (row) {
         if (row.frp != null) return { count: row.count, frp: row.frp };
@@ -591,6 +677,7 @@ export function start(root: HTMLElement): void {
       }
     }
     const rows = fires.filter((fire) => fire.provinceCode === code);
+    if (statsDown && rows.length === 0) return { count: null, frp: null };
     return { count: rows.length, frp: sumFrp(rows.map((fire) => fire.frp)) };
   }
 
@@ -605,10 +692,12 @@ export function start(root: HTMLElement): void {
       document.activeElement instanceof HTMLElement ? (document.activeElement.dataset.code ?? null) : null;
     const fires = visibleFires();
     const { main, islands } = splitProvinces(bundle?.provinces ?? []);
-    const ranked = [...main].sort((a, b) => metrics(b.code, fires).count - metrics(a.code, fires).count);
-    const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count);
+    const ranked = [...main].sort(
+      (a, b) => (metrics(b.code, fires).count ?? 0) - (metrics(a.code, fires).count ?? 0),
+    );
+    const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count ?? 0);
     const max = Math.max(1, ...counts);
-    const wholeWindow = Boolean(bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999));
+    const wholeWindow = Boolean(bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999));
     const totalCount = wholeWindow && bundle ? bundle.stats.totalCount : fires.length;
     const totalFrp =
       wholeWindow && bundle && bundle.stats.totalFrp != null
@@ -627,6 +716,10 @@ export function start(root: HTMLElement): void {
     );
 
     applyStatic();
+    const statusKey = ui.status.dataset.key;
+    if (statusKey === "loading" || statusKey === "updating" || statusKey === "error" || statusKey === "errorRange") {
+      ui.status.textContent = text(statusKey);
+    }
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
     }
@@ -653,18 +746,6 @@ export function start(root: HTMLElement): void {
       viewToggle.textContent = text(raised ? "view3d" : "view2d");
       viewToggle.setAttribute("aria-label", raised ? text("viewReliefLabel") : text("viewFlatLabel"));
     }
-    const insetButton = root.querySelector<HTMLButtonElement>("[data-testid='inset-toggle']");
-    if (insetButton) {
-      insetButton.setAttribute("aria-pressed", String(insetOpen));
-      insetButton.textContent = text(insetOpen ? "insetHide" : "insetShow");
-    }
-    const compareButton = root.querySelector<HTMLButtonElement>("[data-testid='compare-toggle']");
-    if (compareButton) {
-      compareButton.setAttribute("aria-pressed", String(compareOpen));
-      compareButton.textContent = text(compareOpen ? "compareHide" : "compareShow");
-    }
-    ui.map.dataset.inset = insetOpen ? "open" : "closed";
-    ui.map.dataset.compare = compareOpen ? "open" : "closed";
 
     ui.creditBody.textContent = mapCredit();
     ui.creditBody.hidden = !creditOpen;
@@ -672,7 +753,8 @@ export function start(root: HTMLElement): void {
     const updatedAt = bundle?.meta.latestDetection ?? null;
     ui.updated.textContent = formatStamp(updatedAt, lang);
     ui.updated.dateTime = updatedAt ?? "";
-    ui.total.textContent = String(totalCount);
+    const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
+    ui.total.textContent = statsDown && totalCount === 0 ? "—" : String(totalCount);
     ui.totalHeat.hidden = !hasHeat(totalFrp);
     ui.totalFrp.textContent = hasHeat(totalFrp) ? String(Math.round(totalFrp)) : "";
     ui.empty.textContent = text("empty");
@@ -681,9 +763,6 @@ export function start(root: HTMLElement): void {
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
     ui.play.disabled = !scrub;
-    ui.play.textContent = playing ? text("pause") : text("play");
-    const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
-    if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
     if (preset === "5y" && bundle) {
       ui.cursorNote.hidden = false;
       ui.cursorNote.textContent = text("yearSlice").replaceAll("{year}", bundle.from.slice(0, 4));
@@ -691,6 +770,12 @@ export function start(root: HTMLElement): void {
       ui.cursorNote.hidden = scrub;
       ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
     }
+    ui.play.textContent = playing ? text("pause") : text("play");
+    const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
+    if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
+    const countedBySpot = preset === "5y" && bundle?.stats.totalsFrom === "detections";
+    ui.statsFallback.hidden = !countedBySpot;
+    ui.statsFallback.textContent = countedBySpot ? text("fallbackTotals") : "";
     if (drawingColumns) {
       ui.notice.hidden = false;
       ui.notice.textContent = text("showingColumns").replaceAll("{total}", String(fullCount));
@@ -777,13 +862,12 @@ export function start(root: HTMLElement): void {
     const meta = document.createElement("span");
     meta.className = "chart-meta";
     const heat = heatText(value.frp);
-    meta.textContent = heat
-      ? `${value.count} ${pointsLabel(value.count)} · ${heat}`
-      : `${value.count} ${pointsLabel(value.count)}`;
+    meta.textContent =
+      value.count == null ? "—" : heat ? `${value.count} ${pointsLabel(value.count)} · ${heat}` : `${value.count} ${pointsLabel(value.count)}`;
     const track = document.createElement("span");
     track.className = "bar-track";
     const bar = document.createElement("span");
-    bar.style.width = `${Math.round((value.count / max) * 100)}%`;
+    bar.style.width = value.count == null ? "0%" : `${Math.round((value.count / max) * 100)}%`;
     track.append(bar);
     button.append(name, meta, track);
     button.addEventListener("click", () => choose(province));
@@ -796,15 +880,22 @@ export function start(root: HTMLElement): void {
     if (!province) {
       ui.detailTitle.textContent = "";
       ui.detailMetrics.textContent = "";
+      ui.detailPage.hidden = true;
+      ui.detailPage.removeAttribute("href");
       ui.detailFires.replaceChildren();
+      ui.fireCard.hidden = true;
+      renderHistorical(null);
       return;
     }
     const value = metrics(province.code, fires);
     ui.detailTitle.textContent = lang === "vi" ? province.nameVi : province.nameEn;
+    ui.detailPage.hidden = false;
+    ui.detailPage.href = `/tinh/${pageSlug(province)}`;
+    ui.detailPage.textContent = isIsland(province) ? text("zonePage") : text("provincePage");
     const heat = heatText(value.frp);
-    ui.detailMetrics.textContent = heat
-      ? `${value.count} ${pointsLabel(value.count)} · ${heat}`
-      : `${value.count} ${pointsLabel(value.count)}`;
+    ui.detailMetrics.textContent =
+      value.count == null ? "—" : heat ? `${value.count} ${pointsLabel(value.count)} · ${heat}` : `${value.count} ${pointsLabel(value.count)}`;
+    renderHistorical(province.code);
     const recent = fires
       .filter((fire) => fire.provinceCode === province.code)
       .slice()
@@ -813,13 +904,249 @@ export function start(root: HTMLElement): void {
     ui.detailFires.replaceChildren(
       ...recent.map((fire) => {
         const item = document.createElement("li");
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "fire-link";
+        button.dataset.testid = "fire-link";
         const heatPart = fire.frp != null && hasHeat(fire.frp) ? `${text("heat")} ${fire.frp.toFixed(1)} · ` : "";
         const satellite = plainSatellite(fire.satellite);
         const certainty = plainConfidence(fire.confidence, lang);
-        item.textContent = `${formatStamp(fire.time, lang)} · ${heatPart}${text("sat")} ${satellite} · ${text("confidence")} ${certainty}`;
+        button.textContent = `${formatStamp(fire.time, lang)} · ${heatPart}${text("sat")} ${satellite} · ${text("confidence")} ${certainty}`;
+        button.addEventListener("click", () => chooseFire(fire));
+        item.append(button);
         return item;
       }),
     );
+    renderFire(fires);
+  }
+
+  function renderHistorical(code: string | null): void {
+    if (code !== "14") {
+      ui.historical.hidden = true;
+      ui.historical.replaceChildren();
+      return;
+    }
+    ui.historical.hidden = false;
+    const title = document.createElement("strong");
+    title.textContent = text("fireHistory");
+    const link = document.createElement("a");
+    link.href = THACH_DOI;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = THACH_DOI;
+    ui.historical.replaceChildren(title, document.createTextNode(` ${text("fireHistoryBody")} `), link);
+  }
+
+  function clearFire(): void {
+    openFire = null;
+    fireDetail = null;
+    fireNote = "local";
+    fireToken += 1;
+  }
+
+  function chooseFire(fire: FirePoint): void {
+    openFire = fire;
+    fireDetail = null;
+    collapsed = false;
+    ui.sheet.classList.remove("collapsed");
+    const id = fire.id?.trim();
+    if (id && bundle && !bundle.demo) {
+      fireNote = "loading";
+      const token = ++fireToken;
+      void fetchFire(id).then((detail) => {
+        if (token !== fireToken) return;
+        fireDetail = detail;
+        fireNote = detail ? "ready" : "missing";
+        render();
+        adapter?.resize();
+      });
+    } else {
+      fireNote = "local";
+      fireToken += 1;
+    }
+    render();
+    adapter?.resize();
+  }
+
+  function blank(value: string | null | undefined): string {
+    return value && value.trim() ? value : text("noData");
+  }
+
+  function renderFire(fires: FirePoint[]): void {
+    const fire = openFire && fires.some((item) => sameFire(item, openFire as FirePoint)) ? openFire : null;
+    if (!fire) {
+      if (openFire) clearFire();
+      ui.fireCard.hidden = true;
+      ui.sheet.classList.remove("fire-open");
+      return;
+    }
+    ui.fireCard.hidden = false;
+    ui.sheet.classList.add("fire-open");
+    const detail = fireDetail && fire.id && fireDetail.id === fire.id ? fireDetail : null;
+    const fromApi = lang === "vi" ? detail?.labelVi : detail?.labelEn;
+    const label = fire.label === "agricultural_burning" ? "" : fromApi || localLabel(fire.label, lang);
+    ui.fireLabel.textContent = label || text("noData");
+    ui.fireNote.hidden = fireNote !== "loading" && fireNote !== "missing";
+    ui.fireNote.textContent = fireNote === "loading" ? text("loading") : fireNote === "missing" ? text("fireMissing") : "";
+    const province = selectedProvince();
+    const place = [
+      lang === "vi" ? detail?.provinceNameVi || province?.nameVi : detail?.provinceNameEn || province?.nameEn,
+      detail?.district,
+    ]
+      .filter((part) => part && part.trim())
+      .join(" · ");
+    const lat = detail && Number.isFinite(detail.displayLat) ? detail.displayLat : round4(fire.lat);
+    const lon = detail && Number.isFinite(detail.displayLon) ? detail.displayLon : round4(fire.lon);
+    const rows: { key: string; label: CopyKey; value: string; info?: InfoId }[] = [
+      { key: "time", label: "fireTime", value: detail?.timeUtc7 ? `${detail.timeUtc7} (${text("utc")})` : formatStamp(fire.time, lang) },
+      { key: "place", label: "firePlace", value: blank(place) },
+      { key: "coords", label: "fireCoords", value: Number.isFinite(lat) && Number.isFinite(lon) ? `${lat}, ${lon}` : text("noData") },
+      { key: "sensor", label: "fireSensor", value: blank(detail?.sensor || plainSatellite(fire.satellite)) },
+      { key: "confidence", label: "fireConfidence", value: blank(plainConfidence(detail?.confidence || fire.confidence, lang)), info: "confidence" },
+      { key: "heat", label: "fireHeat", value: (detail?.frp ?? fire.frp) == null ? text("noData") : String(detail?.frp ?? fire.frp), info: "frp" },
+      { key: "forest", label: "fireForest", value: blank(lang === "vi" ? detail?.forestVi : detail?.forestEn), info: "cover" },
+      ...(fire.provinceCode === "14" || detail?.susceptibility
+        ? [{ key: "susceptibility", label: "fireSusceptibility" as const, value: susceptibilityLine(detail), info: "susceptibility" as const }]
+        : []),
+      { key: "weather", label: "fireWeather", value: weatherLine(detail), info: "weather" },
+      { key: "area", label: "fireArea", value: detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), info: "area" },
+    ];
+    ui.fireFields.replaceChildren(
+      ...rows.flatMap((row) => {
+        const term = document.createElement("dt");
+        term.textContent = text(row.label);
+        if (row.info) term.append(infoElement(row.info));
+        const value = document.createElement("dd");
+        value.dataset.testid = `fire-${row.key}`;
+        value.textContent = row.value;
+        return [term, value];
+      }),
+    );
+    ui.firePhotos.replaceChildren(photoFigure(detail?.before ?? null, "fireBefore"), photoFigure(detail?.after ?? null, "fireAfter"));
+    renderNews(detail);
+    const credits = [detail?.gibsAttribution, detail?.powerAttribution || detail?.weather?.attribution].filter(
+      (line): line is string => Boolean(line),
+    );
+    ui.fireCredit.textContent = [...new Set(credits)].join(" ");
+  }
+
+  function susceptibilityLine(detail: FireDetail | null): string {
+    const type = lang === "vi" ? detail?.susceptibility?.typeVi : detail?.susceptibility?.typeEn;
+    return type || text("noData");
+  }
+
+  function weatherLine(detail: FireDetail | null): string {
+    const weather = detail?.weather;
+    if (!weather) return text("noData");
+    const parts: string[] = [];
+    if (weather.tempC != null) parts.push(`${weather.tempC}°C`);
+    if (weather.rhPct != null) parts.push(`${text("fireHum")} ${weather.rhPct}%`);
+    if (weather.windMs != null) parts.push(`${text("fireWind")} ${weather.windMs} m/s`);
+    if (weather.precipMm != null) parts.push(`${text("fireRain")} ${weather.precipMm} mm`);
+    return parts.length ? parts.join(" · ") : text("noData");
+  }
+
+  function photoFigure(photo: FireDetail["before"], label: "fireBefore" | "fireAfter"): HTMLElement {
+    const figure = document.createElement("figure");
+    const caption = document.createElement("figcaption");
+    caption.append(infoElement("imagery"), document.createTextNode(` ${text(label)}`));
+    if (!photo) {
+      const empty = document.createElement("p");
+      empty.textContent = text("noData");
+      figure.append(empty, caption);
+      return figure;
+    }
+    const link = document.createElement("a");
+    link.href = photo.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const image = document.createElement("img");
+    image.src = photo.thumbnailUrl;
+    image.alt = `${text(label)} ${photo.date}`;
+    link.append(image);
+    caption.append(document.createTextNode(` · ${photo.date} · ${photo.source === "sentinel-2" ? "Sentinel-2" : "NASA GIBS"}`));
+    figure.append(link, caption);
+    return figure;
+  }
+
+  function renderNews(detail: FireDetail | null): void {
+    const title = document.createElement("p");
+    title.textContent = text("fireNews");
+    if (!detail?.news.length) {
+      const empty = document.createElement("p");
+      empty.dataset.testid = "fire-news-empty";
+      empty.textContent = text("noData");
+      ui.fireNews.replaceChildren(title, empty);
+      return;
+    }
+    const list = document.createElement("ul");
+    for (const item of detail.news) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.sourceName ? `${item.sourceName}: ${item.summary}` : item.summary;
+      li.append(link);
+      list.append(li);
+    }
+    ui.fireNews.replaceChildren(title, list);
+  }
+
+  function infoElement(id: InfoId): HTMLButtonElement {
+    const spec = INFO[id];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "info";
+    button.dataset.info = id;
+    button.setAttribute("aria-label", text(spec.label));
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-haspopup", "dialog");
+    const mark = document.createElement("span");
+    mark.setAttribute("aria-hidden", "true");
+    mark.textContent = "ⓘ";
+    button.append(mark);
+    return button;
+  }
+
+  function localLabel(label: string | undefined, language: Lang): string {
+    if (label === "likely_fire" || label === "heat") {
+      return language === "vi" ? "điểm nhiệt trong vùng rừng" : "hotspot in forest";
+    }
+    return "";
+  }
+
+  function sameFire(left: FirePoint, right: FirePoint): boolean {
+    if (left.id && right.id) return left.id === right.id;
+    return left.time === right.time && left.lat === right.lat && left.lon === right.lon;
+  }
+
+  function round4(value: number): number {
+    return Math.round(value * 1e4) / 1e4;
+  }
+
+  function sourceListItem(line: { text: string; href?: string }): HTMLLIElement {
+    const item = document.createElement("li");
+    if (!line.href) {
+      item.textContent = line.text;
+      return item;
+    }
+    const index = line.text.indexOf(line.href);
+    const link = document.createElement("a");
+    link.href = line.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = line.href;
+    if (index < 0) {
+      item.textContent = line.text;
+      item.append(document.createTextNode(" "));
+      item.append(link);
+      return item;
+    }
+    item.append(document.createTextNode(line.text.slice(0, index)));
+    item.append(link);
+    item.append(document.createTextNode(line.text.slice(index + line.href.length)));
+    return item;
   }
 
   function renderSources(): void {
@@ -830,21 +1157,23 @@ export function start(root: HTMLElement): void {
       relief: showsCopernicusDem(relief) && !flat && mode === "satellite",
     };
     const terrainNote = reliefLine();
-    const lines = [
-      creditLine(),
-      ...(mode === "satellite" && satellite.kind === "gibs" ? [text("gibsNote")] : []),
-      ...(terrainNote ? [terrainNote] : []),
+    const basemap =
+      mode !== "satellite"
+        ? `${text("artisticLead")} ${ARTISTIC_ATTRIBUTION}`
+        : satellite.kind === "gibs"
+          ? null
+          : `${text(satellite.kind === "sentinel" ? "sentinelLead" : "satelliteLead")} ${satellite.attribution}`;
+    const lines: { text: string; href?: string }[] = [
+      ...(mode === "satellite" && satellite.kind === "gibs" ? [creditLine(), text("gibsNote")] : basemap ? [basemap] : []).map((line) => ({ text: line })),
+      ...(terrainNote ? [{ text: terrainNote }] : []),
       ...(bundle?.meta.sources ?? [])
         .filter((source) => sourceShown(source, usage))
-        .map((source) => formatSource(source, lang)),
+        .map((source) => ({
+          text: formatSource(source, lang),
+          href: source.id === "thach-2017" ? THACH_DOI : undefined,
+        })),
     ];
-    ui.sources.replaceChildren(
-      ...lines.map((line) => {
-        const item = document.createElement("li");
-        item.textContent = line;
-        return item;
-      }),
-    );
+    ui.sources.replaceChildren(...lines.map((line) => sourceListItem(line)));
   }
 
   let sheetPointer: { id: number; y: number; height: number; moved: boolean } | null = null;
@@ -929,6 +1258,7 @@ export function start(root: HTMLElement): void {
   }
 
   function choose(province: ProvinceFeature): void {
+    if (selected !== province.code) clearFire();
     selected = province.code;
     revealSelection();
     fly(province);
@@ -1112,10 +1442,12 @@ export function start(root: HTMLElement): void {
             frp: fire.frp,
             provinceCode: fire.provinceCode,
             time: fire.time,
+            ...(fire.id ? { id: fire.id } : {}),
           })),
       layers,
       lang,
       playhead: cursor,
+      preset,
       scar: null,
       provinces: {
         type: "FeatureCollection",
@@ -1128,11 +1460,14 @@ export function start(root: HTMLElement): void {
       },
       labels: islands.map((province) => {
         const [lon, lat] = centroid(province.geometry);
+        const named = islandLabel(province.code, province.nameVi, lang);
+        const short = named?.short ?? (lang === "vi" ? province.nameVi : province.nameEn);
         return {
           code: province.code,
           lon,
           lat,
-          text: lang === "vi" ? province.nameVi : province.nameEn,
+          text: short,
+          title: named?.full ?? short,
         };
       }),
     };
@@ -1207,12 +1542,6 @@ export function start(root: HTMLElement): void {
       flat = !flat;
       render();
       pushMap();
-    } else if (button.dataset.testid === "inset-toggle") {
-      insetOpen = !insetOpen;
-      render();
-    } else if (button.dataset.testid === "compare-toggle") {
-      compareOpen = !compareOpen;
-      render();
     } else if (button.dataset.testid === "play") {
       togglePlay();
     } else if (button.dataset.testid === "fire-tour") {
@@ -1220,10 +1549,19 @@ export function start(root: HTMLElement): void {
     } else if (button.dataset.testid === "dock-toggle" || button.dataset.testid === "dock-handle") {
       dockOpen = !dockOpen;
       render();
+    } else if (button.dataset.testid === "fire-close") {
+      clearFire();
+      render();
+      adapter?.resize();
+    } else if (button.dataset.testid === "compare-toggle" || button.dataset.testid === "compare-close") {
+      button.closest(".compare")?.classList.toggle("compare-collapsed", button.dataset.testid === "compare-close");
+      window.dispatchEvent(new Event("resize"));
     } else if (button.dataset.testid === "detail-close") {
       selected = null;
+      clearFire();
       render();
       pushMap();
+      adapter?.resize();
     }
   }
 
@@ -1246,6 +1584,12 @@ export function start(root: HTMLElement): void {
       creditOpen = false;
       render();
       ui.creditToggle.focus();
+      return;
+    }
+    if (openFire) {
+      clearFire();
+      render();
+      adapter?.resize();
       return;
     }
     if (!selected) return;

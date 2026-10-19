@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -129,12 +129,38 @@ function sqlBodies(): { label: string; contents: string }[] {
   return bodies;
 }
 
+function execFileText(
+  file: string,
+  args: readonly string[],
+  options: {
+    cwd: string;
+    env: Record<string, string | undefined>;
+    encoding: "utf8";
+    timeout: number;
+    maxBuffer: number;
+  },
+): Promise<string> {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, options, (error, stdout, stderr) => {
+      if (error) {
+        const failed = error as Error & { status?: number; code?: number | string; stdout?: string; stderr?: string };
+        failed.stdout = stdout;
+        failed.stderr = stderr;
+        if (failed.status == null && typeof failed.code === "number") failed.status = failed.code;
+        reject(failed);
+        return;
+      }
+      resolve(stdout);
+    });
+  });
+}
+
 interface D1Result {
   results: Record<string, unknown>[];
   success: boolean;
 }
 
-function localD1(persistTo: string, input: { file?: string; command?: string }): D1Result[] {
+async function localD1(persistTo: string, input: { file?: string; command?: string }): Promise<D1Result[]> {
   const pipelineRoot = dirname(fixturePath("wrangler.jsonc"));
   const wrangler = join(pipelineRoot, "node_modules", ".bin", "wrangler");
   const args = ["d1", "execute", "vn_wildfire", "--local", "--persist-to", persistTo, "--json", "--yes"];
@@ -149,12 +175,12 @@ function localD1(persistTo: string, input: { file?: string; command?: string }):
   }
   let stdout = "";
   try {
-    stdout = execFileSync(wrangler, args, {
+    stdout = await execFileText(wrangler, args, {
       cwd: pipelineRoot,
       env,
       encoding: "utf8",
       timeout: 60_000,
-      stdio: ["ignore", "pipe", "pipe"],
+      maxBuffer: 16 * 1024 * 1024,
     });
   } catch (error) {
     const failed = error as { status?: number; stdout?: string; stderr?: string };
@@ -184,7 +210,7 @@ describe("D1 SQL files", () => {
     }
   });
 
-  it("swaps staged events into local D1 with wrangler d1 execute --local", () => {
+  it("swaps staged events into local D1 with wrangler d1 execute --local", async () => {
     const built = buildBackfill(firmsInputs(), { ingestedAt: "2026-10-18T00:00:00.000Z" });
     const order = built.files.find((file) => file.relativePath === "sql/order.txt");
     expect(order).toBeDefined();
@@ -201,9 +227,9 @@ describe("D1 SQL files", () => {
     try {
       const migrations = fixturePath("migrations");
       for (const name of readdirSync(migrations).filter((item) => item.endsWith(".sql")).sort()) {
-        localD1(persistTo, { file: join(migrations, name) });
+        await localD1(persistTo, { file: join(migrations, name) });
       }
-      localD1(persistTo, {
+      await localD1(persistTo, {
         command: `INSERT INTO fire_events (
           id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
           detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
@@ -218,9 +244,9 @@ describe("D1 SQL files", () => {
         const absolute = join(root, path);
         mkdirSync(dirname(absolute), { recursive: true });
         writeFileSync(absolute, file!.contents);
-        localD1(persistTo, { file: absolute });
+        await localD1(persistTo, { file: absolute });
       }
-      const queried = localD1(persistTo, {
+      const queried = await localD1(persistTo, {
         command: `SELECT 'detections' AS k, COUNT(*) AS n FROM detections
 UNION ALL SELECT 'events', COUNT(*) FROM fire_events
 UNION ALL SELECT 'kept', COUNT(*) FROM fire_events WHERE id = 'cron-2026' AND province = '48'
@@ -294,6 +320,8 @@ describe("D1 event swap", () => {
       const db = await mf.getD1Database("DB");
       await applyFile(db, readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
       await applyFile(db, readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
+      await applyFile(db, readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8"));
+      await applyFile(db, readFileSync(fixturePath("migrations/0010_public_daily_stats.sql"), "utf8"));
       const order = files.find((file) => file.relativePath === "sql/order.txt");
       const paths = order!.contents
         .split("\n")
@@ -387,6 +415,8 @@ describe("D1 event swap", () => {
       const db = await mf.getD1Database("DB");
       await applyFile(db, readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
       await applyFile(db, readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
+      await applyFile(db, readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8"));
+      await applyFile(db, readFileSync(fixturePath("migrations/0010_public_daily_stats.sql"), "utf8"));
       const order = files.find((file) => file.relativePath === "sql/order.txt");
       const paths = order!.contents
         .split("\n")

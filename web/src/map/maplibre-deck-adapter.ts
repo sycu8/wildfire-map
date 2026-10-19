@@ -31,7 +31,8 @@ function tourIsOpen(): boolean {
 function padding(): maplibregl.PaddingOptions {
   const mobile = window.matchMedia(PHONE_MEDIA).matches;
   if (!mobile) return { top: 24, right: 16, bottom: 16, left: 12 };
-  return { top: 12, right: 8, bottom: Math.round(window.innerHeight * 0.26), left: 8 };
+  const open = document.querySelector("[data-testid='sheet']")?.classList.contains("fire-open");
+  return { top: 12, right: 8, bottom: Math.round(window.innerHeight * (open ? 0.72 : 0.26)), left: 8 };
 }
 
 function frpColor(frp: number | null): [number, number, number, number] {
@@ -90,6 +91,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private Column: LayerCtor | null = null;
   private markers = new Map<string, maplibregl.Marker>();
   private handler: (code: string) => void = () => {};
+  private fireHandler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void = () => {};
   private pendingFly: CameraTarget | null = null;
   private listenersBound = false;
   private restyling = false;
@@ -179,6 +181,10 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   onSelectProvince(handler: (code: string) => void): void {
     this.handler = handler;
+  }
+
+  onSelectFire(handler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void): void {
+    this.fireHandler = handler;
   }
 
   whenReady(): Promise<void> {
@@ -384,8 +390,19 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       }
       marker.setLngLat([label.lon, label.lat]);
       const element = marker.getElement();
-      element.textContent = label.text;
-      element.setAttribute("aria-label", label.text);
+      const full = label.title || label.text;
+      const narrow = window.innerWidth <= 760;
+      if (!element.dataset.bound) {
+        element.dataset.bound = "1";
+        element.addEventListener("click", () => {
+          element.dataset.open = "1";
+          element.textContent = element.dataset.full || element.textContent;
+        });
+      }
+      element.dataset.full = full;
+      element.textContent = narrow && element.dataset.open !== "1" ? label.text : full;
+      element.title = full;
+      element.setAttribute("aria-label", full);
       const selected = view.selected === label.code;
       element.classList.toggle("selected", selected);
       element.classList.toggle("pulse", selected && !reducedMotion());
@@ -595,8 +612,18 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       radiusMinPixels: zoom < 6 ? 2 : 4,
       radiusMaxPixels: 16,
       lineWidthMinPixels: 1,
-      onClick: (info: { object?: { provinceCode?: string } }) => {
-        const code = info.object?.provinceCode;
+      onClick: (info: { object?: { provinceCode?: string; id?: string; lon?: number; lat?: number } }) => {
+        const object = info.object;
+        if (object?.id && object.lon != null && object.lat != null) {
+          this.fireHandler({
+            id: object.id,
+            lon: object.lon,
+            lat: object.lat,
+            provinceCode: object.provinceCode ?? "",
+          });
+          return;
+        }
+        const code = object?.provinceCode;
         if (code) this.handler(code);
       },
     });

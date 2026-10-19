@@ -16,11 +16,13 @@ import {
   dailyInsertSql,
   detectionInsertSql,
   eventInsertSql,
-  eventSwapSql,
+  filterReasonUpdateSql,
   membershipInsertSql,
   utf8Size,
 } from "../export/sql.ts";
+import { eventSwapPlan } from "../export/event-swap.ts";
 import { isAreaSearchFallback } from "../firms/catchup.ts";
+import { FILTER_RULES, persistentIdsFromMarked, persistentSpotMonths } from "../filter/public.ts";
 import { sourceFromFilename } from "../firms/catalog.ts";
 import { firmsHeader, parseFirmsDataLine } from "../firms/parse.ts";
 import type { Detection, FireEvent } from "../types.ts";
@@ -226,6 +228,18 @@ export function streamBackfill(options: {
   if (summary.detections === 0) detectionWriter.push("-- no rows");
   detectionWriter.finish();
 
+  // One year at a time, same bound as event clustering. A cell-day aggregate
+  // decides the year-round months; the public request never does this scan.
+  const filterWriter = new ChunkWriter(
+    options.outDir,
+    "sql/filter_reason",
+    "-- recompute filter_reason and label across the whole load",
+    perFile,
+  );
+  writeFilterReasonSql(db, filterWriter);
+  filterWriter.finish();
+  note(true);
+
   const eventWriter = new ChunkWriter(
     options.outDir,
     "sql/events",
@@ -237,9 +251,12 @@ export function streamBackfill(options: {
   const dailyWriter = new ChunkWriter(options.outDir, "sql/event_daily_stats", "-- stage per-event UTC day stats", perFile, backfillLoadTableSql());
   eventWriter.push(backfillStagingPreludeSql().trim());
   let batch: { event: FireEvent; members: Detection[] }[] = [];
+  let stagedMembers = 0;
+  let stagedDaily = 0;
   const flushBatch = (): void => {
     if (batch.length === 0) return;
     const events = batch.map((item) => item.event);
+    stagedMembers += events.reduce((total, event) => total + event.detection_ids.length, 0);
     for (const statement of eventInsertSql(events, options.ingestedAt, "fire_events_load")) eventWriter.push(statement);
     for (const statement of membershipInsertSql(events, "event_detections_load")) memberWriter.push(statement);
     const daily = batch.flatMap((item) =>
@@ -248,6 +265,7 @@ export function streamBackfill(options: {
         options.provinces ? item.members.filter((member) => member.province != null) : item.members,
       ),
     );
+    stagedDaily += daily.length;
     for (const statement of dailyInsertSql(daily, "event_daily_stats_load")) dailyWriter.push(statement);
     batch = [];
     note(true);
@@ -307,10 +325,28 @@ export function streamBackfill(options: {
   memberWriter.finish();
   dailyWriter.finish();
 
-  const swapPath = "sql/events_swap.sql";
-  const swapBody = eventSwapSql(false);
-  const swapHash = writeChunk(options.outDir, swapPath, swapBody);
-  const chunks = [...detectionWriter.chunks, ...eventWriter.chunks, ...memberWriter.chunks, ...dailyWriter.chunks, { path: swapPath, sha256: swapHash }];
+  const swapSteps = eventSwapPlan({
+    tableSql: backfillLoadTableSql().trim(),
+    // Staged snapshot, taken before the folds. The count file is the gate.
+    counts: { events: summary.events, members: stagedMembers, daily: stagedDaily },
+    stamp: options.ingestedAt,
+    resetEvents: false,
+  });
+  const resetAndIndexes = swapSteps.filter((step) => step.kind === "reset" || step.kind === "index");
+  const afterLoad = swapSteps.filter((step) => step.kind !== "reset" && step.kind !== "index");
+  const hashed = (step: { relativePath: string; contents: string }): StreamChunk => ({
+    path: step.relativePath,
+    sha256: writeChunk(options.outDir, step.relativePath, step.contents),
+  });
+  const chunks = [
+    ...detectionWriter.chunks,
+    ...resetAndIndexes.map(hashed),
+    ...filterWriter.chunks,
+    ...eventWriter.chunks,
+    ...memberWriter.chunks,
+    ...dailyWriter.chunks,
+    ...afterLoad.map(hashed),
+  ];
   const order =
     "-- Apply with wrangler from pipeline/, in this order, against the LOCAL database.\n" +
     "-- Remote apply creates nothing by itself but writes to a real D1 and needs approval.\n" +
@@ -471,6 +507,39 @@ function clusterOneYear(
 function loadYearEvents(db: DatabaseSync, yearStart: string, nextStart: string): FireEvent[] {
   const rows = db.prepare("SELECT body FROM ev WHERE start < ? AND end >= ? ORDER BY start, id").all(nextStart, yearStart);
   return rows.map((row) => JSON.parse(String(row.body)) as FireEvent);
+}
+
+/**
+ * Writes filter_reason SQL without holding every detection.
+ * Cell-days decide which months are year-round. Each calendar year, plus the
+ * 24 h before it, is classified and then dropped.
+ */
+function writeFilterReasonSql(db: DatabaseSync, writer: ChunkWriter): void {
+  const days = db
+    .prepare(
+      `SELECT CAST(ROUND(lat * 100) AS INTEGER) AS latk,
+              CAST(ROUND(lon * 100) AS INTEGER) AS lonk,
+              substr(acq, 1, 10) AS day
+       FROM det
+       GROUP BY 1, 2, 3`,
+    )
+    .all() as { latk: number; lonk: number; day: string }[];
+  const marked = persistentSpotMonths(
+    days.map((row) => ({ lat: Number(row.latk) / 100, lon: Number(row.lonk) / 100, day: String(row.day) })),
+  );
+  let count = 0;
+  for (const year of detectionYears(db)) {
+    const yearStart = `${year}-01-01T00:00:00Z`;
+    const nextStart = `${year + 1}-01-01T00:00:00Z`;
+    const bridgeStart = shiftIso(yearStart, -FILTER_RULES.corroborationHours * 3_600_000);
+    const rows = loadDetections(db, "acq >= ? AND acq < ?", [bridgeStart, nextStart]);
+    const persistent = persistentIdsFromMarked(rows, marked);
+    for (const statement of filterReasonUpdateSql(rows, persistent)) {
+      writer.push(statement);
+      count++;
+    }
+  }
+  if (count === 0) writer.push("-- no rows");
 }
 
 function loadDetections(db: DatabaseSync, where: string, params: readonly string[]): SpillDetection[] {

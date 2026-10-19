@@ -9,6 +9,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 # One remote writer at a time. A backfill must not overlap a migration.
 # queue: max keeps a pending deploy when another run is already waiting.
@@ -49,6 +50,7 @@ jobs:
     if: needs.current-main.outputs.current == 'true'
     runs-on: ubuntu-latest
     env:
+      GH_TOKEN: ${{ github.token }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: "4c15704ef706b9c8954cd6f9feb678d8"
     defaults:
@@ -78,7 +80,18 @@ jobs:
             cp pipeline/public/coming-soon.html web/dist/index.html
             echo "web/ is not on this branch; serving the coming-soon page"
           fi
+      - name: Take the D1 import lock
+        id: import-lock
+        run: npx tsx scripts/hold-import-lock.ts acquire --role deploy
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply vn_wildfire --remote
       - name: Deploy
         run: npx wrangler deploy
+      - name: Release the D1 import lock
+        if: always() && steps.import-lock.outcome != 'skipped'
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            npx tsx scripts/hold-import-lock.ts release --status ok --role deploy
+          else
+            npx tsx scripts/hold-import-lock.ts release --status failed --role deploy
+          fi

@@ -22,6 +22,18 @@ export interface ReplaceEventsArgs {
 
 export interface FireStore {
   upsertDetections(rows: readonly Detection[], ingestedAt: string): Promise<number>;
+  /**
+   * Full-history filter fill, one month at a time inside the store.
+   * The firms cron does not call this.
+   */
+  recomputePublicFilter?(sinceIso: string): Promise<number>;
+  /** One calendar month of the full-history fill. Safe to run again. */
+  recomputePublicFilterMonth?(monthStart: string): Promise<number>;
+  /**
+   * Classify rows inserted with `ingestedAt`, plus the current 12-month cells
+   * whose detection-day set changed. No matching rows means no writes.
+   */
+  recomputeIngestedFilter?(ingestedAt: string, nowIso: string): Promise<number>;
   loadClusterInputs(sinceIso: string): Promise<ClusterLoad>;
   replaceEvents(args: ReplaceEventsArgs): Promise<void>;
   listEventsOverlappingYear(year: number): Promise<FireEvent[]>;

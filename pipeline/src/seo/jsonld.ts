@@ -9,7 +9,7 @@ import {
   SITE_NAME,
   canonicalUrl,
 } from "./copy.ts";
-import { provinceBox, type ProvincePage } from "./provinces.ts";
+import { provinceBox, provinceCrumbs, type ProvincePage } from "./provinces.ts";
 
 export interface SchemaNode {
   "@type": string;
@@ -84,9 +84,17 @@ function website(): SchemaNode {
   };
 }
 
-function dataset(path: string, placeName: string, code: string | null): SchemaNode {
+function dataset(
+  path: string,
+  placeName: string,
+  code: string | null,
+  parent: { name: string; url: string } | null,
+): SchemaNode {
   const box = code ? provinceBox(code) : { south: 6.5, west: 102, north: 23.5, east: 117.5 };
   const place: SchemaNode = { "@type": "Place", name: placeName };
+  if (parent) {
+    place.containedInPlace = { "@type": "Place", name: parent.name, url: parent.url };
+  }
   if (box) {
     place.geo = {
       "@type": "GeoShape",
@@ -147,8 +155,26 @@ function shared(
   placeName: string,
   code: string | null,
   faqs: readonly FaqEntry[],
+  parent: { name: string; url: string } | null = null,
 ): SchemaNode[] {
-  return [website(), organization(), dataset(path, placeName, code), faq(path, faqs), breadcrumbs(path, crumbs)];
+  const nodes = [website(), organization(), dataset(path, placeName, code, parent), breadcrumbs(path, crumbs)];
+  if (faqs.length > 0) nodes.splice(3, 0, faq(path, faqs));
+  return nodes;
+}
+
+/** Questions from the article file. An empty list means the page has no FAQ block. */
+export function articleFaqs(article: Article): FaqEntry[] {
+  return article.faqs.map((item) => ({
+    name: `${item.qVi} / ${item.qEn}`,
+    text: `${item.aVi} ${item.aEn}`,
+  }));
+}
+
+/** Article schema text, without the citation ids and bold markers kept in the markdown. */
+export function articleSchemaBody(article: Article): string {
+  const plain = (text: string) =>
+    text.replace(/`([^`]*)`/g, "$1").replace(/\s*\[[a-z0-9]+(?:-[a-z0-9]+)*\](?!\()/g, "").replace(/\*\*/g, "");
+  return `${plain(article.bodyVi)}\n\n${plain(article.bodyEn)}`;
 }
 
 export function homeGraph(): SchemaNode[] {
@@ -170,15 +196,33 @@ export function aboutGraph(): SchemaNode[] {
 
 export function provinceGraph(page: ProvincePage): SchemaNode[] {
   const path = `/tinh/${page.slug}`;
+  const parent =
+    page.parentSlug && page.parentNameVi
+      ? {
+          name: page.parentNameEn ? `${page.parentNameVi} / ${page.parentNameEn}` : page.parentNameVi,
+          url: canonicalUrl(`/tinh/${page.parentSlug}`),
+        }
+      : null;
   return shared(
     path,
-    [
-      { name: "FireTrace", path: "/" },
-      { name: page.fullNameVi, path },
-    ],
+    provinceCrumbs(page),
     page.fullNameEn,
     page.code,
     pageFaqs(page.fullNameVi, page.fullNameEn),
+    parent,
+  );
+}
+
+export function articlesIndexGraph(): SchemaNode[] {
+  return shared(
+    "/bai-viet",
+    [
+      { name: "FireTrace", path: "/" },
+      { name: "Bài viết", path: "/bai-viet" },
+    ],
+    "Việt Nam",
+    null,
+    aboutFaqs(),
   );
 }
 
@@ -195,7 +239,7 @@ export function articleGraph(article: Article): SchemaNode[] {
     datePublished: article.updated,
     dateModified: article.updated,
     mainEntityOfPage: url,
-    articleBody: `${article.bodyVi}\n\n${article.bodyEn}`,
+    articleBody: articleSchemaBody(article),
     image: ogImageUrl("article"),
     author: { "@type": "Organization", name: SITE_NAME, url: canonicalUrl("/") },
     publisher: { "@id": `${CANONICAL_ORIGIN}/#organization` },
@@ -209,7 +253,7 @@ export function articleGraph(article: Article): SchemaNode[] {
       ],
       "Việt Nam",
       null,
-      pageFaqs(article.titleVi, article.titleEn),
+      articleFaqs(article),
     ),
     articleNode,
   ];

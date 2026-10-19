@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { GIBS_ACKNOWLEDGEMENT } from "../src/attribution.ts";
 import { copy } from "../src/i18n.ts";
+import { mapWindow, rangeFor } from "../src/parse.ts";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures/api");
 
@@ -43,9 +44,9 @@ function mockApi(page: Page): Promise<void[]> {
           type: "FeatureCollection",
           features: [
             place("48", "Đà Nẵng", "Da Nang", null, "city", 16.07, 108.22, 0.2),
-            place("hoang-sa", "Hoàng Sa", "Hoàng Sa", "48", "archipelago", 16.45, 111.61, 0.08),
+            place("hoang-sa", "Đặc khu Hoàng Sa (TP Đà Nẵng)", "Hoang Sa Special Zone (Da Nang)", "48", "archipelago", 16.45, 111.61, 0.08),
             place("56", "Khánh Hòa", "Khanh Hoa", null, "province", 12.25, 109.19, 0.2),
-            place("truong-sa", "Trường Sa", "Trường Sa", "56", "archipelago", 9.9, 114.35, 0.1),
+            place("truong-sa", "Đặc khu Trường Sa (tỉnh Khánh Hòa)", "Truong Sa Special Zone (Khanh Hoa)", "56", "archipelago", 9.9, 114.35, 0.1),
           ],
         },
       }),
@@ -118,7 +119,9 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect(page.getByTestId("sources")).toContainText("Dữ liệu mở của NASA Earthdata");
   await expect(page.getByTestId("sources")).not.toContainText("NASA Earthdata open data");
   await expect(page.getByTestId("sources")).not.toContainText("Published Forestry Canada");
-  await expect(page.getByTestId("sources")).not.toContainText("ESA WorldCover");
+  await expect(page.getByTestId("sources")).toContainText("ESA WorldCover");
+  await expect(page.getByTestId("sources")).toContainText("Nguyễn Ngọc Thạch");
+  await expect(page.getByTestId("sources").locator("a[href='https://doi.org/10.25073/2588-1094/vnuees.4088']")).toBeVisible();
   await expect(page.getByTestId("sources")).not.toContainText("ECMWF");
   await expect(page.getByTestId("sources")).toContainText("Ranh giới tỉnh Việt Nam");
   await expect(page.getByTestId("sources")).toContainText("ODbL-1.0");
@@ -143,9 +146,9 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect.poll(() => page.locator("#map").getAttribute("data-view-max-zoom")).toBe("10");
   await expect.poll(async () => Number(await page.locator("#map").getAttribute("data-north"))).toBeGreaterThanOrEqual(22);
   await expect.poll(async () => Number(await page.locator("#map").getAttribute("data-pitch"))).toBeGreaterThan(50);
-  await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
+  await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
   const names = await page.getByTestId("island-buttons").locator(".chart-label").allTextContents();
-  expect(names).toEqual(["Hoàng Sa", "Trường Sa"]);
+  expect(names).toEqual(["Đặc khu Hoàng Sa (TP Đà Nẵng)", "Đặc khu Trường Sa (tỉnh Khánh Hòa)"]);
   const body = (await page.locator("body").innerText()).toLowerCase();
   expect(body).not.toContain(["eo", "xcloudless"].join(""));
   expect(body).not.toContain(["eo", "x.at"].join(""));
@@ -173,11 +176,13 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await english.click();
   await expect(page.locator("html")).toHaveAttribute("lang", "en");
   await page.getByText(copy.en.sources, { exact: true }).click();
-  await expect(page.getByTestId("sources")).toContainText("Heat detections from NASA FIRMS.");
+  await expect(page.getByTestId("sources")).toContainText("Hotspots in forest from NASA FIRMS.");
   await expect(page.getByTestId("sources")).toContainText("NASA Earthdata open data");
   await expect(page.getByTestId("sources")).not.toContainText("Published Forestry Canada");
   await expect(page.getByTestId("firms")).toHaveText(copy.en.firms);
+  await expect(page.locator("[data-code='hoang-sa']")).toContainText("Hoang Sa Special Zone (Da Nang)");
   await expect(page.locator("[data-code='hoang-sa']")).toContainText("1 point");
+  await expect(page.locator(".pill[data-province='hoang-sa']")).toContainText("Hoang Sa Special Zone (Da Nang)");
   await page.getByTestId("mode-artistic").click();
   await page.getByTestId("credit-toggle").click();
   await expect(page.getByTestId("credit-body")).toContainText(copy.en.artisticLead);
@@ -193,7 +198,7 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await page.getByTestId("lang-vi").click();
   await expect.poll(() => page.locator("#map canvas").first().getAttribute("aria-label")).toBe(copy.vi.mapLabel);
   await page.getByTestId("lang-en").click();
-  const province = page.getByRole("button", { name: "Da Nang" });
+  const province = page.locator("[data-testid='province-list'] [data-code='48']");
   const provinceBox = await province.boundingBox();
   expect(provinceBox?.height).toBeGreaterThanOrEqual(44);
   await province.click();
@@ -224,14 +229,63 @@ test("mobile map keeps most of the screen in both languages", async ({ page }) =
   for (const size of sizes) {
     await page.setViewportSize(size);
     await page.goto("/");
-    await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
+    await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
     expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
+    expect(await documentFits(page)).toBe(true);
+    for (const id of ["lang-vi", "lang-en", "about-link", "help"]) {
+      expect(await headerControlFits(page, id)).toBe(true);
+    }
+    await expect(page.getByTestId("lang-vi")).toHaveText("VI");
+    await expect(page.getByTestId("lang-en")).toHaveText("EN");
+    await expect(page.getByTestId("about-link")).toHaveText(copy.vi.aboutLink);
+    expect(await wordmarkFits(page)).toBe(true);
+    expect(await boxesOverlap(page, "fire-tour", "playhead-label")).toBe(false);
     await page.getByTestId("lang-en").click();
-    await expect(page.getByRole("button", { name: "Da Nang" })).toBeVisible();
+    await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Da Nang");
     expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
+    expect(await documentFits(page)).toBe(true);
+    for (const id of ["lang-vi", "lang-en", "about-link", "help"]) {
+      expect(await headerControlFits(page, id)).toBe(true);
+    }
+    await expect(page.getByTestId("about-link")).toHaveText(copy.en.aboutLink);
+    expect(await wordmarkFits(page)).toBe(true);
+    expect(await boxesOverlap(page, "fire-tour", "playhead-label")).toBe(false);
     await page.getByTestId("lang-vi").click();
   }
 });
+
+async function wordmarkFits(page: Page): Promise<boolean> {
+  return page.locator(".wordmark").evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.width >= 70 && rect.left >= -0.5 && rect.right <= window.innerWidth + 0.5 && rect.bottom <= window.innerHeight + 0.5;
+  });
+}
+
+async function boxesOverlap(page: Page, a: string, b: string): Promise<boolean> {
+  const first = await page.getByTestId(a).boundingBox();
+  const second = await page.getByTestId(b).boundingBox();
+  if (!first || !second || first.width < 1 || second.width < 1) return false;
+  return first.x < second.x + second.width - 1 && first.x + first.width > second.x + 1 && first.y < second.y + second.height - 1 && first.y + first.height > second.y + 1;
+}
+
+async function documentFits(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+}
+
+async function headerControlFits(page: Page, testId: string): Promise<boolean> {
+  return page.getByTestId(testId).evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const fullyInside =
+      rect.width >= 44 &&
+      rect.height >= 44 &&
+      rect.left >= -0.5 &&
+      rect.top >= -0.5 &&
+      rect.right <= window.innerWidth + 0.5 &&
+      rect.bottom <= window.innerHeight + 0.5 &&
+      element.scrollWidth <= element.clientWidth + 1;
+    return fullyInside;
+  });
+}
 
 function box(code: string, nameVi: string, nameEn: string, lat: number, lon: number, size: number) {
   return place(code, nameVi, nameEn, null, "province", lat, lon, size);
@@ -293,6 +347,8 @@ test("a rejected range does not say to check the network", async ({ page }) => {
   await expect(page.getByTestId("status")).toHaveText(copy.vi.errorRange);
   await expect(page.getByTestId("status")).not.toContainText("mạng");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("status")).toHaveText(copy.en.errorRange);
 });
 
 test("failed api does not fall back to demo data", async ({ page }) => {
@@ -332,14 +388,14 @@ test("hides heat when it is missing or zero", async ({ page }) => {
   await expect(page.getByTestId("total-heat")).toBeHidden();
   const row = await page.getByRole("button", { name: "Tỉnh Thử" }).innerText();
   expect(row).not.toContain("0");
-  expect(row).not.toContain("Độ nóng");
+  expect(row).not.toContain(copy.vi.heat);
   await page.getByRole("button", { name: "Tỉnh Thử" }).click();
   const detail = await page.getByTestId("detail").innerText();
-  expect(detail).not.toContain("Độ nóng");
+  expect(detail).not.toContain(copy.vi.heat);
   expect(detail).not.toContain("FRP");
   expect(detail).toContain("Suomi NPP");
-  expect(detail).toContain("thường");
-  expect(detail).not.toContain("Độ chắc n");
+  expect(detail).toContain("bình thường");
+  expect(detail).not.toContain(`${copy.vi.confidence} n`);
 });
 
 test("info popovers explain terms in both languages", async ({ page }) => {
@@ -438,44 +494,293 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
   await page.getByTestId("help").click();
   await expect(page.getByTestId("tour-title")).toHaveText(copy.en.tourModeTitle);
   await expect(page.getByTestId("tour-next")).toHaveText(copy.en.tourNext);
-  await page.getByTestId("tour-skip").click();
+  const skip = page.getByTestId("tour-skip");
+  await expect(skip).toBeVisible();
+  await skip.scrollIntoViewIfNeeded();
+  await skip.click();
   await expect(tour).toBeHidden();
 });
 
-test("five year preset starts in 2021 and the disclaimer is on the map", async ({ page }) => {
+test("five year preset rolls forward from today and the disclaimer is on the map", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
   await expect(page.getByTestId("about-link")).toHaveText(copy.vi.aboutLink);
-  const year = new Date().getUTCFullYear();
+  const history = rangeFor("5y");
+  const newest = mapWindow("5y", 1);
+  const oldest = mapWindow("5y", 0);
   await page.getByTestId("preset-5y").click();
-  await expect.poll(() => statsUrl).toContain("from=2021-01-01");
-  await expect.poll(() => detectionUrl).toContain(`from=${year}-01-01`);
-  await expect.poll(() => detectionUrl).not.toContain("from=2021-01-01");
-  await expect(page.getByTestId("cursor-note")).toContainText(String(year));
+  await expect.poll(() => statsUrl).toContain(`from=${history.from}`);
+  await expect.poll(() => statsUrl).toContain(`to=${history.to}`);
+  await expect.poll(() => detectionUrl).toContain(`from=${newest.from}`);
+  await expect.poll(() => detectionUrl).toContain(`to=${newest.to}`);
+  await expect(page.getByTestId("cursor-note")).toContainText(newest.from.slice(0, 4));
   await page.getByTestId("cursor").evaluate((element) => {
     const input = element as HTMLInputElement;
     input.value = "0";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await expect.poll(() => detectionUrl).toContain("from=2021-01-01");
-  await expect.poll(() => detectionUrl).toContain("to=2021-12-31");
-  await expect(page.getByTestId("cursor-note")).toContainText("2021");
+  await expect.poll(() => detectionUrl).toContain(`from=${oldest.from}`);
+  await expect.poll(() => detectionUrl).toContain(`to=${oldest.to}`);
+  await expect(page.getByTestId("cursor-note")).toContainText(oldest.from.slice(0, 4));
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
 });
 
-test("about page explains the map in both languages", async ({ page }) => {
+test("about is the worker page in one language at a time", async ({ page }) => {
   await page.goto("/about");
+  await expect(page.locator("#app")).toHaveAttribute("data-hydrate", "page");
+  await expect(page.locator("#app")).toHaveAttribute("data-hydrated", "true");
   await expect(page.getByTestId("about")).toBeVisible();
-  await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
+  await expect(page.getByTestId("about")).toContainText("Đây không phải dịch vụ cảnh báo chính thức");
+  await expect(page.getByTestId("about")).not.toContainText("This is not an official warning service");
   await expect(page.getByTestId("about-sources")).toContainText(GIBS_ACKNOWLEDGEMENT);
-  await expect(page.getByTestId("about-contact")).toContainText("không phải dịch vụ cảnh báo chính thức");
-  await expect(page.getByTestId("about-contact")).toContainText("114 (cứu hỏa / fire)");
-  await page.getByTestId("lang-en").click();
-  await expect(page.getByTestId("about")).toContainText(copy.en.aboutWhat);
-  await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
+  await expect(page.getByTestId("about-sources")).toContainText("© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap");
+  await expect(page.getByTestId("about-contact")).toContainText("114 (cứu hỏa)");
+  await expect(page.getByTestId("about-contact")).not.toContainText(" / fire");
   await expect(page.getByTestId("home-link")).toHaveAttribute("href", "/");
+  await page.getByTestId("about-lang").click();
+  const english = page.locator("div[data-lang='en']");
+  await expect(english).toBeVisible();
+  await expect(english).toContainText("This is not an official warning service");
+  await expect(english).toContainText("call 114 (fire)");
+  await expect(page.getByTestId("about")).toBeHidden();
+});
+
+test("a special zone links to its zone page", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  await page.getByTestId("island-buttons").locator("[data-code='hoang-sa']").click();
+  await expect(page.getByTestId("province-page")).toHaveText(copy.vi.zonePage);
+  await expect(page.getByTestId("province-page")).not.toContainText("trang tỉnh");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("province-page")).toHaveText(copy.en.zonePage);
+  await expect(page.getByTestId("province-page")).not.toContainText("province page");
+});
+
+test("a stats or meta failure shows updating, then recovers without a reload", async ({ page }) => {
+  test.setTimeout(30_000);
+  let statsHits = 0;
+  let metaHits = 0;
+  await mockApi(page);
+  await page.route("**/api/stats**", (route) => {
+    statsHits += 1;
+    if (statsHits >= 3) return route.fulfill({ json: statsFixture });
+    return route.fulfill({ status: 503, headers: { "Retry-After": "30" }, body: "busy" });
+  });
+  await page.route("**/api/meta**", (route) => {
+    metaHits += 1;
+    if (metaHits >= 3) return route.fulfill({ json: metaFixture });
+    return route.fulfill({ status: 503, headers: { "Retry-After": "30" }, body: "busy" });
+  });
+  await page.goto("/");
+  await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
+  await expect(page.getByTestId("status")).toHaveText(copy.vi.updating);
+  await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
+  await expect(page.getByTestId("total")).toHaveText("—");
+  await expect(page.getByTestId("demo-banner")).toBeHidden();
+  await expect(page.getByTestId("total")).toHaveText("4", { timeout: 20_000 });
+  await expect(page.getByTestId("status")).not.toHaveText(copy.vi.updating);
+  await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
+  expect(statsHits).toBeGreaterThanOrEqual(3);
+  expect(metaHits).toBeGreaterThanOrEqual(3);
+});
+
+test("a detection fallback labels the five year total", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/stats**", (route) => {
+    const stats = structuredClone(statsFixture) as { totals_from?: string };
+    stats.totals_from = "detections";
+    return route.fulfill({ json: stats });
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("stats-fallback")).toBeHidden();
+  await page.getByTestId("preset-5y").click();
+  await expect(page.getByTestId("stats-fallback")).toHaveText(copy.vi.fallbackTotals);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const box = await page.getByTestId("stats-fallback").boundingBox();
+  expect(box).toBeTruthy();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  const clipped = await page.getByTestId("stats-fallback").evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+  expect(clipped).toBe(false);
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("stats-fallback")).toHaveText(copy.en.fallbackTotals);
+});
+
+test("a detection opens the Sơn La record and leaves burned area empty", async ({ page }) => {
+  const seen = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  const timeUtc = seen.toISOString();
+  const shifted = new Date(seen.getTime() + 7 * 60 * 60 * 1000);
+  const pad = (value: number) => String(value).padStart(2, "0");
+  const timeUtc7 = `${shifted.getUTCFullYear()}-${pad(shifted.getUTCMonth() + 1)}-${pad(shifted.getUTCDate())}T${pad(shifted.getUTCHours())}:${pad(shifted.getUTCMinutes())}:${pad(shifted.getUTCSeconds())}+07:00`;
+  await mockApi(page);
+  await page.route("**/api/detections**", (route) =>
+    route.fulfill({
+      json: {
+        cols: ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code", "id", "label"],
+        rows: [[21.5, 104.18, 12.4, "n", "N", timeUtc, "14", "det-muong-la", "likely_fire"]],
+        total: 1,
+        truncated: false,
+        limit: 5000,
+      },
+    }),
+  );
+  const meta = structuredClone(loadFixture("meta.json")) as { freshness: { latest_detection_utc: string } };
+  meta.freshness.latest_detection_utc = timeUtc;
+  await page.route("**/api/meta", (route) => route.fulfill({ json: meta }));
+  await page.route("**/api/provinces", (route) =>
+    route.fulfill({
+      json: {
+        type: "FeatureCollection",
+        features: [place("14", "Sơn La", "Son La", null, "province", 21.5, 104.18, 0.4)],
+      },
+    }),
+  );
+  await page.route("**/api/fire/det-muong-la", (route) =>
+    route.fulfill({
+      json: {
+        id: "det-muong-la",
+        time_utc: timeUtc,
+        time_utc7: timeUtc7,
+        sensor: "VIIRS · Suomi NPP",
+        confidence: "n",
+        frp: 12.4,
+        display_lat: 21.5,
+        display_lon: 104.18,
+        province_name_vi: "Sơn La",
+        province_name_en: "Son La",
+        district: "Huyện Mường La",
+        forest_type_vi: "rừng cây",
+        forest_type_en: "tree cover",
+        label_vi: "điểm nhiệt trong vùng rừng",
+        label_en: "hotspot in forest",
+        weather: { temp_c: 29, rh_pct: 41, wind_ms: 6, precip_mm: 0, attribution: "NASA POWER" },
+        imagery: {
+          before: {
+            source: "sentinel-2",
+            date: "2023-04-02",
+            url: "https://example.com/before.jpg",
+            thumbnail_url: "https://example.com/before.jpg",
+          },
+          after: {
+            source: "gibs",
+            date: "2023-04-13",
+            url: "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?TIME=2023-04-13",
+            thumbnail_url: "https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?TIME=2023-04-13",
+          },
+        },
+        burned_area_ha: null,
+        news: [{ url: "https://kiemlam.org.vn/muong-la", summary: "Báo cáo ngắn", source_name: "Kiểm lâm" }],
+        attribution: { gibs: "NASA GIBS", power: "NASA POWER" },
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sơn La" }).click();
+  await expect(page.getByTestId("historical-note")).toContainText("Ghi nhận lịch sử");
+  await expect(page.getByTestId("historical-note")).toContainText("Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017)");
+  await expect(page.getByTestId("historical-note")).toContainText("mức dễ cháy");
+  await expect(page.getByTestId("historical-note")).not.toContainText("327");
+  await expect(page.getByTestId("historical-note")).not.toContainText("1.005,9");
+  await expect(page.getByTestId("historical-note")).not.toContainText("Bắc Yên");
+  await expect(page.getByTestId("historical-note").locator("a")).toHaveAttribute("href", "https://doi.org/10.25073/2588-1094/vnuees.4088");
+  await page.getByTestId("fire-link").click();
+  await expect(page.getByTestId("fire-card")).toBeVisible();
+  await expect(page.getByTestId("fire-label")).toHaveText("điểm nhiệt trong vùng rừng");
+  await expect(page.getByTestId("fire-place")).toContainText("Sơn La");
+  await expect(page.getByTestId("fire-place")).toContainText("Huyện Mường La");
+  await expect(page.getByTestId("fire-time")).toContainText(timeUtc7);
+  await expect(page.getByTestId("fire-forest")).toHaveText("rừng cây");
+  await expect(page.getByTestId("fire-susceptibility")).toHaveText(copy.vi.noData);
+  await page.getByTestId("fire-fields").getByRole("button", { name: copy.vi.infoSusceptibilityLabel }).click();
+  await expect(page.getByTestId("popover-body")).toContainText("IIIa");
+  await expect(page.getByTestId("popover-body")).toContainText("nương rẫy");
+  await expect(page.getByTestId("popover-body")).not.toContainText("1 là thấp nhất");
+  await expect(page.getByTestId("popover-body")).not.toContainText("5 là cao nhất");
+  await page.getByTestId("popover-close").click();
+  await expect(page.getByTestId("fire-weather")).toContainText("29°C");
+  await expect(page.getByTestId("fire-area")).toHaveText(copy.vi.noData);
+  await expect(page.getByTestId("fire-photos")).toContainText("Sentinel-2");
+  await expect(page.getByTestId("fire-photos")).toContainText("NASA GIBS");
+  await expect(page.getByTestId("fire-news")).toContainText("Báo cáo ngắn");
+  await expect(page.getByTestId("fire-credit")).toContainText("NASA POWER");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("fire-label")).toHaveText("hotspot in forest");
+  await expect(page.getByTestId("fire-area")).toHaveText("no data");
+  await expect(page.getByTestId("fire-forest")).toHaveText("tree cover");
+  await expect(page.getByTestId("fire-susceptibility")).toHaveText("no data");
+  await page.getByTestId("fire-fields").getByRole("button", { name: copy.en.infoSusceptibilityLabel }).click();
+  await expect(page.getByTestId("popover-body")).toContainText("IIIa");
+  await expect(page.getByTestId("popover-body")).toContainText("swidden field");
+  await expect(page.getByTestId("popover-body")).not.toContainText("1 is lowest");
+  await expect(page.getByTestId("popover-body")).not.toContainText("5 is highest");
+  await page.getByTestId("popover-close").click();
+  await expect(page.getByTestId("historical-note")).toContainText("Historical record");
+  await expect(page.getByTestId("historical-note")).toContainText("fire susceptibility");
+  await expect(page.getByTestId("historical-note")).not.toContainText("1,005.9");
+  await expect(page.getByTestId("historical-note")).not.toContainText("327");
+  await expect(page.getByTestId("historical-note")).not.toContainText("21.5");
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(page.getByTestId("sheet")).toHaveClass(/fire-open/);
+  const sheet = await page.getByTestId("sheet").boundingBox();
+  expect(sheet && sheet.y).toBeLessThan(844 * 0.5);
+});
+
+test("Sơn La cropland does not use an agricultural-burning label", async ({ page }) => {
+  const seen = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000);
+  const timeUtc = seen.toISOString();
+  await mockApi(page);
+  await page.route("**/api/detections**", (route) =>
+    route.fulfill({
+      json: {
+        cols: ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code", "id", "label"],
+        rows: [[21.32, 103.91, 4.2, "h", "N", timeUtc, "14", "det-swidden", "agricultural_burning"]],
+        total: 1,
+        truncated: false,
+        limit: 5000,
+      },
+    }),
+  );
+  const meta = structuredClone(loadFixture("meta.json")) as { freshness: { latest_detection_utc: string } };
+  meta.freshness.latest_detection_utc = timeUtc;
+  await page.route("**/api/meta", (route) => route.fulfill({ json: meta }));
+  await page.route("**/api/provinces", (route) =>
+    route.fulfill({
+      json: {
+        type: "FeatureCollection",
+        features: [place("14", "Sơn La", "Son La", null, "province", 21.32, 103.91, 0.4)],
+      },
+    }),
+  );
+  await page.route("**/api/fire/det-swidden", (route) =>
+    route.fulfill({
+      json: {
+        id: "det-swidden",
+        label_vi: "Đốt nương rẫy",
+        label_en: "Agricultural burning",
+        label: "agricultural_burning",
+        forest_type_vi: "đất trồng",
+        forest_type_en: "cropland",
+        forest_susceptibility: {
+          type_vi: "nương rẫy",
+          type_en: "swidden field",
+          doi: "https://doi.org/10.25073/2588-1094/vnuees.4088",
+        },
+        burned_area_ha: null,
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Sơn La" }).click();
+  await page.getByTestId("fire-link").click();
+  await expect(page.getByTestId("fire-label")).toHaveText(copy.vi.noData);
+  await expect(page.getByTestId("fire-label")).not.toHaveText("Đốt nương rẫy");
+  await expect(page.getByTestId("fire-susceptibility")).toHaveText("nương rẫy");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("fire-label")).toHaveText("no data");
+  await expect(page.getByTestId("fire-label")).not.toHaveText("Agricultural burning");
+  await expect(page.getByTestId("fire-susceptibility")).toHaveText("swidden field");
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {
@@ -484,6 +789,6 @@ test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await page.goto("/");
   const animation = await page.getByTestId("glow").evaluate((element) => getComputedStyle(element).animationName);
   expect(animation).toBe("none");
-  await page.getByRole("button", { name: "Đà Nẵng" }).click();
+  await page.locator("[data-testid='province-list'] [data-code='48']").click();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.camera)).toBe("jump");
 });

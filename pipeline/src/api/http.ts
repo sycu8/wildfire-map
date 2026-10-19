@@ -1,4 +1,5 @@
 import { boundaryFileResponse, isDataPath } from "../boundaries/public.ts";
+import { bundledArticles } from "../seo/articles.ts";
 import { handleSite } from "../seo/routes.ts";
 import { isTilePath, tileResponse, type TileBucket } from "../tiles/route.ts";
 import { applyCors, corsDecision } from "./cors.ts";
@@ -15,8 +16,25 @@ export interface AssetFetcher {
 
 export interface HttpDeps extends ApiDeps {
   cache?: ResponseCache | null;
+  /**
+   * Deploy id mixed into the Workers Cache API key for JSON routes.
+   * A new Worker version misses the previous entries.
+   */
+  cacheVersion?: string | null;
   assets?: AssetFetcher | null;
   tiles?: TileBucket | null;
+}
+
+/**
+ * Cache API key for a public JSON route. The path prefix is not a route.
+ * It only separates entries so the next deploy does not reuse the last JSON.
+ */
+export function apiCacheKey(request: Request, version: string): Request {
+  const url = new URL(request.url);
+  const tag = encodeURIComponent(version);
+  const path = url.pathname.startsWith("/") ? url.pathname : `/${url.pathname}`;
+  url.pathname = `/__cache/${tag}${path}`;
+  return new Request(url.toString(), { method: "GET" });
 }
 
 /**
@@ -30,7 +48,11 @@ export async function handleRequest(request: Request, deps: HttpDeps): Promise<R
   if (isTilePath(url.pathname)) return handleTiles(request, deps);
   if (isDataPath(url.pathname)) return handleBoundary(request, url.pathname);
   if (!isApiPath(url.pathname) && url.pathname !== "/health") {
-    return handleSite(request, deps.assets ?? null);
+    return handleSite(request, deps.assets ?? null, bundledArticles, {
+      api: deps.api,
+      notices: deps.notices,
+      now: deps.now,
+    });
   }
 
   const cors = corsDecision(request);
@@ -49,8 +71,12 @@ export async function handleRequest(request: Request, deps: HttpDeps): Promise<R
   }
 
   const seconds = cacheSeconds(url.pathname);
-  const response = await cached(request, deps.cache ?? null, () => routeApi(url, deps), (status) =>
-    status === 200 ? `public, max-age=${seconds}` : "no-store",
+  const response = await cached(
+    request,
+    seconds > 0 ? (deps.cache ?? null) : null,
+    () => routeApi(url, deps),
+    (status) => (status === 200 && seconds > 0 ? `public, max-age=${seconds}` : "no-store"),
+    deps.cacheVersion ?? null,
   );
   return withCors(response, cors);
 }
@@ -91,8 +117,9 @@ async function cached(
   cache: ResponseCache | null,
   produce: () => Promise<Response>,
   cacheControl: (status: number) => string | null,
+  version: string | null = null,
 ): Promise<Response> {
-  const key = new Request(request.url, { method: "GET" });
+  const key = version ? apiCacheKey(request, version) : new Request(request.url, { method: "GET" });
   if (cache && request.method === "GET") {
     const hit = await cache.match(key);
     if (hit) return hit;

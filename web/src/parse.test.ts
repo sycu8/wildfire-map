@@ -6,7 +6,7 @@ import { fileURLToPath } from "node:url";
 import { GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION, sentinelAttribution } from "./attribution.ts";
 import { AWS_TERRAIN_TILES, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_MAX_ZOOM, isAwsTerrain, resolveRelief, resolveSatellite, showsCopernicusDem } from "./config.ts";
 import { dateSpanDays, parseFireQuery, parseStatsQuery } from "../../pipeline/src/api/validate.ts";
-import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, mapWindow, parseDetections, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, splitProvinces, type FirePoint, type Preset, type ProvinceFeature } from "./parse.ts";
+import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, mapWindow, parseDetections, parseFireDetail, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, splitProvinces, type FirePoint, type Preset, type ProvinceFeature } from "./parse.ts";
 import { formatSource, sourceLicence, sourceName, sourceShown } from "./i18n.ts";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "../tests/fixtures/api");
@@ -64,8 +64,26 @@ test("ranges are calendar days the API accepts", () => {
   const span = (Date.parse(`${year.to}T00:00:00Z`) - Date.parse(`${year.from}T00:00:00Z`)) / 86_400_000;
   assert.ok(span <= 366 && span >= 364);
   const history = rangeFor("5y", now);
-  assert.equal(history.from, "2021-01-01");
+  assert.equal(history.from, "2021-10-18");
   assert.equal(history.to, "2026-10-18");
+  const later = rangeFor("5y", Date.parse("2027-01-11T00:00:00Z"));
+  assert.equal(later.from, "2022-01-11");
+  assert.equal(later.to, "2027-01-11");
+  const evening = Date.parse("2026-10-18T17:30:00Z");
+  const vietnam = rangeFor("5y", evening);
+  assert.equal(vietnam.from, "2021-10-19");
+  assert.equal(vietnam.to, "2026-10-19");
+  assert.equal(rangeFor("5y", Date.parse("2024-02-29T02:00:00Z")).from, "2019-03-01");
+  assert.equal(rangeFor("24h", evening).from, "2026-10-18");
+  assert.equal(rangeFor("24h", evening).to, "2026-10-19");
+  assert.equal(rangeFor("7d", evening).from, "2026-10-12");
+  assert.equal(rangeFor("7d", evening).to, "2026-10-19");
+  assert.equal(rangeFor("30d", evening).from, "2026-09-19");
+  assert.equal(rangeFor("30d", evening).to, "2026-10-19");
+  assert.equal(rangeFor("1y", evening).from, "2025-10-19");
+  assert.equal(rangeFor("1y", evening).to, "2026-10-19");
+  assert.deepEqual(mapWindow("7d", 1, evening), rangeFor("7d", evening));
+  assert.equal(parseStatsQuery(new URLSearchParams(later)).ok, true);
 });
 
 test("presets pass the real date validator", () => {
@@ -90,8 +108,13 @@ test("presets pass the real date validator", () => {
   assert.equal(end.from, "2026-01-01");
   assert.equal(end.to, "2026-10-18");
   const start = mapWindow("5y", 0, now);
-  assert.equal(start.from, "2021-01-01");
+  assert.equal(start.from, "2021-10-18");
   assert.equal(start.to, "2021-12-31");
+  const rolled = Date.parse("2027-01-11T00:00:00Z");
+  const rolledStart = mapWindow("5y", 0, rolled);
+  assert.equal(rolledStart.from, "2022-01-11");
+  assert.equal(rolledStart.to, "2022-12-31");
+  assert.ok(dateSpanDays(rangeFor("5y", rolled).from, rangeFor("5y", rolled).to) <= 2200);
 });
 
 test("satellite view stops around zoom 10", () => {
@@ -207,19 +230,83 @@ test("checked-in API fixtures match the detections contract", () => {
   assert.match(boundaries, /https:\/\/firetrace\.orangecloud\.vn\/data\/provinces_with_fires\.geojson/);
 });
 
+test("a fire record keeps stored fields and drops a guessed picture", () => {
+  const fires = parseFires({
+    cols: ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code", "id", "label"],
+    rows: [[21.5, 104.18, 12.4, "n", "N", "2023-04-12T00:00:00Z", "14", "det-muong-la", "likely_fire"]],
+  });
+  assert.equal(fires[0]?.id, "det-muong-la");
+  assert.equal(fires[0]?.label, "likely_fire");
+  const detail = parseFireDetail({
+    id: "det-muong-la",
+    time_utc: "2023-04-12T00:00:00Z",
+    time_utc7: "2023-04-12T07:00:00+07:00",
+    sensor: "VIIRS · Suomi NPP",
+    confidence: "n",
+    frp: 12.4,
+    display_lat: 21.5,
+    display_lon: 104.18,
+    province_name_vi: "Sơn La",
+    province_name_en: "Son La",
+    district: "Huyện Mường La",
+    forest_type_vi: "rừng cây",
+    forest_type_en: "tree cover",
+    label_vi: "điểm nhiệt trong vùng rừng",
+    label_en: "hotspot in forest",
+    weather: { temp_c: 29, rh_pct: 41, wind_ms: 6, precip_mm: 0, attribution: "NASA POWER" },
+    imagery: {
+      before: { source: "sentinel-2", date: "2023-04-02", url: "https://example.com/before.jpg", thumbnail_url: "https://example.com/before.jpg" },
+      after: { source: "gibs", date: "2023-04-13", url: "http://insecure.example/after.jpg", thumbnail_url: "http://insecure.example/after.jpg" },
+    },
+    burned_area_ha: null,
+    news: [{ url: "https://kiemlam.org.vn/muong-la", summary: "Báo cáo ngắn", source_name: "Kiểm lâm" }],
+    attribution: { gibs: "NASA GIBS", power: "NASA POWER" },
+    forest_susceptibility: {
+      score: 3,
+      type_vi: null,
+      type_en: null,
+      doi: "https://doi.org/10.25073/2588-1094/vnuees.4088",
+    },
+  });
+  assert.equal(detail?.district, "Huyện Mường La");
+  assert.equal(detail?.susceptibility?.typeVi, null);
+  assert.equal(Object.hasOwn(detail?.susceptibility ?? {}, "score"), false);
+  assert.equal(detail?.susceptibility?.doi, "https://doi.org/10.25073/2588-1094/vnuees.4088");
+  const burning = parseFireDetail({
+    id: "det-swidden",
+    label_vi: "điểm nhiệt trong vùng rừng",
+    label_en: "hotspot in forest",
+    forest_susceptibility: { score: 3, type_vi: "nương rẫy", type_en: "swidden field", doi: "http://insecure.example/doi" },
+  });
+  assert.equal(burning?.labelVi, "điểm nhiệt trong vùng rừng");
+  assert.equal(burning?.susceptibility?.typeVi, "nương rẫy");
+  assert.equal(burning?.susceptibility?.typeEn, "swidden field");
+  assert.equal(Object.hasOwn(burning?.susceptibility ?? {}, "score"), false);
+  assert.equal(burning?.susceptibility?.doi, null);
+  assert.equal(detail?.forestVi, "rừng cây");
+  assert.equal(detail?.before?.source, "sentinel-2");
+  assert.equal(detail?.after, null);
+  assert.equal(detail?.burnedAreaHa, null);
+  assert.equal(detail?.news[0]?.url, "https://kiemlam.org.vn/muong-la");
+  assert.equal(detail?.weather?.tempC, 29);
+  assert.equal(parseFireDetail({ id: "" }), null);
+  assert.equal(parseFireDetail({ id: "x", weather: { temp_c: null, rh_pct: null, wind_ms: null, precip_mm: null } })?.weather, null);
+});
+
 test("satellite and certainty codes become plain words", () => {
   assert.equal(plainSatellite("N"), "Suomi NPP");
   assert.equal(plainSatellite("N20"), "NOAA-20");
   assert.equal(plainSatellite("N21"), "NOAA-21");
   assert.equal(plainSatellite("Terra"), "Terra");
   assert.equal(plainSatellite("Aqua"), "Aqua");
-  assert.equal(plainConfidence("n", "vi"), "thường");
+  assert.equal(plainConfidence("n", "vi"), "bình thường");
   assert.equal(plainConfidence("l", "vi"), "thấp");
   assert.equal(plainConfidence("h", "en"), "high");
   assert.equal(plainConfidence("70", "vi"), "70%");
   assert.equal(sourceName("osm-provinces", "Vietnam provincial boundaries", "vi"), "Ranh giới tỉnh Việt Nam");
   assert.equal(sourceName("nasa-firms", "NASA FIRMS", "vi"), "NASA FIRMS");
-  assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "en"), "Canadian Fire Weather Index");
+  assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "en"), "Model index");
+  assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "vi"), "Chỉ số mô hình");
   const firms = formatSource(
     {
       id: "nasa-firms",
@@ -231,6 +318,16 @@ test("satellite and certainty codes become plain words", () => {
     "vi",
   );
   assert.match(firms, /^Điểm nhiệt từ NASA FIRMS\./);
+  const firmsEn = formatSource(
+    {
+      id: "nasa-firms",
+      name: "NASA FIRMS",
+      licence: "NASA Earthdata open data",
+      attribution: "FIRMS acknowledgement",
+    },
+    "en",
+  );
+  assert.match(firmsEn, /^Hotspots in forest from NASA FIRMS\./);
   assert.match(firms, /We acknowledge the use of data and\/or imagery from NASA's Fire Information for Resource Management System \(FIRMS\)/);
   assert.match(firms, /Dữ liệu mở của NASA Earthdata/);
   assert.equal(firms.includes("NASA Earthdata open data"), false);
@@ -243,7 +340,8 @@ test("satellite and certainty codes become plain words", () => {
   const gibs = { basemap: "gibs" as const, relief: false };
   assert.equal(sourceShown({ id: "nasa-firms", name: "NASA FIRMS" }, gibs), true);
   assert.equal(sourceShown({ id: "osm-provinces", name: "Vietnam provincial boundaries" }, gibs), true);
-  assert.equal(sourceShown({ id: "esa-worldcover", name: "ESA WorldCover" }, gibs), false);
+  assert.equal(sourceShown({ id: "esa-worldcover", name: "ESA WorldCover" }, gibs), true);
+  assert.equal(sourceShown({ id: "thach-2017", name: "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017" }, gibs), true);
   assert.equal(sourceShown({ id: "sentinel-2", name: "Copernicus Sentinel-2" }, gibs), false);
   assert.equal(sourceShown({ id: "copernicus-dem", name: "Copernicus DEM GLO-30" }, gibs), false);
   assert.equal(sourceShown({ id: "ecmwf-ifs", name: "ECMWF IFS" }, gibs), false);

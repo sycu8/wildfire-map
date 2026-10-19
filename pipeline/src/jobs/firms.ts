@@ -12,6 +12,12 @@ import { lookupBeforeAfter } from "../sentinel/stac.ts";
 import type { ObjectStore, FireStore } from "../store/types.ts";
 import type { Detection, FireEvent } from "../types.ts";
 
+/**
+ * First instant of the country backfill. The one-off fill script starts here.
+ * The firms cron does not recompute this span.
+ */
+export const FILTER_RECOMPUTE_SINCE = "2021-01-01T00:00:00.000Z";
+
 export interface FirmsJobResult {
   cron: string;
   skipped: boolean;
@@ -83,6 +89,16 @@ export async function runFirmsIncremental(args: {
   // INSERT OR IGNORE keeps the first province, so the cron must set it before the row is stored.
   assignProvinceCodes(fresh, [], bundledProvinceIndex);
   base.inserted = await args.store.upsertDetections(fresh, ingestedAt);
+  // Only this run's new rows, plus current-window cells whose month stats changed.
+  // A miss here must not skip clustering or the R2 export.
+  if (base.inserted > 0 && args.store.recomputeIngestedFilter) {
+    try {
+      await args.store.recomputeIngestedFilter(ingestedAt, ingestedAt);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown error";
+      log("error", "firms_filter_recompute_failed", { message });
+    }
+  }
 
   const earliest = fresh.reduce<string | null>((min, row) => {
     if (min == null || row.acq_datetime_utc < min) return row.acq_datetime_utc;

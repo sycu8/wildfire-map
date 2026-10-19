@@ -40,8 +40,9 @@ test("mobile tap targets, free map, and no overflow", async ({ page }) => {
     expect(touch).toBe("none");
     const viewport = await page.locator("meta[name='viewport']").getAttribute("content");
     expect(viewport).toContain("viewport-fit=cover");
-    await expect(page.getByTestId("compare")).toBeHidden();
-    await expect(page.locator("[data-testid='island-inset']")).toBeHidden();
+    await expect(page.locator(".compare-body")).toBeHidden();
+    await expect(page.getByTestId("compare-toggle")).toBeVisible();
+    await expect(page.getByTestId("island-inset")).toHaveCount(0);
     await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "peek");
     const free = await freeMapShare(page);
     expect(free).toBeGreaterThanOrEqual(0.6);
@@ -49,7 +50,6 @@ test("mobile tap targets, free map, and no overflow", async ({ page }) => {
     await boxAtLeast(page, "[data-testid='play']");
     await boxAtLeast(page, "[data-testid='dock-handle']");
     await boxAtLeast(page, "[data-testid='view-toggle']");
-    await boxAtLeast(page, "[data-testid='inset-toggle']");
     await boxAtLeast(page, "[data-testid='compare-toggle']");
     await boxAtLeast(page, "[data-testid='sheet-toggle']");
     await shot(page, size.name);
@@ -78,17 +78,14 @@ test("mobile tap targets, free map, and no overflow", async ({ page }) => {
     if ((await pills.count()) > 0) await boxAtLeast(page, ".pill:not([hidden])");
     await shot(page, `${size.name}-detail`);
     await page.getByTestId("lang-en").click();
-    await expect(page.getByTestId("inset-toggle")).toHaveText(copy.en.insetShow);
-    await expect(page.getByTestId("compare-toggle")).toHaveText(copy.en.compareShow);
+    await expect(page.getByTestId("compare-toggle")).toHaveText(copy.en.compareChip);
     await expect(page.getByTestId("view-toggle")).toHaveText(copy.en.view2d);
     await expect(page.getByTestId("sheet-label")).toHaveText(copy.en.sheetHalf);
     await expectNoOverflow(page);
     await page.getByTestId("lang-vi").click();
-    await expect(page.getByTestId("inset-toggle")).toHaveText(copy.vi.insetShow);
-    await page.getByTestId("inset-toggle").click();
-    await expect(page.locator("[data-testid='island-inset']")).toBeVisible();
+    await expect(page.getByTestId("compare-toggle")).toHaveText(copy.vi.compareChip);
     await page.getByTestId("compare-toggle").click();
-    await expect(page.getByTestId("compare")).toBeVisible();
+    await expect(page.locator(".compare-body")).toBeVisible();
     await expectNoOverflow(page);
   }
 });
@@ -99,7 +96,9 @@ test("desktop screenshot keeps the side sheet", async ({ page }) => {
   await page.goto("/?demo=1");
   await expect(page.locator("#map")).toHaveAttribute("data-engine", "three", { timeout: 20_000 });
   await expect(page.getByTestId("compare")).toBeVisible();
-  await expect(page.locator("[data-testid='island-inset']")).toBeVisible();
+  await expect(page.locator(".compare-title")).toBeVisible();
+  await expect(page.getByTestId("compare-toggle")).toBeHidden();
+  await expect(page.getByTestId("island-inset")).toHaveCount(0);
   await expect(page.getByTestId("view-toggle")).toBeHidden();
   const sheet = await page.getByTestId("sheet").boundingBox();
   expect(sheet!.x).toBeGreaterThan(700);
@@ -247,7 +246,7 @@ test.describe("landscape phone", () => {
     await expect(page.getByTestId("view-toggle")).toBeVisible();
     await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "peek");
     await expect(page.getByTestId("timeline-dock")).toHaveClass(/collapsed/);
-    await expect(page.getByTestId("compare")).toBeHidden();
+    await expect(page.locator(".compare-body")).toBeHidden();
     await expect(page.locator(".summary")).toBeHidden();
     expect(await freeMapShare(page)).toBeGreaterThanOrEqual(0.6);
     await expectNoOverflow(page);
@@ -308,6 +307,7 @@ test("one-finger pan tracks the finger and a pinch does not jump", async ({ page
   await expect.poll(async () => pill.boundingBox()).toBeTruthy();
   const before = await pill.boundingBox();
   expect(before).toBeTruthy();
+  const anchorBefore = Number(await pill.getAttribute("data-anchor-x"));
   const canvas = await page.locator("#map canvas").first().boundingBox();
   expect(canvas).toBeTruthy();
   const travel = 120;
@@ -325,10 +325,13 @@ test("one-finger pan tracks the finger and a pinch does not jump", async ({ page
       touchPoints: [{ x: start.x + (direction * travel * step) / 6, y: start.y, id: 0 }],
     });
   }
-  await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => resolve(undefined))));
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))),
+  );
   const held = await pill.boundingBox();
   expect(held).toBeTruthy();
-  const moved = (held!.x - before!.x) * direction;
+  const anchor = Number(await pill.getAttribute("data-anchor-x"));
+  const moved = (anchor - anchorBefore) * direction;
   expect(moved).toBeGreaterThanOrEqual(travel * 0.95);
   const zoom = Number(await map.getAttribute("data-zoom"));
   const bearing = Number(await map.getAttribute("data-bearing"));

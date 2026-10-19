@@ -87,7 +87,7 @@ That is detections, events, membership, and one daily-stat row per event. An eve
 
 A full backfill stages `fire_events`, `event_detections`, and `event_daily_stats`, then swaps those rows into the live tables in one transaction. The swap deletes events that share this load's `updated_at` and are not in the load, so turning `include_noaa` on or off replaces the previous clustering. Events with a different `updated_at` (the cron) stay. It does not delete `event_detail` or `news_links`. Pass `--reset-events` only when every event outside the file should also be removed. A detection insert is `INSERT OR IGNORE` on the primary key and on `UNIQUE (satellite, acq_datetime_utc, lat_e4, lon_e4)`. The first row wins, including its province. The swap updates cluster columns and keeps `forest_fraction`, `dominant_landcover`, and `cropland_burn`. The cron does not recompute province. Replacing an event keeps the stored province when the new cluster row has none.
 
-Remote D1 is loaded by `.github/workflows/backfill.yml` (`npm run backfill:remote -- --remote` from this directory). The job sets `NODE_OPTIONS=--max-old-space-size=6144`. The loader parses each country CSV one line at a time and writes bounded SQL chunks, instead of holding every year in one string. Detection tiles are written one zoom of one year at a time and dropped before the next zoom. A push to `main` that changes the workflow or a backfill script runs that command once with `include_noaa` false. The dispatch input `include_noaa` defaults to false. Set it to load NOAA-20 and NOAA-21 as well (`npm run backfill:remote -- --remote --include-noaa`). That run does not pass `--reset-events`. A NOAA run uses `INSERT OR IGNORE`, so S-NPP and MODIS rows already in D1 stay as they were, and the swap drops events from the other mode. It regenerates these SQL chunks, including the 2026 area-API catch-up, clusters events, and records each chunk in `pipeline_runs`. See `docs/deploy.md`. Do not pass `--remote` from a pull request.
+Remote D1 is loaded by `.github/workflows/backfill.yml` (`npm run backfill:remote -- --remote` from this directory). The job sets `NODE_OPTIONS=--max-old-space-size=6144`. The loader parses each country CSV one line at a time and writes bounded SQL chunks, instead of holding every year in one string. Detection tiles are written one zoom of one year at a time and dropped before the next zoom. A push to `main` that changes the workflow or a backfill script runs that command once with `include_noaa` false. The dispatch input `include_noaa` defaults to false. Set it to load NOAA-20 and NOAA-21 as well (`npm run backfill:remote -- --remote --include-noaa`). That run does not pass `--reset-events`. A NOAA run uses `INSERT OR IGNORE`, so S-NPP and MODIS rows already in D1 stay as they were, and the swap drops events from the other mode. It regenerates these SQL chunks, including the 2026 area-API catch-up, clusters events, and records each chunk in `pipeline_runs`. See `docs/deploy.md`. Pull-request CI does not dispatch that workflow. A queued run checks out the current `main` before it loads, and fails if that checkout cannot be done. Do not pass `--remote` from a pull request.
 
 ## WorldCover
 
@@ -131,7 +131,7 @@ npm run build-provinces
 
 That writes `boundaries/vietnam_provinces_34.geojson` (about 570 KB, 34 features). `npm run backfill` reads it and assigns `province` before writing the bulk SQL. The Worker cron does not load the polygons.
 
-The province layer on the map is the subset with at least one forest or other non-cropland detection: WorldCover class known and not 40.
+The province layer on the map is the subset with at least one WorldCover tree-cover (10) or mangrove (95) detection. Cropland, a null class, and every other class are left out.
 
 ```bash
 npm run provinces-with-fires -- --input data/firms --tiles data/worldcover --out out/provinces
@@ -139,9 +139,18 @@ npm run provinces-with-fires -- --input data/firms --tiles data/worldcover --out
 npm run provinces-with-fires -- --download-worldcover --input data/firms --out out/provinces
 ```
 
-The script writes `provinces_with_fires.json` (code, name_vi, name_en, old_provinces, detection_count, event_count) and `provinces_with_fires.geojson`. The same two files are also written under `out/provinces/r2/` at the R2 keys below. `detection_count` counts qualifying detections in the province. `event_count` counts events assigned to the province that include at least one qualifying detection.
+The script writes `provinces_with_fires.json` (code, name_vi, name_en, old_provinces, detection_count, event_count) and `provinces_with_fires.geojson`. The same two files are also written under `out/provinces/r2/` at the R2 keys below. `detection_count` counts WorldCover class 10 and 95 detections in the province. `event_count` counts events assigned to the province that include at least one such detection.
 
-A run on 2026-10-18 used the public country CSVs only (no `EARTHDATA_TOKEN`, no `FIRMS_MAP_KEY`). The output is committed as `boundaries/provinces_with_fires.json` and `boundaries/provinces_with_fires.geojson`. `vn_wildfire.as_of` is `2025-12-31T00:00:00.000Z`, the newest acquisition date in those CSVs, and `vn_wildfire.counts` is `snapshot`: the counts are that file, not a live read of D1.
+A run on 2026-10-18 used the public country CSVs only (no `EARTHDATA_TOKEN`, no `FIRMS_MAP_KEY`). That output is still committed as `boundaries/provinces_with_fires.json` and `boundaries/provinces_with_fires.geojson`. It counted every known class except 40, so Sơn La `detection_count` is 18040. Those numbers are not the forest-only count. Regenerating them needs the CSVs and WorldCover COGs, which are not in this repository. Do not read them from remote D1. From `pipeline/`:
+
+```bash
+npm run backfill -- --download --no-include-noaa --input data/firms --out out/backfill
+npm run provinces-with-fires -- --download-worldcover --input data/firms --tiles data/worldcover --out out/provinces
+cp out/provinces/provinces_with_fires.geojson boundaries/provinces_with_fires.geojson
+cp out/provinces/provinces_with_fires.json boundaries/provinces_with_fires.json
+```
+
+`vn_wildfire.as_of` on the committed file is `2025-12-31T00:00:00.000Z`, the newest acquisition date in those CSVs, and `vn_wildfire.counts` is `snapshot`: the counts are that file, not a live read of D1.
 
 - Sensors: VIIRS S-NPP and MODIS. NOAA-20 and NOAA-21 country files are not public, and no archive token was set, so they are not in the count.
 - Years: 2021, 2022, 2023, 2024, and 2025. The 2026 country URLs returned HTTP 404 that day.
@@ -267,7 +276,7 @@ Binding `ASSETS`, bucket name `vn-wildfire-assets`. The bucket is not created he
 | --- | --- | --- |
 | `fires/manifest.json` | Generation time, cluster parameters, counts. | Yes |
 | `fires/geojson/years/{yyyy}.geojson` | Event centroids for that year. | Yes |
-| `fires/geojson/provinces.geojson` | Boundaries of provinces with at least one non-cropland detection. | By `provinces-with-fires`, not the cron |
+| `fires/geojson/provinces.geojson` | Boundaries of provinces with at least one WorldCover class 10 or 95 detection. | By `provinces-with-fires`, not the cron |
 | `fires/provinces_with_fires.json` | Qualifying provinces: code, names, old_provinces, detection_count, event_count. | By `provinces-with-fires`, not the cron |
 | `fires/geojson/events/{event_id}.geojson` | Event bbox plus member detections. | Yes |
 | `fires/tiles/{yyyy}/{z}/{x}/{y}.json` | Compact points at z = 6, 8, 10. Backfill only. | Yes |

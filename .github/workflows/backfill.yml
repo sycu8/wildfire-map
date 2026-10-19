@@ -3,6 +3,7 @@ name: Backfill
 # Load the 2021–2025 country CSVs and the 2026 area catch-up into remote D1.
 # A push to main runs once when this file or a backfill script changes.
 # Not a pull request. A manual run can still set include_noaa.
+# This file does not dispatch itself. Pull-request CI does not start it.
 on:
   push:
     branches:
@@ -11,6 +12,7 @@ on:
       - .github/workflows/backfill.yml
       - pipeline/scripts/backfill.ts
       - pipeline/scripts/load-remote-backfill.ts
+      - pipeline/scripts/hold-import-lock.ts
       - pipeline/src/backfill.ts
       - pipeline/src/backfill/**
   workflow_dispatch:
@@ -22,6 +24,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 # Same group as deploy. A migration and a backfill must not overlap.
 # queue: max keeps a pending backfill when the next deploy is queued.
@@ -32,35 +35,14 @@ concurrency:
   queue: max
 
 jobs:
-  # This job applies remote D1 migrations. A queued run must not do that from a stale commit.
-  current-main:
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    outputs:
-      current: ${{ steps.check.outputs.current }}
-    steps:
-      - uses: actions/checkout@v4
-      - name: Skip unless github.sha is the current main HEAD
-        id: check
-        run: |
-          git fetch origin main
-          main_sha="$(git rev-parse origin/main)"
-          echo "github.sha is ${GITHUB_SHA}."
-          echo "origin/main is ${main_sha}."
-          if [ "${GITHUB_SHA}" = "${main_sha}" ]; then
-            echo "This commit is the current main HEAD."
-            echo "current=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "Skipping backfill: github.sha ${GITHUB_SHA} is not the current main HEAD ${main_sha}."
-            echo "current=false" >> "$GITHUB_OUTPUT"
-          fi
-
+  # A queued run can start after main has moved. Check out that HEAD and load it.
+  # A fetch or checkout failure is a red error. Do not skip the load and stay green.
   backfill:
-    needs: current-main
-    if: needs.current-main.outputs.current == 'true'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 360
     env:
+      GH_TOKEN: ${{ github.token }}
       CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
       CLOUDFLARE_ACCOUNT_ID: "4c15704ef706b9c8954cd6f9feb678d8"
       FIRMS_MAP_KEY: ${{ secrets.FIRMS_MAP_KEY }}
@@ -73,6 +55,56 @@ jobs:
         working-directory: pipeline
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+          persist-credentials: true
+      - name: Run against the current main HEAD
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          if ! git fetch --no-tags --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"; then
+            echo "::error::Could not fetch origin/main. The queued backfill did not run."
+            exit 1
+          fi
+          if ! main_sha="$(git rev-parse refs/remotes/origin/main)"; then
+            echo "::error::Could not read origin/main. The queued backfill did not run."
+            exit 1
+          fi
+          echo "github.sha is ${GITHUB_SHA}."
+          echo "origin/main is ${main_sha}."
+          if [ "${GITHUB_SHA}" = "${main_sha}" ]; then
+            echo "This commit is the current main HEAD."
+            exit 0
+          fi
+          echo "::notice title=Backfill moved with main::Queued backfill ${GITHUB_SHA} is not origin/main ${main_sha}. Checking out origin/main and running the backfill there."
+          echo "::notice title=Backfill workflow file::This job keeps the workflow file from ${GITHUB_SHA} after checking out ${main_sha}. A later run of the new workflow file can load that same tree. The ledger skips an identical chunk list."
+          other_id=""
+          list_failed=0
+          for status in in_progress queued waiting requested pending; do
+            if ! body="$(gh api "repos/${GITHUB_REPOSITORY}/actions/workflows/backfill.yml/runs?status=${status}&per_page=100")"; then
+              list_failed=1
+              break
+            fi
+            if ! id="$(printf '%s' "$body" | jq -r --arg sha "$main_sha" --arg self "$GITHUB_RUN_ID" '[.workflow_runs[]? | select(.head_sha == $sha and ((.id | tonumber) < ($self | tonumber))) | .id] | first // empty')"; then
+              list_failed=1
+              break
+            fi
+            if [ -n "$id" ] && [ "$id" != "null" ]; then
+              other_id="$id"
+              break
+            fi
+          done
+          if [ "$list_failed" -eq 1 ]; then
+            echo "::notice title=Backfill run list unavailable::Could not list Backfill runs. Continuing with the checkout. An unknown list is not treated as a second load."
+          elif [ -n "$other_id" ]; then
+            echo "::error::An older Backfill run ${other_id} is active for origin/main ${main_sha}. This newer run stops so the older run is not failed."
+            exit 1
+          fi
+          if ! git checkout --detach "${main_sha}"; then
+            echo "::error::Could not check out origin/main ${main_sha}. The queued backfill did not run."
+            exit 1
+          fi
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -80,11 +112,22 @@ jobs:
           cache-dependency-path: pipeline/package-lock.json
       - name: Install
         run: npm ci
+      - name: Take the D1 import lock
+        id: import-lock
+        run: npx tsx scripts/hold-import-lock.ts acquire
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply vn_wildfire --remote
       - name: Load backfill into remote D1
-        if: ${{ github.event_name == 'push' || !inputs.include_noaa }}
+        if: github.event_name == 'push' || github.event.inputs.include_noaa != 'true'
         run: npm run backfill:remote -- --remote
       - name: Load backfill into remote D1 with NOAA
-        if: ${{ github.event_name == 'workflow_dispatch' && inputs.include_noaa }}
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.include_noaa == 'true'
         run: npm run backfill:remote -- --remote --include-noaa
+      - name: Release the D1 import lock
+        if: always() && steps.import-lock.outcome != 'skipped'
+        run: |
+          if [ "${{ job.status }}" = "success" ]; then
+            npx tsx scripts/hold-import-lock.ts release --status ok
+          else
+            npx tsx scripts/hold-import-lock.ts release --status failed
+          fi
