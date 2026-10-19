@@ -1,5 +1,17 @@
 export type PointerSample = { x: number; y: number };
 
+export type IdentifiedPointer = PointerSample & { id: number };
+
+/** Stable left-to-right order. The event target is not a stable "first" finger. */
+export function orderedPointers(points: IdentifiedPointer[]): [IdentifiedPointer, IdentifiedPointer] | null {
+  if (points.length < 2) return null;
+  const sorted = points.slice().sort((a, b) => a.id - b.id);
+  const first = sorted[0];
+  const second = sorted[1];
+  if (!first || !second) return null;
+  return [first, second];
+}
+
 /** Same scale the three.js scene uses to place the camera. */
 export const CAMERA_SCALE = 1_520_000;
 

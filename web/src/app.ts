@@ -5,7 +5,7 @@ import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
 import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import { createWildfireMap, preferFlatView, webgl2Available } from "./map/engine.ts";
-import { PHONE_MEDIA } from "./phone.ts";
+import { LANDSCAPE_PHONE_MEDIA, PHONE_MEDIA } from "./phone.ts";
 import { drawSeries } from "./scene/charts.ts";
 import { loadDem, sampleDem, type DemGrid } from "./scene/dem.ts";
 import { timeSeries, type Spot } from "./scene/events.ts";
@@ -405,6 +405,13 @@ export function start(root: HTMLElement): void {
   });
   document.addEventListener("keydown", onKeydown);
   document.addEventListener("click", onDocumentClick);
+  const landscapeQuery = window.matchMedia(LANDSCAPE_PHONE_MEDIA);
+  landscapeQuery.addEventListener("change", () => {
+    if (!landscapeQuery.matches) return;
+    dockOpen = false;
+    setSheet("peek");
+    render();
+  });
   window.addEventListener("resize", () => {
     if (!phoneQuery.matches) ui.sheet.style.height = "";
     applySheetOffset();
@@ -910,11 +917,13 @@ export function start(root: HTMLElement): void {
     }
     const summary = ui.sheet.querySelector<HTMLElement>(".summary");
     const body = ui.sheet.querySelector<HTMLElement>(".panel-body");
-    const bodyStyle = body ? getComputedStyle(body) : null;
+    const bodyShown = body != null && getComputedStyle(body).display !== "none";
+    const bodyStyle = bodyShown && body ? getComputedStyle(body) : null;
     const padTop = bodyStyle ? Number.parseFloat(bodyStyle.paddingTop) || 0 : 0;
     const padBottom = bodyStyle ? Number.parseFloat(bodyStyle.paddingBottom) || 0 : 0;
     const sheetPad = Number.parseFloat(getComputedStyle(ui.sheet).paddingBottom) || 0;
-    const height = Math.ceil(ui.sheetToggle.offsetHeight + padTop + (summary?.offsetHeight ?? 0) + padBottom + sheetPad + 2);
+    const summaryHeight = bodyShown ? summary?.offsetHeight ?? 0 : 0;
+    const height = Math.ceil(ui.sheetToggle.offsetHeight + padTop + summaryHeight + padBottom + sheetPad + 2);
     ui.sheet.style.height = `${height}px`;
     stage.style.setProperty("--sheet-offset", `${height}px`);
   }

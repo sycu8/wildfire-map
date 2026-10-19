@@ -85,10 +85,6 @@ h1 {
 .group, .lang { display: flex; flex-wrap: wrap; gap: 6px; }
 
 .chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  text-align: center;
   min-height: 44px;
   min-width: 44px;
   padding: 0 14px;
@@ -98,7 +94,6 @@ h1 {
   color: var(--ink);
   font-weight: 600;
   font-size: 14px;
-  line-height: 1.1;
 }
 
 .chip[aria-pressed="true"] {
@@ -209,7 +204,8 @@ h1 {
   left: 0;
   top: 0;
   /* Drags fall through to the canvas. Clicks are hit-tested in the scene. */
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
   border: 0;
   background: #1c1917;
   color: #fff;
@@ -292,6 +288,7 @@ h1 {
 }
 
 .compare-slider { font-size: 12px; color: var(--muted); }
+.compare-slider input { min-height: 36px; }
 
 .dock {
   left: calc(8px + env(safe-area-inset-left, 0px));
@@ -301,12 +298,7 @@ h1 {
 }
 
 .dock-bar { justify-content: flex-start; }
-
-.play-button {
-  min-width: 56px;
-  min-height: 48px;
-  padding: 0 16px;
-}
+.dock-bar .chip { min-height: 36px; }
 
 .dock-handle {
   display: none;
@@ -327,47 +319,6 @@ h1 {
   height: 4px;
   border-radius: 999px;
   background: var(--muted);
-}
-
-.dock input[type="range"] {
-  -webkit-appearance: none;
-  appearance: none;
-  height: 44px;
-  min-height: 44px;
-  margin: 0;
-  background: transparent;
-}
-
-.dock input[type="range"]::-webkit-slider-runnable-track {
-  height: 6px;
-  background: var(--track);
-  border-radius: 999px;
-}
-
-.dock input[type="range"]::-webkit-slider-thumb {
-  -webkit-appearance: none;
-  width: 32px;
-  height: 32px;
-  margin-top: -13px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid #fff;
-  box-shadow: 0 1px 4px rgba(28, 25, 23, 0.28);
-}
-
-.dock input[type="range"]::-moz-range-track {
-  height: 6px;
-  background: var(--track);
-  border: 0;
-  border-radius: 999px;
-}
-
-.dock input[type="range"]::-moz-range-thumb {
-  width: 32px;
-  height: 32px;
-  border-radius: 50%;
-  background: var(--accent);
-  border: 2px solid #fff;
 }
 
 .dock.collapsed .dock-charts { display: none; }
@@ -695,14 +646,22 @@ body.seo-page .disclaimer {
   font-size: inherit;
 }
 
-@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) {
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
   .demo-long { display: none; }
   .demo-short { display: inline; }
   .demo-banner { padding: 4px 8px; font-size: 12px; }
   .stage { display: block; }
   #map { position: absolute; inset: 0; }
   .phone-only { display: inline-flex; }
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+  }
   .pill {
+    pointer-events: none;
+    cursor: auto;
     min-width: 44px;
     min-height: 44px;
     padding: 10px 14px;
@@ -737,8 +696,52 @@ body.seo-page .disclaimer {
   }
   .dock-handle { display: inline-flex; order: 1; }
   .dock-bar { display: contents; }
-  .play-button { order: 2; }
-  .dock input[type="range"] { order: 3; flex: 1 1 120px; min-width: 0; }
+  .dock-bar .chip { min-height: 44px; }
+  .dock-bar .play-button {
+    order: 2;
+    min-width: 56px;
+    min-height: 48px;
+    padding: 0 16px;
+  }
+  .dock input[type="range"] {
+    order: 3;
+    flex: 1 1 120px;
+    min-width: 0;
+    -webkit-appearance: none;
+    appearance: none;
+    height: 44px;
+    min-height: 44px;
+    margin: 0;
+    background: transparent;
+  }
+  .dock input[type="range"]::-webkit-slider-runnable-track {
+    height: 6px;
+    background: var(--track);
+    border-radius: 999px;
+  }
+  .dock input[type="range"]::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    width: 32px;
+    height: 32px;
+    margin-top: -13px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #fff;
+    box-shadow: 0 1px 4px rgba(28, 25, 23, 0.28);
+  }
+  .dock input[type="range"]::-moz-range-track {
+    height: 6px;
+    background: var(--track);
+    border: 0;
+    border-radius: 999px;
+  }
+  .dock input[type="range"]::-moz-range-thumb {
+    width: 32px;
+    height: 32px;
+    border-radius: 50%;
+    background: var(--accent);
+    border: 2px solid #fff;
+  }
   .dock-charts { order: 4; flex: 1 1 100%; }
   .dock-charts svg { height: 44px; }
   .dock [data-testid="fire-tour"],
@@ -837,6 +840,29 @@ body.seo-page .disclaimer {
     border-color: var(--accent);
   }
   .map-credit { max-width: calc(100% - 16px); }
+}
+
+@media (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  /* One short row, so the map keeps at least 60% of a landscape phone. */
+  .disclaimer { display: none; }
+  .firms { -webkit-line-clamp: 1; }
+  .firms-row { padding-top: 0; padding-bottom: 0; }
+  .topbar { padding-top: 2px; padding-bottom: 2px; }
+  .panel[data-sheet="peek"] .panel-body { display: none; }
+  .panel[data-sheet="peek"] {
+    left: auto;
+    width: min(280px, 46vw);
+  }
+  .stage:has(.panel[data-sheet="peek"]) .dock.collapsed {
+    bottom: 0;
+    right: auto;
+    width: auto;
+    max-width: 52vw;
+    padding: 0 6px;
+  }
+  .dock.collapsed .dock-bar,
+  .dock.collapsed .dock-charts,
+  .dock.collapsed input[type="range"] { display: none; }
 }
 
 @media (pointer: coarse) {

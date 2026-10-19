@@ -6,6 +6,7 @@ import {
   distanceFromZoom,
   gestureOrigin,
   gestureStep,
+  orderedPointers,
   pinchScale,
   zoomFromDistance,
 } from "./gesture-math.ts";
@@ -35,6 +36,21 @@ test("a later pinch sample zooms from the previous finger distance", () => {
   assert.ok(Math.abs(spread.twist) < 1e-9);
   const held = gestureStep(spread.origin, { x: 100, y: 200 }, { x: 220, y: 200 }, 800);
   assert.equal(held.scale, 1);
+});
+
+test("sorting by pointer id keeps a pinch from flipping by half a turn", () => {
+  const low = { id: 3, x: 100, y: 200 };
+  const high = { id: 9, x: 180, y: 200 };
+  const forward = orderedPointers([low, high]);
+  const backward = orderedPointers([high, low]);
+  assert.ok(forward && backward);
+  assert.equal(forward[0].id, backward[0].id);
+  const origin = gestureOrigin(forward[0], forward[1]);
+  assert.ok(origin);
+  const stable = gestureStep(origin, backward[0], backward[1], 800);
+  assert.ok(Math.abs(stable.twist) < 1e-9);
+  const flipped = gestureStep(origin, high, low, 800);
+  assert.ok(Math.abs(Math.abs(flipped.twist) - Math.PI) < 1e-6);
 });
 
 test("twist uses the short turn and tilt follows the pinch centre", () => {

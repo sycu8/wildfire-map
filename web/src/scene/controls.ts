@@ -1,14 +1,13 @@
 import { MapControls } from "three/addons/controls/MapControls.js";
 import type { PerspectiveCamera, Spherical, Vector3 } from "three";
-import { distanceFromZoom, gestureOrigin, gestureStep, type GestureOrigin, type PointerSample } from "./gesture-math.ts";
-
-type TouchPoint = { x: number; y: number };
+import { distanceFromZoom, gestureOrigin, gestureStep, orderedPointers, type GestureOrigin } from "./gesture-math.ts";
 
 type GestureHost = MapControls & {
   domElement: HTMLElement;
+  _pointers: number[];
+  _pointerPositions: Record<number, { x: number; y: number }>;
   _handleTouchStartDollyRotate: (event: PointerEvent) => void;
   _handleTouchMoveDollyRotate: (event: PointerEvent) => void;
-  _getSecondPointerPosition: (event: PointerEvent) => TouchPoint | undefined;
   _dollyOut: (scale: number) => void;
   _rotateLeft: (angle: number) => void;
   _rotateUp: (angle: number) => void;
@@ -44,20 +43,18 @@ export function createFireControls(camera: PerspectiveCamera, element: HTMLEleme
   controls._handleTouchStartDollyRotate = (event: PointerEvent) => {
     clearGestureInertia(controls);
     originalStart(event);
-    const other = controls._getSecondPointerPosition(event);
-    origin = other ? gestureOrigin(sample(event), other) : null;
+    origin = pairOrigin(controls);
   };
 
-  controls._handleTouchMoveDollyRotate = (event: PointerEvent) => {
-    const other = controls._getSecondPointerPosition(event);
-    if (!other) return;
-    const current = sample(event);
+  controls._handleTouchMoveDollyRotate = () => {
+    const pair = fingerPair(controls);
+    if (!pair) return;
     if (!origin) {
       // Missed the start event: adopt this sample and wait for the next one.
-      origin = gestureOrigin(current, other);
+      origin = gestureOrigin(pair[0], pair[1]);
       return;
     }
-    const step = gestureStep(origin, current, other, controls.domElement.clientHeight || 1);
+    const step = gestureStep(origin, pair[0], pair[1], controls.domElement.clientHeight || 1);
     origin = step.origin;
     if (controls.enableZoom && step.scale !== 1) controls._dollyOut(step.scale);
     // Flat / 2D locks rotation. Twist and tilt belong to the raised view only.
@@ -67,6 +64,22 @@ export function createFireControls(camera: PerspectiveCamera, element: HTMLEleme
   };
 
   return controls;
+}
+
+/** Both fingers, always lowest pointer id first, so a pinch cannot swap by half a turn. */
+function fingerPair(controls: GestureHost): [{ x: number; y: number }, { x: number; y: number }] | null {
+  const points = controls._pointers.flatMap((id) => {
+    const point = controls._pointerPositions[id];
+    return point ? [{ id, x: point.x, y: point.y }] : [];
+  });
+  const ordered = orderedPointers(points);
+  if (!ordered) return null;
+  return [ordered[0], ordered[1]];
+}
+
+function pairOrigin(controls: GestureHost): GestureOrigin | null {
+  const pair = fingerPair(controls);
+  return pair ? gestureOrigin(pair[0], pair[1]) : null;
 }
 
 /** Drop pan and tilt that have not been applied yet. */
@@ -88,6 +101,3 @@ export function configureFireControls(controls: MapControls, phone: boolean, fla
   if (!controls.enableRotate) clearGestureInertia(controls);
 }
 
-function sample(event: PointerEvent): PointerSample {
-  return { x: event.pageX, y: event.pageY };
-}

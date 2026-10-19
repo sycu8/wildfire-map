@@ -184,10 +184,14 @@ export class FireScene {
   private readonly maxPatches: number;
   private readonly onClick: (event: MouseEvent) => void;
   private readonly onResize = () => this.resize();
+  private readonly onPointerDown = (event: PointerEvent) => {
+    this.pointerDown = { x: event.clientX, y: event.clientY };
+  };
   private controls: MapControls | null = null;
   private interacting = false;
   private aligning = false;
   private dragged = false;
+  private pointerDown: { x: number; y: number } | null = null;
   private needsSync = false;
   private readonly phoneQuery = window.matchMedia(PHONE_MEDIA);
   private readonly onPhoneChange = () => {
@@ -237,6 +241,7 @@ export class FireScene {
     this.markFrame(23.5);
     this.onClick = (event) => this.pick(event);
     this.container.addEventListener("click", this.onClick);
+    this.container.addEventListener("pointerdown", this.onPointerDown);
     window.addEventListener("resize", this.onResize);
     void this.boot();
     this.requestDraw();
@@ -329,6 +334,7 @@ export class FireScene {
     this.controls?.dispose();
     this.controls = null;
     this.container.removeEventListener("click", this.onClick);
+    this.container.removeEventListener("pointerdown", this.onPointerDown);
     window.removeEventListener("resize", this.onResize);
     this.pills.remove();
     this.inset?.remove();
@@ -1066,10 +1072,12 @@ export class FireScene {
     this.needsSync = false;
   }
 
-  /** Labels sit above the canvas but must not steal a drag. */
+  /** The last pill in the DOM is painted on top, so it wins a stacked tap. */
   private pillUnder(x: number, y: number): HTMLElement | null {
-    for (const node of this.pills.querySelectorAll<HTMLElement>(".pill")) {
-      if (node.hidden) continue;
+    const nodes = this.pills.querySelectorAll<HTMLElement>(".pill");
+    for (let index = nodes.length - 1; index >= 0; index -= 1) {
+      const node = nodes[index];
+      if (!node || node.hidden) continue;
       const box = node.getBoundingClientRect();
       if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) return node;
     }
@@ -1095,10 +1103,13 @@ export class FireScene {
   }
 
   private pick(event: MouseEvent): void {
-    if (this.dragged) {
-      this.dragged = false;
-      return;
-    }
+    const down = this.pointerDown;
+    const travel = down ? Math.hypot(event.clientX - down.x, event.clientY - down.y) : 0;
+    const dragged = this.dragged;
+    this.dragged = false;
+    this.pointerDown = null;
+    // A finger that travelled past this slop was panning, even if it ends on a label.
+    if (dragged || travel > 8) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
     const pill = this.pillUnder(event.clientX, event.clientY);

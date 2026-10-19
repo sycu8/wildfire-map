@@ -124,6 +124,15 @@ test("desktop checkboxes and pills stay the original size", async ({ page }) => 
   expect(box!.height).toBeLessThan(36);
   const font = await pill.evaluate((element) => getComputedStyle(element).fontSize);
   expect(font).toBe("12px");
+  const play = await page.getByTestId("play").boundingBox();
+  const dockChip = await page.getByTestId("dock-toggle").boundingBox();
+  expect(play!.height).toBeLessThanOrEqual(40);
+  expect(dockChip!.height).toBeLessThanOrEqual(40);
+  await page.setViewportSize({ width: 1366, height: 480 });
+  await expect(page.getByTestId("view-toggle")).toBeHidden();
+  await expect(page.getByTestId("compare")).toBeVisible();
+  const side = await page.getByTestId("sheet").boundingBox();
+  expect(side!.x).toBeGreaterThan(700);
 });
 
 test("mobile tour is a compact hint and stays dismissed", async ({ page }) => {
@@ -225,14 +234,29 @@ test("pinch keeps the camera still on the opening sample", async ({ page }) => {
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 });
 
-test("landscape phones use the phone layout", async ({ page }) => {
-  await page.setViewportSize({ width: 844, height: 390 });
-  await page.goto("/?demo=1");
-  await expect(page.getByTestId("view-toggle")).toBeVisible();
-  await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "peek");
-  await expect(page.getByTestId("compare")).toBeHidden();
-  await expect(page.locator("[data-testid='island-inset']")).toBeHidden();
-  await expectNoOverflow(page);
+test.describe("landscape phone", () => {
+  test.use({
+    hasTouch: true,
+    isMobile: true,
+    deviceScaleFactor: 2,
+    viewport: { width: 844, height: 390 },
+  });
+
+  test("landscape phones collapse the dock and sheet", async ({ page }) => {
+    await page.goto("/?demo=1");
+    await expect(page.getByTestId("view-toggle")).toBeVisible();
+    await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "peek");
+    await expect(page.getByTestId("timeline-dock")).toHaveClass(/collapsed/);
+    await expect(page.getByTestId("compare")).toBeHidden();
+    await expect(page.locator(".summary")).toBeHidden();
+    expect(await freeMapShare(page)).toBeGreaterThanOrEqual(0.6);
+    await expectNoOverflow(page);
+    await page.getByTestId("dock-handle").click();
+    await expect(page.getByTestId("timeline-dock")).not.toHaveClass(/collapsed/);
+    await page.getByTestId("sheet-toggle").click();
+    await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "half");
+    await expect(page.locator(".summary")).toBeVisible();
+  });
 });
 
 test("tour buttons stay inside the card on a small phone", async ({ page }) => {
@@ -345,6 +369,107 @@ test("one-finger pan tracks the finger and a pinch does not jump", async ({ page
   expect(Math.abs(Number(await map.getAttribute("data-zoom")) - zoom)).toBeLessThan(0.05);
   await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
 });
+
+test("a 3D pinch does not twist unless the fingers turn", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?demo=1");
+  const map = page.locator("#map");
+  await expect(map).toHaveAttribute("data-gestures", "map", { timeout: 20_000 });
+  await page.getByTestId("view-toggle").click();
+  await expect.poll(async () => map.getAttribute("data-pitch"), { timeout: 8_000 }).toBe("58");
+  const canvas = await page.locator("#map canvas").first().boundingBox();
+  expect(canvas).toBeTruthy();
+  const cx = canvas!.x + canvas!.width / 2;
+  const cy = canvas!.y + Math.min(canvas!.height * 0.45, canvas!.height - 80);
+  const session = await page.context().newCDPSession(page);
+
+  const bearing = () => page.evaluate(() => Number(document.querySelector("#map")?.getAttribute("data-bearing") ?? "NaN"));
+  const zoom = () => page.evaluate(() => Number(document.querySelector("#map")?.getAttribute("data-zoom") ?? "NaN"));
+  let before = await bearing();
+  const zoomBefore = await zoom();
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: cx - 40, y: cy, id: 0 },
+      { x: cx + 40, y: cy, id: 1 },
+    ],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: cx - 80, y: cy, id: 0 },
+      { x: cx + 80, y: cy, id: 1 },
+    ],
+  });
+  await expect.poll(zoom).toBeGreaterThan(zoomBefore + 0.05);
+  await frames(page);
+  expect(Math.abs(turn(await bearing(), before))).toBeLessThan(1);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+  before = await bearing();
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: cx - 50, y: cy, id: 0 },
+      { x: cx + 50, y: cy, id: 1 },
+    ],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: cx - 50, y: cy + 50, id: 0 },
+      { x: cx + 50, y: cy + 50, id: 1 },
+    ],
+  });
+  await frames(page);
+  expect(Math.abs(turn(await bearing(), before))).toBeLessThan(1);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+
+  before = await bearing();
+  const left = rotateAround(cx - 40, cy, cx, cy, 60);
+  const right = rotateAround(cx + 40, cy, cx, cy, 60);
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchStart",
+    touchPoints: [
+      { x: cx - 40, y: cy, id: 0 },
+      { x: cx + 40, y: cy, id: 1 },
+    ],
+  });
+  await session.send("Input.dispatchTouchEvent", {
+    type: "touchMove",
+    touchPoints: [
+      { x: left.x, y: left.y, id: 0 },
+      { x: right.x, y: right.y, id: 1 },
+    ],
+  });
+  await expect.poll(async () => Math.abs(turn(await bearing(), before))).toBeGreaterThanOrEqual(43);
+  expect(Math.abs(turn(await bearing(), before))).toBeLessThanOrEqual(53);
+  await session.send("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] });
+});
+
+async function frames(page: Page): Promise<void> {
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve(undefined)))),
+  );
+}
+
+function turn(next: number, prev: number): number {
+  let delta = next - prev;
+  while (delta > 180) delta -= 360;
+  while (delta < -180) delta += 360;
+  return delta;
+}
+
+function rotateAround(x: number, y: number, cx: number, cy: number, degrees: number): { x: number; y: number } {
+  const radians = (degrees * Math.PI) / 180;
+  const dx = x - cx;
+  const dy = y - cy;
+  return {
+    x: cx + dx * Math.cos(radians) - dy * Math.sin(radians),
+    y: cy + dx * Math.sin(radians) + dy * Math.cos(radians),
+  };
+}
 
 async function expectTourButtons(page: Page, tour: { x: number; y: number; width: number; height: number }): Promise<void> {
   const dock = await page.getByTestId("timeline-dock").boundingBox();
