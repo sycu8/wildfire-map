@@ -1,27 +1,22 @@
-/** One indexed read. The spread cron does not scan the detections table. */
-const LOOKBACK_SQL = `SELECT lat, lon FROM detections
-WHERE acq_datetime_utc >= ? AND province IS NOT NULL
-ORDER BY acq_datetime_utc DESC
-LIMIT ?`;
+import type { FireRead } from "../store/read.ts";
 
-interface PointStatement {
-  bind(...values: unknown[]): { all<T>(): Promise<{ results?: T[] }> };
-}
+const LOOKBACK_MS = 48 * 3_600_000;
 
-interface PointDb {
-  prepare(sql: string): PointStatement;
-}
-
-function isPointDb(value: unknown): value is PointDb {
-  return typeof (value as PointDb | null)?.prepare === "function";
-}
-
-export async function recentFirePoints(
-  db: unknown,
-  sinceIso: string,
-  limit = 400,
-): Promise<{ lat: number; lon: number }[]> {
-  if (!isPointDb(db)) return [];
-  const result = await db.prepare(LOOKBACK_SQL).bind(sinceIso, limit).all<{ lat: number; lon: number }>();
-  return (result.results ?? []).filter((row) => Number.isFinite(row.lat) && Number.isFinite(row.lon));
+/**
+ * Points for the spread cron. This is the same public detection read the map
+ * uses (`queryFires`): forest classes 10 and 95, plus the other rows that
+ * read already keeps. There is no second land-cover rule here.
+ */
+export async function recentFirePoints(read: FireRead, now: Date, limit = 400): Promise<{ lat: number; lon: number }[]> {
+  const end = new Date(now.getTime() + 1000);
+  const start = new Date(end.getTime() - LOOKBACK_MS);
+  const fires = await read.queryFires({
+    start: start.toISOString(),
+    end: end.toISOString(),
+    bbox: null,
+    limit,
+  });
+  return fires
+    .filter((fire) => Number.isFinite(fire.lat) && Number.isFinite(fire.lon))
+    .map((fire) => ({ lat: fire.lat, lon: fire.lon }));
 }

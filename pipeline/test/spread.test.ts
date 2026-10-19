@@ -5,6 +5,7 @@ import { EMPTY_FRESHNESS, type FireRead } from "../src/store/read.ts";
 import type { ObjectStore } from "../src/store/types.ts";
 import { gfsAsciiUrl, gfsCycle, gfsIndex, parseGfsAscii, windFromUv } from "../src/weather/gfs.ts";
 import { headRateKmh, modelIndex, spreadShape, windToDeg } from "../src/weather/spread.ts";
+import { recentFirePoints } from "../src/weather/points.ts";
 import { readSpreadCache, selectActiveCells, spreadApiBody, SPREAD_TTL_MS, writeSpreadCache } from "../src/weather/spread-cache.ts";
 import { readFixture } from "./helpers.ts";
 
@@ -185,6 +186,35 @@ describe("NOAA GFS text", () => {
     expect(sample?.rhPct).toBe(55);
     expect(windFromUv(5, 0).windFromDeg).toBeCloseTo(270);
     expect(sample?.windKmh).toBeCloseTo(18, 5);
+  });
+});
+
+describe("spread points", () => {
+  it("uses the map's public fire read and does not add a land-cover rule", async () => {
+    const seen: Parameters<FireRead["queryFires"]>[0][] = [];
+    const read: FireRead = {
+      ...emptyRead,
+      async queryFires(args) {
+        seen.push(args);
+        return [
+          {
+            lat: 16,
+            lon: 108,
+            frp: 12,
+            confidence: "nominal",
+            satellite: "VIIRS",
+            acq_datetime_utc: "2026-10-19T00:00:00.000Z",
+            province_code: "DN",
+          },
+        ];
+      },
+    };
+    const now = new Date("2026-10-19T12:00:00.000Z");
+    await expect(recentFirePoints(read, now)).resolves.toEqual([{ lat: 16, lon: 108 }]);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.bbox).toBeNull();
+    expect(seen[0]?.limit).toBe(400);
+    expect(Date.parse(seen[0]?.end ?? "") - Date.parse(seen[0]?.start ?? "")).toBe(48 * 3_600_000);
   });
 });
 

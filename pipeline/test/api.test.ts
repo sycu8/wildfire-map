@@ -255,7 +255,7 @@ describe("read API", () => {
     expect(first.headers.get("Cache-Control")).toBe("public, max-age=300");
     const body = (await first.json()) as { cols: string[]; rows: unknown[][]; total: number; truncated: boolean; limit: number };
     expect(body.cols).toEqual([...FIRE_COLUMNS]);
-    expect(body.rows).toEqual([[16, 108, 10, "n", "N", "2024-03-01T00:00:00Z", "48"]]);
+    expect(body.rows).toEqual([[16, 108, 10, "n", "N", "2024-03-01T00:00:00Z", "48", "", "heat"]]);
     expect(body.total).toBe(1);
     expect(body.truncated).toBe(false);
     expect(body.limit).toBe(5000);
@@ -336,7 +336,7 @@ describe("read API", () => {
     expect(body.provinces).toHaveLength(36);
     expect(body.unassigned).toBe(5);
     expect(body.total).toBe(8);
-    expect(body).toMatchObject({ total_frp: 20.5 });
+    expect(body).toMatchObject({ total_frp: 20.5, unassigned_frp: 5, unassigned_frp_max: 2 });
     expect(body.provinces.find((province) => province.code === "48")).toMatchObject({
       count: 2,
       in_scope: true,

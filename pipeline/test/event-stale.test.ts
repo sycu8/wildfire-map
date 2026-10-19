@@ -12,7 +12,7 @@ const NOAA = ["fixtures/firms/viirs-noaa20_2024_Vietnam.csv", "fixtures/firms/vi
 
 function openDb(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
-  for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql"]) {
+  for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql", "0009_filter_reason.sql", "0010_public_daily_stats.sql"]) {
     db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
   }
   db.exec(`INSERT INTO fire_events (

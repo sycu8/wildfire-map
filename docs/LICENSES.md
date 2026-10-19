@@ -18,6 +18,9 @@ GADM is not used. geoBoundaries gbOpen Vietnam ADM1 is the 2008 64-unit layer (`
 | OpenStreetMap | 34 province polygons, with territorial sea removed and offshore islands kept, plus Hoàng Sa (`hoang-sa`, parent Đà Nẵng) and Trường Sa (`truong-sa`, parent Khánh Hòa) as their own features | ODbL 1.0 | Yes, with attribution and share-alike on the derived database | Yes | https://www.openstreetmap.org/copyright and https://opendatacommons.org/licenses/odbl/1-0/ |
 | Natural Earth 1:10m land (`ne_10m_land` 5.1.1) and minor islands (`ne_10m_minor_islands` 4.1.0) | Land mask for the province clip, and the small-island outlines added back after that clip. Cồn Cỏ is the OSM coastline, not this file. Version, URL, and SHA-256 of each zip are in `pipeline/boundaries/natural-earth.json` | Public domain | Yes | No separate line. The province file's attribution stays OpenStreetMap | https://naciscdn.org/naturalearth/10m/physical/ne_10m_land.zip and https://naciscdn.org/naturalearth/10m/physical/ne_10m_minor_islands.zip |
 | Canadian Forest Fire Weather Index | Equations only (Van Wagner & Pickett 1985; Van Wagner 1987; day length from Lawson & Armitage 2008). No report text is copied | Published Forestry Canada method | Yes | Cite the reports in documentation. No data attribution line | https://cfs.nrcan.gc.ca/publications?id=19927 |
+| NASA GIBS | Before/after true-color thumbnails when a Sentinel-2 pick is not stored. VIIRS corrected reflectance, WMS. Not a Google, Esri, or Bing tile | NASA public domain. Do not imply NASA endorsement | Yes, with the acknowledgement | Yes | https://nasa-gibs.github.io/gibs-api-docs/ |
+| NASA POWER | Daily temperature, humidity, wind, and precipitation at a fire, cached | NASA public domain. Do not imply NASA endorsement | Yes, with the acknowledgement | Yes | https://power.larc.nasa.gov/ |
+| Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017 | Sơn La forest-type susceptibility classes (Table 2) and a historical fire record for the province. No figures, maps, or the paper's counts are copied | Journal article. The class names are cited. The figures and maps stay with the publisher | Cite the paper. Do not reproduce the figures or maps | Yes | https://doi.org/10.25073/2588-1094/vnuees.4088 |
 
 ### ODbL share-alike for the province file
 
@@ -40,12 +43,13 @@ Show each line for data that is actually on screen. Open-Meteo is disabled and i
 - Sentinel-2 scene or mosaic: `Contains modified Copernicus Sentinel data [year]`
 - Copernicus DEM GLO-30, when terrain tiles are shown: `Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The Copernicus DEM is provided without warranty of any kind, either express or implied, including fitness for a particular purpose. Neither the European Union nor ESA nor the data providers are liable for any use of the Copernicus DEM.`
 - Province boundaries: `© OpenStreetMap contributors` with links to `https://www.openstreetmap.org/copyright`, `https://opendatacommons.org/licenses/odbl/1-0/`, `https://firetrace.orangecloud.vn/data/provinces.geojson`, and `https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson`
+- Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017, when the Sơn La scale or historical note is shown: `Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017). VNU Journal of Science: Earth and Environmental Sciences 33(3):53–66.` with a link to `https://doi.org/10.25073/2588-1094/vnuees.4088`
 
 ## Public site
 
 The Worker on `https://firetrace.orangecloud.vn` (`firetrace.orangecloud.vn`) does not add a data source. It serves the pipeline already described above.
 
-`GET /api/meta` returns the FIRMS acknowledgement and the province line `© OpenStreetMap contributors`, with the OpenStreetMap copyright URL, the ODbL URL, and the two boundary-file URLs, on every response. It also returns the WorldCover, Sentinel-2, Copernicus DEM, ECMWF IFS, and ERA5 lines from the list above. Open-Meteo is disabled and is not a production source, so that line is not returned.
+`GET /api/meta` returns the FIRMS acknowledgement and the province line `© OpenStreetMap contributors`, with the OpenStreetMap copyright URL, the ODbL URL, and the two boundary-file URLs, on every response. It also returns the WorldCover, Sentinel-2, Copernicus DEM, ECMWF IFS, ERA5, and Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017 lines from the list above. Open-Meteo is disabled and is not a production source, so that line is not returned.
 
 `GET /data/provinces.geojson` and `GET /data/provinces_with_fires.geojson` serve the Derivative Databases. Satellite and terrain images, when they exist, are objects already stored under `tiles/sentinel/` and `tiles/terrain/` in the `vn-wildfire-assets` bucket. A missing object is a 404. This Worker does not download Sentinel-2 or Copernicus DEM.
 

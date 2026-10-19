@@ -2,8 +2,8 @@ import { ApiError, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
+import { THACH_DOI, copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { pageSlug } from "./slug.ts";
-import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
 import { loadSpreadFeed, type SpreadFeed } from "./spread/feed.ts";
 import { renderSpreadPanel } from "./spread/panel.ts";
@@ -39,6 +39,7 @@ const INFO = {
   islands: { body: "infoIslands", label: "infoIslandsLabel" },
   fresh: { body: "infoFresh", label: "infoFreshLabel" },
   confidence: { body: "infoConfidence", label: "infoConfidenceLabel" },
+  label: { body: "infoLabel", label: "infoLabelLabel" },
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
   layers: { body: "infoLayers", label: "infoLayersLabel" },
   compare: { body: "infoCompare", label: "infoCompareLabel" },
@@ -172,6 +173,7 @@ export function start(root: HTMLElement): void {
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
         ${infoButton("detection", true)}
         ${infoButton("confidence", true)}
+        ${infoButton("label", true)}
       </div>
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
@@ -697,9 +699,6 @@ export function start(root: HTMLElement): void {
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
     ui.play.disabled = !scrub;
-    ui.play.textContent = playing ? text("pause") : text("play");
-    const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
-    if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
     if (preset === "5y" && bundle) {
       ui.cursorNote.hidden = false;
       ui.cursorNote.textContent = text("yearSlice").replaceAll("{year}", bundle.from.slice(0, 4));
@@ -707,6 +706,9 @@ export function start(root: HTMLElement): void {
       ui.cursorNote.hidden = scrub;
       ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
     }
+    ui.play.textContent = playing ? text("pause") : text("play");
+    const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
+    if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
     const countedBySpot = preset === "5y" && bundle?.stats.totalsFrom === "detections";
     ui.statsFallback.hidden = !countedBySpot;
     ui.statsFallback.textContent = countedBySpot ? text("fallbackTotals") : "";
@@ -860,6 +862,30 @@ export function start(root: HTMLElement): void {
     );
   }
 
+  function sourceListItem(line: { text: string; href?: string }): HTMLLIElement {
+    const item = document.createElement("li");
+    if (!line.href) {
+      item.textContent = line.text;
+      return item;
+    }
+    const index = line.text.indexOf(line.href);
+    const link = document.createElement("a");
+    link.href = line.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = line.href;
+    if (index < 0) {
+      item.textContent = line.text;
+      item.append(document.createTextNode(" "));
+      item.append(link);
+      return item;
+    }
+    item.append(document.createTextNode(line.text.slice(0, index)));
+    item.append(link);
+    item.append(document.createTextNode(line.text.slice(index + line.href.length)));
+    return item;
+  }
+
   function renderSources(): void {
     const satellite = satelliteView();
     const relief = reliefTiles();
@@ -868,21 +894,23 @@ export function start(root: HTMLElement): void {
       relief: showsCopernicusDem(relief) && !flat && mode === "satellite",
     };
     const terrainNote = reliefLine();
-    const lines = [
-      creditLine(),
-      ...(mode === "satellite" && satellite.kind === "gibs" ? [text("gibsNote")] : []),
-      ...(terrainNote ? [terrainNote] : []),
+    const basemap =
+      mode !== "satellite"
+        ? `${text("artisticLead")} ${ARTISTIC_ATTRIBUTION}`
+        : satellite.kind === "gibs"
+          ? null
+          : `${text(satellite.kind === "sentinel" ? "sentinelLead" : "satelliteLead")} ${satellite.attribution}`;
+    const lines: { text: string; href?: string }[] = [
+      ...(mode === "satellite" && satellite.kind === "gibs" ? [creditLine(), text("gibsNote")] : basemap ? [basemap] : []).map((line) => ({ text: line })),
+      ...(terrainNote ? [{ text: terrainNote }] : []),
       ...(bundle?.meta.sources ?? [])
         .filter((source) => sourceShown(source, usage))
-        .map((source) => formatSource(source, lang)),
+        .map((source) => ({
+          text: formatSource(source, lang),
+          href: source.id === "thach-2017" ? THACH_DOI : undefined,
+        })),
     ];
-    ui.sources.replaceChildren(
-      ...lines.map((line) => {
-        const item = document.createElement("li");
-        item.textContent = line;
-        return item;
-      }),
-    );
+    ui.sources.replaceChildren(...lines.map((line) => sourceListItem(line)));
   }
 
   function choose(province: ProvinceFeature): void {

@@ -51,7 +51,7 @@ export function isSpreadCache(value: unknown): value is SpreadCacheFile {
   return file.source === "noaa_gfs" && typeof file.expires_at === "string" && Array.isArray(file.cells);
 }
 
-export async function readSpreadCache(objects: ObjectStore, now: Date): Promise<SpreadCacheFile | null> {
+export async function readSpreadCache(objects: Pick<ObjectStore, "getJson">, now: Date): Promise<SpreadCacheFile | null> {
   const stored = await objects.getJson(spreadCacheKey());
   if (!isSpreadCache(stored)) return null;
   if (Date.parse(stored.expires_at) <= now.getTime()) return null;

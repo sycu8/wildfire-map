@@ -88,7 +88,8 @@ describe("WM5-RESUME-02 pretty wrangler JSON", () => {
     const again = buildBackfill(inputsOf(false), { ingestedAt: REMOTE_BACKFILL_INGESTED_AT, ...CHUNKING });
     const chunks = chunksOf(built.files);
     expect(chunks.filter((chunk) => chunk.path.startsWith("sql/events_swap"))).toHaveLength(SWAP_FILES);
-    expect(chunks.filter((chunk) => !chunk.path.startsWith("sql/events_swap"))).toHaveLength(12);
+    expect(chunks.filter((chunk) => chunk.path.startsWith("sql/filter_reason_")).length).toBeGreaterThan(0);
+    expect(chunks.filter((chunk) => !chunk.path.startsWith("sql/events_swap") && !chunk.path.startsWith("sql/filter_reason_"))).toHaveLength(12);
     expect(chunksOf(again.files)).toEqual(chunks);
     const generation = generationOf(chunks);
     const done = chunks.map((chunk) => ({
@@ -107,7 +108,7 @@ describe("WM5-RESUME-02 pretty wrangler JSON", () => {
   });
 });
 
-const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql"];
+const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql", "0009_filter_reason.sql", "0010_public_daily_stats.sql"];
 
 function openDb(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
