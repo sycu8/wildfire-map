@@ -1,5 +1,5 @@
 import * as THREE from "three";
-import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
+import { GIBS_CLOSE_MAX_ZOOM, GIBS_CLOSE_TILES, SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
 import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
@@ -35,6 +35,12 @@ import {
   unproject,
 } from "./geo.ts";
 import { bindScenePointer } from "./pointer.ts";
+import type { DemTiles, OpenEdges } from "./tiles.ts";
+
+type CloseTerrain = typeof import("./tiles.ts");
+
+/** Base-terrain cut-outs, one per drawn patch. At least the high tier's patch budget. */
+const MAX_HOLES = 16;
 
 /** Metres are tiny next to a country-sized map, so ridges are stretched to read. */
 const EXAG = 16;
@@ -81,7 +87,22 @@ type Cam = { lon: number; lat: number; zoom: number; pitch: number; bearing: num
 /** `arc` lifts the camera mid-flight by that many zoom levels, so a long hop reads as travel. */
 type Flight = { from: Cam; to: Cam; start: number; duration: number; arc?: number; intro?: boolean };
 
-type Patch = { key: string; mesh: THREE.Mesh };
+type TileRect = { west: number; east: number; north: number; south: number };
+
+type Patch = {
+  key: string;
+  z: number;
+  x: number;
+  y: number;
+  mesh: THREE.Mesh;
+  bounds: TileRect;
+  seg: number;
+  /** Ground metres per vertex, rows north to south: what marks and lines drape on. */
+  metres: Float32Array;
+  /** Open edges and which elevation tiles had settled when the heights were last set. */
+  shape: string;
+  relief: boolean;
+};
 
 type ColumnSpot = {
   lon: number;
@@ -170,6 +191,21 @@ export class FireScene {
   private readonly atlasZ: number;
   private readonly stride: number;
   private readonly maxPatches: number;
+  private readonly patchSeg: number;
+  /** Imagery for close patches: 30 m Landsat on GIBS, else the configured basemap. */
+  private readonly closeImagery: { template: string; maxZoom: number };
+  /** Copernicus elevation tiles for close patches, when the site hosts them. */
+  private readonly closeDem: string | null;
+  private close: CloseTerrain | null = null;
+  private closeLoading = false;
+  private dem: DemTiles | null = null;
+  private patchesDirty = false;
+  private patchesShown = false;
+  private patchesShownKey = "";
+  private groundTimer = 0;
+  private baseMetres: Float32Array | null = null;
+  private baseCols = 0;
+  private baseRows = 0;
   private readonly onClick: (event: MouseEvent) => void;
   private readonly onResize = () => this.resize();
   private unbindPointer: (() => void) | null = null;
@@ -192,7 +228,13 @@ export class FireScene {
     this.look.uBurn.value = burnTexture(this.burnCanvas);
     this.atlasZ = atlasZoom(options.imageryMaxZoom);
     this.stride = options.detail === "low" ? 3 : software ? 2 : 1;
-    this.maxPatches = options.detail === "low" ? 4 : 12;
+    this.maxPatches = options.detail === "low" ? 6 : software ? 9 : MAX_HOLES;
+    this.patchSeg = options.detail === "low" || software ? 32 : 64;
+    this.closeImagery = options.imageryTemplate.includes("gibs.earthdata.nasa.gov")
+      ? { template: GIBS_CLOSE_TILES, maxZoom: GIBS_CLOSE_MAX_ZOOM }
+      : { template: options.imageryTemplate, maxZoom: options.imageryMaxZoom };
+    const terrain = options.terrainTemplate;
+    this.closeDem = terrain && (terrain.startsWith("/tiles/terrain/") || /copernicus|glo-30|cop-dem/i.test(terrain)) ? terrain : null;
     this.renderer = new THREE.WebGLRenderer({
       antialias: options.detail === "high" && !software,
       alpha: false,
@@ -335,6 +377,7 @@ export class FireScene {
 
   destroy(): void {
     this.disposed = true;
+    clearTimeout(this.groundTimer);
     cancelAnimationFrame(this.raf);
     cancelAnimationFrame(this.animRaf);
     this.container.removeEventListener("click", this.onClick);
@@ -457,10 +500,13 @@ export class FireScene {
     geometry.setAttribute("rim", new THREE.BufferAttribute(rim, 1));
     geometry.setIndex(index);
     geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, this.terrainMaterial(null));
+    const mesh = new THREE.Mesh(geometry, this.terrainMaterial("base"));
     mesh.frustumCulled = false;
     mesh.layers.enable(OCCLUDER_LAYER);
     this.base = mesh;
+    this.baseMetres = elev;
+    this.baseCols = cols;
+    this.baseRows = rows;
     this.terrain.add(mesh);
     const sea = new THREE.Mesh(seaFrame(grid), createSeaMaterial(this.look));
     sea.position.y = -30;
@@ -476,24 +522,36 @@ export class FireScene {
     this.scene.add(sea);
   }
 
-  private terrainMaterial(map: THREE.Texture | null): THREE.ShaderMaterial {
+  private terrainMaterial(kind: "base" | "patch"): THREE.ShaderMaterial {
+    // Phones skip the unsharp pass and the second grain octave: two fewer texture reads per pixel.
+    const defines: Record<string, number> = this.quality.tier === "low" ? { TERRAIN_LOW: 1 } : {};
+    const extra: Record<string, THREE.IUniform> = {};
+    if (kind === "base") {
+      defines.TERRAIN_HOLES = MAX_HOLES;
+      extra.uHoles = { value: Array.from({ length: MAX_HOLES }, () => new THREE.Vector4()) };
+      extra.uHoleCount = { value: 0 };
+    } else {
+      defines.TERRAIN_PATCH = 1;
+      extra.uPatchRelief = { value: WHITE };
+      extra.uPatchHasRelief = { value: 0 };
+    }
     const material = new THREE.ShaderMaterial({
       uniforms: {
         ...this.look,
-        uMap: { value: map ?? WHITE },
-        uImagery: { value: map ? 1 : 0 },
+        uMap: { value: WHITE },
+        uImagery: { value: 0 },
         uArtistic: { value: this.view?.mode === "artistic" ? 1 : 0 },
         uContours: { value: this.view?.layers.contours === false ? 0 : 1 },
         uTopo: { value: this.view?.mode === "artistic" ? 1 : 0 },
         uFlatten: { value: this.flatten },
+        ...extra,
       },
       vertexShader: TERRAIN_VERT,
       fragmentShader: TERRAIN_FRAG,
-      // Phones skip the unsharp pass and the second grain octave: two fewer texture reads per pixel.
-      defines: this.quality.tier === "low" ? { TERRAIN_LOW: 1 } : {},
+      defines,
     });
     material.toneMapped = false;
-    material.userData.photo = Boolean(map);
+    material.userData.photo = false;
     this.materials.push(material);
     return material;
   }
@@ -596,8 +654,11 @@ export class FireScene {
     const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
     this.look.uFog.value.set(distance * 1.2, distance * 5.5);
     this.look.uFogMax.value = 0.5 * raised;
-    this.look.uHeatGlow.value = this.glowing ? raised : 0;
-    this.look.uBurnMix.value = Math.min(1, Math.max(0, this.flatten));
+    // Ground light and scars are kilometres wide; up close they recede so the 30 m imagery under them stays readable.
+    const c = Math.min(1, Math.max(0, (this.cam.zoom - 8) / 2));
+    const near = 1 - 0.4 * c * c * (3 - 2 * c);
+    this.look.uHeatGlow.value = this.glowing ? raised * near : 0;
+    this.look.uBurnMix.value = Math.min(1, Math.max(0, this.flatten)) * near;
   }
 
   private syncColumns(): void {
@@ -706,11 +767,13 @@ export class FireScene {
 
   /**
    * Vertical scale of the relief. EXAG reads well for the whole country, but the DEM is about
-   * 5 km a sample, so at province zoom the same stretch turns ridges into spikes.
+   * 5 km a sample, so at province zoom the same stretch turns ridges into spikes. Closer still,
+   * patches carry 30 m relief, which reads at a few times true height.
    */
   private lift(zoom = this.cam.zoom): number {
     const t = Math.min(1, Math.max(0, (zoom - 6) / 3));
-    return this.flatten * (1 - 0.5 * t * t * (3 - 2 * t));
+    const c = Math.min(1, Math.max(0, (zoom - 8.5) / 1.5));
+    return this.flatten * (1 - 0.5 * t * t * (3 - 2 * t)) * (1 - 0.6 * c * c * (3 - 2 * c));
   }
 
   /** Raised satellite view: emissive marks, halos, ground light, and bloom. Flat and artistic keep plain discs. */
@@ -740,8 +803,8 @@ export class FireScene {
   }
 
   /** Ground metres under one CSS pixel at the camera target. */
-  private metresPerPixel(): number {
-    const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
+  private metresPerPixel(zoom = this.cam.zoom): number {
+    const distance = 1_520_000 * 2 ** (5 - zoom);
     const fov = (this.camera.fov * Math.PI) / 180;
     return (2 * distance * Math.tan(fov / 2)) / Math.max(1, this.container.clientHeight || 560);
   }
@@ -787,7 +850,7 @@ export class FireScene {
     const mpp = this.metresPerPixel();
     const near = Math.min(1, Math.max(0, (this.cam.zoom - 6) / 3));
     this.columnSpots.forEach((spot, index) => {
-      const metres = sampleDem(this.grid, spot.lon, spot.lat);
+      const metres = this.groundAt(spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count });
       const full = columnHeightMeters(intensity);
       const rank = this.markRank[index] ?? 0.5;
@@ -821,7 +884,7 @@ export class FireScene {
       const rank = this.markRank[fire] ?? 0.5;
       // Faded in from regional zoom: at the country view the puffs read as bubbles, not smoke.
       const size = (8 + 8 * rank + 26 * near) * mpp * Math.min(1, Math.max(0, (this.cam.zoom - 5.6) / 0.8));
-      const ground = spot ? sampleDem(this.grid, spot.lon, spot.lat) * EXAG * this.lift() : 0;
+      const ground = spot ? this.groundAt(spot.lon, spot.lat) * EXAG * this.lift() : 0;
       const p = spot ? project(spot.lon, spot.lat, ground + size * 0.9) : { x: 0, y: 0, z: 0 };
       dummy.position.set(p.x, p.y, p.z);
       dummy.scale.setScalar(spot && size > 0 ? size : 0);
@@ -842,7 +905,7 @@ export class FireScene {
     const mpp = this.metresPerPixel();
     const maxFrp = Math.max(1, ...this.heatSpots.map((spot) => spot.frp ?? 1));
     this.heatSpots.forEach((spot, index) => {
-      const metres = sampleDem(this.grid, spot.lon, spot.lat);
+      const metres = this.groundAt(spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
       const radius = this.heatRadius > 0 ? this.heatRadius : (this.discRadii[index] ?? fireDiscRadius(intensity));
       if (radius <= 0) {
@@ -964,10 +1027,25 @@ export class FireScene {
     const span = (spots[spots.length - 1]?.time ?? 0) - (spots[0]?.time ?? 0);
     if (span < 60_000) return;
     const raw = this.simplifyPath(spots).map((spot) => {
-      const p = project(spot.lon, spot.lat, sampleDem(this.grid, spot.lon, spot.lat) * EXAG + 90);
+      const p = project(spot.lon, spot.lat, this.groundAt(spot.lon, spot.lat) * EXAG + 90);
       return new THREE.Vector3(p.x, p.y, p.z);
     });
-    const curvePoints = raw.length > 2 ? new THREE.CatmullRomCurve3(raw).getPoints(raw.length * 6) : raw;
+    const fine = this.fineGround();
+    let curvePoints = raw;
+    if (raw.length > 2) {
+      const curve = new THREE.CatmullRomCurve3(raw);
+      // Over 30 m relief the curve is resampled at the patch vertex spacing and set back on the ground, so ridges do not cut it.
+      const spacing = fine ? (fine.step / 360) * 40_075_016 : Infinity;
+      curvePoints = curve.getPoints(Math.min(600, Math.max(raw.length * 6, Math.ceil(curve.getLength() / spacing))));
+    } else if (fine && raw.length === 2) {
+      curvePoints = new THREE.LineCurve3(raw[0], raw[1]).getPoints(Math.min(600, Math.max(1, Math.ceil(raw[0].distanceTo(raw[1]) / ((fine.step / 360) * 40_075_016)))));
+    }
+    if (fine) {
+      for (const point of curvePoints) {
+        const { lon, lat } = unproject(point.x, point.z);
+        point.y = this.groundAt(lon, lat) * EXAG + 90;
+      }
+    }
     const flat = this.view?.flat || this.flattenGoal === 0;
     if (flat) {
       const geometry = ribbonGeometry(curvePoints, 1600);
@@ -1020,15 +1098,16 @@ export class FireScene {
     const arc = leadingEdge(ring, mean(recent), mean(spots));
     if (!arc) return;
     const points: THREE.Vector3[] = [];
+    const spacing = Math.min(0.006, this.fineGround()?.step ?? 0.006);
     for (let i = 0; i < arc.length; i += 1) {
       const [lon, lat] = arc[i];
       const next = arc[i + 1];
-      const steps = next ? Math.max(1, Math.ceil(Math.hypot(next[0] - lon, next[1] - lat) / 0.006)) : 1;
+      const steps = next ? Math.max(1, Math.ceil(Math.hypot(next[0] - lon, next[1] - lat) / spacing)) : 1;
       for (let s = 0; s < steps; s += 1) {
         const t = s / steps;
         const x = next ? lon + (next[0] - lon) * t : lon;
         const y = next ? lat + (next[1] - lat) * t : lat;
-        const p = project(x, y, sampleDem(this.grid, x, y) * EXAG + 120);
+        const p = project(x, y, this.groundAt(x, y) * EXAG + 120);
         points.push(new THREE.Vector3(p.x, p.y, p.z));
       }
     }
@@ -1059,6 +1138,7 @@ export class FireScene {
     }
     const segments: number[] = [];
     const offshore: number[][][] = [];
+    const fine = this.fineGround();
     for (const feature of this.view?.provinces.features ?? []) {
       for (const ring of outerRings(feature.geometry)) {
         if (ring.every((pair) => (pair?.[0] ?? 0) > 110)) offshore.push(ring);
@@ -1066,9 +1146,19 @@ export class FireScene {
           const a = ring[i - 1];
           const b = ring[i];
           if (!a || !b) continue;
-          const pa = project(a[0], a[1], sampleDem(this.grid, a[0], a[1]) * EXAG + 30);
-          const pb = project(b[0], b[1], sampleDem(this.grid, b[0], b[1]) * EXAG + 30);
-          segments.push(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z);
+          // Split where 30 m patches are drawn, so a border follows the ridges instead of tunnelling through them.
+          const box = fine?.box;
+          const crosses =
+            fine && box && Math.max(a[0], b[0]) >= box.west && Math.min(a[0], b[0]) <= box.east && Math.max(a[1], b[1]) >= box.south && Math.min(a[1], b[1]) <= box.north;
+          const steps = crosses ? Math.min(64, Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / fine.step))) : 1;
+          let prev = project(a[0], a[1], this.groundAt(a[0], a[1]) * EXAG + 30);
+          for (let s = 1; s <= steps; s += 1) {
+            const lon = a[0] + ((b[0] - a[0]) * s) / steps;
+            const lat = a[1] + ((b[1] - a[1]) * s) / steps;
+            const next = project(lon, lat, this.groundAt(lon, lat) * EXAG + 30);
+            segments.push(prev.x, prev.y, prev.z, next.x, next.y, next.z);
+            prev = next;
+          }
         }
       }
     }
@@ -1142,6 +1232,7 @@ export class FireScene {
     if (!this.patches.size) return;
     for (const patch of this.patches.values()) this.disposePatch(patch);
     this.patches.clear();
+    this.patchesDirty = true;
   }
 
   private disposePatch(patch: Patch): void {
@@ -1150,177 +1241,337 @@ export class FireScene {
     const material = patch.mesh.material as THREE.ShaderMaterial;
     const index = this.materials.indexOf(material);
     if (index >= 0) this.materials.splice(index, 1);
-    const map = material.uniforms.uMap?.value as THREE.Texture | undefined;
-    if (map && map !== WHITE) map.dispose();
+    for (const name of ["uMap", "uPatchRelief"]) {
+      const texture = material.uniforms[name]?.value as THREE.Texture | undefined;
+      if (texture && texture !== WHITE) texture.dispose();
+    }
     material.dispose();
   }
 
   private syncPatches(now: number): void {
     // Detail only pays off at rest: each patch shades its ground again, and mid-flight nobody sees it.
-    for (const patch of this.patches.values()) patch.mesh.visible = !this.flight && patch.mesh.userData.ready === true;
-    if (this.flight) return;
-    const wanted = Math.round(this.cam.zoom + 0.5);
-    if (wanted <= this.atlasZ) {
+    const show = !this.flight;
+    for (const patch of this.patches.values()) patch.mesh.visible = show && patch.mesh.userData.ready === true;
+    if (show !== this.patchesShown) {
+      this.patchesShown = show;
+      this.patchesDirty = true;
+    }
+    if (show) this.pickPatches(now);
+    if (this.patchesDirty) this.refreshPatches();
+  }
+
+  /** Tile zoom whose imagery matches the screen at `cam`, or null while the base atlas is as sharp. */
+  private patchZoom(cam: Cam): number | null {
+    const mpp = this.metresPerPixel(cam.zoom);
+    const ideal = Math.round(Math.log2((156_543 * Math.cos((cam.lat * Math.PI) / 180)) / mpp) + 0.25);
+    const zoom = Math.min(this.closeImagery.maxZoom, ideal);
+    return zoom > this.atlasZ ? zoom : null;
+  }
+
+  /**
+   * Imagery template for one patch. Landsat WELD has no data over Hoàng Sa and Trường Sa, so
+   * patches out there keep the basemap, and only to its own maximum zoom.
+   */
+  private patchImagery(bounds: TileRect, zoom: number): string | null {
+    if (bounds.west < 110 || this.closeImagery.template === this.options.imageryTemplate) return this.closeImagery.template;
+    return zoom <= this.options.imageryMaxZoom ? this.options.imageryTemplate : null;
+  }
+
+  private pickPatches(now: number): void {
+    const zoom = this.patchZoom(this.cam);
+    if (zoom == null) {
       this.dropPatches();
       return;
     }
     if (now - this.patchTimer < 500) return;
     this.patchTimer = now;
-    const zoom = Math.max(this.atlasZ + 1, Math.min(this.options.imageryMaxZoom, wanted));
-    const keys = new Set<string>();
-    const seeds: { lon: number; lat: number }[] = [{ lon: this.cam.lon, lat: this.cam.lat }];
-    if (this.view?.selected) {
-      for (const event of this.events) {
-        if (event.provinceCode === this.view.selected && event.spots[0]) seeds.push(event.spots[0]);
+    const n = 2 ** zoom;
+    const fx = ((this.cam.lon + 180) / 360) * n;
+    const fy = ((1 - Math.asinh(Math.tan((this.cam.lat * Math.PI) / 180)) / Math.PI) / 2) * n;
+    const radius = this.options.detail === "low" ? 1 : 2;
+    // Each patch shades its ground a second time over the base, so the budget goes to the tiles nearest the view centre.
+    const near: { x: number; y: number; d: number }[] = [];
+    for (let dy = -radius; dy <= radius; dy += 1) {
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        const x = Math.floor(fx) + dx;
+        const y = Math.floor(fy) + dy;
+        if (x < 0 || y < 0 || x >= n || y >= n) continue;
+        const bounds = tileBounds(x, y, zoom);
+        if (!this.patchImagery(bounds, zoom) || !this.tileHasLand(bounds)) continue;
+        near.push({ x, y, d: Math.hypot(x + 0.5 - fx, y + 0.5 - fy) });
       }
     }
-    // Each patch shades its ground a second time over the base, so the budget goes to the tiles
-    // nearest each seed (the view centre first), not to whichever row of the 3x3 comes first.
-    for (const seed of seeds) {
-      const n = 2 ** zoom;
-      const fx = ((seed.lon + 180) / 360) * n;
-      const fy = ((1 - Math.asinh(Math.tan((seed.lat * Math.PI) / 180)) / Math.PI) / 2) * n;
-      const near: { key: string; d: number }[] = [];
-      for (let dy = -1; dy <= 1; dy += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) {
-          const x = Math.floor(fx) + dx;
-          const y = Math.floor(fy) + dy;
-          if (x < 0 || y < 0) continue;
-          if (!this.tileHasLand(tileBounds(x, y, zoom))) continue;
-          near.push({ key: `${zoom}/${x}/${y}`, d: Math.hypot(x + 0.5 - fx, y + 0.5 - fy) });
-        }
-      }
-      near.sort((a, b) => a.d - b.d);
-      for (const item of near) {
-        if (keys.size >= this.maxPatches) break;
-        keys.add(item.key);
-      }
-    }
+    near.sort((a, b) => a.d - b.d);
+    const keys = new Set(near.slice(0, this.maxPatches).map((item) => `${zoom}/${item.x}/${item.y}`));
     for (const [key, patch] of this.patches) {
       if (keys.has(key)) continue;
       this.disposePatch(patch);
       this.patches.delete(key);
+      this.patchesDirty = true;
     }
     for (const key of keys) {
       if (this.patches.has(key)) continue;
       const [z, x, y] = key.split("/").map(Number);
-      this.patches.set(key, { key, mesh: this.makePatch(z, x, y) });
+      this.patches.set(key, this.makePatch(z, x, y));
     }
   }
 
-  private makePatch(z: number, x: number, y: number): THREE.Mesh {
+  private makePatch(z: number, x: number, y: number): Patch {
     const bounds = tileBounds(x, y, z);
-    const seg = this.options.detail === "low" ? 10 : 22;
-    const positions = new Float32Array((seg + 1) * (seg + 1) * 3);
-    const uvs = new Float32Array((seg + 1) * (seg + 1) * 2);
-    const elev = new Float32Array((seg + 1) * (seg + 1));
-    const rim = new Float32Array((seg + 1) * (seg + 1));
+    const seg = this.patchSeg;
+    const count = (seg + 1) * (seg + 1);
+    const uvs = new Float32Array(count * 2);
+    const metres = new Float32Array(count);
     const index: number[] = [];
-    const at = (c: number, r: number) => r * (seg + 1) + c;
     for (let r = 0; r <= seg; r += 1) {
       for (let c = 0; c <= seg; c += 1) {
-        const pad = 0.02;
-        const u = (c / seg) * (1 + pad * 2) - pad;
-        const v = (r / seg) * (1 + pad * 2) - pad;
-        const lon = bounds.west + (bounds.east - bounds.west) * u;
-        const lat = bounds.north - (bounds.north - bounds.south) * v;
-        const metres = sampleDem(this.grid, lon, lat);
-        const p = project(lon, lat, metres * EXAG);
-        const i = at(c, r);
-        positions[i * 3] = p.x;
-        positions[i * 3 + 1] = p.y;
-        positions[i * 3 + 2] = p.z;
-        elev[i] = metres;
-        rim[i] = 1;
-        uvs[i * 2] = Math.min(1, Math.max(0, c / seg));
-        uvs[i * 2 + 1] = Math.min(1, Math.max(0, r / seg));
-      }
-    }
-    for (let r = 0; r < seg; r += 1) {
-      for (let c = 0; c < seg; c += 1) {
-        const a = at(c, r);
-        const b = at(c + 1, r);
-        const d = at(c, r + 1);
-        const e = at(c + 1, r + 1);
-        index.push(a, d, b, b, d, e);
+        const i = r * (seg + 1) + c;
+        uvs[i * 2] = c / seg;
+        uvs[i * 2 + 1] = r / seg;
+        if (r === seg || c === seg) continue;
+        index.push(i, i + seg + 1, i + 1, i + 1, i + seg + 1, i + seg + 2);
       }
     }
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-    geometry.setAttribute("elev", new THREE.BufferAttribute(elev, 1));
-    geometry.setAttribute("rim", new THREE.BufferAttribute(rim, 1));
+    geometry.setAttribute("elev", new THREE.BufferAttribute(metres, 1));
+    geometry.setAttribute("rim", new THREE.BufferAttribute(new Float32Array(count).fill(1), 1));
     geometry.setIndex(index);
-    geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, this.terrainMaterial(null));
+    const material = this.terrainMaterial("patch");
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
     mesh.layers.enable(OCCLUDER_LAYER);
-    // Before the base mesh: the offset still wins the depth test, and the base is not shaded underneath.
+    // Before the base mesh: the offset still wins the depth test where the two meet at an open edge.
     mesh.renderOrder = -1;
     mesh.visible = false;
-    const material = mesh.material as THREE.ShaderMaterial;
     material.polygonOffset = true;
     material.polygonOffsetFactor = -1;
     material.polygonOffsetUnits = -1;
+    const patch: Patch = { key: `${z}/${x}/${y}`, z, x, y, mesh, bounds, seg, metres, shape: "", relief: false };
+    this.shapePatch(patch, null, null);
     this.terrain.add(mesh);
-    const imagery = tileUrl(this.options.imageryTemplate, z, x, y);
-    void this.loadTile(imagery)
-      .then((img) => {
-        if (this.disposed || !img) {
-          mesh.removeFromParent();
-          return;
-        }
-        const texture = new THREE.Texture(img);
-        texture.colorSpace = THREE.NoColorSpace;
-        this.sharpen(texture);
-        texture.needsUpdate = true;
-        material.userData.photo = true;
-        material.uniforms.uMap.value = texture;
-        material.uniforms.uImagery.value = this.view?.layers.imagery === false ? 0 : 1;
-        mesh.userData.ready = true;
-        mesh.visible = !this.flight;
-        this.requestDraw();
-      });
-    const terrain = this.options.terrainTemplate;
-    if (terrain && terrain.startsWith("/") && z <= this.options.terrainMaxZoom) {
-      void this.refineHeights(mesh, tileUrl(terrain, z, x, y), bounds, seg);
-    }
-    return mesh;
+    void this.loadTile(tileUrl(this.patchImagery(bounds, z) ?? this.options.imageryTemplate, z, x, y)).then((img) => {
+      if (this.disposed || !img || this.patches.get(patch.key) !== patch) return;
+      const texture = new THREE.Texture(img);
+      texture.colorSpace = THREE.NoColorSpace;
+      this.sharpen(texture);
+      texture.needsUpdate = true;
+      material.userData.photo = true;
+      material.uniforms.uMap.value = texture;
+      material.uniforms.uImagery.value = this.view?.layers.imagery === false ? 0 : 1;
+      mesh.userData.ready = true;
+      this.patchesDirty = true;
+      this.requestDraw();
+    });
+    this.ensureClose();
+    return patch;
   }
 
-  private async refineHeights(mesh: THREE.Mesh, url: string, bounds: { west: number; east: number; north: number; south: number }, seg: number): Promise<void> {
-    try {
-      const img = await loadImage(url);
-      if (this.disposed) return;
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0);
-      const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
-      const position = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
-      const elev = mesh.geometry.getAttribute("elev") as THREE.BufferAttribute;
-      for (let r = 0; r <= seg; r += 1) {
-        for (let c = 0; c <= seg; c += 1) {
-          const px = Math.min(img.width - 1, Math.round((c / seg) * (img.width - 1)));
-          const py = Math.min(img.height - 1, Math.round((r / seg) * (img.height - 1)));
-          const offset = (py * img.width + px) * 4;
-          const metres = Math.max(0, pixels[offset] * 256 + pixels[offset + 1] + pixels[offset + 2] / 256 - 32768);
-          const lon = bounds.west + ((bounds.east - bounds.west) * c) / seg;
-          const lat = bounds.north - ((bounds.north - bounds.south) * r) / seg;
-          const p = project(lon, lat, metres * EXAG);
-          const i = r * (seg + 1) + c;
-          position.setXYZ(i, p.x, p.y, p.z);
-          elev.setX(i, metres);
+  /** The Copernicus tile reader is only fetched once the camera first comes close. */
+  private ensureClose(): void {
+    if (this.close || this.closeLoading || !this.closeDem) return;
+    this.closeLoading = true;
+    const template = this.closeDem;
+    import("./tiles.ts").then(
+      (module) => {
+        if (this.disposed) return;
+        this.close = module;
+        this.dem = new module.DemTiles(template, () => {
+          this.patchesDirty = true;
+          this.requestDraw();
+        });
+        this.patchesDirty = true;
+        this.requestDraw();
+      },
+      () => {
+        this.closeLoading = false;
+      },
+    );
+  }
+
+  /** Elevation tile behind a patch: its own tile, or its parent past the deepest generated zoom. */
+  private demTile(patch: Patch): { z: number; x: number; y: number } {
+    const z = Math.min(patch.z, this.options.terrainMaxZoom);
+    const shift = patch.z - z;
+    return { z, x: patch.x >> shift, y: patch.y >> shift };
+  }
+
+  /**
+   * Fit every patch to its neighbours and the elevation that has arrived, then cut the base
+   * where patches are drawn. Heights are only recomputed when that picture changes.
+   */
+  private refreshPatches(): void {
+    this.patchesDirty = false;
+    const live = new Set<string>();
+    for (const patch of this.patches.values()) if (patch.mesh.visible) live.add(patch.key);
+    const shown = [...live].sort().join(",");
+    let moved = shown !== this.patchesShownKey;
+    this.patchesShownKey = shown;
+    const close = this.close;
+    let bakes = 2;
+    if (this.patchesShown) {
+      for (const patch of this.patches.values()) {
+        const has = (dx: number, dy: number) => live.has(`${patch.z}/${patch.x + dx}/${patch.y + dy}`);
+        const open: OpenEdges = {
+          west: !has(-1, 0),
+          east: !has(1, 0),
+          north: !has(0, -1),
+          south: !has(0, 1),
+          northWest: !has(-1, -1),
+          northEast: !has(1, -1),
+          southWest: !has(-1, 1),
+          southEast: !has(1, 1),
+        };
+        const tile = this.demTile(patch);
+        const lookup = close && this.dem ? this.dem.lookup(tile.z) : null;
+        if (lookup) this.dem?.request(tile.z, tile.x, tile.y);
+        let settled = "-";
+        if (lookup) {
+          settled = "";
+          for (let dy = -1; dy <= 1; dy += 1) {
+            for (let dx = -1; dx <= 1; dx += 1) {
+              const data = lookup(tile.x + dx, tile.y + dy);
+              settled += data === undefined ? "u" : data === null ? "n" : "d";
+            }
+          }
         }
+        const shape = `${Object.values(open).map(Number).join("")}|${settled}`;
+        if (shape === patch.shape) continue;
+        const wantsRelief = Boolean(close && lookup && tile.z === patch.z && lookup(tile.x, tile.y));
+        const reliefStale = wantsRelief && (!patch.relief || patch.shape.split("|")[1] !== settled);
+        if (reliefStale && bakes <= 0) {
+          this.patchesDirty = true;
+          continue;
+        }
+        this.shapePatch(patch, open, lookup);
+        if (reliefStale && close && lookup) {
+          bakes -= 1;
+          const texture = close.patchRelief(lookup, tile.z, tile.x, tile.y, patch.bounds);
+          const material = patch.mesh.material as THREE.ShaderMaterial;
+          const old = material.uniforms.uPatchRelief.value as THREE.Texture;
+          if (old !== WHITE) old.dispose();
+          material.uniforms.uPatchRelief.value = texture ?? WHITE;
+          material.uniforms.uPatchHasRelief.value = texture ? 1 : 0;
+          patch.relief = Boolean(texture);
+        }
+        patch.shape = shape;
+        if (patch.mesh.visible) moved = true;
       }
-      position.needsUpdate = true;
-      elev.needsUpdate = true;
-      mesh.geometry.computeVertexNormals();
-    } catch {
-      /* Same-origin tiles are optional. The baked grid stays. */
     }
+    this.updateHoles();
+    if (moved) this.scheduleGround();
+    if (this.patchesDirty) this.requestDraw();
+  }
+
+  /**
+   * Heights for one patch: the base surface, with the fine elevation blended in away from open
+   * sides so the patch meets the base exactly where the base takes over.
+   */
+  private shapePatch(patch: Patch, open: OpenEdges | null, lookup: ReturnType<DemTiles["lookup"]> | null): void {
+    const { bounds, seg, metres } = patch;
+    const close = this.close;
+    const tile = this.demTile(patch);
+    const geometry = patch.mesh.geometry;
+    const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+    const n = 2 ** patch.z;
+    for (let r = 0; r <= seg; r += 1) {
+      const v = r / seg;
+      const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (patch.y + v)) / n))) * 180) / Math.PI;
+      for (let c = 0; c <= seg; c += 1) {
+        const u = c / seg;
+        const lon = bounds.west + (bounds.east - bounds.west) * u;
+        let h = this.baseAt(lon, lat);
+        if (close && lookup && open) {
+          const fine = close.demHeight(lookup, tile.z, tile.x, tile.y, lon, lat);
+          if (fine != null) h += (fine - h) * close.edgeWeight(u, v, open);
+        }
+        const i = r * (seg + 1) + c;
+        metres[i] = h;
+        const p = project(lon, lat, h * EXAG);
+        position.setXYZ(i, p.x, p.y, p.z);
+      }
+    }
+    position.needsUpdate = true;
+    geometry.getAttribute("elev").needsUpdate = true;
+    geometry.computeVertexNormals();
+  }
+
+  /** Cut the base under every drawn patch, inset a little so the two overlap at the seam. */
+  private updateHoles(): void {
+    const base = this.base;
+    if (!base) return;
+    const uniforms = (base.material as THREE.ShaderMaterial).uniforms;
+    const holes = uniforms.uHoles.value as THREE.Vector4[];
+    const b = this.look.uBounds.value;
+    let count = 0;
+    for (const patch of this.patches.values()) {
+      if (!patch.mesh.visible || count >= MAX_HOLES) continue;
+      const { west, east, north, south } = patch.bounds;
+      const du = (east - west) * 0.004;
+      const dv = (north - south) * 0.004;
+      holes[count]?.set(
+        (west + du - b.x) / (b.y - b.x),
+        (b.w - (north - dv)) / (b.w - b.z),
+        (east - du - b.x) / (b.y - b.x),
+        (b.w - (south + dv)) / (b.w - b.z),
+      );
+      count += 1;
+    }
+    uniforms.uHoleCount.value = count;
+    // The occluder pass has no holes: a base left in it would hide flames in valleys the patches cut deeper.
+    if (count) base.layers.disable(OCCLUDER_LAYER);
+    else base.layers.enable(OCCLUDER_LAYER);
+  }
+
+  /** Lines and fronts are draped once, so they follow the patches a moment after the patches settle. */
+  private scheduleGround(): void {
+    clearTimeout(this.groundTimer);
+    this.groundTimer = window.setTimeout(() => {
+      this.groundTimer = 0;
+      if (this.disposed) return;
+      this.syncOverlays();
+      this.syncProvinceLines();
+      this.requestDraw();
+    }, 250);
+  }
+
+  /** Ground metres of the base mesh itself: the same triangles the GPU draws. */
+  private baseAt(lon: number, lat: number): number {
+    const metres = this.baseMetres;
+    const grid = this.grid;
+    if (!metres) return sampleDem(grid, lon, lat);
+    const gx = (((lon - grid.west) / (grid.east - grid.west)) * (grid.width - 1)) / this.stride;
+    const gy = (((grid.north - lat) / (grid.north - grid.south)) * (grid.height - 1)) / this.stride;
+    return cellHeight(metres, this.baseCols, this.baseRows, gx, gy);
+  }
+
+  /** Ground metres of whatever surface is drawn at a point: the patch over it, else the base. */
+  private groundAt(lon: number, lat: number): number {
+    for (const patch of this.patches.values()) {
+      if (!patch.mesh.visible) continue;
+      const b = patch.bounds;
+      if (lon < b.west || lon > b.east || lat < b.south || lat > b.north) continue;
+      const n = 2 ** patch.z;
+      const fy = ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n - patch.y;
+      return cellHeight(patch.metres, patch.seg, patch.seg, ((lon - b.west) / (b.east - b.west)) * patch.seg, fy * patch.seg);
+    }
+    return this.baseAt(lon, lat);
+  }
+
+  /** Union of the drawn patches, and their vertex spacing in degrees of longitude. */
+  private fineGround(): { box: TileRect; step: number } | null {
+    let box: TileRect | null = null;
+    let step = Infinity;
+    for (const patch of this.patches.values()) {
+      if (!patch.mesh.visible) continue;
+      const b = patch.bounds;
+      box = box
+        ? { west: Math.min(box.west, b.west), east: Math.max(box.east, b.east), north: Math.max(box.north, b.north), south: Math.min(box.south, b.south) }
+        : { ...b };
+      step = Math.min(step, (b.east - b.west) / patch.seg);
+    }
+    return box ? { box, step } : null;
   }
 
   private syncLabels(): void {
@@ -1394,7 +1645,7 @@ export class FireScene {
       node.dataset.lat = String(item.lat);
       node.dataset.fire = item.fire ? "1" : "0";
       node.classList.toggle("selected", this.view?.selected === item.code);
-      const metres = sampleDem(this.grid, item.lon, item.lat);
+      const metres = this.groundAt(item.lon, item.lat);
       const p = project(item.lon, item.lat, metres * EXAG * this.lift());
       const vector = this.labelPoint.set(p.x, p.y, p.z).project(this.camera);
       const x = (vector.x * 0.5 + 0.5) * this.container.clientWidth;
@@ -1464,27 +1715,40 @@ export class FireScene {
     return null;
   }
 
+  /** Fetch the patch imagery around a flight's destination while the camera is still travelling. */
   private warmTiles(cam: Cam): void {
-    const zoom = Math.max(6, Math.min(this.options.imageryMaxZoom, Math.round(cam.zoom + 1)));
+    const zoom = this.patchZoom(cam);
+    if (zoom == null) return;
     const tile = tileXY(cam.lon, cam.lat, zoom);
     for (let dy = -1; dy <= 1; dy += 1) {
       for (let dx = -1; dx <= 1; dx += 1) {
         const x = tile.x + dx;
         const y = tile.y + dy;
         if (x < 0 || y < 0) continue;
-        void this.loadTile(tileUrl(this.options.imageryTemplate, zoom, x, y));
+        const template = this.patchImagery(tileBounds(x, y, zoom), zoom);
+        if (template) void this.loadTile(tileUrl(template, zoom, x, y));
       }
     }
   }
 
   private loadTile(url: string): Promise<ImageBitmap | null> {
     const cached = this.images.get(url);
-    if (cached) return cached;
+    if (cached) {
+      this.images.delete(url);
+      this.images.set(url, cached);
+      return cached;
+    }
     const job = loadImage(url).then(
       (img) => img,
       () => null,
     );
     this.images.set(url, job);
+    // 30 m imagery means many small tiles over a session; drop the least recently used. Live textures keep their own reference.
+    while (this.images.size > 96) {
+      const oldest = this.images.keys().next().value;
+      if (oldest === undefined) break;
+      this.images.delete(oldest);
+    }
     return job;
   }
 
@@ -1707,6 +1971,26 @@ function smoothLand(grid: DemGrid, gx: number, gy: number): number {
     }
   }
   return weight ? sum / weight : raw;
+}
+
+/**
+ * Height inside a grid of `cols` x `rows` cells at fractional cell coordinates, on the same two
+ * triangles per cell the meshes are indexed with (diagonal from the top-right to the bottom-left corner).
+ */
+function cellHeight(values: Float32Array, cols: number, rows: number, gx: number, gy: number): number {
+  const x = Math.min(cols, Math.max(0, gx));
+  const y = Math.min(rows, Math.max(0, gy));
+  const c = Math.min(cols - 1, Math.floor(x));
+  const r = Math.min(rows - 1, Math.floor(y));
+  const fx = x - c;
+  const fy = y - r;
+  const a = r * (cols + 1) + c;
+  const va = values[a] ?? 0;
+  const vb = values[a + 1] ?? 0;
+  const vd = values[a + cols + 1] ?? 0;
+  const ve = values[a + cols + 2] ?? 0;
+  if (fx + fy <= 1) return va + (vb - va) * fx + (vd - va) * fy;
+  return ve + (vd - ve) * (1 - fx) + (vb - ve) * (1 - fy);
 }
 
 function columnSpots(state: MapViewState | null): ColumnSpot[] {

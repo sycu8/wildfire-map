@@ -98,6 +98,16 @@ varying vec2 vUv;
 varying vec2 vRuv;
 varying float vDist;
 varying float vGlance;
+#ifdef TERRAIN_PATCH
+// The patch's own relief from its 30 m elevation, in place of the country grid's 5 km bake.
+uniform sampler2D uPatchRelief;
+uniform float uPatchHasRelief;
+#endif
+#ifdef TERRAIN_HOLES
+// Ground already drawn by close patches, as relief UV rectangles (u0, v0, u1, v1).
+uniform vec4 uHoles[TERRAIN_HOLES];
+uniform int uHoleCount;
+#endif
 ${SEA}
 ${FOG}
 float band(float step) {
@@ -155,6 +165,11 @@ vec3 raisedColor(vec3 img) {
   float meshLit = clamp(dot(normalize(vNormalMix), normalize(vec3(-0.55, 0.62, 0.48))), 0.0, 1.0);
   float hs = mix(meshLit * 0.9, rel.r, uHasRelief);
   float ridge = mix(0.0, rel.g - 0.5, uHasRelief);
+#ifdef TERRAIN_PATCH
+  vec4 fine = texture2D(uPatchRelief, vUv);
+  hs = mix(hs, fine.r, uPatchHasRelief);
+  ridge = mix(ridge, (fine.g - 0.5) * 0.8, uPatchHasRelief);
+#endif
   float light = (0.24 + hs * 1.3) * (1.0 + ridge * 1.1);
   vec3 shadowTint = vec3(0.66, 0.72, 0.86);
   vec3 litTint = vec3(1.10, 1.0, 0.84);
@@ -165,7 +180,12 @@ vec3 raisedColor(vec3 img) {
 #else
   float grain = texture2D(uDetail, ruv * vec2(900.0, 1080.0)).r * 0.6 + texture2D(uDetail, ruv * vec2(3100.0, 3720.0)).r * 0.4;
 #endif
+#ifdef TERRAIN_PATCH
+  // 30 m imagery carries its own texture; the grain only stands in for detail the atlas lacks.
+  land *= 0.88 + 0.24 * grain;
+#else
   land *= 0.62 + 0.76 * grain;
+#endif
   // Sunlit tan ground in the clip sits near 0.38 saturation. Capping it keeps bare land from reading as fire.
   float hi = max(land.r, max(land.g, land.b));
   float sat = (hi - min(land.r, min(land.g, land.b))) / max(hi, 0.0001);
@@ -190,6 +210,13 @@ vec3 raisedColor(vec3 img) {
   return applyFog(base, vDist);
 }
 void main() {
+#ifdef TERRAIN_HOLES
+  for (int i = 0; i < TERRAIN_HOLES; i++) {
+    if (i >= uHoleCount) break;
+    vec4 hole = uHoles[i];
+    if (vRuv.x > hole.x && vRuv.x < hole.z && vRuv.y > hole.y && vRuv.y < hole.w) discard;
+  }
+#endif
   vec3 img = texture2D(uMap, vUv).rgb;
   // A statement, not a ternary: a select can evaluate both sides, and software GL pays for both.
   vec3 color;

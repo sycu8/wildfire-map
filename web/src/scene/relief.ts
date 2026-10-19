@@ -12,7 +12,8 @@ export type ReliefBake = { width: number; height: number; data: Uint8Array };
 /** Shading slope stretch. Lower than the mesh's 16x so plains do not turn to corduroy. */
 const SHADE_Z = 5;
 
-export function bakeRelief(grid: DemGrid, scale: number): ReliefBake {
+/** `localMetres` is the height step that reads as a full ridge or valley in G. */
+export function bakeRelief(grid: DemGrid, scale: number, shadeZ = SHADE_Z, localMetres = 260): ReliefBake {
   const width = Math.max(2, (grid.width - 1) * scale + 1);
   const height = Math.max(2, (grid.height - 1) * scale + 1);
   const count = width * height;
@@ -45,13 +46,13 @@ export function bakeRelief(grid: DemGrid, scale: number): ReliefBake {
         (at(c + 1, r - 1) + 2 * at(c + 1, r) + at(c + 1, r + 1) - at(c - 1, r - 1) - 2 * at(c - 1, r) - at(c - 1, r + 1)) / (8 * dx);
       const north =
         (at(c - 1, r - 1) + 2 * at(c, r - 1) + at(c + 1, r - 1) - at(c - 1, r + 1) - 2 * at(c, r + 1) - at(c + 1, r + 1)) / (8 * dy);
-      const nx = -east * SHADE_Z;
-      const ny = -north * SHADE_Z;
+      const nx = -east * shadeZ;
+      const ny = -north * shadeZ;
       const len = Math.hypot(nx, ny, 1);
       const lit = (nx * key[0] + ny * key[1] + key[2]) / len;
       const soft = (nx * fill[0] + ny * fill[1] + fill[2]) / len;
       const shade = Math.max(0, lit) * 0.72 + Math.max(0, soft) * 0.28;
-      const local = Math.tanh(((smooth[i] ?? 0) - (broad[i] ?? 0)) / 260);
+      const local = Math.tanh(((smooth[i] ?? 0) - (broad[i] ?? 0)) / localMetres);
       data[i * 4] = byte(shade);
       data[i * 4 + 1] = byte(0.5 + local * 0.5);
       data[i * 4 + 2] = byte(coast[i] ?? 0);
