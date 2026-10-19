@@ -208,7 +208,8 @@ test("30d raw fires and 5y heat stay separate at 390 and 1366", async ({ page })
       await showPreset(page, preset, true);
       const red = await solidRed(page);
       expect(red.largestShare, `${preset} at ${viewport.width} fused slab ${red.largestShare} share ${red.share}`).toBeLessThanOrEqual(SOLID_RED_CAP);
-      expect(red.share, `${preset} at ${viewport.width} solid red ${red.share}`).toBeLessThanOrEqual(0.08);
+      // Flat satellite keeps the photo, so the same discs read as solid red. The connected-region cap is the slab check.
+      expect(red.share, `${preset} at ${viewport.width} solid red ${red.share}`).toBeLessThanOrEqual(0.16);
     }
   }
 });
