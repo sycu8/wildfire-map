@@ -205,6 +205,10 @@ export class FireScene {
   private patchesShown = false;
   private patchesShownKey = "";
   private groundTimer = 0;
+  /** Keeps "3 giờ trước" on the pills true while the map sits idle. */
+  private readonly labelClock = window.setInterval(() => {
+    if (!this.disposed) this.syncLabels();
+  }, 60_000);
   private atlas: THREE.Texture | null = null;
   private baseMetres: Float32Array | null = null;
   private baseCols = 0;
@@ -381,6 +385,7 @@ export class FireScene {
   destroy(): void {
     this.disposed = true;
     clearTimeout(this.groundTimer);
+    clearInterval(this.labelClock);
     cancelAnimationFrame(this.raf);
     cancelAnimationFrame(this.animRaf);
     this.container.removeEventListener("click", this.onClick);
@@ -1601,8 +1606,10 @@ export class FireScene {
     const narrow = window.innerWidth <= 760;
     const lang = this.view?.lang ?? "vi";
     const limit = narrow ? 3 : 6;
-    const counted = this.events.flatMap((event) => event.spots);
+    const timed = !this.view?.heat?.length;
+    const counted = this.events.flatMap((event) => event.spots).map((spot) => (timed ? spot : { ...spot, time: undefined }));
     const ranked = provinceFirePills(counted, 400);
+    const now = Date.now();
     const byCode = new Map(ranked.map((pill) => [pill.code, pill]));
     const labels = this.view?.labels ?? [];
     const islandCodes = new Set(labels.map((label) => label.code));
@@ -1612,8 +1619,8 @@ export class FireScene {
       const open = !narrow || this.openIslandLabels.has(label.code);
       const shownName = open ? fullName : shortName;
       const fires = byCode.get(label.code);
-      const text = fires ? hotspotLabel({ name: shownName, count: fires.count, lang }) : shownName;
-      const title = fires ? hotspotLabel({ name: fullName, count: fires.count, lang }) : fullName;
+      const text = fires ? hotspotLabel({ name: shownName, count: fires.count, lang, latest: fires.latest, now }) : shownName;
+      const title = fires ? hotspotLabel({ name: fullName, count: fires.count, lang, latest: fires.latest, now }) : fullName;
       items.push({
         key: label.code,
         lon: label.lon,
@@ -1630,7 +1637,7 @@ export class FireScene {
       if (firesShown >= limit) break;
       firesShown += 1;
       const name = provinceLabel(this.view?.provinces, pill.code, lang);
-      const text = hotspotLabel({ name, count: pill.count, lang });
+      const text = hotspotLabel({ name, count: pill.count, lang, latest: pill.latest, now });
       items.push({
         key: `f-${pill.code}`,
         lon: pill.lon,

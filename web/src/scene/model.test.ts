@@ -4,7 +4,7 @@ import test from "node:test";
 import { parseFireScar } from "../parse.ts";
 import { decodeDem, sampleDem, suppressSeaSpecks } from "./dem.ts";
 import { fireDiscRadius, overviewDiscPixels, overviewRadiusForPixels, rawDiscRadii, separatedHeatRadius, shownDiscRadius } from "./heat.ts";
-import { hotspotLabel, islandLabel, provinceAt, provinceFirePills } from "./labels.ts";
+import { hotspotLabel, islandLabel, provinceAt, provinceFirePills, roundedCount } from "./labels.ts";
 import type { ProvinceCollection } from "../map/adapter.ts";
 import { STATIC_MAP_NOTE } from "../map/static-adapter.ts";
 import { clusterSpots, convexHull, timeSeries } from "./events.ts";
@@ -192,11 +192,29 @@ test("a year pill names the province and counts fires", () => {
   assert.equal(provinceAt(provinces, 108.4, 16), "48");
   const vi = hotspotLabel({ name: "Đà Nẵng", count: 860, lang: "vi" });
   const en = hotspotLabel({ name: "Da Nang", count: 860, lang: "en" });
-  assert.equal(vi, "Đà Nẵng · 860 điểm cháy");
-  assert.equal(en, "Da Nang · 860 detections");
+  assert.equal(vi, "Đà Nẵng · 860 điểm nhiệt");
+  assert.equal(en, "Da Nang · 860 hotspots");
   assert.equal(vi.includes("5576"), false);
-  assert.equal(hotspotLabel({ name: "Da Nang", count: 1, lang: "en" }), "Da Nang · 1 detection");
+  assert.equal(hotspotLabel({ name: "Da Nang", count: 1, lang: "en" }), "Da Nang · 1 hotspot");
   assert.equal(en.includes("độ nóng") || en.includes("heat"), false);
+});
+
+test("a fire pill is place, rounded count and time ago, in both languages", () => {
+  const now = Date.parse("2026-10-19T09:00:00Z");
+  const hour = 3_600_000;
+  assert.equal(hotspotLabel({ name: "Nghệ An", count: 4, lang: "vi", latest: now - 3 * hour, now }), "Nghệ An · 4 điểm nhiệt · 3 giờ trước");
+  assert.equal(hotspotLabel({ name: "Nghe An", count: 4, lang: "en", latest: now - 3 * hour, now }), "Nghe An · 4 hotspots · 3 hours ago");
+  assert.equal(hotspotLabel({ name: "Sơn La", count: 5576, lang: "vi", latest: now - 20_000, now }), "Sơn La · 5.600 điểm nhiệt · vừa xong");
+  assert.equal(hotspotLabel({ name: "Son La", count: 12_345, lang: "en", latest: now - 61_000, now }), "Son La · 12,000 hotspots · 1 minute ago");
+  assert.equal(hotspotLabel({ name: "Gia Lai", count: 1.4, lang: "en", latest: now - 2 * 24 * hour, now }), "Gia Lai · 1 hotspot · 2 days ago");
+  assert.equal(hotspotLabel({ name: "Gia Lai", count: 3, lang: "vi", latest: now - 400 * 24 * hour, now }), "Gia Lai · 3 điểm nhiệt · 1 năm trước");
+  assert.equal(hotspotLabel({ name: "Gia Lai", count: 3, lang: "vi", latest: null, now }), "Gia Lai · 3 điểm nhiệt");
+  assert.equal(hotspotLabel({ name: "Gia Lai", count: 3, lang: "en", latest: now + hour, now }), "Gia Lai · 3 hotspots · just now");
+  assert.deepEqual([99, 104, 995, 1234, 98_765].map(roundedCount), [99, 100, 1000, 1200, 99_000]);
+  for (const lang of ["vi", "en"] as const) {
+    const text = hotspotLabel({ name: "Lào Cai", count: 2468, lang, latest: now - 5 * hour, now });
+    assert.equal(/FRP|MW|VIIRS|MODIS|NOAA|Suomi|Terra|Aqua|confidence|độ chắc|\b[A-Z]{2,}\d*\b/.test(text), false, text);
+  }
 });
 
 test("pills merge to one per province and keep the busiest", () => {
@@ -216,7 +234,27 @@ test("pills merge to one per province and keep the busiest", () => {
   );
   assert.equal(pills[0]?.count, 520);
   assert.equal(pills[0]?.lon, 108.1);
-  assert.equal(hotspotLabel({ name: "Đắk Lắk", count: pills[0]?.count ?? 0, lang: "vi" }), "Đắk Lắk · 520 điểm cháy");
+  assert.equal(hotspotLabel({ name: "Đắk Lắk", count: pills[0]?.count ?? 0, lang: "vi" }), "Đắk Lắk · 520 điểm nhiệt");
+  assert.equal(pills[0]?.latest, null);
+});
+
+test("a pill keeps the newest detection time in its province", () => {
+  const pills = provinceFirePills(
+    [
+      { lon: 105.1, lat: 19.1, provinceCode: "40", time: 1_000 },
+      { lon: 105.2, lat: 19.2, provinceCode: "40", time: 5_000 },
+      { lon: 105.3, lat: 19.3, provinceCode: "40", time: Number.NaN },
+      { lon: 104, lat: 21, provinceCode: "14" },
+    ],
+    5,
+  );
+  assert.deepEqual(
+    pills.map((pill) => [pill.code, pill.count, pill.latest]),
+    [
+      ["40", 3, 5_000],
+      ["14", 1, null],
+    ],
+  );
 });
 
 test("island labels use the official full name and a short form", () => {
