@@ -17,6 +17,8 @@ import { r2Keys } from "../export/keys.ts";
 import { openMeteoEnabled } from "../flags.ts";
 import type { FirePoint, FireRead, ProvinceCount, StoredFire } from "../store/read.ts";
 import { dataSources } from "./meta.ts";
+import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
+import { unitByCode, unitBySlug } from "../province/units.ts";
 import { parseDateWindow, parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
 
 export const FIRE_COLUMNS = [
@@ -40,7 +42,7 @@ export interface ResponseCacheLike {
   put(request: Request, response: Response): Promise<void>;
 }
 
-export interface ApiDeps {
+export interface ApiDeps extends ProvincePageDeps {
   api: FireRead;
   now?: Date;
   openMeteo?: string;
@@ -56,8 +58,11 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/stats") return statsResponse(url, deps);
   if (url.pathname === "/api/meta") return metaResponse(deps);
   if (url.pathname === "/api/filter-summary") return summaryResponse(url, deps);
+  if (url.pathname === "/api/notices") return noticesResponse(url, deps);
   const fireId = firePathId(url.pathname);
   if (fireId) return fireResponse(fireId, deps);
+  const provincePage = /^\/api\/tinh\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
+  if (provincePage) return provincePageResponse(provincePage[1], deps);
   return json({ error: "not_found" }, 404);
 }
 
@@ -66,6 +71,19 @@ function firePathId(pathname: string): string | null {
   const id = decodeURIComponent(pathname.slice("/api/fire/".length));
   if (!id || id.includes("/")) return null;
   return id;
+}
+
+async function provincePageResponse(slug: string, deps: ApiDeps): Promise<Response> {
+  const page = await loadProvincePage(slug, deps);
+  if (!page) return json({ error: "not_found" }, 404);
+  return json(page);
+}
+
+async function noticesResponse(url: URL, deps: ApiDeps): Promise<Response> {
+  const slug = url.searchParams.get("province") ?? "";
+  if (!unitBySlug(slug)) return json({ error: "invalid_province", param: "province" }, 400);
+  const notices = deps.notices ? await deps.notices.forSlug(slug) : [];
+  return json({ province_slug: slug, notices });
 }
 
 async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
@@ -116,15 +134,40 @@ async function provincesResponse(deps: ApiDeps): Promise<Response> {
   return json(provinceCollection(new Set(codes), since));
 }
 
+/** Seconds a client should wait before calling again while D1 is mid-import. */
+const IMPORT_RETRY_AFTER = "30";
+
+function unavailable(error: "stats_unavailable" | "meta_unavailable"): Response {
+  return json({ error }, 503, { "Retry-After": IMPORT_RETRY_AFTER });
+}
+
+async function readOrRetry<T>(read: () => Promise<T>): Promise<T | "unavailable"> {
+  try {
+    return await read();
+  } catch {
+    try {
+      return await read();
+    } catch {
+      return "unavailable";
+    }
+  }
+}
+
 async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
   const parsed = parseStatsQuery(url.searchParams);
   if (!parsed.ok) return json(parsed.error, 400);
   const bounds = windowBounds(parsed.window.from, parsed.window.to);
-  const [counts, lastUpdated, scoped] = await Promise.all([
-    deps.api.counts(bounds.start, bounds.end),
-    deps.api.lastUpdated(),
-    deps.api.provincesSince(`${scopeStart(deps.now ?? new Date())}T00:00:00Z`),
-  ]);
+  const since = `${scopeStart(deps.now ?? new Date())}T00:00:00Z`;
+  const read = () =>
+    Promise.all([
+      deps.api.counts(bounds.start, bounds.end),
+      deps.api.lastUpdated(),
+      deps.api.provincesSince(since),
+      deps.api.totalsFrom ? deps.api.totalsFrom(bounds.start, bounds.end) : Promise.resolve("detections" as const),
+    ]);
+  const loaded = await readOrRetry(read);
+  if (loaded === "unavailable") return unavailable("stats_unavailable");
+  const [counts, lastUpdated, scoped, totalsFrom] = loaded;
   const byCode = new Map<string, ProvinceCount>();
   for (const row of counts) {
     const key = row.province_code == null || row.province_code === "" ? "" : row.province_code;
@@ -137,6 +180,16 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     }
   }
   const scope = new Set(scoped);
+  const known = new Set<string>([...PROVINCE_CATALOG.map((entry) => entry.code), ...ARCHIPELAGOS.map((entry) => entry.id)]);
+  let unassigned = 0;
+  let unassignedFrp = 0;
+  let unassignedMax: number | null = null;
+  for (const [code, row] of byCode) {
+    if (code !== "" && known.has(code)) continue;
+    unassigned += row.count;
+    unassignedFrp += row.frp_sum;
+    unassignedMax = maxFrp(unassignedMax, row.frp_max);
+  }
   const provinces = PROVINCE_CATALOG.flatMap((entry) => {
     const row = byCode.get(entry.code);
     const unit = {
@@ -154,13 +207,14 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     };
     const islands = ARCHIPELAGOS.filter((island) => island.parent_id === entry.code).map((island) => {
       const islandRow = byCode.get(island.id);
+      const zone = unitByCode(island.id);
       return {
         id: island.id,
         province_code: island.id,
         code: island.id,
-        name: island.name_vi,
-        name_vi: island.name_vi,
-        name_en: island.name_en,
+        name: zone?.full_name_vi ?? island.name_vi,
+        name_vi: zone?.full_name_vi ?? island.name_vi,
+        name_en: zone?.full_name_en ?? island.name_en,
         parent_id: island.parent_id,
         count: islandRow?.count ?? 0,
         frp_sum: islandRow?.frp_sum ?? 0,
@@ -171,16 +225,17 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     return [unit, ...islands];
   });
   const assigned = provinces.reduce((sum, province) => sum + province.count, 0);
-  const totalFrp = provinces.reduce((sum, province) => sum + province.frp_sum, 0);
+  const totalFrp = provinces.reduce((sum, province) => sum + province.frp_sum, 0) + unassignedFrp;
   return json({
     from: parsed.window.from,
     to: parsed.window.to,
-    total: assigned,
+    total: assigned + unassigned,
     total_frp: totalFrp,
-    unassigned: 0,
-    unassigned_frp: 0,
-    unassigned_frp_max: null,
+    unassigned,
+    unassigned_frp: unassignedFrp,
+    unassigned_frp_max: unassignedMax,
     last_updated: lastUpdated,
+    totals_from: totalsFrom,
     provinces,
   });
 }
@@ -194,7 +249,9 @@ function maxFrp(left: number | null, right: number | null): number | null {
 async function metaResponse(deps: ApiDeps): Promise<Response> {
   const enabled = openMeteoEnabled(deps.openMeteo);
   const sources = dataSources(enabled);
-  const [runs, freshness] = await Promise.all([deps.api.lastRuns(), deps.api.freshness()]);
+  const loaded = await readOrRetry(() => Promise.all([deps.api.lastRuns(), deps.api.freshness()]));
+  if (loaded === "unavailable") return unavailable("meta_unavailable");
+  const [runs, freshness] = loaded;
   return json({
     service: "vn-wildfire",
     open_meteo_enabled: enabled,
@@ -313,6 +370,8 @@ export function json(body: unknown, status = 200, extra?: HeadersInit): Response
 }
 
 export function cacheSeconds(pathname: string): number {
+  if (pathname === "/api/notices") return 0;
+  if (pathname.startsWith("/api/tinh/")) return 60;
   if (pathname === "/api/provinces") return 3600;
   if (pathname === "/api/meta") return 120;
   if (pathname === "/api/filter-summary") return 300;
