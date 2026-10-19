@@ -1,10 +1,12 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import {
+  LONG_IMPORT_RETRY_DELAYS_MS,
   WRANGLER_REMOTE_ATTEMPTS,
   isRemoteD1Execute,
   isTransientWranglerFailure,
   withWranglerRetry,
+  retryDelayIndex,
   wranglerRetryDelayMs,
 } from "../src/backfill/wrangler-retry.ts";
 import { fixturePath } from "./helpers.ts";
@@ -17,11 +19,12 @@ const UPLOAD_ERROR = `Command failed: npx wrangler d1 execute vn_wildfire --remo
 
 describe("wrangler remote retry", () => {
   it("retries an upload InternalError and leaves SQL errors alone", async () => {
-    expect(wranglerRetryDelayMs(1)).toBe(5_000);
-    expect(wranglerRetryDelayMs(2)).toBe(10_000);
-    expect(wranglerRetryDelayMs(3)).toBe(20_000);
-    expect(wranglerRetryDelayMs(4)).toBe(40_000);
-    expect(wranglerRetryDelayMs(5)).toBe(60_000);
+    expect(wranglerRetryDelayMs(1)).toBe(30_000);
+    expect(wranglerRetryDelayMs(2)).toBe(60_000);
+    expect(wranglerRetryDelayMs(3)).toBe(120_000);
+    expect(wranglerRetryDelayMs(4)).toBe(240_000);
+    expect(wranglerRetryDelayMs(5)).toBeNull();
+    expect(() => retryDelayIndex(0)).toThrow(/1-based/);
     expect(isTransientWranglerFailure(UPLOAD_ERROR)).toBe(true);
     expect(isTransientWranglerFailure("Error: 503 Service Unavailable from cloudflare")).toBe(true);
     expect(isTransientWranglerFailure("status code: 520")).toBe(true);
@@ -31,6 +34,19 @@ describe("wrangler remote retry", () => {
     expect(isTransientWranglerFailure("D1_ERROR: D1 DB reset because its code was updated.")).toBe(true);
     expect(isTransientWranglerFailure("D1_ERROR: Cannot resolve D1 DB due to transient issue on remote node.")).toBe(true);
     expect(isTransientWranglerFailure("D1_ERROR: Can't read from request stream because client disconnected.")).toBe(true);
+    expect(
+      isTransientWranglerFailure(
+        "Currently processing a long-running import. Cannot start another import until that completes or times out.",
+      ),
+    ).toBe(true);
+    expect(wranglerRetryDelayMs(1, "Currently processing a long-running import")).toBe(30_000);
+    expect(wranglerRetryDelayMs(2, "Currently processing a long-running import")).toBe(60_000);
+    expect(wranglerRetryDelayMs(3, "Currently processing a long-running import")).toBe(120_000);
+    expect(wranglerRetryDelayMs(4, "Currently processing a long-running import")).toBe(240_000);
+    expect(wranglerRetryDelayMs(5, "Currently processing a long-running import")).toBeNull();
+    expect(retryDelayIndex(1)).toBe(0);
+    expect(LONG_IMPORT_RETRY_DELAYS_MS[retryDelayIndex(1)]).toBe(30_000);
+    expect(LONG_IMPORT_RETRY_DELAYS_MS).toEqual([30_000, 60_000, 120_000, 240_000]);
     expect(isTransientWranglerFailure("Error: 429 Too Many Requests")).toBe(true);
     expect(isTransientWranglerFailure("D1_ERROR: no such table: fire_events")).toBe(false);
     // The command line always contains "wrangler" and "error". A SQL failure that
@@ -60,7 +76,7 @@ describe("wrangler remote retry", () => {
     );
     expect(value).toBe("ok");
     expect(calls).toBe(3);
-    expect(delays).toEqual([5_000, 10_000]);
+    expect(delays).toEqual([30_000, 60_000]);
 
     const sqlDelays: number[] = [];
     await expect(
@@ -104,7 +120,50 @@ describe("wrangler remote retry", () => {
       ),
     ).rejects.toThrow(/upload failed/);
     expect(calls).toBe(5);
-    expect(delays).toEqual([5_000, 10_000, 20_000, 40_000]);
+    expect(delays).toEqual([30_000, 60_000, 120_000, 240_000]);
+  });
+
+  it("retries a long-running D1 import on the longer backoff, then fails", async () => {
+    const message = "Currently processing a long-running import. Cannot start another import until that completes or times out.";
+    let calls = 0;
+    const delays: number[] = [];
+    await expect(
+      withWranglerRetry(
+        async () => {
+          calls++;
+          throw new Error(message);
+        },
+        {
+          retry: true,
+          attempts: WRANGLER_REMOTE_ATTEMPTS,
+          sleep: async (ms) => {
+            delays.push(ms);
+          },
+        },
+      ),
+    ).rejects.toThrow(/long-running import/);
+    expect(calls).toBe(5);
+    expect(delays).toEqual([30_000, 60_000, 120_000, 240_000]);
+
+    let extraCalls = 0;
+    const extraDelays: number[] = [];
+    await expect(
+      withWranglerRetry(
+        async () => {
+          extraCalls++;
+          throw new Error(message);
+        },
+        {
+          retry: true,
+          attempts: WRANGLER_REMOTE_ATTEMPTS + 1,
+          sleep: async (ms) => {
+            extraDelays.push(ms);
+          },
+        },
+      ),
+    ).rejects.toThrow(/long-running import/);
+    expect(extraCalls).toBe(5);
+    expect(extraDelays).toEqual([30_000, 60_000, 120_000, 240_000]);
   });
 
   it("wraps every remote d1 execute in the loader", () => {
