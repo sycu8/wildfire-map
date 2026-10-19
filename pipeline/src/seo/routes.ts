@@ -157,7 +157,9 @@ function htmlResponse(html: string, status: number, method: string): Response {
 
 async function spaTags(assets: SiteAssets | null, requestUrl: string): Promise<SpaTags> {
   if (!assets) return { styles: "", scripts: "" };
-  const shell = await assets.fetch(new Request(new URL("/index.html", requestUrl)));
+  let shell = await assets.fetch(new Request(new URL("/index.html", requestUrl)));
+  // Local `wrangler dev` answers /index.html with a redirect to /.
+  if (!shell.ok) shell = await assets.fetch(new Request(new URL("/", requestUrl)));
   if (!shell.ok) return { styles: "", scripts: "" };
   return extractSpaTags(await shell.text());
 }
