@@ -1,5 +1,15 @@
 import { spreadFronts } from "./animate.ts";
-import { compassName } from "./format.ts";
+import {
+  airKey,
+  conditionsSentence,
+  directionKey,
+  feelKey,
+  gfsRunLabel,
+  leadSentence,
+  windKey,
+  windMs,
+} from "./format.ts";
+import { headRateKmh } from "./model.ts";
 import { spreadSnapshot, type SpreadSnapshot } from "./state.ts";
 
 type Copy = Record<string, string>;
@@ -30,8 +40,8 @@ function line(label: string, value: string): HTMLParagraphElement {
   return node;
 }
 
-/** Numbers for the selected province. The map draws the same fronts. */
-export function renderSpreadPanel(host: HTMLElement, copy: Copy, lang: "vi" | "en"): void {
+/** One plain estimate, then the raw numbers behind a closed disclosure. */
+export function renderSpreadPanel(host: HTMLElement, copy: Copy): void {
   const snapshot = spreadSnapshot();
   host.replaceChildren();
   host.className = "weather-panel";
@@ -39,14 +49,6 @@ export function renderSpreadPanel(host: HTMLElement, copy: Copy, lang: "vi" | "e
   const title = document.createElement("h3");
   title.textContent = copy.spreadTitle ?? "";
   host.append(title);
-
-  const badge = document.createElement("p");
-  badge.className = "spread-badge";
-  badge.dataset.testid = "spread-badge";
-  badge.dataset.mode = snapshot.live ? "cache" : "simulation";
-  const simulated = !snapshot.live;
-  badge.textContent = simulated ? `${copy.spreadDemo} · ${copy.spreadEstimate}` : copy.spreadEstimate;
-  host.append(badge);
 
   if (!snapshot.enabled) {
     const off = document.createElement("p");
@@ -65,25 +67,24 @@ export function renderSpreadPanel(host: HTMLElement, copy: Copy, lang: "vi" | "e
     return;
   }
 
-  const metrics = document.createElement("div");
-  metrics.dataset.testid = "spread-metrics";
-  const from = compassName(front.weather.windFromDeg, lang);
-  const toward = compassName((front.weather.windFromDeg + 180) % 360, lang);
-  metrics.append(
-    line(copy.spreadTemp, `${front.weather.tempC.toFixed(0)} °C`),
-    line(copy.spreadHumidity, `${Math.round(front.weather.rhPct)}%`),
-    line(copy.spreadWind, `${front.weather.windKmh.toFixed(0)} km/h`),
-    line(copy.spreadFrom, from),
-    line(copy.spreadToward, toward),
-    line(copy.spreadIndex, String(front.modelIndex)),
+  const weather = front.weather;
+  const direction = copy[directionKey(front.headingDeg)] ?? "";
+  const km = headRateKmh(weather) * snapshot.horizonHours;
+  const lead = document.createElement("p");
+  lead.className = "spread-lead";
+  lead.dataset.testid = "spread-lead";
+  lead.textContent = leadSentence(copy, direction, km, snapshot.horizonHours);
+  const plain = document.createElement("p");
+  plain.className = "spread-plain";
+  plain.dataset.testid = "spread-plain";
+  plain.textContent = conditionsSentence(
+    copy,
+    copy[feelKey(weather.tempC)] ?? "",
+    weather.tempC,
+    copy[windKey(weather.windKmh)] ?? "",
+    copy[airKey(weather.rhPct)] ?? "",
   );
-  const distance = document.createElement("p");
-  distance.dataset.testid = "spread-distance";
-  distance.textContent = (copy.spreadKm ?? "")
-    .replace("{km}", front.headKm.toFixed(1))
-    .replace("{hours}", String(Math.round(front.shownHours)));
-  metrics.append(distance);
-  host.append(metrics);
+  host.append(lead, plain);
 
   const hours = document.createElement("div");
   hours.className = "spread-hours";
@@ -101,6 +102,7 @@ export function renderSpreadPanel(host: HTMLElement, copy: Copy, lang: "vi" | "e
   }
   host.append(hours);
 
+  const simulated = !snapshot.live;
   const note = document.createElement("p");
   note.className = "spread-note";
   note.dataset.testid = "spread-note";
@@ -110,11 +112,30 @@ export function renderSpreadPanel(host: HTMLElement, copy: Copy, lang: "vi" | "e
     copy.infoSpreadSourceLabel,
     "info-spread-source",
   );
-  const indexInfo = button("spreadIndex", copy.infoIndexLabel, "info-spread-index");
   const actions = document.createElement("p");
   actions.className = "spread-actions";
-  actions.append(sourceInfo, indexInfo);
+  actions.append(sourceInfo);
   host.append(note, actions);
+
+  const details = document.createElement("details");
+  details.className = "spread-technical";
+  details.dataset.testid = "spread-technical";
+  const summary = document.createElement("summary");
+  summary.textContent = copy.spreadTechnical ?? "";
+  const metrics = document.createElement("div");
+  metrics.dataset.testid = "spread-metrics";
+  const index = line(copy.spreadIndex, String(front.modelIndex));
+  index.append(button("spreadIndex", copy.infoIndexLabel, "info-spread-index"));
+  metrics.append(
+    line(copy.spreadTemp, `${weather.tempC.toFixed(1)} °C`),
+    line(copy.spreadHumidity, `${Math.round(weather.rhPct)}%`),
+    line(copy.spreadWind, windMs(weather.windKmh)),
+    line(copy.spreadFrom, `${Math.round(weather.windFromDeg)}°`),
+    index,
+    line(copy.spreadRun, gfsRunLabel(snapshot.run, copy.spreadRunNone ?? "")),
+  );
+  details.append(summary, metrics);
+  host.append(details);
 }
 
 function focusFront(snapshot: SpreadSnapshot) {

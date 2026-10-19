@@ -16,6 +16,7 @@ function snapshot(overrides: Partial<SpreadSnapshot> = {}): SpreadSnapshot {
     selected: null,
     cells: [],
     live: false,
+    run: null,
     label: "mô phỏng · ước tính từ mô hình",
     fires: [
       { lon: 108.2, lat: 16.05, time: 6 * hour, frp: 40, provinceCode: "DN" },

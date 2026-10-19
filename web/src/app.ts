@@ -107,7 +107,7 @@ export function start(root: HTMLElement): void {
     spread: true,
   };
   let horizonHours: 6 | 12 | 24 = 12;
-  let spreadFeed: SpreadFeed = { live: false, attribution: null, cells: [] };
+  let spreadFeed: SpreadFeed = { live: false, attribution: null, run: null, cells: [] };
   let selected: string | null = null;
   let collapsed = false;
   let dockOpen = !window.matchMedia("(max-width: 760px)").matches;
@@ -812,6 +812,7 @@ export function start(root: HTMLElement): void {
       selected,
       cells: spreadFeed.cells,
       live: spreadFeed.live,
+      run: spreadFeed.run,
       label: spreadFeed.live ? text("spreadEstimate") : `${text("spreadDemo")} · ${text("spreadEstimate")}`,
       fires: fires
         .filter((fire) => Number.isFinite(Date.parse(fire.time)))
@@ -823,7 +824,7 @@ export function start(root: HTMLElement): void {
           provinceCode: fire.provinceCode,
         })),
     });
-    renderSpreadPanel(ui.weatherPanel, copy[lang], lang);
+    renderSpreadPanel(ui.weatherPanel, copy[lang]);
   }
 
   function renderDetail(fires: FirePoint[]): void {

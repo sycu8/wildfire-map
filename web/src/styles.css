@@ -377,12 +377,34 @@ h1 {
   line-height: 1.35;
 }
 
+.spread-lead {
+  font-weight: 600;
+}
+
 .spread-hours,
 .spread-actions {
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
   align-items: center;
+}
+
+.spread-technical {
+  margin: 4px 0 0;
+}
+
+.spread-technical summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.spread-metrics p {
+  margin: 0 0 4px;
+  font-size: 13px;
+  color: var(--muted);
 }
 
 .layer {

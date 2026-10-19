@@ -28,6 +28,8 @@ export type SpreadSnapshot = {
   cells: SpreadCell[];
   /** True only when GET /api/spread returned a fresh cache with cells. */
   live: boolean;
+  /** GFS cycle id from that cache. Null while the map is simulating. */
+  run: string | null;
   /** Short map label, already translated. */
   label: string;
   fires: SpreadFire[];
@@ -43,6 +45,7 @@ const empty: SpreadSnapshot = {
   selected: null,
   cells: [],
   live: false,
+  run: null,
   label: "",
   fires: [],
 };

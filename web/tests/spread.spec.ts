@@ -41,8 +41,14 @@ test("spread layer toggles on the desktop map and follows play and scrub", async
   await expect(page.getByTestId("spread-overlay")).toBeVisible();
 
   await page.getByTestId("province-list").getByRole("button", { name: "Nghệ An" }).click();
-  await expect(page.getByTestId("spread-badge")).toContainText(copy.vi.spreadEstimate);
+  await expect(page.getByTestId("spread-lead")).toContainText(copy.vi.spreadEstimate);
+  await expect(page.getByTestId("spread-plain")).toContainText(copy.vi.spreadWindLight);
+  const details = page.getByTestId("spread-technical");
+  await expect(details).not.toHaveAttribute("open");
+  await expect(page.getByTestId("spread-metrics")).toBeHidden();
+  await details.locator("summary").click();
   await expect(page.getByTestId("spread-metrics")).toContainText(copy.vi.spreadIndex);
+  await expect(page.getByTestId("spread-metrics")).toContainText("m/s");
   await page.getByTestId("layers").getByTestId("info-spread").click();
   await expect(page.getByTestId("popover-body")).toContainText("ước tính từ mô hình");
   await page.getByTestId("popover-close").click();

@@ -3,6 +3,8 @@ import type { SpreadCell } from "./state.ts";
 export type SpreadFeed = {
   live: boolean;
   attribution: string | null;
+  /** GFS cycle id, such as `20261019T06Z`. Null in the labelled simulation. */
+  run: string | null;
   cells: SpreadCell[];
 };
 
@@ -13,9 +15,9 @@ function number(value: unknown): number | null {
 
 /** Cache payload from GET /api/spread. Anything else is the labelled simulation. */
 export function parseSpreadFeed(value: unknown): SpreadFeed {
-  if (!value || typeof value !== "object") return { live: false, attribution: null, cells: [] };
-  const body = value as { mode?: unknown; attribution?: unknown; cells?: unknown };
-  if (body.mode !== "cache" || !Array.isArray(body.cells)) return { live: false, attribution: null, cells: [] };
+  if (!value || typeof value !== "object") return { live: false, attribution: null, run: null, cells: [] };
+  const body = value as { mode?: unknown; attribution?: unknown; run?: unknown; cells?: unknown };
+  if (body.mode !== "cache" || !Array.isArray(body.cells)) return { live: false, attribution: null, run: null, cells: [] };
   const cells: SpreadCell[] = [];
   for (const row of body.cells) {
     if (!row || typeof row !== "object") continue;
@@ -42,6 +44,7 @@ export function parseSpreadFeed(value: unknown): SpreadFeed {
   return {
     live: cells.length > 0,
     attribution: typeof body.attribution === "string" ? body.attribution : null,
+    run: typeof body.run === "string" && body.run ? body.run : null,
     cells,
   };
 }
@@ -49,11 +52,11 @@ export function parseSpreadFeed(value: unknown): SpreadFeed {
 export async function loadSpreadFeed(signal?: AbortSignal): Promise<SpreadFeed> {
   try {
     const response = await fetch("/api/spread", { signal });
-    if (!response.ok) return { live: false, attribution: null, cells: [] };
+    if (!response.ok) return { live: false, attribution: null, run: null, cells: [] };
     const type = response.headers.get("content-type") ?? "";
-    if (!type.includes("json")) return { live: false, attribution: null, cells: [] };
+    if (!type.includes("json")) return { live: false, attribution: null, run: null, cells: [] };
     return parseSpreadFeed(await response.json());
   } catch {
-    return { live: false, attribution: null, cells: [] };
+    return { live: false, attribution: null, run: null, cells: [] };
   }
 }
