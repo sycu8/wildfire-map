@@ -55,8 +55,15 @@ function seed(): DatabaseSync {
     ) VALUES (?, ?, ?, ?, ?, 'VnExpress', '2026-10-10T03:00:00Z', ?, 'muong la', '14', '2026-10-10T04:00:00Z')`,
   );
   match.run("m-yes", "yes", "e-yes", "https://vnexpress.net/chay-rung-son-la", "Cháy rừng tại huyện Mường La", 0.91);
+  match.run("m-http", "yes", "e-yes", "http://tuoitre.vn/chay-rung", "Cháy rừng qua http", 0.8);
+  match.run("m-js", "yes", "e-yes", "javascript:alert(1)", "script", 0.99);
+  match.run("m-data", "yes", "e-yes", "data:text/html,hi", "data", 0.99);
   match.run("m-no", "no", "e-no", "https://tuoitre.vn/chua-du", "Cháy rừng tại Sơn La", 0.5);
   match.run("m-town", "town", "e-town", "https://thanhnien.vn/thi-tran", "Cháy rừng gần thị trấn", 0.95);
+  insert.run("js-only", 21.33, 103.93, 213300, 1039300, null);
+  event.run("e-js");
+  db.exec(`INSERT INTO event_detections (event_id, detection_id) VALUES ('e-js', 'js-only')`);
+  match.run("m-js-only", "js-only", "e-js", "javascript:alert(2)", "script only", 0.99);
   return db;
 }
 
@@ -75,13 +82,11 @@ describe("verified public read", () => {
     expect(counts).toEqual([{ province_code: "14", count: 1, frp_sum: 8, frp_max: 8 }]);
     expect(await read.totalsFrom("2021-01-01T00:00:00Z", "2026-10-11T00:00:00Z")).toBe("detections");
     const shown = await read.getFire("yes");
-    expect(shown?.news).toEqual([
-      expect.objectContaining({
-        url: "https://vnexpress.net/chay-rung-son-la",
-        summary: "Cháy rừng tại huyện Mường La",
-        source_name: "VnExpress",
-      }),
+    expect(shown?.news.map((item) => item.url)).toEqual([
+      "https://vnexpress.net/chay-rung-son-la",
+      "http://tuoitre.vn/chay-rung",
     ]);
+    expect(shown?.news.some((item) => item.url.startsWith("javascript:") || item.url.startsWith("data:"))).toBe(false);
     expect(await read.getFire("no")).toBeNull();
     expect(await read.getFire("town")).toBeNull();
   });

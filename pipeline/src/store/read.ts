@@ -17,6 +17,7 @@ import {
   type FireLabel,
   type PublicPoint,
 } from "../filter/public.ts";
+import { isPublicArticleUrl } from "../news/url.ts";
 import { publicWhere } from "./public-sql.ts";
 
 export interface FirePoint {
@@ -39,6 +40,10 @@ export interface StoredNewsLink {
   summary: string;
   source_name: string | null;
   published_at: string | null;
+}
+
+function publicNews(rows: readonly StoredNewsLink[]): StoredNewsLink[] {
+  return rows.filter((row) => isPublicArticleUrl(row.url));
 }
 
 export interface StoredFire {
@@ -512,7 +517,7 @@ export class D1FireRead implements FireRead {
         )
         .bind(eventId, NEWS_MATCH_THRESHOLD)
         .all<StoredNewsLink>();
-      return response.results ?? [];
+      return publicNews(response.results ?? []);
     }
     const response = await this.db
       .prepare(
@@ -523,7 +528,7 @@ export class D1FireRead implements FireRead {
       )
       .bind(eventId)
       .all<StoredNewsLink>();
-    return response.results ?? [];
+    return publicNews(response.results ?? []);
   }
 
   private async publicPoints(args: {
@@ -688,7 +693,7 @@ export class D1FireRead implements FireRead {
 
   private async verifiedAnd(idColumn: string): Promise<string> {
     if (!(await this.newsVerified())) return "";
-    return ` AND ${idColumn} IN (SELECT ed.detection_id FROM event_detections ed INNER JOIN news_matches m ON m.event_id = ed.event_id WHERE m.match_score >= ${NEWS_MATCH_THRESHOLD})`;
+    return ` AND ${idColumn} IN (SELECT ed.detection_id FROM event_detections ed INNER JOIN news_matches m ON m.event_id = ed.event_id WHERE m.match_score >= ${NEWS_MATCH_THRESHOLD} AND (lower(substr(m.url, 1, 8)) = 'https://' OR lower(substr(m.url, 1, 7)) = 'http://'))`;
   }
 
   /**

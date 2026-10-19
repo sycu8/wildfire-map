@@ -1,9 +1,14 @@
 import { NEWS_MATCH_THRESHOLD } from "../config.ts";
 import { log } from "../log.ts";
 import { NEWS_FEEDS, NEWS_FETCH_HEADERS } from "../news/feeds.ts";
+import { COMMUNES } from "../news/communes.ts";
 import { GAZETTEER } from "../news/gazetteer.ts";
 import { matchArticle, type MatchCluster, type NewsArticle } from "../news/match.ts";
 import { parseRss } from "../news/rss.ts";
+import { isPublicArticleUrl } from "../news/url.ts";
+
+/** Towns plus xã, phường, and thị trấn. The same array is reused so the name index stays warm. */
+const PLACES = [...GAZETTEER, ...COMMUNES];
 
 const LOOKBACK_MS = 45 * 86_400_000;
 
@@ -36,9 +41,10 @@ export async function runNewsMatch(args: {
   let stored = 0;
   const createdAt = now.toISOString();
   for (const article of articles) {
-    const decision = matchArticle(article, clusters, GAZETTEER);
+    const decision = matchArticle(article, clusters, PLACES);
     if (decision.reasons[0] !== "no fire keyword") keyword += 1;
     if (!decision.accepted || !decision.eventId || !decision.detectionId) continue;
+    if (!isPublicArticleUrl(article.url)) continue;
     matched += 1;
     const id = await matchId(article.url, decision.eventId);
     await args.db

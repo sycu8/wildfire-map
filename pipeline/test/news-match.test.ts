@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { COMMUNES } from "../src/news/communes.ts";
 import { matchArticle, type MatchCluster, type NewsArticle } from "../src/news/match.ts";
 import { parseRss } from "../src/news/rss.ts";
+import { isPublicArticleUrl } from "../src/news/url.ts";
 
 const when = "2026-10-10T03:00:00.000Z";
 
@@ -122,6 +124,105 @@ describe("news match", () => {
   });
 });
 
+describe("commune list", () => {
+  const places = COMMUNES;
+
+  function dated(eventId: string, provinceCode: string, lat: number, lon: number, day: string): MatchCluster {
+    return cluster({
+      eventId,
+      provinceCode,
+      district: null,
+      lat,
+      lon,
+      start: `${day}T00:00:00.000Z`,
+      end: `${day}T23:00:00.000Z`,
+      members: [{ id: `det-${eventId}`, time: `${day}T06:00:00.000Z` }],
+    });
+  }
+
+  it("matches xã X and X commune inside 25 km", () => {
+    const ky = matchArticle(
+      article({
+        title: "Cháy rừng tràm ở xã Kỳ Văn, tỉnh Hà Tĩnh",
+        publishedAt: "2026-06-20T08:00:00.000Z",
+        description: "",
+      }),
+      [dated("ky", "42", 18.0876, 106.1109, "2026-06-20")],
+      places,
+    );
+    expect(ky.accepted).toBe(true);
+    expect(ky.reasons.join(" ")).toContain("Kỳ Văn");
+
+    const loan = matchArticle(
+      article({
+        title: "Cháy rừng ở xã Ô Loan, Đắk Lắk",
+        publishedAt: "2026-08-26T07:00:00.000Z",
+      }),
+      [dated("loan", "66", 13.3458, 109.1038, "2026-08-26")],
+      places,
+    );
+    expect(loan.accepted).toBe(true);
+    expect(loan.reasons.join(" ")).toContain("Ô Loan");
+
+    const song = matchArticle(
+      article({
+        title: "Cháy rừng ở xã Sông Hinh, Đắk Lắk",
+        publishedAt: "2026-08-26T07:00:00.000Z",
+      }),
+      [dated("song", "66", 12.712, 108.8807, "2026-08-25")],
+      places,
+    );
+    expect(song.accepted).toBe(true);
+    expect(song.reasons.join(" ")).toContain("Sông Hinh");
+
+    const hai = matchArticle(
+      article({
+        title: "Cháy rừng ở xã Hải Lộc, Nghệ An",
+        publishedAt: "2026-06-22T08:00:00.000Z",
+      }),
+      [dated("hai", "40", 18.853, 105.693, "2026-06-22")],
+      places,
+    );
+    expect(hai.accepted).toBe(true);
+    expect(hai.reasons.join(" ")).toContain("Hải Lộc");
+
+    const english = matchArticle(
+      article({
+        title: "Forest fire at Thien Nhan commune, Nghe An",
+        publishedAt: "2026-07-06T02:00:00.000Z",
+      }),
+      [dated("tn", "40", 18.6168, 105.5882, "2026-07-06")],
+      places,
+    );
+    expect(english.accepted).toBe(true);
+    expect(english.reasons.join(" ")).toContain("Thiên Nhẫn");
+  });
+
+  it("does not accept the Đà Nẵng warning-device article", () => {
+    const decision = matchArticle(
+      article({
+        title: "Đà Nẵng điều chỉnh vị trí lắp đặt thiết bị giám sát",
+        publishedAt: "2026-09-16T07:00:00.000Z",
+        description:
+          "Đà Nẵng điều chỉnh vị trí lắp đặt thiết bị giám sát ngập lụt ở rốn ngập Hòa Châu và địa điểm cảnh báo cháy rừng trên đỉnh Bàn Cờ, thuộc bán đảo Sơn Trà.",
+      }),
+      [dated("dn", "48", 16.12, 108.25, "2026-09-16")],
+      places,
+    );
+    expect(decision.accepted).toBe(false);
+  });
+});
+
+describe("article urls", () => {
+  it("allows only http and https", () => {
+    expect(isPublicArticleUrl("https://vnexpress.net/a")).toBe(true);
+    expect(isPublicArticleUrl("http://tuoitre.vn/a")).toBe(true);
+    expect(isPublicArticleUrl("javascript:alert(1)")).toBe(false);
+    expect(isPublicArticleUrl("data:text/html,hi")).toBe(false);
+    expect(isPublicArticleUrl("https://ok.example/a b")).toBe(false);
+  });
+});
+
 describe("rss", () => {
   it("reads CDATA, a https link, and an RFC822 date", () => {
     const xml = `<?xml version="1.0"?><rss><channel><item>
@@ -139,5 +240,15 @@ describe("rss", () => {
       description: "Đám cháy tại huyện Mường La",
     });
     expect(articles[0]?.publishedAt).toBe("2026-10-10T03:00:00.000Z");
+  });
+
+  it("keeps an http link and drops javascript and data", () => {
+    const xml = `<?xml version="1.0"?><rss><channel>
+      <item><title>Cháy rừng http</title><link>http://tuoitre.vn/chay</link><pubDate>Sat, 10 Oct 2026 10:00:00 +0700</pubDate><description>x</description></item>
+      <item><title>Cháy rừng js</title><link>javascript:alert(1)</link><pubDate>Sat, 10 Oct 2026 10:00:00 +0700</pubDate><description>x</description></item>
+      <item><title>Cháy rừng data</title><link>data:text/html,hi</link><pubDate>Sat, 10 Oct 2026 10:00:00 +0700</pubDate><description>x</description></item>
+    </channel></rss>`;
+    const articles = parseRss(xml, "Tuổi Trẻ");
+    expect(articles.map((item) => item.url)).toEqual(["http://tuoitre.vn/chay"]);
   });
 });

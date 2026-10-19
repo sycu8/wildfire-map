@@ -19,9 +19,22 @@ test("empty period explains that no news-confirmed fire is in range", async ({ p
   await expect(page.getByTestId("popover-body")).toHaveText(copy.vi.infoVerified);
   await page.getByTestId("popover-close").click();
   await page.screenshot({ path: `${shots}/verified-empty-1366.png` });
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(page.getByTestId("empty")).toBeVisible();
-  await page.screenshot({ path: `${shots}/verified-empty-390.png` });
+  for (const size of [
+    { width: 390, height: 844, shot: "verified-empty-390.png" },
+    { width: 412, height: 915, shot: "verified-empty-412.png" },
+  ]) {
+    await page.setViewportSize({ width: size.width, height: size.height });
+    await page.goto("/");
+    await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "peek");
+    const empty = page.getByTestId("empty");
+    await expect(empty).toBeInViewport();
+    await expect(empty).toHaveText(copy.vi.empty);
+    const box = await empty.boundingBox();
+    expect(box).toBeTruthy();
+    expect(box!.y).toBeGreaterThanOrEqual(0);
+    expect(box!.y + box!.height).toBeLessThanOrEqual(size.height);
+    await page.screenshot({ path: `${shots}/${size.shot}` });
+  }
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("empty")).toHaveText(copy.en.empty);
 });
@@ -109,8 +122,7 @@ test("a confirmed fire shows the outlet, the title, and a new-tab link", async (
   await page.getByTestId("fire-link").click();
   const news = page.getByTestId("fire-news");
   await expect(news).toContainText("Nguồn tin");
-  await expect(news).toContainText("Cháy rừng tại huyện Mường La");
-  await expect(news).toContainText("VnExpress");
+  await expect(news).toContainText("Cháy rừng tại huyện Mường La · VnExpress");
   await expect(news).toContainText("ngày trước");
   const link = news.getByRole("link", { name: "Cháy rừng tại huyện Mường La" });
   await expect(link).toHaveAttribute("href", "https://vnexpress.net/chay-rung-muong-la");

@@ -288,10 +288,10 @@ export function start(root: HTMLElement): void {
                 ${infoButton("trend", true)}
               </p>
               <p class="notice landcover-note" data-testid="landcover-note" hidden></p>
+              <p class="empty" data-testid="empty" hidden></p>
             </div>
             <p class="notice" data-testid="truncation" hidden></p>
             <p class="status" data-testid="status" role="status"></p>
-            <p class="empty" data-testid="empty" hidden></p>
             <section class="detail" data-testid="detail" hidden>
               <div class="detail-head">
                 <h2 id="detail-title" tabindex="-1"></h2>
@@ -1322,8 +1322,10 @@ export function start(root: HTMLElement): void {
       link.textContent = item.summary;
       const meta = document.createElement("span");
       const when = item.publishedAt ? relativeText(item.publishedAt, lang) : null;
-      meta.textContent = [item.sourceName, when].filter(Boolean).join(" · ");
-      li.append(link, meta);
+      const bits = [item.sourceName, when].filter(Boolean);
+      meta.textContent = bits.join(" · ");
+      if (bits.length) li.append(link, document.createTextNode(" · "), meta);
+      else li.append(link);
       list.append(li);
     }
     ui.fireNews.replaceChildren(title, list);
@@ -1488,7 +1490,8 @@ export function start(root: HTMLElement): void {
     const padBottom = bodyStyle ? Number.parseFloat(bodyStyle.paddingBottom) || 0 : 0;
     const sheetPad = Number.parseFloat(getComputedStyle(ui.sheet).paddingBottom) || 0;
     const summaryHeight = bodyShown ? summary?.offsetHeight ?? 0 : 0;
-    const height = Math.ceil(ui.sheetToggle.offsetHeight + padTop + summaryHeight + padBottom + sheetPad + 2);
+    const emptyShown = ui.empty != null && !ui.empty.hidden;
+    const height = Math.ceil(ui.sheetToggle.offsetHeight + padTop + summaryHeight + padBottom + sheetPad + (emptyShown ? 10 : 2));
     ui.sheet.style.height = `${height}px`;
     stage.style.setProperty("--sheet-offset", `${height}px`);
   }

@@ -193,6 +193,8 @@ npm run urban:apply -- --apply
 
 `npm run urban:apply` without `--apply` only prints the `wrangler d1 execute` commands. Until `news_matches` has a row at or above 0.75, the public map is empty on purpose. The next spread cron then refreshes `weather/spread/latest.json` from verified fires only.
 
+The news job matches `xã` / `phường` / `thị trấn` and `X commune` against the committed commune list in `src/news/communes.json`. That file is OpenStreetMap centroids for the post-2025 commune names and the older settlement names. It is bundled with the Worker. Only `http` and `https` links are stored, and the read API drops any other scheme. This does not add a migration, so the apply order above stays the same.
+
 With `FIRMS_INCLUDE_NOAA` true (the default), the NRT sources are `VIIRS_SNPP_NRT`, `VIIRS_NOAA20_NRT`, `VIIRS_NOAA21_NRT`, and `MODIS_NRT`. Eight runs times four sources is 32 transactions per day. Set the var to `"false"` to pull only S-NPP and MODIS.
 
 The area is west 102.0, south 6.5, east 117.5, north 23.5, so Hoàng Sa and Trường Sa are inside the request. Ocean detections are dropped when `type` is 3.

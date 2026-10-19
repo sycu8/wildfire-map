@@ -1,4 +1,5 @@
 import type { NewsArticle } from "./match.ts";
+import { isPublicArticleUrl } from "./url.ts";
 
 /** Pull item title, link, description, and pubDate. CDATA and the usual entities are decoded. */
 export function parseRss(xml: string, source: string): NewsArticle[] {
@@ -8,7 +9,7 @@ export function parseRss(xml: string, source: string): NewsArticle[] {
     const item = block[1] ?? "";
     const title = textOf(item, "title");
     const url = textOf(item, "link");
-    if (!title || !url.startsWith("https://")) continue;
+    if (!title || !isPublicArticleUrl(url)) continue;
     if (seen.has(url)) continue;
     seen.add(url);
     const published = rfc822(textOf(item, "pubDate"));
