@@ -11,7 +11,7 @@ import { mapLabel } from "./spread/format.ts";
 import { renderSpreadPanel } from "./spread/panel.ts";
 import { publishSpread } from "./spread/state.ts";
 import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
-import { createWildfireMap, preferFlatView, webgl2Available } from "./map/engine.ts";
+import { createWildfireMap, webgl2Available } from "./map/engine.ts";
 import { drawSeries } from "./scene/charts.ts";
 import { loadDem, sampleDem, type DemGrid } from "./scene/dem.ts";
 import { timeSeries, type Spot } from "./scene/events.ts";
@@ -107,7 +107,7 @@ export function start(root: HTMLElement): void {
   let mode: "satellite" | "artistic" = "satellite";
   let preset: Preset = "7d";
   let cursor = 1;
-  let flat = preferFlatView();
+  let flat = false;
   let playing = false;
   let playTimer = 0;
   let paradeTimer = 0;

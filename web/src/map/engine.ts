@@ -17,16 +17,12 @@ export function webgl2Available(): boolean {
   }
 }
 
-/** Phones and very small GPUs start in the flat view and draw a coarser mesh. */
+/** Phones and very small GPUs draw a coarser mesh. Every device starts in the raised 3D view. */
 export function sceneDetail(): SceneDetail {
   const mobile = window.matchMedia("(max-width: 760px)").matches;
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   if (mobile || (memory != null && memory <= 2)) return "low";
   return "high";
-}
-
-export function preferFlatView(): boolean {
-  return sceneDetail() === "low" && window.matchMedia("(max-width: 760px)").matches;
 }
 
 export async function createWildfireMap(
