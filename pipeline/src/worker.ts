@@ -9,8 +9,10 @@ import { runFwiForecast } from "./jobs/fwi.ts";
 import { runNewsMatch } from "./jobs/news.ts";
 import { runSpreadRefresh } from "./jobs/spread.ts";
 import { recentFirePoints } from "./weather/points.ts";
+import { D1VerifiedFireSource } from "./deepdive/d1.ts";
 import { fixtureSource } from "./deepdive/fixtures.ts";
 import { assetOsmTiles } from "./deepdive/osm.ts";
+import type { VerifiedFireSource } from "./deepdive/types.ts";
 import { openRemoteTiff } from "./worldcover/ingest.ts";
 import type { GridImage } from "./deepdive/scene.ts";
 import { log } from "./log.ts";
@@ -30,8 +32,8 @@ installBoundaryText({
 type EnvWithSecret = Env & { FIRMS_MAP_KEY?: string };
 
 /**
- * `VERIFIED_FIRES_DEMO=true` serves the deep-dive fixtures (wrangler dev, e2e). It is not
- * in wrangler `vars`, so production serves no verified fire until the D1 store is wired.
+ * `VERIFIED_FIRES_DEMO=true` serves the deep-dive fixtures instead of D1 (wrangler dev, e2e).
+ * It is not in wrangler `vars`, so production reads `news_matches`.
  */
 type EnvWithDemo = Env & { VERIFIED_FIRES_DEMO?: string };
 
@@ -128,6 +130,11 @@ function defaultCache(): ResponseCache | null {
   return store?.default ?? null;
 }
 
+function verifiedSource(env: EnvWithDemo | undefined, db: D1Database | undefined): VerifiedFireSource | null {
+  if (env?.VERIFIED_FIRES_DEMO === "true") return fixtureSource();
+  return db && typeof db.prepare === "function" ? new D1VerifiedFireSource(db) : null;
+}
+
 function fireRead(db: D1Database | undefined): FireRead {
   if (db && typeof db.prepare === "function") return new D1FireRead(db);
   return emptyRead;
@@ -148,7 +155,7 @@ export default {
       tiles: env?.ASSETS,
       objects: env?.ASSETS ? new R2ObjectStore(env.ASSETS) : null,
       weatherFetch: (url, init) => fetch(url, init),
-      verified: env?.VERIFIED_FIRES_DEMO === "true" ? fixtureSource() : null,
+      verified: verifiedSource(env, db),
       osm: env?.WEB ? assetOsmTiles(env.WEB, new URL(request.url).origin) : null,
       openTiff: (url) => openRemoteTiff<GridImage>(url, fetch),
     });

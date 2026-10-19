@@ -54,7 +54,7 @@ export interface ApiDeps extends ProvincePageDeps {
   objects?: Pick<ObjectStore, "getJson"> | null;
   weatherFetch?: (url: string, init?: RequestInit) => Promise<Response>;
   cache?: ResponseCacheLike | null;
-  /** Verified fires for the deep dive. Null until a store is wired. */
+  /** Verified fires for the deep dive: D1 `news_matches` in production, fixtures in demo mode. */
   verified?: VerifiedFireSource | null;
   /** Bundled OSM context tiles (web/public/osm/v1). */
   osm?: OsmTiles | null;
