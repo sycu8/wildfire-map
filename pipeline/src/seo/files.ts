@@ -27,7 +27,7 @@ export function robotsTxt(): string {
 }
 
 export function sitemapPaths(articles: readonly Article[]): string[] {
-  return ["/", "/about", ...PROVINCE_PAGES.map((page) => `/tinh/${page.slug}`), ...articles.map((article) => `/bai-viet/${article.slug}`)];
+  return ["/", "/about", "/bai-viet", ...PROVINCE_PAGES.map((page) => `/tinh/${page.slug}`), ...articles.map((article) => `/bai-viet/${article.slug}`)];
 }
 
 export function sitemapXml(articles: readonly Article[]): string {

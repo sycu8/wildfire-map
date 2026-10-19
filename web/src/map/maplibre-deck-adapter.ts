@@ -389,8 +389,19 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       }
       marker.setLngLat([label.lon, label.lat]);
       const element = marker.getElement();
-      element.textContent = label.text;
-      element.setAttribute("aria-label", label.text);
+      const full = label.title || label.text;
+      const narrow = window.innerWidth <= 760;
+      if (!element.dataset.bound) {
+        element.dataset.bound = "1";
+        element.addEventListener("click", () => {
+          element.dataset.open = "1";
+          element.textContent = element.dataset.full || element.textContent;
+        });
+      }
+      element.dataset.full = full;
+      element.textContent = narrow && element.dataset.open !== "1" ? label.text : full;
+      element.title = full;
+      element.setAttribute("aria-label", full);
       const selected = view.selected === label.code;
       element.classList.toggle("selected", selected);
       element.classList.toggle("pulse", selected && !reducedMotion());
