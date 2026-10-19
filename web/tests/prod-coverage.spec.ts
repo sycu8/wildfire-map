@@ -419,3 +419,50 @@ test("the Nghệ An label stays clear of the spread caption at 1366, 390 and 412
       .toEqual([]);
   }
 });
+
+test("a phone opens tilted, and fires stay flame-sized from the country view to a valley", async ({ page }) => {
+  test.setTimeout(150_000);
+  await mockProd(page);
+  const map = page.locator("#map");
+  const measured: string[] = [];
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 412, height: 915 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect(map).toHaveAttribute("data-relief", "ready", { timeout: 20_000 });
+    await waitSettled(page);
+    await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
+    const pitch = Number(await map.getAttribute("data-pitch"));
+    expect(pitch, `pitch at ${viewport.width}`).toBeGreaterThanOrEqual(50);
+    expect(pitch, `pitch at ${viewport.width}`).toBeLessThanOrEqual(60);
+    const flames = Number(await map.getAttribute("data-flames"));
+    expect(flames, `flames at ${viewport.width}`).toBeGreaterThan(0);
+    expect(Number(await map.getAttribute("data-embers"))).toBeGreaterThanOrEqual(flames);
+    const far = Number(await map.getAttribute("data-flame-px"));
+    expect(far, `overview flame px at ${viewport.width}`).toBeGreaterThanOrEqual(4);
+    expect(far, `overview flame px at ${viewport.width}`).toBeLessThanOrEqual(16);
+
+    await page.getByTestId("province-list").getByRole("button", { name: "Nghệ An" }).click();
+    await waitSettled(page);
+    const box = await map.boundingBox();
+    expect(box).toBeTruthy();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height * 0.45);
+    for (let step = 0; step < 6; step += 1) {
+      await page.mouse.wheel(0, -240);
+      await page.waitForTimeout(200);
+    }
+    await expect.poll(async () => Number(await map.getAttribute("data-zoom")), { timeout: 15_000 }).toBeGreaterThanOrEqual(9.5);
+    await waitSettled(page);
+    expect(Number(await map.getAttribute("data-pitch"))).toBeGreaterThanOrEqual(50);
+    const near = Number(await map.getAttribute("data-flame-px"));
+    expect(near, `close flame px at ${viewport.width}`).toBeGreaterThan(far);
+    expect(near, `close flame px at ${viewport.width}`).toBeLessThanOrEqual(48);
+    // A metre-sized disc filled most of this view; a flame and its glow stay a small patch.
+    const color = await paint(page);
+    measured.push(`${viewport.width} close flame=${near}px overview=${far}px largest=${color.largest.toFixed(4)}`);
+    expect(color.largest, `close slab at ${viewport.width}`).toBeLessThanOrEqual(0.01);
+  }
+  console.log(measured.join("\n"));
+});
