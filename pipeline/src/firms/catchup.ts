@@ -1,6 +1,6 @@
 import { BACKFILL_START_YEAR } from "../config.ts";
 import { looksLikeFirmsCsv } from "./archive.ts";
-import { datasetById, firmsAreaUrl, firmsAvailabilityUrl } from "./catalog.ts";
+import { datasetById, firmsAreaUrl, firmsAvailabilityUrl, sourceFromFilename, yearFromFilename } from "./catalog.ts";
 import { log } from "../log.ts";
 
 /** Country CSVs for this year and later returned HTTP 404 on 2026-10-18. */
@@ -54,6 +54,18 @@ export interface MissingWindow {
   source: string;
   date: string;
   day_range: number;
+}
+
+/**
+ * True for a CSV written by the area API after the country file 404s.
+ * Those years are after {@link COUNTRY_CSV_LAST_YEAR}. The caller clips them
+ * to the OpenStreetMap province polygons (Natural Earth coast). Not GADM.
+ * A 2021–2025 country CSV is already Vietnam and is not clipped again.
+ */
+export function isAreaSearchFallback(filename: string): boolean {
+  const year = yearFromFilename(filename);
+  if (year == null || year <= COUNTRY_CSV_LAST_YEAR) return false;
+  return sourceFromFilename(filename) != null;
 }
 
 /** Years whose public country CSV is requested, and years that are left to the area API. */

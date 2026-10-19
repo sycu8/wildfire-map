@@ -12,8 +12,20 @@ import {
   pendingChunks,
   progressSql,
   rowsFromWranglerJson,
+  wranglerResultRows,
   type SqlChunk,
 } from "../src/backfill/remote.ts";
+import {
+  SWAP_COUNT_PATH,
+  SWAP_RENAME_PATH,
+  decideSwapRename,
+  parseSwapExpect,
+  swapAlreadyRenamed,
+  swapCountQuery,
+  swapRestoreStatements,
+  swapTableQuery,
+  type SwapCounts,
+} from "../src/export/event-swap.ts";
 import { isRemoteD1Execute, withWranglerRetry } from "../src/backfill/wrangler-retry.ts";
 import { USER_AGENT } from "../src/config.ts";
 import { ARCHIVE_DATASETS } from "../src/firms/catalog.ts";
@@ -130,10 +142,23 @@ const listed = await wrangler([
   "SELECT source, detail, status FROM pipeline_runs WHERE job = 'backfill' AND status = 'ok'",
 ]);
 const pending = pendingChunks(chunks, generation, rowsFromWranglerJson(listed), mode);
+if (pending.length > 0) await restoreHalfFinishedRename();
 const started = new Date().toISOString();
 for (const chunk of pending) {
   const chunkStart = new Date().toISOString();
   try {
+    if (chunk.path === SWAP_COUNT_PATH || chunk.path === SWAP_RENAME_PATH) {
+      const gate = await gateSwapChunk(chunk.path);
+      if (gate === "skip") {
+        await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "ok", mode));
+        log("info", "backfill_chunk_ok", { path: chunk.path, reason: "already-renamed" });
+        continue;
+      }
+      if (gate === "mismatch") {
+        await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "failed", mode)).catch(() => undefined);
+        process.exit(1);
+      }
+    }
     await wrangler(["d1", "execute", "vn_wildfire", "--remote", `--file=${join(outDir, chunk.path)}`]);
     await runSql(progressSql(chunk, generation, chunkStart, new Date().toISOString(), "ok", mode));
     log("info", "backfill_chunk_ok", { path: chunk.path });
@@ -182,4 +207,120 @@ async function runSql(sql: string): Promise<void> {
   await mkdir(dirname(path), { recursive: true });
   await writeFile(path, sql);
   await wrangler(["d1", "execute", "vn_wildfire", "--remote", `--file=${path}`]);
+}
+
+async function catalogNames(): Promise<string[] | null> {
+  const text = await wrangler(["d1", "execute", "vn_wildfire", "--remote", "--json", "--command", swapTableQuery()]);
+  const rows = wranglerResultRows(text);
+  if (rows == null) return null;
+  return rows.flatMap((row) => (typeof row.name === "string" ? [row.name] : []));
+}
+
+/** A rename that stopped after live→*_old is put back before any DROP of *_old. */
+async function restoreHalfFinishedRename(): Promise<void> {
+  let names: string[] | null;
+  try {
+    names = await catalogNames();
+  } catch (error) {
+    log("error", "event_swap_restore_failed", {
+      message: error instanceof Error ? error.message : "catalog failed",
+    });
+    process.exit(1);
+  }
+  if (names == null) {
+    log("error", "event_swap_restore_failed", { reason: "catalog unreadable" });
+    process.exit(1);
+  }
+  const statements = swapRestoreStatements(names);
+  if (statements.length === 0) return;
+  try {
+    await runSql(`${statements.join("\n")}\n`);
+  } catch (error) {
+    log("error", "event_swap_restore_failed", {
+      message: error instanceof Error ? error.message : "restore failed",
+    });
+    process.exit(1);
+  }
+  log("info", "event_swap_restored", { statements: statements.length });
+}
+
+async function gateSwapChunk(path: string): Promise<"run" | "skip" | "mismatch"> {
+  let names: string[] | null;
+  try {
+    names = await catalogNames();
+  } catch (error) {
+    log("error", "event_swap_count_mismatch", {
+      path,
+      reason: "catalog unreadable",
+      message: error instanceof Error ? error.message : "catalog failed",
+    });
+    return "mismatch";
+  }
+  if (names == null) {
+    log("error", "event_swap_count_mismatch", { path, reason: "catalog unreadable" });
+    return "mismatch";
+  }
+  if (swapAlreadyRenamed(names)) return "skip";
+  const expected = parseSwapExpect(await readFile(join(outDir, SWAP_RENAME_PATH), "utf8"));
+  if (!expected) {
+    log("error", "event_swap_count_mismatch", { path, reason: "rename file has no expected counts" });
+    return "mismatch";
+  }
+  const observed = await readSwapCounts(expected.stamp);
+  const decision = decideSwapRename({
+    tables: names,
+    actual: observed?.counts ?? null,
+    expected: expected.counts,
+    orphans: observed?.orphans,
+    memberDelta: observed?.memberDelta,
+    guardOk: observed?.guardOk,
+    phase: path === SWAP_COUNT_PATH ? "count" : "rename",
+  });
+  if (decision.action === "mismatch") {
+    log("error", "event_swap_count_mismatch", {
+      path,
+      expected: expected.counts,
+      actual: observed?.counts ?? null,
+      orphans: observed?.orphans ?? null,
+      member_delta: observed?.memberDelta ?? null,
+      guard_ok: observed?.guardOk ?? null,
+    });
+    return "mismatch";
+  }
+  if ((observed?.memberDelta ?? 0) > 0) {
+    log("info", "event_swap_member_delta", {
+      path,
+      added: observed?.memberDelta,
+      expected_members: expected.counts.members,
+      actual_members: observed?.counts.members,
+    });
+  }
+  return "run";
+}
+
+async function readSwapCounts(
+  stamp: string,
+): Promise<{ counts: SwapCounts; orphans: number; memberDelta: number; guardOk: number } | null> {
+  try {
+    const text = await wrangler(["d1", "execute", "vn_wildfire", "--remote", "--json", "--command", swapCountQuery(stamp)]);
+    const row = wranglerResultRows(text)?.[0];
+    if (!row) return null;
+    const events = asCount(row.events);
+    const members = asCount(row.members);
+    const daily = asCount(row.daily);
+    const orphans = asCount(row.orphans);
+    const memberDelta = asCount(row.member_delta);
+    const guardOk = asCount(row.guard_ok);
+    if (events == null || members == null || daily == null || orphans == null || memberDelta == null || guardOk == null) return null;
+    return { counts: { events, members, daily }, orphans, memberDelta, guardOk };
+  } catch {
+    return null;
+  }
+}
+
+function asCount(value: unknown): number | null {
+  if (typeof value === "number" && Number.isInteger(value) && value >= 0) return value;
+  if (typeof value === "bigint" && value >= 0n) return Number(value);
+  if (typeof value === "string" && /^[0-9]+$/.test(value)) return Number(value);
+  return null;
 }

@@ -11,15 +11,14 @@ export const TERRAIN_BBOX = {
 };
 
 /**
- * EOX Sentinel-2 cloudless 2025, Web Mercator, no key.
- * Licence is CC BY-NC-SA 4.0 — not cleared for commercial use.
- * Tile matrix `g` is XYZ order {z}/{y}/{x}.
+ * NASA GIBS Blue Marble Next Generation, January 2004. Public domain imagery.
+ * Native zoom 8. Tile matrix is XYZ order {z}/{y}/{x}.
  */
-export const EOX_TILES =
-  "https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg";
+export const GIBS_TILES =
+  "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/2004-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg";
 
-export const EOX_ATTRIBUTION =
-  "Sentinel-2 cloudless 2025 by EOX IT Services GmbH (modified Copernicus Sentinel data 2025), CC BY-NC-SA 4.0";
+export const GIBS_ATTRIBUTION =
+  "We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).";
 
 export const TERRAIN_ATTRIBUTION =
   "Terrain: AWS Terrain Tiles (Terrarium), self-hosted. Vietnam heights are SRTM and GMTED2010 courtesy of the U.S. Geological Survey, with ETOPO1 bathymetry from NOAA.";

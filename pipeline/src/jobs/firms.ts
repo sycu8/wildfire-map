@@ -99,7 +99,10 @@ export async function runFirmsIncremental(args: {
   const daily = clustered.events.flatMap((event) => {
     const members = event.detection_ids.map((id) => byId.get(id)).filter((row): row is Detection => row != null);
     membersByEvent.set(event.id, members);
-    return dailyStats(event, members);
+    return dailyStats(
+      event,
+      members.filter((member) => member.province != null),
+    );
   });
   await args.store.replaceEvents({
     events: clustered.events,

@@ -16,10 +16,11 @@ import {
   dailyInsertSql,
   detectionInsertSql,
   eventInsertSql,
-  eventSwapSql,
   membershipInsertSql,
   utf8Size,
 } from "../export/sql.ts";
+import { eventSwapPlan } from "../export/event-swap.ts";
+import { isAreaSearchFallback } from "../firms/catchup.ts";
 import { sourceFromFilename } from "../firms/catalog.ts";
 import { firmsHeader, parseFirmsDataLine } from "../firms/parse.ts";
 import type { Detection, FireEvent } from "../types.ts";
@@ -143,7 +144,8 @@ export function streamBackfill(options: {
       summary.skippedFiles.push(file.name);
       continue;
     }
-    const counts = { kept: 0, droppedNonVegetation: 0, duplicates: 0, rejected: 0 };
+    const counts = { kept: 0, droppedNonVegetation: 0, droppedOutsideVietnam: 0, duplicates: 0, rejected: 0 };
+    const clip = Boolean(options.provinces) && isAreaSearchFallback(file.name);
     db.exec("BEGIN");
     let lineNumber = 0;
     let header: ReturnType<typeof firmsHeader> = null;
@@ -170,6 +172,11 @@ export function streamBackfill(options: {
         return;
       }
       if (options.provinces) detection.province = provinceCodeAt(options.provinces, detection.lon, detection.lat);
+      // Country CSVs are already Vietnam. The 404 area fallback is a bbox, so clip it.
+      if (clip && detection.province == null) {
+        counts.droppedOutsideVietnam++;
+        return;
+      }
       insert.run(
         detection.id,
         detection.satellite,
@@ -209,6 +216,7 @@ export function streamBackfill(options: {
       source,
       kept: counts.kept,
       droppedNonVegetation: counts.droppedNonVegetation,
+      droppedOutsideVietnam: counts.droppedOutsideVietnam,
       duplicates: counts.duplicates,
       rejected: counts.rejected,
     });
@@ -229,12 +237,21 @@ export function streamBackfill(options: {
   const dailyWriter = new ChunkWriter(options.outDir, "sql/event_daily_stats", "-- stage per-event UTC day stats", perFile, backfillLoadTableSql());
   eventWriter.push(backfillStagingPreludeSql().trim());
   let batch: { event: FireEvent; members: Detection[] }[] = [];
+  let stagedMembers = 0;
+  let stagedDaily = 0;
   const flushBatch = (): void => {
     if (batch.length === 0) return;
     const events = batch.map((item) => item.event);
+    stagedMembers += events.reduce((total, event) => total + event.detection_ids.length, 0);
     for (const statement of eventInsertSql(events, options.ingestedAt, "fire_events_load")) eventWriter.push(statement);
     for (const statement of membershipInsertSql(events, "event_detections_load")) memberWriter.push(statement);
-    const daily = batch.flatMap((item) => dailyStats(item.event, item.members));
+    const daily = batch.flatMap((item) =>
+      dailyStats(
+        item.event,
+        options.provinces ? item.members.filter((member) => member.province != null) : item.members,
+      ),
+    );
+    stagedDaily += daily.length;
     for (const statement of dailyInsertSql(daily, "event_daily_stats_load")) dailyWriter.push(statement);
     batch = [];
     note(true);
@@ -294,10 +311,27 @@ export function streamBackfill(options: {
   memberWriter.finish();
   dailyWriter.finish();
 
-  const swapPath = "sql/events_swap.sql";
-  const swapBody = eventSwapSql(false);
-  const swapHash = writeChunk(options.outDir, swapPath, swapBody);
-  const chunks = [...detectionWriter.chunks, ...eventWriter.chunks, ...memberWriter.chunks, ...dailyWriter.chunks, { path: swapPath, sha256: swapHash }];
+  const swapSteps = eventSwapPlan({
+    tableSql: backfillLoadTableSql().trim(),
+    // Staged snapshot, taken before the folds. The count file is the gate.
+    counts: { events: summary.events, members: stagedMembers, daily: stagedDaily },
+    stamp: options.ingestedAt,
+    resetEvents: false,
+  });
+  const resetAndIndexes = swapSteps.filter((step) => step.kind === "reset" || step.kind === "index");
+  const afterLoad = swapSteps.filter((step) => step.kind !== "reset" && step.kind !== "index");
+  const hashed = (step: { relativePath: string; contents: string }): StreamChunk => ({
+    path: step.relativePath,
+    sha256: writeChunk(options.outDir, step.relativePath, step.contents),
+  });
+  const chunks = [
+    ...detectionWriter.chunks,
+    ...resetAndIndexes.map(hashed),
+    ...eventWriter.chunks,
+    ...memberWriter.chunks,
+    ...dailyWriter.chunks,
+    ...afterLoad.map(hashed),
+  ];
   const order =
     "-- Apply with wrangler from pipeline/, in this order, against the LOCAL database.\n" +
     "-- Remote apply creates nothing by itself but writes to a real D1 and needs approval.\n" +

@@ -1,5 +1,5 @@
-import { loadBundle, type Bundle } from "./api.ts";
-import { TERRAIN_ATTRIBUTION } from "./attribution.ts";
+import { ApiError, loadBundle, type Bundle } from "./api.ts";
+import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
 import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
@@ -15,6 +15,7 @@ import {
   isIsland,
   plainConfidence,
   plainSatellite,
+  mapWindow,
   rangeMillis,
   splitProvinces,
   type FirePoint,
@@ -60,7 +61,16 @@ function infoButton(id: InfoId, testId: boolean): string {
   return `<button type="button" class="info" data-info="${id}" data-i18n-aria="${spec.label}" aria-expanded="false" aria-haspopup="dialog"${test}${tour}><span aria-hidden="true">ⓘ</span></button>`;
 }
 
+function isAboutPath(): boolean {
+  const path = location.pathname.replace(/\/+$/, "") || "/";
+  return path === "/about";
+}
+
 export function start(root: HTMLElement): void {
+  if (isAboutPath()) {
+    renderAbout(root);
+    return;
+  }
   let lang = loadLang();
   let mode: "satellite" | "artistic" = "satellite";
   let preset: Preset = "7d";
@@ -125,12 +135,14 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-preset="7d" data-i18n="d7"></button>
             <button type="button" class="chip" data-preset="30d" data-i18n="d30"></button>
             <button type="button" class="chip" data-preset="1y" data-i18n="y1"></button>
+            <button type="button" class="chip" data-preset="5y" data-testid="preset-5y" data-i18n="y5"></button>
             ${infoButton("window", true)}
           </div>
           <div class="lang" role="group" data-tour="lang" data-i18n-aria="langLabel">
             <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
             <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
           </div>
+          <a class="chip" href="/about" data-testid="about-link" data-i18n="aboutLink"></a>
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
           <p class="demo-banner" data-testid="demo-banner" hidden>
             <span class="demo-long" data-i18n="demoLong"></span>
@@ -143,6 +155,7 @@ export function start(root: HTMLElement): void {
         ${infoButton("detection", true)}
         ${infoButton("confidence", true)}
       </div>
+      <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
         <div id="map" tabindex="-1">
           <section class="compare" data-testid="compare">
@@ -321,7 +334,7 @@ export function start(root: HTMLElement): void {
   applyStatic();
   root.addEventListener("click", onClick);
   ui.cursor.addEventListener("input", () => {
-    if (bundle?.truncated) {
+    if (bundle?.truncated && preset !== "5y") {
       cursor = 1;
       ui.cursor.value = "100";
       return;
@@ -329,6 +342,7 @@ export function start(root: HTMLElement): void {
     cursor = Number(ui.cursor.value) / 100;
     render();
     pushMap();
+    queueYearWindow();
   });
   ui.playhead.addEventListener("input", () => {
     if (bundle?.truncated) {
@@ -447,25 +461,37 @@ export function start(root: HTMLElement): void {
     ui.status.dataset.state = "loading";
     ui.status.textContent = text("loading");
     try {
-      const next = await loadBundle(preset, isDemoMode());
+      const next = await loadBundle(preset, isDemoMode(), cursor);
       if (token !== request) return;
       bundle = next;
       ui.banner.hidden = !next.demo;
       ui.status.dataset.state = "";
       ui.status.textContent = "";
-      if (next.truncated) {
+      if (next.truncated && preset !== "5y") {
         cursor = 1;
         ui.cursor.value = "100";
       }
-    } catch {
+    } catch (error) {
       if (token !== request) return;
       bundle = null;
       ui.banner.hidden = true;
       ui.status.dataset.state = "error";
-      ui.status.textContent = text("error");
+      ui.status.textContent = text(error instanceof ApiError && error.status === 400 ? "errorRange" : "error");
     }
     render();
     pushMap();
+  }
+
+  let windowTimer = 0;
+
+  function queueYearWindow(): void {
+    if (preset !== "5y" || isDemoMode()) return;
+    window.clearTimeout(windowTimer);
+    windowTimer = window.setTimeout(() => {
+      const next = mapWindow(preset, cursor);
+      if (bundle && next.from === bundle.from && next.to === bundle.to) return;
+      void reload();
+    }, 250);
   }
 
   function cursorRange(): { fromMs: number; toMs: number } {
@@ -589,15 +615,20 @@ export function start(root: HTMLElement): void {
     ui.totalFrp.textContent = hasHeat(totalFrp) ? String(Math.round(totalFrp)) : "";
     ui.empty.textContent = text("empty");
     ui.empty.hidden = !(bundle && ui.status.dataset.state === "" && totalCount === 0);
-    const scrub = !bundle?.truncated;
+    const scrub = preset === "5y" || !bundle?.truncated;
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
     ui.play.disabled = !scrub;
-    ui.cursorNote.hidden = scrub;
-    ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
     ui.play.textContent = playing ? text("pause") : text("play");
     const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
     if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
+    if (preset === "5y" && bundle) {
+      ui.cursorNote.hidden = false;
+      ui.cursorNote.textContent = text("yearSlice").replaceAll("{year}", bundle.from.slice(0, 4));
+    } else {
+      ui.cursorNote.hidden = scrub;
+      ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
+    }
     if (drawingColumns) {
       ui.notice.hidden = false;
       ui.notice.textContent = text("showingColumns").replaceAll("{total}", String(fullCount));
@@ -1006,7 +1037,8 @@ export function start(root: HTMLElement): void {
       button.dataset.preset === "24h" ||
       button.dataset.preset === "7d" ||
       button.dataset.preset === "30d" ||
-      button.dataset.preset === "1y"
+      button.dataset.preset === "1y" ||
+      button.dataset.preset === "5y"
     ) {
       preset = button.dataset.preset;
       cursor = 1;
@@ -1226,6 +1258,81 @@ function tourSeen(): boolean {
   } catch {
     return true;
   }
+}
+
+function renderAbout(root: HTMLElement): void {
+  let lang = loadLang();
+  const paint = () => {
+    const text = copy[lang];
+    document.documentElement.lang = lang;
+    document.title = text.aboutTitle;
+    root.replaceChildren();
+    const page = document.createElement("main");
+    page.className = "about";
+    page.dataset.testid = "about";
+
+    const bar = document.createElement("div");
+    bar.className = "about-bar";
+    const home = document.createElement("a");
+    home.className = "chip";
+    home.href = "/";
+    home.dataset.testid = "home-link";
+    home.textContent = text.homeLink;
+    const vi = document.createElement("button");
+    vi.type = "button";
+    vi.className = "chip";
+    vi.dataset.lang = "vi";
+    vi.dataset.testid = "lang-vi";
+    vi.textContent = "VI";
+    vi.setAttribute("aria-label", text.langVi);
+    vi.setAttribute("aria-pressed", String(lang === "vi"));
+    const en = document.createElement("button");
+    en.type = "button";
+    en.className = "chip";
+    en.dataset.lang = "en";
+    en.dataset.testid = "lang-en";
+    en.textContent = "EN";
+    en.setAttribute("aria-label", text.langEn);
+    en.setAttribute("aria-pressed", String(lang === "en"));
+    bar.append(home, vi, en);
+
+    const title = document.createElement("h1");
+    title.textContent = text.aboutTitle;
+    const disclaimer = document.createElement("p");
+    disclaimer.dataset.testid = "disclaimer";
+    disclaimer.textContent = text.disclaimer;
+    const what = document.createElement("p");
+    what.textContent = text.aboutWhat;
+    const sources = document.createElement("ul");
+    sources.dataset.testid = "about-sources";
+    for (const line of [
+      text.gibsLead + " " + GIBS_ACKNOWLEDGEMENT,
+      text.gibsNote,
+      FIRMS_ACKNOWLEDGEMENT,
+      `${text.artisticLead} ${ARTISTIC_ATTRIBUTION}`,
+    ]) {
+      const item = document.createElement("li");
+      item.textContent = line;
+      sources.append(item);
+    }
+    const update = document.createElement("p");
+    update.textContent = text.aboutUpdate;
+    const contact = document.createElement("p");
+    contact.dataset.testid = "about-contact";
+    contact.textContent = text.aboutContact;
+    page.append(bar, title, disclaimer, what, sources, update, contact);
+    root.append(page);
+    for (const button of page.querySelectorAll<HTMLButtonElement>("[data-lang]")) {
+      button.addEventListener("click", () => {
+        const next = button.dataset.lang;
+        if (next !== "vi" && next !== "en") return;
+        lang = next;
+        saveLang(lang);
+        paint();
+      });
+    }
+  };
+  paint();
 }
 
 function markTour(): void {

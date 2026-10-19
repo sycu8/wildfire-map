@@ -5,7 +5,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION, sentinelAttribution } from "./attribution.ts";
 import { AWS_TERRAIN_TILES, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_MAX_ZOOM, isAwsTerrain, resolveRelief, resolveSatellite, showsCopernicusDem } from "./config.ts";
-import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, parseDetections, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, splitProvinces, type FirePoint, type ProvinceFeature } from "./parse.ts";
+import { dateSpanDays, parseFireQuery, parseStatsQuery } from "../../pipeline/src/api/validate.ts";
+import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, mapWindow, parseDetections, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, splitProvinces, type FirePoint, type Preset, type ProvinceFeature } from "./parse.ts";
 import { formatSource, sourceLicence, sourceName, sourceShown } from "./i18n.ts";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "../tests/fixtures/api");
@@ -62,6 +63,35 @@ test("ranges are calendar days the API accepts", () => {
   const year = rangeFor("1y", now);
   const span = (Date.parse(`${year.to}T00:00:00Z`) - Date.parse(`${year.from}T00:00:00Z`)) / 86_400_000;
   assert.ok(span <= 366 && span >= 364);
+  const history = rangeFor("5y", now);
+  assert.equal(history.from, "2021-01-01");
+  assert.equal(history.to, "2026-10-18");
+});
+
+test("presets pass the real date validator", () => {
+  const now = Date.parse("2026-10-18T12:00:00Z");
+  const presets: Preset[] = ["24h", "7d", "30d", "1y", "5y"];
+  for (const preset of presets) {
+    const stats = rangeFor(preset, now);
+    const statsResult = parseStatsQuery(new URLSearchParams(stats));
+    assert.equal(statsResult.ok, true, `${preset} stats`);
+    for (const cursor of preset === "5y" ? [0, 0.25, 0.5, 0.75, 1] : [1]) {
+      const points = mapWindow(preset, cursor, now);
+      const fires = parseFireQuery(new URLSearchParams(points));
+      assert.equal(fires.ok, true, `${preset} detections at ${cursor}`);
+      assert.ok(dateSpanDays(points.from, points.to) <= 366, `${preset} map span`);
+    }
+  }
+  const whole = rangeFor("5y", now);
+  assert.equal(parseFireQuery(new URLSearchParams(whole)).ok, false);
+  assert.ok(dateSpanDays(whole.from, whole.to) > 366);
+  assert.ok(dateSpanDays(whole.from, whole.to) <= 2200);
+  const end = mapWindow("5y", 1, now);
+  assert.equal(end.from, "2026-01-01");
+  assert.equal(end.to, "2026-10-18");
+  const start = mapWindow("5y", 0, now);
+  assert.equal(start.from, "2021-01-01");
+  assert.equal(start.to, "2021-12-31");
 });
 
 test("satellite view stops around zoom 10", () => {
@@ -183,13 +213,14 @@ test("satellite and certainty codes become plain words", () => {
   assert.equal(plainSatellite("N21"), "NOAA-21");
   assert.equal(plainSatellite("Terra"), "Terra");
   assert.equal(plainSatellite("Aqua"), "Aqua");
-  assert.equal(plainConfidence("n", "vi"), "thường");
+  assert.equal(plainConfidence("n", "vi"), "bình thường");
   assert.equal(plainConfidence("l", "vi"), "thấp");
   assert.equal(plainConfidence("h", "en"), "high");
   assert.equal(plainConfidence("70", "vi"), "70%");
   assert.equal(sourceName("osm-provinces", "Vietnam provincial boundaries", "vi"), "Ranh giới tỉnh Việt Nam");
   assert.equal(sourceName("nasa-firms", "NASA FIRMS", "vi"), "NASA FIRMS");
-  assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "en"), "Canadian Fire Weather Index");
+  assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "en"), "Model index");
+  assert.equal(sourceName("fwi", "Canadian Fire Weather Index", "vi"), "Chỉ số mô hình");
   const firms = formatSource(
     {
       id: "nasa-firms",
