@@ -2,7 +2,7 @@ import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, reliefTiles, satelliteView } from "./config.ts";
 import { copy, loadLang, saveLang, type CopyKey, type Lang } from "./i18n.ts";
 import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
-import { HEAT_LEVELS, heatLevel, plainDay, rawNumber, relativeText, sureLevel, trendOf, type HeatLevel, type SureLevel, type Trend } from "./plain.ts";
+import { HEAT_LEVELS, heatLevel, plainDay, rawNumber, relativeText, sureLevel, trendOfTimes, type HeatLevel, type SureLevel, type Trend } from "./plain.ts";
 import { plainSatellite, type Geometry } from "./parse.ts";
 
 const DISCLAIMER = "Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire";
@@ -287,14 +287,8 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       peak.textContent = text("levelPeak");
       extra.append(peak, levelChip(level));
     }
-    if (!withTrend || hotspots.length !== stat.count || stat.count === 0) return;
-    const fromMs = Date.parse(`${stat.from}T00:00:00+07:00`);
-    const toMs = Date.parse(`${stat.to}T23:59:59+07:00`);
-    const trend = trendOf(
-      hotspots.map((item) => item.time),
-      fromMs,
-      toMs,
-    );
+    if (!withTrend || hotspots.length !== stat.count || stat.count < 2) return;
+    const trend = trendOfTimes(hotspots.map((item) => item.time));
     if (trend) extra.append(trendIcon(trend));
   }
 

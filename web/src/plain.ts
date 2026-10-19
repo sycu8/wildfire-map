@@ -102,6 +102,7 @@ export function sureLevel(raw: string | null | undefined): SureLevel | null {
 /**
  * Compare the first half of the window with the second.
  * A later half with more hotspots is growing.
+ * One point is not a trend.
  */
 export function trendOf(times: Array<string | number>, fromMs: number, toMs: number): Trend | null {
   if (!Number.isFinite(fromMs) || !Number.isFinite(toMs) || !(toMs > fromMs)) return null;
@@ -114,10 +115,26 @@ export function trendOf(times: Array<string | number>, fromMs: number, toMs: num
     if (ms < mid) early += 1;
     else late += 1;
   }
-  if (early === 0 && late === 0) return null;
+  if (early + late < 2) return null;
   if (late > early) return "up";
   if (late < early) return "down";
   return "flat";
+}
+
+/** Trend across this set's own first and last time. Fewer than two points stays hidden. */
+export function trendOfTimes(times: Array<string | number>): Trend | null {
+  let from = Number.POSITIVE_INFINITY;
+  let to = Number.NEGATIVE_INFINITY;
+  let count = 0;
+  for (const time of times) {
+    const ms = typeof time === "number" ? time : Date.parse(time);
+    if (!Number.isFinite(ms)) continue;
+    count += 1;
+    if (ms < from) from = ms;
+    if (ms > to) to = ms;
+  }
+  if (count < 2) return null;
+  return trendOf(times, from, to);
 }
 
 export function relativeParts(iso: string, now = Date.now()): { unit: RelUnit; n: number } | null {

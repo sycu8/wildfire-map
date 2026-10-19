@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { heatLevel, plainDay, rawNumber, relativeText, sureLevel, trendOf } from "./plain.ts";
+import { heatLevel, plainDay, rawNumber, relativeText, sureLevel, trendOf, trendOfTimes } from "./plain.ts";
 
 const now = Date.parse("2026-10-19T06:00:00Z");
 
@@ -48,7 +48,18 @@ test("a trend compares the two halves of the window", () => {
   assert.equal(trendOf([from + 3600_000, from + 7200_000], from, to), "down");
   assert.equal(trendOf([from + 86400_000, to - 86400_000], from, to), "flat");
   assert.equal(trendOf([], from, to), null);
+  assert.equal(trendOf([now], from, to), null);
   assert.equal(trendOf([now], from, from), null);
+});
+
+test("a set's own times can fall, and one point stays hidden", () => {
+  const early = now - 5 * 86400_000;
+  const late = now - 86400_000;
+  assert.equal(trendOfTimes([early, early, late]), "down");
+  assert.equal(trendOfTimes([early, late, late]), "up");
+  assert.equal(trendOfTimes([early, late]), "flat");
+  assert.equal(trendOfTimes([late]), null);
+  assert.equal(trendOfTimes([late, late]), null);
 });
 
 test("a calendar day does not slip into the previous day", () => {

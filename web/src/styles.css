@@ -602,21 +602,19 @@ h2 { margin: 12px 0 8px; font-size: 16px; }
 }
 
 .fire-k {
-  display: flex;
-  align-items: center;
-  gap: 2px;
+  display: block;
   min-width: 0;
   color: var(--muted);
   font-size: 14px;
-}
-
-.fire-k span {
-  min-width: 0;
+  line-height: 1.35;
 }
 
 .fire-k .info {
-  flex: none;
-  margin-left: auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  vertical-align: middle;
+  margin: 0 0 0 2px;
 }
 
 .fire-card dd {

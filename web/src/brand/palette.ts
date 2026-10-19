@@ -74,13 +74,12 @@ export function contrastRatio(a: string, b: string): number {
 }
 
 /**
- * Scatter colour for FRP in megawatts. Thresholds match the previous map;
- * the ramps are the colour-blind-safe heat steps, light to severe.
+ * Scatter colour for FRP in megawatts.
+ * The same three levels as the legend: under 8, from 8 up to 20, and 20 and above.
  */
 export function frpFill(frp: number | null): [number, number, number, number] {
   const value = frp ?? 0;
-  if (value >= 50) return [...heatRange[5], 235];
-  if (value >= 20) return [...heatRange[4], 225];
+  if (value >= 20) return [...heatRange[5], 235];
   if (value >= 8) return [...heatRange[3], 215];
   return [...heatRange[2], 205];
 }

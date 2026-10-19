@@ -23,7 +23,7 @@ import {
   rawNumber,
   relativeText,
   sureLevel,
-  trendOf,
+  trendOfTimes,
   type HeatLevel,
   type SureLevel,
   type Trend,
@@ -654,6 +654,15 @@ export function start(root: HTMLElement): void {
     return known.reduce((sum, value) => sum + value, 0);
   }
 
+  function peakFrp(values: (number | null)[]): number | null {
+    let peak: number | null = null;
+    for (const value of values) {
+      if (value == null || !Number.isFinite(value)) continue;
+      if (peak == null || value > peak) peak = value;
+    }
+    return peak;
+  }
+
   function creditLine(): string {
     const view = satelliteView();
     const imagery = view.kind === "gibs" ? `${text("gibsLead")} ${view.attribution}` : view.attribution;
@@ -681,17 +690,14 @@ export function start(root: HTMLElement): void {
 
   function metrics(code: string, fires: FirePoint[]): { count: number | null; frp: number | null } {
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
+    const rows = fires.filter((fire) => fire.provinceCode === code);
+    const peak = peakFrp(rows.map((fire) => fire.frp));
     if (bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999)) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
-      if (row) {
-        if (row.frp != null) return { count: row.count, frp: row.frp };
-        const rows = fires.filter((fire) => fire.provinceCode === code);
-        return { count: row.count, frp: sumFrp(rows.map((fire) => fire.frp)) };
-      }
+      if (row) return { count: row.count, frp: row.frpMax ?? peak };
     }
-    const rows = fires.filter((fire) => fire.provinceCode === code);
     if (statsDown && rows.length === 0) return { count: null, frp: null };
-    return { count: rows.length, frp: sumFrp(rows.map((fire) => fire.frp)) };
+    return { count: rows.length, frp: peak };
   }
 
   function selectedProvince(): ProvinceFeature | null {
@@ -764,8 +770,7 @@ export function start(root: HTMLElement): void {
     const level = heatLevel(totalFrp);
     ui.totalHeat.hidden = level == null;
     ui.totalHeat.replaceChildren(level ? levelChip(level) : "");
-    const rangeNow = cursorRange();
-    const trend = bundle && !bundle.truncated ? trendOf(fires.map((fire) => fire.time), rangeNow.fromMs, rangeNow.toMs) : null;
+    const trend = bundle && !bundle.truncated ? trendOfTimes(fires.map((fire) => fire.time)) : null;
     ui.totalTrend.hidden = trend == null;
     ui.totalTrend.replaceChildren(trend ? trendIcon(trend) : "");
     ui.empty.textContent = text("empty");
@@ -903,12 +908,7 @@ export function start(root: HTMLElement): void {
 
   function provinceTrend(code: string, fires: FirePoint[]): Trend | null {
     if (!bundle || bundle.truncated) return null;
-    const range = cursorRange();
-    return trendOf(
-      fires.filter((fire) => fire.provinceCode === code).map((fire) => fire.time),
-      range.fromMs,
-      range.toMs,
-    );
+    return trendOfTimes(fires.filter((fire) => fire.provinceCode === code).map((fire) => fire.time));
   }
 
   function fireField(key: string, label: CopyKey, value: string, info?: InfoId, title?: string): HTMLDivElement {
