@@ -5,6 +5,11 @@ import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles,
 import { THACH_DOI, copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { pageSlug } from "./slug.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
+import { loadSpreadFeed, type SpreadFeed } from "./spread/feed.ts";
+import { spreadFronts } from "./spread/animate.ts";
+import { mapLabel } from "./spread/format.ts";
+import { renderSpreadPanel } from "./spread/panel.ts";
+import { publishSpread } from "./spread/state.ts";
 import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import { createWildfireMap, preferFlatView, webgl2Available } from "./map/engine.ts";
 import { drawSeries } from "./scene/charts.ts";
@@ -48,6 +53,10 @@ const INFO = {
   layers: { body: "infoLayers", label: "infoLayersLabel" },
   compare: { body: "infoCompare", label: "infoCompareLabel" },
   call114: { body: "infoCall114", label: "infoCall114Label" },
+  spread: { body: "infoSpread", label: "infoSpreadLabel" },
+  spreadSourceDemo: { body: "infoSpreadSourceDemo", label: "infoSpreadSourceLabel" },
+  spreadSourceLive: { body: "infoSpreadSourceLive", label: "infoSpreadSourceLabel" },
+  spreadIndex: { body: "infoIndex", label: "infoIndexLabel" },
 } as const;
 
 type InfoId = keyof typeof INFO;
@@ -104,7 +113,10 @@ export function start(root: HTMLElement): void {
     labels: true,
     hotspots: true,
     provinces: true,
+    spread: true,
   };
+  let horizonHours: 6 | 12 | 24 = 12;
+  let spreadFeed: SpreadFeed = { live: false, attribution: null, run: null, cells: [] };
   let selected: string | null = null;
   let openFire: FirePoint | null = null;
   let fireDetail: FireDetail | null = null;
@@ -255,6 +267,7 @@ export function start(root: HTMLElement): void {
               </div>
               <p data-testid="detail-metrics"></p>
               <div data-testid="fire-panel" hidden></div>
+              <div data-testid="weather-panel"></div>
               <p class="notice" data-testid="historical-note" hidden></p>
               <p><a class="text-link" data-testid="province-page" hidden></a></p>
               <ul data-testid="detail-fires"></ul>
@@ -294,6 +307,8 @@ export function start(root: HTMLElement): void {
               ${layerBox("labels", "layerLabels")}
               ${layerBox("hotspots", "layerHotspots")}
               ${layerBox("provinces", "layerProvinces")}
+              ${layerBox("spread", "layerSpread")}
+              ${infoButton("spread", true)}
             </fieldset>
             <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
             <div data-testid="province-list"></div>
@@ -369,6 +384,7 @@ export function start(root: HTMLElement): void {
     chartFrp: must<SVGSVGElement>("[data-testid='chart-frp']"),
     chartElev: must<SVGSVGElement>("[data-testid='chart-elev']"),
     firePanel: must<HTMLElement>("[data-testid='fire-panel']"),
+    weatherPanel: must<HTMLElement>("[data-testid='weather-panel']"),
     map: must<HTMLElement>("#map"),
     popover: must<HTMLElement>("[data-testid='popover']"),
     popoverBody: must<HTMLElement>("[data-testid='popover-body']"),
@@ -413,6 +429,7 @@ export function start(root: HTMLElement): void {
     const key = input.dataset.layer as keyof LayerFlags;
     if (!(key in layers)) return;
     layers[key] = input.checked;
+    render();
     pushMap();
   });
   ui.sheetToggle.addEventListener("click", () => {
@@ -561,6 +578,12 @@ export function start(root: HTMLElement): void {
         ui.cursor.value = "100";
       }
       applyBundle(next, token);
+      void loadSpreadFeed(controller.signal).then((feed) => {
+        if (token !== request) return;
+        spreadFeed = feed;
+        render();
+        pushMap();
+      });
     } catch (error) {
       if (token !== request || controller.signal.aborted) return;
       bundle = null;
@@ -617,10 +640,10 @@ export function start(root: HTMLElement): void {
 
   function mapCredit(): string {
     const base = creditLine();
-    if (mode === "satellite" && !flat && bakedGridShown(reliefTiles())) {
-      return `${base} ${text("terrainLead")} ${TERRAIN_ATTRIBUTION}`;
-    }
-    return base;
+    const terrain =
+      mode === "satellite" && !flat && bakedGridShown(reliefTiles()) ? ` ${text("terrainLead")} ${TERRAIN_ATTRIBUTION}` : "";
+    const spread = layers.spread !== false ? ` ${text("spreadCredit")}` : "";
+    return `${base}${terrain}${spread}`;
   }
 
   function reliefLine(): string | null {
@@ -777,6 +800,7 @@ export function start(root: HTMLElement): void {
     const islandPair = root.querySelector<HTMLElement>("[data-testid='island-pair']");
     if (islandPair) islandPair.hidden = islands.length === 0;
     renderDetail(fires);
+    syncSpread(fires);
     renderSources();
     syncInfo();
     if (tourOpen) paintTour(false);
@@ -821,6 +845,36 @@ export function start(root: HTMLElement): void {
     button.append(name, meta, track);
     button.addEventListener("click", () => choose(province));
     return button;
+  }
+
+  function syncSpread(fires: FirePoint[]): void {
+    const range = cursorRange();
+    const next = {
+      enabled: layers.spread !== false,
+      lang,
+      horizonHours,
+      cursor,
+      fromMs: range.fromMs,
+      toMs: range.toMs,
+      selected,
+      cells: spreadFeed.cells,
+      live: spreadFeed.live,
+      run: spreadFeed.run,
+      label: "",
+      fires: fires
+        .filter((fire) => Number.isFinite(Date.parse(fire.time)))
+        .map((fire) => ({
+          lon: fire.lon,
+          lat: fire.lat,
+          time: Date.parse(fire.time),
+          frp: fire.frp,
+          provinceCode: fire.provinceCode,
+        })),
+    };
+    const front = spreadFronts(next)[0];
+    next.label = front ? mapLabel(front.simulated, text("spreadDemo"), text("spreadEstimate")) : "";
+    publishSpread(next);
+    renderSpreadPanel(ui.weatherPanel, copy[lang]);
   }
 
   function renderDetail(fires: FirePoint[]): void {
@@ -1343,6 +1397,13 @@ export function start(root: HTMLElement): void {
     if (!(target instanceof HTMLElement)) return;
     const button = target.closest("button");
     if (!(button instanceof HTMLButtonElement)) return;
+    const hours = button.dataset.spreadHours;
+    if (hours === "6" || hours === "12" || hours === "24") {
+      horizonHours = Number(hours) as 6 | 12 | 24;
+      render();
+      pushMap();
+      return;
+    }
     const info = button.dataset.info;
     if (info && info in INFO) {
       if (infoKey === info && infoAnchor === button) closeInfo();

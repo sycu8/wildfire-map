@@ -162,12 +162,13 @@ cp out/provinces/provinces_with_fires.json boundaries/provinces_with_fires.json
 
 ## Daily incremental (Worker cron)
 
-`wrangler.jsonc` declares two crons. Nothing is deployed by this repo.
+`wrangler.jsonc` declares three crons. Nothing is deployed by this change.
 
 | Cron | UTC | Job |
 | --- | --- | --- |
 | `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1` |
 | `0 18 * * *` | 18:00 UTC = 01:00 ICT | FWI forecast from noon grids already in R2. Open-Meteo only when `OPEN_METEO_ENABLED` is true |
+| `30 */6 * * *` | every 6 hours at :30 | NOAA GFS wind, humidity, and temperature for cells near active fires. Writes `weather/spread/latest.json` on the existing R2 bucket. |
 
 With `FIRMS_INCLUDE_NOAA` true (the default), the NRT sources are `VIIRS_SNPP_NRT`, `VIIRS_NOAA20_NRT`, `VIIRS_NOAA21_NRT`, and `MODIS_NRT`. Eight runs times four sources is 32 transactions per day. Set the var to `"false"` to pull only S-NPP and MODIS.
 
@@ -266,7 +267,7 @@ Binding `DB`, database name `vn_wildfire`, `database_id` `347ebc72-fd60-4ae8-b78
 
 `migrations/0003_province.sql` adds `detections.province` (the Decision 19 code) and indexes on `detections.province` and `fire_events.province`. `fire_events.province` already exists in `0001`.
 
-`migrations/0004_pipeline_runs.sql` records one row per FIRMS or FWI cron invocation for `GET /api/meta`. It does not store the map key.
+`migrations/0004_pipeline_runs.sql` records one row per FIRMS, FWI, or spread cron invocation. `GET /api/meta` lists recent rows. It does not store the map key.
 
 ## R2 layout
 
@@ -284,6 +285,7 @@ Binding `ASSETS`, bucket name `vn-wildfire-assets`. The bucket is not created he
 | `fwi/grids/{day}.json` | Full-grid FWI for one ICT day, with the ECMWF, ERA5, or Open-Meteo attribution. | Cron, when noon grids are already in R2. Also `fwi-open-data` |
 | `fwi/forecast/{issued}/{valid}.json` | Forecast grid for one valid day. | Same |
 | `weather/noon/{day}.json` | Noon inputs. `source` is `ecmwf_ifs`, `ecmwf_aifs`, `era5`, or `open_meteo`. | Offline open-data step, then the cron |
+| `weather/spread/latest.json` | NOAA GFS temperature, humidity, and wind for up to 12 cells near active fires. `GET /api/spread` reads only this object. | Spread cron, when the previous copy has expired |
 | `imagery/stac/{event_id}.json` | Before/after Sentinel-2 lookup. | Yes |
 
 Terrain and imagery basemap tiles are **not** downloaded by this pipeline. They are to be self-hosted on R2 later:
