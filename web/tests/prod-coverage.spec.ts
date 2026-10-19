@@ -89,6 +89,8 @@ function frameCount(page: Page): Promise<number> {
 /** The draw loop stops when the camera is still, so two equal counts mean the canvas has settled. */
 async function waitSettled(page: Page): Promise<void> {
   await page.waitForFunction(() => Number(document.querySelector("#map")?.dataset.frames ?? 0) >= 1);
+  // The three.js scene marks camera moves; frame gaps alone can exceed the poll interval on software GL.
+  await page.waitForFunction(() => document.querySelector("#map")?.getAttribute("data-moving") !== "1", undefined, { timeout: 15_000 });
   let previous = -1;
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const now = await frameCount(page);
@@ -255,7 +257,7 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
   expect(hidden.warm).toBeLessThan(0.006);
 });
 
-test("province pills do not cover each other and islands stay put", async ({ page }) => {
+test("province pills keep clear space between them and islands stay put", async ({ page }) => {
   test.setTimeout(180_000);
   await mockProd(page);
   for (const viewport of [
@@ -272,19 +274,21 @@ test("province pills do not cover each other and islands stay put", async ({ pag
     await expect(pills.filter({ hasText: top })).toBeVisible();
     const texts = await pills.allTextContents();
     expect(texts.some((text) => text.includes(top)), texts.join(" | ")).toBe(true);
-    const boxes = await pills.evaluateAll((nodes) =>
+    const boxes = await page.locator("#map .pill:not([hidden])").evaluateAll((nodes) =>
       nodes.map((node) => {
         const rect = node.getBoundingClientRect();
         return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, text: node.textContent ?? "" };
       }),
     );
+    // Neighbouring pills keep at least 8 px apart (half a pixel for rounding), so none read as touching.
+    const gap = 7.5;
     for (let i = 0; i < boxes.length; i += 1) {
       for (let j = i + 1; j < boxes.length; j += 1) {
         const a = boxes[i];
         const b = boxes[j];
         if (!a || !b) continue;
-        const overlaps = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-        expect(overlaps, `${a.text} on ${b.text}`).toBe(false);
+        const crowded = a.left < b.right + gap && a.right + gap > b.left && a.top < b.bottom + gap && a.bottom + gap > b.top;
+        expect(crowded, `${a.text} crowds ${b.text}`).toBe(false);
       }
     }
     const layout = await page.evaluate(() => {
@@ -378,4 +382,40 @@ test("compare title stays on one line at 390", async ({ page }) => {
   await page.getByTestId("compare-close").click();
   await expect(chip).toBeVisible();
   await expect(page.locator(".compare-body")).toBeHidden();
+});
+
+test("the Nghệ An label stays clear of the spread caption at 1366, 390 and 412", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockProd(page);
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 390, height: 844 },
+    { width: 412, height: 915 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await showPreset(page, "7d", false);
+    await expect(page.getByTestId("spread-label")).toBeVisible();
+    await expect(page.locator("#map .pill[data-fire='1']:not([hidden])").filter({ hasText: "Nghệ An" })).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const captions = [...document.querySelectorAll("#map .spread-overlay:not([hidden]) text, #map .spread-map-label")]
+              .map((node) => node.getBoundingClientRect())
+              .filter((rect) => rect.width > 1 && rect.height > 1);
+            if (!captions.length) return ["no caption"];
+            const hits: string[] = [];
+            for (const pill of document.querySelectorAll<HTMLElement>("#map .pill:not([hidden])")) {
+              const box = pill.getBoundingClientRect();
+              for (const cap of captions) {
+                if (box.left < cap.right && box.right > cap.left && box.top < cap.bottom && box.bottom > cap.top) hits.push(pill.textContent ?? "");
+              }
+            }
+            return hits;
+          }),
+        { message: `labels under the caption at ${viewport.width}`, timeout: 8_000 },
+      )
+      .toEqual([]);
+  }
 });

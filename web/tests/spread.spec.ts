@@ -89,3 +89,36 @@ test("spread layer toggles on a phone and a narrow android width", async ({ page
     await expect(page.getByTestId("spread-overlay")).toBeVisible();
   }
 });
+
+test("province labels never sit under the spread caption at 1366, 390 and 412", async ({ page }) => {
+  test.setTimeout(90_000);
+  for (const size of [
+    { width: 1366, height: 768 },
+    { width: 390, height: 844 },
+    { width: 412, height: 915 },
+  ]) {
+    await page.setViewportSize(size);
+    await ready(page);
+    await expect(page.locator("#map .pill:not([hidden])").first()).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const captions = [...document.querySelectorAll("#map .spread-overlay:not([hidden]) text, #map .spread-map-label")]
+              .map((node) => node.getBoundingClientRect())
+              .filter((rect) => rect.width > 1 && rect.height > 1);
+            if (!captions.length) return ["no caption"];
+            const hits: string[] = [];
+            for (const pill of document.querySelectorAll<HTMLElement>("#map .pill:not([hidden])")) {
+              const box = pill.getBoundingClientRect();
+              for (const cap of captions) {
+                if (box.left < cap.right && box.right > cap.left && box.top < cap.bottom && box.bottom > cap.top) hits.push(pill.textContent ?? "");
+              }
+            }
+            return hits;
+          }),
+        { message: `labels under the caption at ${size.width}`, timeout: 8_000 },
+      )
+      .toEqual([]);
+  }
+});

@@ -23,6 +23,15 @@ export const GIBS_TILES =
 
 export const GIBS_MAX_ZOOM = 8;
 
+/**
+ * Close-range 3D imagery when the basemap is GIBS: Landsat WELD true colour, 1999 annual
+ * composite (30 m, cloud-cleared). 2000 has scan gaps over the Central Highlands.
+ */
+export const GIBS_CLOSE_TILES =
+  "https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/Landsat_WELD_CorrectedReflectance_TrueColor_Global_Annual/default/1999-12-01/GoogleMapsCompatible_Level12/{z}/{y}/{x}.jpg";
+
+export const GIBS_CLOSE_MAX_ZOOM = 12;
+
 /** Stop satellite zoom before z12, where the native z8 image is only a blur. */
 export const SATELLITE_VIEW_MAX_ZOOM = 10;
 
@@ -101,9 +110,10 @@ export function isAwsTerrain(relief: ReliefView | null): boolean {
   return Boolean(relief && !relief.synthetic && relief.tiles.includes("elevation-tiles-prod"));
 }
 
+/** Same-origin /tiles/terrain is only ever filled by basemap/build_cop_dem_tiles.py. */
 export function showsCopernicusDem(relief: ReliefView | null): boolean {
   if (!relief || relief.synthetic) return false;
-  return /copernicus|glo-30|cop-dem/i.test(relief.tiles);
+  return relief.tiles.startsWith("/tiles/terrain/") || /copernicus|glo-30|cop-dem/i.test(relief.tiles);
 }
 
 export function isDemoMode(): boolean {

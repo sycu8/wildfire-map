@@ -20,22 +20,27 @@ export function provinceAt(collection: MapViewState["provinces"] | undefined, lo
   return nearest;
 }
 
-export type CountedSpot = { lon: number; lat: number; count?: number; provinceCode: string };
+/** `time` is the detection time in ms. Heat bins have none, so their pills carry no time. */
+export type CountedSpot = { lon: number; lat: number; count?: number; provinceCode: string; time?: number };
+
+export type FirePill = { code: string; lon: number; lat: number; count: number; latest: number | null };
 
 /** One pill per province, the busiest first. A second cluster in the same province is merged. */
-export function provinceFirePills(spots: CountedSpot[], limit: number): { code: string; lon: number; lat: number; count: number }[] {
-  const groups = new Map<string, { code: string; lon: number; lat: number; count: number; best: number }>();
+export function provinceFirePills(spots: CountedSpot[], limit: number): FirePill[] {
+  const groups = new Map<string, FirePill & { best: number }>();
   for (const spot of spots) {
     const code = spot.provinceCode.trim();
     if (!code) continue;
     const add = Math.max(0, Math.round(spot.count ?? 1));
     if (add <= 0) continue;
+    const time = spot.time != null && Number.isFinite(spot.time) ? spot.time : null;
     const current = groups.get(code);
     if (!current) {
-      groups.set(code, { code, lon: spot.lon, lat: spot.lat, count: add, best: add });
+      groups.set(code, { code, lon: spot.lon, lat: spot.lat, count: add, latest: time, best: add });
       continue;
     }
     current.count += add;
+    if (time != null && (current.latest == null || time > current.latest)) current.latest = time;
     if (add > current.best) {
       current.lon = spot.lon;
       current.lat = spot.lat;
@@ -45,7 +50,7 @@ export function provinceFirePills(spots: CountedSpot[], limit: number): { code: 
   return [...groups.values()]
     .sort((a, b) => b.count - a.count || a.code.localeCompare(b.code))
     .slice(0, Math.max(0, limit))
-    .map(({ code, lon, lat, count }) => ({ code, lon, lat, count }));
+    .map(({ code, lon, lat, count, latest }) => ({ code, lon, lat, count, latest }));
 }
 
 export function provinceLabel(collection: MapViewState["provinces"] | undefined, code: string, lang: "vi" | "en"): string {
@@ -64,15 +69,6 @@ export function islandLabel(code: string, nameVi: string, lang: Lang): { short: 
   return kind === "hoang"
     ? { short: phrases.islandHoangShort, full: phrases.islandHoangFull }
     : { short: phrases.islandTruongShort, full: phrases.islandTruongFull };
-}
-
-/** A fire pill names the province and a detection count. It never prints an FRP sum. */
-export function hotspotLabel(input: { name: string; count: number; lang: "vi" | "en" }): string {
-  const count = Math.max(1, Math.round(input.count));
-  const unit = input.lang === "vi" ? "điểm cháy" : count === 1 ? "detection" : "detections";
-  const value = `${count} ${unit}`;
-  const name = input.name.trim();
-  return name ? `${name} · ${value}` : value;
 }
 
 function covers(geometry: Geometry, lon: number, lat: number): boolean {

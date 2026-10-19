@@ -672,10 +672,15 @@ export function start(root: HTMLElement): void {
     return `${text("artisticLead")} ${imagery}`;
   }
 
+  /** The baked SRTM grid is drawn whenever real relief is on, even where Copernicus patches refine it. */
+  function bakedGridShown(relief: ReturnType<typeof reliefTiles>): boolean {
+    return isAwsTerrain(relief) || showsCopernicusDem(relief);
+  }
+
   function mapCredit(): string {
     const base = creditLine();
     const terrain =
-      mode === "satellite" && !flat && isAwsTerrain(reliefTiles()) ? ` ${text("terrainLead")} ${TERRAIN_ATTRIBUTION}` : "";
+      mode === "satellite" && !flat && bakedGridShown(reliefTiles()) ? ` ${text("terrainLead")} ${TERRAIN_ATTRIBUTION}` : "";
     const spread = layers.spread !== false ? ` ${text("spreadCredit")}` : "";
     return `${base}${terrain}${spread}`;
   }
@@ -686,7 +691,7 @@ export function start(root: HTMLElement): void {
     if (relief.synthetic) return text("reliefDemo");
     if (flat) return text("terrainFlat");
     if (mode !== "satellite") return null;
-    if (isAwsTerrain(relief)) return `${text("terrainLead")} ${TERRAIN_ATTRIBUTION}`;
+    if (bakedGridShown(relief)) return `${text("terrainLead")} ${TERRAIN_ATTRIBUTION}`;
     return text("reliefLive");
   }
 
