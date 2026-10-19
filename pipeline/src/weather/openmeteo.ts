@@ -64,6 +64,15 @@ export function parseOpenMeteoBody(body: unknown): OpenMeteoHourly[] {
     if (!record.hourly || !Array.isArray(record.hourly.time)) {
       throw new Error("Open-Meteo response is missing hourly.time");
     }
+    if (!Number.isFinite(record.latitude) || !Number.isFinite(record.longitude)) {
+      throw new Error("Open-Meteo response is missing coordinates");
+    }
+    for (const key of ["temperature_2m", "relative_humidity_2m", "wind_speed_10m", "precipitation"] as const) {
+      if (!Array.isArray(record.hourly[key]) || record.hourly[key].length !== record.hourly.time.length) {
+        throw new Error(`Open-Meteo response has inconsistent ${key}`);
+      }
+    }
+    if (record.timezone != null && record.timezone !== OPEN_METEO_TIMEZONE) throw new Error("Open-Meteo timezone mismatch");
     return record as OpenMeteoHourly;
   });
 }
@@ -77,8 +86,10 @@ export function parseOpenMeteoBody(body: unknown): OpenMeteoHourly[] {
  * previous day through 12:00 today are the FWI rainfall. A noon without 23
  * preceding hours is skipped rather than treated as a dry day.
  */
-export function noonSeriesFromHourly(location: OpenMeteoHourly): NoonWeather[] {
-  const cell = cellContaining(location.latitude, location.longitude);
+export function noonSeriesFromHourly(location: OpenMeteoHourly, requestedCell?: GridCell): NoonWeather[] {
+  // Provider coordinates describe its weather grid, which can differ from
+  // the requested grid point. Batch callers retain the request identity.
+  const cell = requestedCell ?? cellContaining(location.latitude, location.longitude);
   if (!cell) return [];
   const { time, temperature_2m, relative_humidity_2m, wind_speed_10m, precipitation } = location.hourly;
   const out: NoonWeather[] = [];
@@ -88,12 +99,16 @@ export function noonSeriesFromHourly(location: OpenMeteoHourly): NoonWeather[] {
     const temp = temperature_2m[i];
     const rh = relative_humidity_2m[i];
     const wind = wind_speed_10m[i];
-    if (temp == null || rh == null || wind == null) continue;
+    if (!Number.isFinite(temp) || !Number.isFinite(rh) || !Number.isFinite(wind)
+      || temp == null || rh == null || wind == null || rh < 0 || rh > 100 || wind < 0) continue;
+    const noon = Date.parse(`${time[i]}:00Z`);
+    if (!Number.isFinite(noon)) continue;
     let precip = 0;
     let complete = true;
     for (let j = i - 23; j <= i; j++) {
       const value = precipitation[j];
-      if (value == null) {
+      const expected = new Date(noon - (i - j) * 3_600_000).toISOString().slice(0, 16);
+      if (value == null || !Number.isFinite(value) || value < 0 || time[j] !== expected) {
         complete = false;
         break;
       }

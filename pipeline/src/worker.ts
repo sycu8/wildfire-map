@@ -14,7 +14,7 @@ import { loadProvincePage } from "./province/page.ts";
 import { D1FireStore } from "./store/d1.ts";
 import { D1FireRead, EMPTY_FRESHNESS, type FireRead } from "./store/read.ts";
 import { R2ObjectStore } from "./store/r2.ts";
-import { notePipelineRun } from "./store/runs.ts";
+import { notePipelineRun, pipelineRunOutcome } from "./store/runs.ts";
 
 installBoundaryText({
   "vietnam_provinces_34.geojson": provincesText,
@@ -88,8 +88,7 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
       source,
       started_at: started,
       finished_at: new Date().toISOString(),
-      status: skipped(result) ? "skipped" : "ok",
-      detail: reasonOf(result),
+      ...pipelineRunOutcome(result),
     });
     return result;
   } catch (error) {
@@ -142,13 +141,3 @@ export default {
     await runScheduled(controller.cron, env);
   },
 } satisfies ExportedHandler<Env>;
-
-function skipped(result: unknown): boolean {
-  return typeof result === "object" && result != null && "skipped" in result && Boolean((result as { skipped?: boolean }).skipped);
-}
-
-function reasonOf(result: unknown): string | null {
-  if (typeof result !== "object" || result == null || !("reason" in result)) return null;
-  const reason = (result as { reason?: unknown }).reason;
-  return typeof reason === "string" ? reason : null;
-}

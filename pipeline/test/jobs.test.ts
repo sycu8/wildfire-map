@@ -225,9 +225,9 @@ describe("FWI forecast job", () => {
     expect(grid.attribution).toContain("CC BY 4.0");
     expect(objects.objects.has("fwi/forecast/2026-10-18/2026-10-24.json")).toBe(true);
     expect(objects.objects.has("weather/noon/2026-10-18.json")).toBe(true);
-    const state = store.fwiState.get(cell.id);
-    expect(state?.day).toBe("2026-10-24");
-    expect(state?.class).toMatch(/low|moderate|high|very_high|extreme/);
+    expect(store.fwiState.has(cell.id)).toBe(false);
+    expect(store.fwiDaily.get(`${cell.id}|2026-10-24|forecast`)?.class).toMatch(/low|moderate|high|very_high|extreme/);
+    const firstDaily = [...store.fwiDaily.values()];
 
     const again = await runFwiForecast({
       store,
@@ -237,8 +237,9 @@ describe("FWI forecast job", () => {
       cells: [cell],
       enabled: true,
     });
-    expect(again.days).toBe(0);
-    expect(store.fwiState.get(cell.id)?.day).toBe("2026-10-24");
+    expect(again.days).toBe(7);
+    expect([...store.fwiDaily.values()]).toEqual(firstDaily);
+    expect(store.fwiState.has(cell.id)).toBe(false);
   });
 
   it("steps stored ECMWF noon grids and does not call Open-Meteo", async () => {

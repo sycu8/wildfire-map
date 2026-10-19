@@ -521,7 +521,30 @@ export class D1FireStore implements FireStore {
       .run();
   }
 
-  async getFwiStates(): Promise<FwiCellState[]> {
+  async getFwiStates(beforeDay?: string): Promise<FwiCellState[]> {
+    if (beforeDay) {
+      // Ignore old forecast-horizon checkpoints. Prefer ERA5 when the same
+      // cell/day has both reanalysis and forecast values; retain state-only
+      // history imports as a fallback. This needs no destructive migration.
+      const response = await this.db.prepare(`
+        WITH latest AS (
+          SELECT cell_id, MAX(day) AS day FROM fwi_daily WHERE day < ?1 GROUP BY cell_id
+        ), candidates AS (
+          SELECT cell_id, lat, lon, day, temp_c, rh_pct, wind_kmh, precip_mm,
+                 ffmc, dmc, dc, isi, bui, fwi, class,
+                 CASE kind WHEN 'era5' THEN 0 ELSE 1 END AS priority
+          FROM fwi_daily JOIN latest USING (cell_id, day)
+          UNION ALL
+          SELECT cell_id, lat, lon, day, temp_c, rh_pct, wind_kmh, precip_mm,
+                 ffmc, dmc, dc, isi, bui, fwi, class, 2 AS priority
+          FROM fwi_cell_state WHERE day < ?1
+        ), ranked AS (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY cell_id ORDER BY day DESC, priority) AS rank
+          FROM candidates
+        ) SELECT * FROM ranked WHERE rank = 1
+      `).bind(beforeDay).all<FwiStateRow>();
+      return (response.results ?? []).map(rowToFwiState);
+    }
     const response = await this.db
       .prepare(
         `SELECT cell_id, lat, lon, day, temp_c, rh_pct, wind_kmh, precip_mm,

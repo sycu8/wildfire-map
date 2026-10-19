@@ -39,7 +39,8 @@ export interface FireStore {
   listEventsOverlappingYear(year: number): Promise<FireEvent[]>;
   listEventsMissingImagery(limit: number): Promise<FireEvent[]>;
   saveImagery(imagery: BeforeAfterImagery, updatedAt: string): Promise<void>;
-  getFwiStates(): Promise<FwiCellState[]>;
+  /** With beforeDay, return the latest daily seed strictly before the forecast issue date. */
+  getFwiStates(beforeDay?: string): Promise<FwiCellState[]>;
   saveFwi(daily: readonly FwiDailyRow[], states: readonly FwiCellState[], updatedAt: string): Promise<void>;
 }
 
