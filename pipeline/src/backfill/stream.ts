@@ -313,6 +313,7 @@ export function streamBackfill(options: {
 
   const swapSteps = eventSwapPlan({
     tableSql: backfillLoadTableSql().trim(),
+    // Staged snapshot, taken before the folds. The count file is the gate.
     counts: { events: summary.events, members: stagedMembers, daily: stagedDaily },
     stamp: options.ingestedAt,
     resetEvents: false,

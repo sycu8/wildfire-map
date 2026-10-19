@@ -266,16 +266,41 @@ async function gateSwapChunk(path: string): Promise<"run" | "skip" | "mismatch">
     log("error", "event_swap_count_mismatch", { path, reason: "rename file has no expected counts" });
     return "mismatch";
   }
-  const actual = await readSwapCounts(expected.stamp);
-  const decision = decideSwapRename({ tables: names, actual, expected: expected.counts });
+  const observed = await readSwapCounts(expected.stamp);
+  const decision = decideSwapRename({
+    tables: names,
+    actual: observed?.counts ?? null,
+    expected: expected.counts,
+    orphans: observed?.orphans,
+    memberDelta: observed?.memberDelta,
+    guardOk: observed?.guardOk,
+    phase: path === SWAP_COUNT_PATH ? "count" : "rename",
+  });
   if (decision.action === "mismatch") {
-    log("error", "event_swap_count_mismatch", { path, expected: expected.counts, actual });
+    log("error", "event_swap_count_mismatch", {
+      path,
+      expected: expected.counts,
+      actual: observed?.counts ?? null,
+      orphans: observed?.orphans ?? null,
+      member_delta: observed?.memberDelta ?? null,
+      guard_ok: observed?.guardOk ?? null,
+    });
     return "mismatch";
+  }
+  if ((observed?.memberDelta ?? 0) > 0) {
+    log("info", "event_swap_member_delta", {
+      path,
+      added: observed?.memberDelta,
+      expected_members: expected.counts.members,
+      actual_members: observed?.counts.members,
+    });
   }
   return "run";
 }
 
-async function readSwapCounts(stamp: string): Promise<SwapCounts | null> {
+async function readSwapCounts(
+  stamp: string,
+): Promise<{ counts: SwapCounts; orphans: number; memberDelta: number; guardOk: number } | null> {
   try {
     const text = await wrangler(["d1", "execute", "vn_wildfire", "--remote", "--json", "--command", swapCountQuery(stamp)]);
     const row = wranglerResultRows(text)?.[0];
@@ -283,8 +308,11 @@ async function readSwapCounts(stamp: string): Promise<SwapCounts | null> {
     const events = asCount(row.events);
     const members = asCount(row.members);
     const daily = asCount(row.daily);
-    if (events == null || members == null || daily == null) return null;
-    return { events, members, daily };
+    const orphans = asCount(row.orphans);
+    const memberDelta = asCount(row.member_delta);
+    const guardOk = asCount(row.guard_ok);
+    if (events == null || members == null || daily == null || orphans == null || memberDelta == null || guardOk == null) return null;
+    return { counts: { events, members, daily }, orphans, memberDelta, guardOk };
   } catch {
     return null;
   }

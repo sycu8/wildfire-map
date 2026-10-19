@@ -20,6 +20,19 @@
  * each later insert chunk maintains them. Cron rows are copied onto *_load
  * in id or day slices. The count check is its own call. The rename file is
  * metadata only. Live rows are not written until that rename.
+ *
+ * Run 39185640251 then failed that count gate: expected members 375769,
+ * actual 375780, events and daily equal. `expected` is the staged snapshot
+ * in `-- swap-expect`, written before any fold. The old actual query counted
+ * a load membership whenever its event was not a non-stamp load row, so the
+ * member fold's copy of a cron detection was included when that event was
+ * missing from the load or already had this backfill's id. The id slices do
+ * not overlap, and the load primary key is (event_id, detection_id), so
+ * those 11 rows were not duplicate pairs. The member fold now copies a row
+ * only when its event is already a non-stamp load row. The count file copies
+ * a cron event that arrived after its slice, and a detection that shares a
+ * staged event id. The check in that same file requires the staged member
+ * count plus exactly the rows in `event_swap_member_delta`.
  */
 
 export interface SwapCounts {
@@ -157,7 +170,7 @@ export function eventSwapPlan(input: {
         relativePath: `sql/events_swap_fold_members_${pad(offset)}.sql`,
         kind: "fold-members",
         contents: file(
-          "Copy cron memberships whose detection is not already in this load, for this detection id slice.",
+          "Copy cron memberships for this detection id slice when that event is already a non-stamp load row.",
           `${input.tableSql.trim()}\n${foldMembersSql(stamp, range)}`,
         ),
       });
@@ -185,7 +198,7 @@ export function eventSwapPlan(input: {
     relativePath: SWAP_COUNT_PATH,
     kind: "count",
     contents: file(
-      "Verify staged counts before the rename. A mismatch fails the CHECK. The rename file is a later call.",
+      "Copy cron rows that arrived after the slices, then require the staged stamp counts. A detection that shares a staged event id is the only member surplus, and it is exactly event_swap_member_delta.",
       `${input.tableSql.trim()}\n${expectComment(input.counts, input.stamp)}${countSql(stamp, input.counts)}`,
     ),
   });
@@ -230,9 +243,24 @@ export function decideSwapRename(input: {
   tables: readonly string[];
   actual: SwapCounts | null;
   expected: SwapCounts;
+  orphans?: number;
+  memberDelta?: number;
+  guardOk?: number;
+  /** Count runs before the collision insert. Rename requires the guard row. */
+  phase?: "count" | "rename";
 }): { action: "rename" } | { action: "already-renamed" } | { action: "mismatch" } {
   if (swapAlreadyRenamed(input.tables)) return { action: "already-renamed" };
-  if (!input.actual || !swapCountsMatch(input.actual, input.expected)) return { action: "mismatch" };
+  const delta = input.memberDelta ?? 0;
+  const orphans = input.orphans ?? 0;
+  const phase = input.phase ?? "count";
+  if (!input.actual || !Number.isInteger(delta) || delta < 0 || orphans !== 0) return { action: "mismatch" };
+  if (input.actual.events !== input.expected.events || input.actual.daily !== input.expected.daily) return { action: "mismatch" };
+  const allowed = input.expected.members + delta;
+  if (phase === "rename") {
+    if ((input.guardOk ?? 0) !== 1 || input.actual.members !== allowed) return { action: "mismatch" };
+    return { action: "rename" };
+  }
+  if (input.actual.members !== input.expected.members && input.actual.members !== allowed) return { action: "mismatch" };
   return { action: "rename" };
 }
 
@@ -256,12 +284,19 @@ export function swapCountsMatch(actual: SwapCounts, expected: SwapCounts): boole
   return actual.events === expected.events && actual.members === expected.members && actual.daily === expected.daily;
 }
 
+/** Same predicates as the CHECK in the count file. The delta and guard tables are created by the reset. */
 export function swapCountQuery(stamp: string): string {
   const quoted = quote(stamp);
   return `SELECT
   (SELECT COUNT(*) FROM fire_events_load WHERE updated_at = ${quoted}) AS events,
-  (SELECT COUNT(*) FROM event_detections_load WHERE event_id NOT IN (SELECT id FROM fire_events_load WHERE updated_at != ${quoted})) AS members,
-  (SELECT COUNT(*) FROM event_daily_stats_load WHERE event_id NOT IN (SELECT id FROM fire_events_load WHERE updated_at != ${quoted})) AS daily`;
+  (SELECT COUNT(*) FROM event_detections_load m
+     JOIN fire_events_load e ON e.id = m.event_id AND e.updated_at = ${quoted}) AS members,
+  (SELECT COUNT(*) FROM event_daily_stats_load d
+     JOIN fire_events_load e ON e.id = d.event_id AND e.updated_at = ${quoted}) AS daily,
+  (SELECT COUNT(*) FROM event_detections_load m
+     WHERE NOT EXISTS (SELECT 1 FROM fire_events_load e WHERE e.id = m.event_id)) AS orphans,
+  (SELECT COUNT(*) FROM event_swap_member_delta) AS member_delta,
+  (SELECT COUNT(*) FROM event_swap_count_guard) AS guard_ok`;
 }
 
 export function swapTableQuery(): string {
@@ -276,14 +311,15 @@ DROP TABLE IF EXISTS event_daily_stats_old;
 DROP TABLE IF EXISTS event_detections_old;
 DROP TABLE IF EXISTS fire_events_old;
 DROP TABLE IF EXISTS event_swap_count_guard;
+DROP TABLE IF EXISTS event_swap_member_delta;
+CREATE TABLE event_swap_count_guard (ok INTEGER NOT NULL CHECK (ok = 1));
+CREATE TABLE event_swap_member_delta (detection_id TEXT PRIMARY KEY);
 `;
 }
 
 function foldEventsSql(stamp: string, range: StringRange): string {
-  const columns = `id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
-  detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at`;
-  return `INSERT OR IGNORE INTO fire_events_load (${columns})
-SELECT ${columns}
+  return `INSERT OR IGNORE INTO fire_events_load (${EVENT_COLUMNS})
+SELECT ${EVENT_COLUMNS}
 FROM fire_events
 WHERE updated_at != ${stamp}
   AND id NOT IN (SELECT id FROM fire_events_load)
@@ -298,6 +334,10 @@ FROM event_detections ed
 JOIN fire_events live ON live.id = ed.event_id
 WHERE live.updated_at != ${stamp}
   AND ${rangeSql("ed.detection_id", range)}
+  AND EXISTS (
+    SELECT 1 FROM fire_events_load loaded
+    WHERE loaded.id = ed.event_id AND loaded.updated_at != ${stamp}
+  )
   AND NOT EXISTS (
     SELECT 1 FROM event_detections_load staged
     WHERE staged.detection_id = ed.detection_id
@@ -351,14 +391,103 @@ GROUP BY ed.event_id, substr(d.acq_datetime_utc, 1, 10);
 `;
 }
 
+const EVENT_COLUMNS = `id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+  detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at`;
+
+function catchUpEventsSql(stamp: string): string {
+  return `INSERT OR IGNORE INTO fire_events_load (${EVENT_COLUMNS})
+SELECT ${EVENT_COLUMNS}
+FROM fire_events
+WHERE updated_at != ${stamp}
+  AND id NOT IN (SELECT id FROM fire_events_load)
+  AND (
+    NOT EXISTS (SELECT 1 FROM event_detections live WHERE live.event_id = fire_events.id)
+    OR EXISTS (
+      SELECT 1 FROM event_detections live
+      WHERE live.event_id = fire_events.id
+        AND NOT EXISTS (
+          SELECT 1 FROM event_detections_load staged WHERE staged.detection_id = live.detection_id
+        )
+    )
+  );
+`;
+}
+
+function catchUpMembersSql(stamp: string): string {
+  return `INSERT OR IGNORE INTO event_detections_load (event_id, detection_id)
+SELECT ed.event_id, ed.detection_id
+FROM fire_events live
+JOIN event_detections ed ON ed.event_id = live.id
+WHERE live.updated_at != ${stamp}
+  AND EXISTS (
+    SELECT 1 FROM fire_events_load loaded
+    WHERE loaded.id = live.id AND loaded.updated_at != ${stamp}
+  )
+  AND NOT EXISTS (
+    SELECT 1 FROM event_detections_load staged
+    WHERE staged.detection_id = ed.detection_id
+  );
+`;
+}
+
+function catchUpDailySql(stamp: string): string {
+  return `INSERT OR IGNORE INTO event_daily_stats_load (event_id, day, detection_count, max_frp, sum_frp, est_area_ha)
+SELECT s.event_id, s.day, s.detection_count, s.max_frp, s.sum_frp, s.est_area_ha
+FROM event_daily_stats s
+JOIN fire_events_load e ON e.id = s.event_id AND e.updated_at != ${stamp}
+WHERE NOT EXISTS (SELECT 1 FROM event_daily_stats_load d WHERE d.event_id = e.id)
+  AND NOT EXISTS (
+    SELECT 1 FROM event_detections live
+    JOIN event_detections_load staged
+      ON staged.detection_id = live.detection_id AND staged.event_id != e.id
+    WHERE live.event_id = e.id
+  );
+`;
+}
+
+function collisionDeltaSql(stamp: string): string {
+  return `CREATE TABLE IF NOT EXISTS event_swap_member_delta (detection_id TEXT PRIMARY KEY);
+INSERT OR IGNORE INTO event_swap_member_delta (detection_id)
+SELECT ed.detection_id
+FROM fire_events live
+JOIN event_detections ed ON ed.event_id = live.id
+JOIN fire_events_load loaded ON loaded.id = live.id AND loaded.updated_at = ${stamp}
+WHERE live.updated_at != ${stamp}
+  AND NOT EXISTS (
+    SELECT 1 FROM event_detections_load staged WHERE staged.detection_id = ed.detection_id
+  );
+INSERT OR IGNORE INTO event_detections_load (event_id, detection_id)
+SELECT loaded.id, extra.detection_id
+FROM event_swap_member_delta extra
+JOIN event_detections ed ON ed.detection_id = extra.detection_id
+JOIN fire_events_load loaded ON loaded.id = ed.event_id AND loaded.updated_at = ${stamp};
+`;
+}
+
 function countSql(stamp: string, counts: SwapCounts): string {
-  return `DROP TABLE IF EXISTS event_swap_count_guard;
-CREATE TABLE event_swap_count_guard (ok INTEGER NOT NULL CHECK (ok = 1));
+  return `${catchUpEventsSql(stamp)}
+${catchUpMembersSql(stamp)}
+${catchUpDailySql(stamp)}
+${collisionDeltaSql(stamp)}
+CREATE TABLE IF NOT EXISTS event_swap_count_guard (ok INTEGER NOT NULL CHECK (ok = 1));
+DELETE FROM event_swap_count_guard;
 INSERT INTO event_swap_count_guard (ok)
 SELECT CASE
   WHEN (SELECT COUNT(*) FROM fire_events_load WHERE updated_at = ${stamp}) = ${counts.events}
-   AND (SELECT COUNT(*) FROM event_detections_load WHERE event_id NOT IN (SELECT id FROM fire_events_load WHERE updated_at != ${stamp})) = ${counts.members}
-   AND (SELECT COUNT(*) FROM event_daily_stats_load WHERE event_id NOT IN (SELECT id FROM fire_events_load WHERE updated_at != ${stamp})) = ${counts.daily}
+   AND (SELECT COUNT(*) FROM event_detections_load m
+        JOIN fire_events_load e ON e.id = m.event_id AND e.updated_at = ${stamp})
+       = ${counts.members} + (SELECT COUNT(*) FROM event_swap_member_delta)
+   AND (SELECT COUNT(*) FROM event_daily_stats_load d
+        JOIN fire_events_load e ON e.id = d.event_id AND e.updated_at = ${stamp})
+       = ${counts.daily}
+   AND (SELECT COUNT(*) FROM event_detections_load m
+        WHERE NOT EXISTS (SELECT 1 FROM fire_events_load e WHERE e.id = m.event_id)) = 0
+   AND (SELECT COUNT(*) FROM event_swap_member_delta extra
+        WHERE NOT EXISTS (
+          SELECT 1 FROM event_detections_load m
+          JOIN fire_events_load e ON e.id = m.event_id AND e.updated_at = ${stamp}
+          WHERE m.detection_id = extra.detection_id
+        )) = 0
   THEN 1 ELSE 0 END;
 `;
 }
@@ -387,6 +516,7 @@ DROP TABLE IF EXISTS fire_events_old;
 DROP TABLE IF EXISTS event_detections_old;
 DROP TABLE IF EXISTS event_daily_stats_old;
 DROP TABLE IF EXISTS event_swap_count_guard;
+DROP TABLE IF EXISTS event_swap_member_delta;
 `;
 }
 
