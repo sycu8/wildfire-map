@@ -24,20 +24,35 @@ export class D1FireStore implements FireStore {
     if (rows.length === 0) return 0;
     const names = await this.detectionColumns();
     const withFilter = names.has("filter_reason") && names.has("label");
+    const withLandcover = names.has("landcover_class");
     const assigned = withFilter ? classifyDetections(rows.map(detectionToClassified)) : null;
     const reason = new Map(assigned?.dropped.map((item) => [item.id, item.reason]) ?? []);
     const label = new Map(assigned?.publicPoints.map((point) => [point.id, point.label]) ?? []);
-    const sql = withFilter
-      ? `INSERT OR IGNORE INTO detections (
-      id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4,
-      frp, confidence, brightness, daynight, source, type, scan, track, version,
-      brightness_2, province, ingested_at, filter_reason, label
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-      : `INSERT OR IGNORE INTO detections (
-      id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4,
-      frp, confidence, brightness, daynight, source, type, scan, track, version,
-      brightness_2, province, ingested_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    const columns = [
+      "id",
+      "satellite",
+      "instrument",
+      "acq_datetime_utc",
+      "lat",
+      "lon",
+      "lat_e4",
+      "lon_e4",
+      "frp",
+      "confidence",
+      "brightness",
+      "daynight",
+      "source",
+      "type",
+      "scan",
+      "track",
+      "version",
+      "brightness_2",
+      "province",
+    ];
+    if (withLandcover) columns.push("landcover_class");
+    columns.push("ingested_at");
+    if (withFilter) columns.push("filter_reason", "label");
+    const sql = `INSERT OR IGNORE INTO detections (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`;
     let inserted = 0;
     for (const chunk of chunks(rows, 50)) {
       const statements = chunk.map((row) => {
@@ -61,8 +76,9 @@ export class D1FireStore implements FireStore {
           row.version,
           row.brightness_2,
           row.province ?? null,
-          ingestedAt,
         ];
+        if (withLandcover) binds.push(storedLandcover(row.landcover_class));
+        binds.push(ingestedAt);
         if (withFilter) binds.push(reason.get(row.id) ?? null, label.get(row.id) ?? null);
         return this.db.prepare(sql).bind(...binds);
       });
@@ -1040,6 +1056,12 @@ function utcNextYear(monthStart: string): string {
 function nextUtcDay(day: string): string {
   const [year, month, date] = day.split("-").map(Number);
   return new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10);
+}
+
+/** Undefined stays NULL in SQL. A sampled class is stored as that integer. */
+function storedLandcover(value: number | null | undefined): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  return null;
 }
 
 function chunks<T>(items: readonly T[], size: number): T[][] {

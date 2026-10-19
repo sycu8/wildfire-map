@@ -19,6 +19,13 @@ import { latE4, lonE4 } from "../ids.ts";
  */
 export const WORLDCOVER_S3_BUCKET = "s3://esa-worldcover";
 
+/** HTTPS for the same COGs. Range reads stay on the tiles that cover a point. */
+export const WORLDCOVER_HTTP_BASE = "https://esa-worldcover.s3.eu-central-1.amazonaws.com/v200/2021/map";
+
+export function worldcoverHttpUrl(tile: string): string {
+  return `${WORLDCOVER_HTTP_BASE}/${worldcoverCogName(tile)}`;
+}
+
 const FOREST = new Set<number>(WORLDCOVER_FOREST_CLASSES);
 
 export interface WorldcoverTile {

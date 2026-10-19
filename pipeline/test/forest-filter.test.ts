@@ -431,6 +431,11 @@ describe("public D1 filter", () => {
     insert.run("unknown", 16.4, 107.6, latE4(16.4), lonE4(107.6), null);
     insert.run("grass", 16.8, 107.9, latE4(16.8), lonE4(107.9), 30);
     insert.run("trees", 16.1, 108.1, latE4(16.1), lonE4(108.1), 10);
+    // 1 null of 20 is exactly 5%, so the forest rule still hides null and grass.
+    for (let i = 0; i < 17; i++) {
+      const lat = 16.1 + (i + 1) * 0.0001;
+      insert.run(`zpad-${String(i).padStart(2, "0")}`, lat, 108.1, latE4(lat), lonE4(108.1), 10);
+    }
     const read = new D1FireRead(asD1(db));
     const window = { start: "2024-04-01T00:00:00Z", end: "2024-04-02T00:00:00Z", bbox: null };
     const points = await read.queryFires({ ...window, limit: 20 });
@@ -725,6 +730,10 @@ describe("public D1 filter", () => {
     put("mill", "2024-03-04T00:00:00Z", 16.6, 107.8, "48", 10, "persistent", null);
     put("china", "2024-01-02T00:00:00Z", 23.4, 107.8, null, 10, "outside_vn", null);
     put("gap", "2024-03-05T00:00:00Z", 23.2, 113.1, null, 10, null, null);
+    // 1 null of 20 in March is exactly 5%, so the indexed read still requires forest.
+    for (let i = 0; i < 16; i++) {
+      put(`zpad-${i}`, "2024-03-02T00:00:00Z", 10 + i * 0.01, 106, "48", 10, "cropland", null);
+    }
     const sqlLog: string[] = [];
     const read = new D1FireRead(asD1(db, sqlLog));
     let scans = 0;
@@ -738,7 +747,9 @@ describe("public D1 filter", () => {
       { api: read },
     );
     expect(scans).toBe(1);
-    const publicSql = sqlLog.filter((sql) => sql.includes("FROM detections") && sql.includes("acq_datetime_utc"));
+    const publicSql = sqlLog.filter(
+      (sql) => sql.includes("FROM detections") && sql.includes("acq_datetime_utc") && sql.includes("UNION ALL"),
+    );
     expect(publicSql.length).toBeGreaterThan(0);
     expect(publicSql.every((sql) => sql.includes("filter_reason IS NULL"))).toBe(true);
     expect(publicSql.every((sql) => sql.includes("UNION ALL") && sql.includes("filter_reason = ''"))).toBe(true);
@@ -841,6 +852,16 @@ describe("public D1 filter", () => {
     insert.run("trees", 16.4, 107.6, latE4(16.4), lonE4(107.6), 5, "48", 10, "heat");
     insert.run("unknown", 16.5, 107.7, latE4(16.5), lonE4(107.7), 8, "48", null, "heat");
     insert.run("swidden", 21.3, 103.9, latE4(21.3), lonE4(103.9), 6, "14", 40, "agricultural_burning");
+    const pad = db.prepare(
+      `INSERT INTO detections (
+        id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence,
+        daynight, source, type, province, landcover_class, ingested_at, filter_reason, label
+      ) VALUES (?, 'N', 'VIIRS', '2024-03-02T00:00:00Z', ?, ?, ?, ?, 1, 'n', 'D', 'VIIRS_SNPP_SP', 0, '48', 10, '2026-01-01T00:00:00Z', 'duplicate', NULL)`,
+    );
+    for (let i = 0; i < 17; i++) {
+      const lat = 10 + i * 0.01;
+      pad.run(`zpad-${i}`, lat, 106, latE4(lat), lonE4(106));
+    }
     const read = new D1FireRead(asD1(db));
     const window = { start: "2024-03-01T00:00:00Z", end: "2024-03-03T00:00:00Z", bbox: null };
     expect((await read.queryFires({ ...window, limit: 20 })).map((point) => point.id)).toEqual(["trees"]);

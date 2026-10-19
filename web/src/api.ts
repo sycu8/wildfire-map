@@ -132,20 +132,24 @@ export async function fetchBundle(
   const heat = page.truncated ? parseHeat(await readJson(`/api/heat?${windowQuery}`, signal).catch(() => null)) : null;
   let statsBody: unknown | null = statsTry.ok ? statsTry.body : null;
   let metaBody: unknown | null = metaTry.ok ? metaTry.body : null;
-  const build = (): Bundle => ({
-    fires: page.fires,
-    heat: heat && heat.length ? heat : null,
-    total: page.total,
-    truncated: page.truncated,
-    provinces: parseProvinces(provinces),
-    stats: parseStats(statsBody),
-    statsLive: statsBody != null,
-    metaLive: metaBody != null,
-    meta: parseMeta(metaBody),
-    from: points.from,
-    to: points.to,
-    demo: false,
-  });
+  const build = (): Bundle => {
+    const stats = parseStats(statsBody);
+    return {
+      fires: page.fires,
+      heat: heat && heat.length ? heat : null,
+      total: page.total,
+      truncated: page.truncated,
+      provinces: parseProvinces(provinces),
+      stats,
+      statsLive: statsBody != null,
+      metaLive: metaBody != null,
+      meta: parseMeta(metaBody),
+      from: points.from,
+      to: points.to,
+      demo: false,
+      landcoverPending: page.landcoverPending || stats.landcoverPending,
+    };
+  };
   if (signal && onUpdate) {
     if (!statsTry.ok) {
       watchSoft(statsUrl, signal, (body) => {

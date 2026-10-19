@@ -33,8 +33,8 @@ export interface Detection {
   /** VIIRS bright_ti5 or MODIS bright_t31. */
   brightness_2: number | null;
   /**
-   * ESA WorldCover 2021 class at this point. Null until the offline sampler runs.
-   * 40 is cropland.
+   * ESA WorldCover 2021 class at this point. Null until ingest or the fill script samples it.
+   * 40 is cropland. 10 and 95 are the public forest classes.
    */
   landcover_class?: number | null;
   /**
