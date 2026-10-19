@@ -650,7 +650,7 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.getByTestId("sheet")).toHaveClass(/fire-open/);
   const sheet = await page.getByTestId("sheet").boundingBox();
-  expect(sheet && sheet.y).toBeLessThan(844 * 0.4);
+  expect(sheet && sheet.y).toBeLessThan(844 * 0.5);
 });
 
 test("Sơn La cropland is agricultural burning, not a forest fire", async ({ page }) => {

@@ -36,6 +36,7 @@ const INFO = {
   fresh: { body: "infoFresh", label: "infoFreshLabel" },
   confidence: { body: "infoConfidence", label: "infoConfidenceLabel" },
   label: { body: "infoLabel", label: "infoLabelLabel" },
+  fireLabel: { body: "infoLabel", label: "infoLabelLabel" },
   cover: { body: "infoCover", label: "infoCoverLabel" },
   weather: { body: "infoWeather", label: "infoWeatherLabel" },
   area: { body: "infoArea", label: "infoAreaLabel" },
@@ -252,7 +253,7 @@ export function start(root: HTMLElement): void {
               <section class="fire-card" data-testid="fire-card" hidden>
                 <div class="detail-head">
                   <h3 data-testid="fire-label"></h3>
-                  ${infoButton("label", false)}
+                  ${infoButton("fireLabel", false)}
                   <button type="button" class="chip" data-testid="fire-close" data-i18n="fireClose"></button>
                 </div>
                 <p class="notice" data-testid="fire-note" hidden></p>
