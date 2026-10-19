@@ -2,6 +2,7 @@ import {
   FILTER_RULES,
   classifyDetections,
   detectionToClassified,
+  forestSql,
   persistentIdsFromMarked,
   persistentSpotMonths,
   withinCorroboration,
@@ -134,7 +135,7 @@ export class D1FireStore implements FireStore {
           )
           .map((row) => String(row.id)),
       );
-      updated += await this.assignAndWrite(loaded, marked, writeIds);
+      updated += await this.assignAndWrite(loaded, marked, writeIds, names.has("landcover_class"));
     }
     return updated;
   }
@@ -167,7 +168,7 @@ export class D1FireStore implements FireStore {
     const writeIds = new Set(
       loaded.filter((row) => inHalfOpen(row.acq_datetime_utc, page, pageEnd)).map((row) => String(row.id)),
     );
-    return this.planFilterWrites(loaded, marked, writeIds);
+    return this.planFilterWrites(loaded, marked, writeIds, names.has("landcover_class"));
   }
 
   /**
@@ -240,7 +241,7 @@ export class D1FireStore implements FireStore {
     for (const row of loaded.values()) {
       if (nearIngested(row, ingested)) writeIds.add(String(row.id));
     }
-    return this.assignAndWrite([...loaded.values()], marked, writeIds);
+    return this.assignAndWrite([...loaded.values()], marked, writeIds, names.has("landcover_class"));
   }
 
   async loadClusterInputs(sinceIso: string): Promise<ClusterLoad> {
@@ -405,7 +406,9 @@ export class D1FireStore implements FireStore {
         markerEnd ? [...fireDays, ...cronRefreshDays(markerEnd, nowMs), ...cronLeadDays(markerEnd, nowMs)] : fireDays,
       ),
     ].sort();
-    const forest = (await this.detectionColumns()).has("filter_reason") ? ` AND ${storedPublicReason("")}` : "";
+    const names = await this.detectionColumns();
+    const forest = names.has("filter_reason") ? ` AND ${storedPublicReason("")}` : "";
+    const cover = names.has("landcover_class") ? ` AND ${forestSql("landcover_class")}` : "";
     for (const day of refreshedDays) {
       const next = nextUtcDay(day);
       dayStatements.push(this.db.prepare("DELETE FROM province_daily_stats WHERE day = ?").bind(day));
@@ -415,7 +418,7 @@ export class D1FireStore implements FireStore {
             `INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp)
              SELECT province, ?1, COUNT(*), MAX(frp), COALESCE(SUM(frp), 0)
              FROM detections
-             WHERE ${publicWhere("")}${forest}
+             WHERE ${publicWhere("")}${forest}${cover}
                AND acq_datetime_utc >= ?2
                AND acq_datetime_utc < ?3
              GROUP BY province`,
@@ -622,9 +625,14 @@ export class D1FireStore implements FireStore {
     return [...found];
   }
 
-  private planFilterWrites(loaded: FilterRow[], marked: ReadonlySet<string>, writeIds: ReadonlySet<string>): FilterWrite[] {
+  private planFilterWrites(
+    loaded: FilterRow[],
+    marked: ReadonlySet<string>,
+    writeIds: ReadonlySet<string>,
+    landcoverKnown: boolean,
+  ): FilterWrite[] {
     if (loaded.length === 0 || writeIds.size === 0) return [];
-    const inputs = loaded.map(filterRowToInput);
+    const inputs = loaded.map((row) => filterRowToInput(row, landcoverKnown));
     const persistent = persistentIdsFromMarked(inputs, marked);
     const { dropped, publicPoints } = classifyDetections(inputs, false, undefined, persistent);
     const reason = new Map(dropped.map((item) => [item.id, item.reason]));
@@ -651,8 +659,13 @@ export class D1FireStore implements FireStore {
     }
   }
 
-  private async assignAndWrite(loaded: FilterRow[], marked: ReadonlySet<string>, writeIds: ReadonlySet<string>): Promise<number> {
-    const writes = this.planFilterWrites(loaded, marked, writeIds);
+  private async assignAndWrite(
+    loaded: FilterRow[],
+    marked: ReadonlySet<string>,
+    writeIds: ReadonlySet<string>,
+    landcoverKnown: boolean,
+  ): Promise<number> {
+    const writes = this.planFilterWrites(loaded, marked, writeIds, landcoverKnown);
     await this.applyFilterWrites(writes);
     return writes.length;
   }
@@ -928,7 +941,7 @@ interface FilterRow {
   label?: string | null;
 }
 
-function filterRowToInput(row: FilterRow) {
+function filterRowToInput(row: FilterRow, landcoverKnown = true) {
   return detectionToClassified({
     id: String(row.id),
     satellite: String(row.satellite ?? ""),
@@ -947,7 +960,7 @@ function filterRowToInput(row: FilterRow) {
     version: null,
     brightness_2: null,
     province: row.province_code == null ? null : String(row.province_code),
-    landcover_class: row.landcover_class == null ? null : Number(row.landcover_class),
+    landcover_class: landcoverKnown ? (row.landcover_class == null ? null : Number(row.landcover_class)) : undefined,
   });
 }
 

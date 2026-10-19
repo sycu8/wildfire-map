@@ -7,6 +7,7 @@
  * short series so D1 does not need a trig function. GADM is not used.
  */
 
+import { forestSql } from "../filter/public.ts";
 import { publicWhere, storedPublicReason, vietnamScopeWhere } from "../store/public-sql.ts";
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
@@ -65,7 +66,7 @@ export function rebuildDailyStatsSql(fromDay: string, endDay: string): string {
   if (to <= from) throw new Error("rebuild window must be non-empty");
   return `-- Rebuild daily stats for ${from} inclusive through ${to} exclusive.
 -- Vietnam detections only (province IS NOT NULL). Hoàng Sa and Trường Sa stay.
--- public_* and province_daily_stats count rows whose filter_reason is null or empty.
+-- public_* and province_daily_stats count rows whose filter_reason is null or empty and whose landcover_class is 10 or 95.
 -- event_daily_stats.detection_count still counts every Vietnam member. Requires 0009 and 0010.
 -- public_max_frp is 0 when that day has no public FRP, never NULL.
 -- One detection counts on one event. Province totals follow the detection.
@@ -83,6 +84,7 @@ SELECT d.province,
 FROM detections AS d
 WHERE ${publicWhere("d")}
   AND ${storedPublicReason("d")}
+  AND ${forestSql("d.landcover_class")}
   AND d.acq_datetime_utc >= '${from}'
   AND d.acq_datetime_utc < '${to}'
 GROUP BY d.province, day;
@@ -288,6 +290,7 @@ LEFT JOIN (
   JOIN detections d ON d.id = ed.detection_id
   WHERE d.province IS NOT NULL
     AND (d.filter_reason IS NULL OR d.filter_reason = '')
+    AND ${forestSql("d.landcover_class")}
   GROUP BY ed.event_id, substr(d.acq_datetime_utc, 1, 10)
 ) p ON p.event_id = l.event_id AND p.day = l.day;`;
 }
@@ -329,7 +332,7 @@ sized AS (
          d.instrument AS instrument,
          d.lat AS lat,
          d.lon AS lon,
-         ${publicColumns ? "(d.filter_reason IS NULL OR d.filter_reason = '') AS is_public," : ""}
+         ${publicColumns ? `((d.filter_reason IS NULL OR d.filter_reason = '') AND ${forestSql("d.landcover_class")}) AS is_public,` : ""}
          CASE WHEN UPPER(d.instrument) = 'MODIS' THEN 1000.0 ELSE 375.0 END AS size_m
   FROM picked p
   JOIN detections d ON d.id = p.detection_id

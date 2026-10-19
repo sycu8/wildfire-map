@@ -6,7 +6,9 @@ import {
   classifyDetections,
   dedupeKept,
   emptySummary,
+  forestSql,
   isFilterReason,
+  isForestClass,
   landcoverSql,
   withinCorroboration,
   type ClassifiedInput,
@@ -168,7 +170,7 @@ export class D1FireRead implements FireRead {
 
   async queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]> {
     const cols = await this.columns();
-    const where = "province = ?1 AND acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3";
+    const where = `province = ?1 AND acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3${forestAnd(cols)}`;
     const sql = cols.has("filter_reason")
       ? `SELECT lat, lon, frp, confidence, satellite, acq_datetime_utc, province_code
          FROM (${indexedPublicReadSql(
@@ -248,7 +250,7 @@ export class D1FireRead implements FireRead {
                 MAX(frp) AS frp_max
          FROM (${indexedPublicReadSql(
            "province AS province_code, frp",
-           `acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("")}`,
+           `acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("")}${forestAnd(cols)}`,
          )})
          GROUP BY province_code`
       : `SELECT province AS province_code,
@@ -256,7 +258,7 @@ export class D1FireRead implements FireRead {
                 COALESCE(SUM(frp), 0) AS frp_sum,
                 MAX(frp) AS frp_max
          FROM detections
-         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("detections")}
+         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("detections")}${forestAnd(cols, "detections.landcover_class")}
          GROUP BY province`;
     const response = await this.db.prepare(sql).bind(start, end).all<ProvinceCount>();
     return mapCounts(response.results ?? []);
@@ -315,7 +317,7 @@ export class D1FireRead implements FireRead {
         .prepare(
           `SELECT DISTINCT province_code FROM (${indexedPublicReadSql(
             "province AS province_code",
-            `acq_datetime_utc >= ?1${province}`,
+            `acq_datetime_utc >= ?1${province}${forestAnd(cols)}`,
           )})`,
         )
         .bind(start)
@@ -326,7 +328,7 @@ export class D1FireRead implements FireRead {
       .prepare(
         `SELECT DISTINCT province AS province_code
          FROM detections
-         WHERE ${publicWhere("")} AND acq_datetime_utc >= ?1`,
+         WHERE ${publicWhere("")} AND acq_datetime_utc >= ?1${forestAnd(cols)}`,
       )
       .bind(start)
       .all<{ province_code: string }>();
@@ -351,7 +353,7 @@ export class D1FireRead implements FireRead {
     const spanSql = cols.has("filter_reason")
       ? `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM (${indexedPublicReadSql(
           "acq_datetime_utc",
-          cols.has("province") ? "province IS NOT NULL" : "1=1",
+          `${cols.has("province") ? "province IS NOT NULL" : "1=1"}${forestAnd(cols)}`,
         )})`
       : `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM detections WHERE ${await this.publicClause("detections")}`;
     const span = await this.db
@@ -418,6 +420,7 @@ export class D1FireRead implements FireRead {
     if (cols.has("filter_reason")) {
       const stored = row.filter_reason ?? null;
       if (stored && stored !== "duplicate") return null;
+      if (cols.has("landcover_class") && !isForestClass(row.landcover_class)) return null;
       if (!stored) {
         if (cols.has("province") && row.province_code == null) return null;
         return storedFire(input, storedLabel(row.label), row, news);
@@ -426,11 +429,12 @@ export class D1FireRead implements FireRead {
       const start = new Date(Date.parse(row.acq_datetime_utc) - 24 * hour).toISOString();
       const end = new Date(Date.parse(row.acq_datetime_utc) + 24 * hour).toISOString();
       const province = cols.has("province") ? " AND province IS NOT NULL" : "";
+      const cover = forestAnd(cols);
       const neighbors = await this.db
         .prepare(
           `SELECT * FROM (${indexedPublicReadSql(
             selectList(cols),
-            `acq_datetime_utc >= ?1 AND acq_datetime_utc <= ?2 AND lat >= ?3 AND lat <= ?4 AND lon >= ?5 AND lon <= ?6${province}`,
+            `acq_datetime_utc >= ?1 AND acq_datetime_utc <= ?2 AND lat >= ?3 AND lat <= ?4 AND lon >= ?5 AND lon <= ?6${province}${cover}`,
           )})`,
         )
         .bind(start, end, row.lat - 0.02, row.lat + 0.02, row.lon - 0.02, row.lon + 0.02)
@@ -502,7 +506,7 @@ export class D1FireRead implements FireRead {
     const sql = cols.has("filter_reason")
       ? `SELECT * FROM (${indexedPublicReadSql(
           selectList(cols),
-          `${where}${cols.has("province") ? " AND province IS NOT NULL" : ""}`,
+          `${where}${cols.has("province") ? " AND province IS NOT NULL" : ""}${forestAnd(cols)}`,
         )}) ORDER BY acq_datetime_utc DESC, id DESC`
       : `SELECT ${selectList(cols)} FROM detections WHERE ${where} AND ${await this.publicClause("detections")} ORDER BY acq_datetime_utc DESC, id DESC`;
     const response = await this.db.prepare(sql).bind(...binds).all<FireSqlRow>();
@@ -532,9 +536,13 @@ export class D1FireRead implements FireRead {
   private async summaryFromColumn(start?: string, end?: string): Promise<FilterSummary> {
     const cols = await this.columns();
     const unknownProvince = cols.has("province") ? "province IS NULL" : "0";
+    const missingForest = cols.has("landcover_class")
+      ? `WHEN (filter_reason IS NULL OR filter_reason = '') AND (landcover_class IS NULL OR landcover_class NOT IN (10, 95)) THEN CASE WHEN landcover_class = 40 THEN 'cropland' WHEN landcover_class = 50 THEN 'built_up' ELSE 'not_forest' END`
+      : "";
     const binds: string[] = [];
     let sql = `SELECT CASE
          WHEN (filter_reason IS NULL OR filter_reason = '') AND ${unknownProvince} THEN 'outside_vn'
+         ${missingForest}
          ELSE filter_reason
        END AS filter_reason, COUNT(*) AS n FROM detections`;
     if (start && end) {
@@ -572,6 +580,7 @@ export class D1FireRead implements FireRead {
       binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
     }
     if (cols.has("province")) where += " AND province IS NOT NULL";
+    where += forestAnd(cols);
     const response = await this.db
       .prepare(`SELECT COUNT(*) AS total FROM (${indexedPublicReadSql("1", where)})`)
       .bind(...binds)
@@ -588,6 +597,7 @@ export class D1FireRead implements FireRead {
       binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
     }
     if (cols.has("province")) where += " AND province IS NOT NULL";
+    where += forestAnd(cols);
     const sql = `SELECT
         CAST(ROUND(lon / ?1) AS INTEGER) AS lon_bin,
         CAST(ROUND(lat / ?1) AS INTEGER) AS lat_bin,
@@ -615,7 +625,8 @@ export class D1FireRead implements FireRead {
       const province = cols.has("province") ? ` AND ${alias}.province IS NOT NULL` : "";
       // Indexed map reads use indexedPublicReadSql. This OR is only for a query
       // that does not pin idx_detections_filter_reason_time.
-      return `(${alias}.filter_reason IS NULL OR ${alias}.filter_reason = '')${province}`;
+      const cover = cols.has("landcover_class") ? ` AND ${forestSql(`${alias}.landcover_class`)}` : "";
+      return `(${alias}.filter_reason IS NULL OR ${alias}.filter_reason = '')${province}${cover}`;
     }
     const parts = ["1=1"];
     if (cols.has("province")) parts.push(`${alias}.province IS NOT NULL`);
@@ -634,6 +645,10 @@ export function indexedPublicReadSql(select: string, where: string): string {
   const arm = (reason: string) =>
     `SELECT ${select} FROM detections INDEXED BY idx_detections_filter_reason_time WHERE filter_reason ${reason} AND ${where}`;
   return `${arm("IS NULL")} UNION ALL ${arm("= ''")}`;
+}
+
+function forestAnd(cols: Set<string>, column = "landcover_class"): string {
+  return cols.has("landcover_class") ? ` AND ${forestSql(column)}` : "";
 }
 
 function storedLabel(value: string | null | undefined): FireLabel {

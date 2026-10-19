@@ -96,6 +96,7 @@ describe("D1 reads", () => {
     ) VALUES (
       'raw', 'N', 'VIIRS', '2021-06-01T00:00:00Z', 16.83, 112.34, 168300, 1123400, 8, 'n', 'D', 'VIIRS_SNPP_SP', '2021-06-01T00:00:00Z', 'hoang-sa'
     )`);
+    db.exec("UPDATE detections SET landcover_class = 10 WHERE id = 'raw'");
     db.exec(`INSERT INTO fire_events (
       id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
       detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at

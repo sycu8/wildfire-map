@@ -84,11 +84,12 @@ describe("forest filter rules", () => {
   it("drops cropland, built-up, and other known classes", () => {
     const base = { lat: 16.07, lon: 108.22, province_code: "48", acq_datetime_utc: "2024-04-01T00:00:00Z" };
     expect(dropReason(row({ ...base, landcover_class: 40 }), new Set())).toBe("cropland");
-    expect(dropReason(row({ ...base, province_code: "14", landcover_class: 40 }), new Set())).toBeNull();
+    expect(dropReason(row({ ...base, province_code: "14", landcover_class: 40 }), new Set())).toBe("cropland");
     expect(dropReason(row({ ...base, landcover_class: 50 }), new Set())).toBe("built_up");
     expect(dropReason(row({ ...base, landcover_class: 30 }), new Set())).toBe("not_forest");
     expect(dropReason(row({ ...base, landcover_class: 80 }), new Set())).toBe("not_forest");
-    expect(dropReason(row({ ...base, landcover_class: null }), new Set())).toBeNull();
+    expect(dropReason(row({ ...base, landcover_class: null }), new Set())).toBe("not_forest");
+    expect(dropReason(row({ ...base, landcover_class: undefined }), new Set())).toBeNull();
     expect(dropReason(row({ ...base, landcover_class: 95 }), new Set())).toBeNull();
     expect(dropReason(row({ ...base, landcover_class: 10 }), new Set())).toBeNull();
   });
@@ -175,7 +176,7 @@ describe("forest filter rules", () => {
       landcover_class: null,
       acq_datetime_utc: "2024-06-01T00:00:00Z",
     });
-    expect(dropReason(unknown, persistentIds(yearRound))).toBeNull();
+    expect(dropReason(unknown, persistentIds(yearRound))).toBe("not_forest");
   });
 
   it("does not chain a fire front into one dot", () => {
@@ -197,7 +198,7 @@ describe("forest filter rules", () => {
     expect(result.publicPoints.map((point) => point.id).sort()).toEqual(["front-0", "front-2"]);
   });
 
-  it("keeps a null landcover class public and labels it heat", () => {
+  it("hides a null landcover class as not_forest", () => {
     const unknown = row({
       id: "unknown",
       lat: 16.07,
@@ -228,11 +229,10 @@ describe("forest filter rules", () => {
     });
     const result = classifyDetections([unknown, again, grass]);
     expect(result.summary.counts).not.toHaveProperty("no_landcover");
-    expect(result.summary.counts.not_forest).toBe(1);
-    expect(result.summary.counts.public).toBe(1);
-    expect(result.summary.counts.duplicate).toBe(1);
-    expect(result.publicPoints).toEqual([expect.objectContaining({ id: "unknown", label: "heat", landcover_class: null })]);
-    expect(result.publicPoints.some((point) => point.label === "likely_fire")).toBe(false);
+    expect(result.summary.counts.not_forest).toBe(3);
+    expect(result.summary.counts.public).toBe(0);
+    expect(result.summary.counts.duplicate).toBe(0);
+    expect(result.publicPoints).toEqual([]);
   });
 
   it("labels a corroborated forest detection as likely fire and a lone one as heat", () => {
@@ -314,7 +314,7 @@ describe("forest filter rules", () => {
     expect(displayCoordinate(108.22004)).toBe(108.22);
   });
 
-  it("labels Sơn La cropland as agricultural burning and leaves forest unscored", () => {
+  it("hides Sơn La cropland and leaves forest unscored", () => {
     const field = row({
       lat: 21.3,
       lon: 103.9,
@@ -349,10 +349,10 @@ describe("forest filter rules", () => {
       acq_datetime_utc: "2024-03-02T00:00:00Z",
     });
     const result = classifyDetections([field, again, forest, elsewhere]);
-    expect(result.summary.counts.cropland).toBe(1);
-    expect(result.summary.counts.public).toBe(2);
-    const burning = result.publicPoints.find((point) => point.label === "agricultural_burning");
-    expect(burning?.id).toBe(field.id);
+    expect(result.summary.counts.cropland).toBe(3);
+    expect(result.summary.counts.public).toBe(1);
+    expect(result.publicPoints.find((point) => point.label === "agricultural_burning")).toBeUndefined();
+    expect(result.publicPoints.map((point) => point.id)).toEqual([forest.id]);
     expect(result.publicPoints.find((point) => point.id === forest.id)?.label).toBe("heat");
     expect(susceptibilityFor("14", 10)?.type_vi).toBeNull();
     expect(susceptibilityFor("14", 40)?.type_vi).toBe("nương rẫy");
@@ -417,7 +417,7 @@ function asD1(db: DatabaseSync, sqlLog?: string[]): D1Database {
 }
 
 describe("public D1 filter", () => {
-  it("serves a null landcover row and hides an explicit non-forest class", async () => {
+  it("hides a null landcover row and an explicit non-forest class", async () => {
     const db = new DatabaseSync(":memory:");
     for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
@@ -434,22 +434,22 @@ describe("public D1 filter", () => {
     const read = new D1FireRead(asD1(db));
     const window = { start: "2024-04-01T00:00:00Z", end: "2024-04-02T00:00:00Z", bbox: null };
     const points = await read.queryFires({ ...window, limit: 20 });
-    expect(points.map((point) => point.id).sort()).toEqual(["trees", "unknown"]);
-    expect(points.find((point) => point.id === "unknown")?.label).toBe("heat");
-    expect(await read.countFires(window)).toBe(2);
+    expect(points.map((point) => point.id).sort()).toEqual(["trees"]);
+    expect(await read.countFires(window)).toBe(1);
     expect(await read.getFire("grass")).toBeNull();
+    expect(await read.getFire("unknown")).toBeNull();
     const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/unknown"), { api: read });
-    expect(response.status).toBe(200);
-    const body = (await response.json()) as { label: string; label_en: string; forest_type_en: string; forest_type_vi: string; landcover_class: null };
+    expect(response.status).toBe(404);
+    const trees = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/trees"), { api: read });
+    expect(trees.status).toBe(200);
+    const body = (await trees.json()) as { label: string; label_en: string; landcover_class: number };
     expect(body.label).toBe("heat");
     expect(body.label_en).toBe("heat detection");
-    expect(body.forest_type_en).toBe("unknown");
-    expect(body.forest_type_vi).toBe("chưa rõ");
-    expect(body.landcover_class).toBeNull();
+    expect(body.landcover_class).toBe(10);
     const summary = await read.filterSummary();
     expect(summary.counts).not.toHaveProperty("no_landcover");
-    expect(summary.counts.not_forest).toBe(1);
-    expect(summary.counts.public).toBe(2);
+    expect(summary.counts.not_forest).toBe(2);
+    expect(summary.counts.public).toBe(1);
   });
 
   it("hides outside, cropland, and persistent rows from counts and serves one fire", async () => {
@@ -479,6 +479,7 @@ describe("public D1 filter", () => {
     put("field", "N", "2024-03-01T00:00:00Z", 16.2, 108.0, 4, "n", "48", 40);
     put("swidden", "N", "2024-03-02T00:00:00Z", 21.3, 103.9, 6, "h", "14", 40);
     put("swidden-again", "N20", "2024-03-02T04:00:00Z", 21.305, 103.905, 7, "n", "14", 40);
+    put("sonla-forest", "N", "2024-03-03T00:00:00Z", 21.5, 104.1, 5, "h", "14", 10);
     put("hainan", "N", "2024-03-01T00:00:00Z", 19.83, 110.35, 9, "n", null, 10);
     for (let day = 0; day < 8; day++) {
       const date = isoDay("2024-01-04", day * 5);
@@ -486,17 +487,18 @@ describe("public D1 filter", () => {
     }
     const read = new D1FireRead(asD1(db));
     const points = await read.queryFires({ start: "2024-01-01T00:00:00Z", end: "2024-04-01T00:00:00Z", bbox: null, limit: 100 });
-    expect(points.map((point) => point.id)).toContain("swidden");
+    expect(points.map((point) => point.id)).not.toContain("swidden");
     expect(points.map((point) => point.id)).toContain("forest");
+    expect(points.map((point) => point.id)).toContain("sonla-forest");
     expect(points.filter((point) => (point.id ?? "").startsWith("mill-"))).toHaveLength(8);
-    expect(points.find((point) => point.id === "swidden")?.label).toBe("agricultural_burning");
+    expect(points.find((point) => point.label === "agricultural_burning")).toBeUndefined();
     expect(points.find((point) => point.id === "forest")?.label).toBe("likely_fire");
     expect(await read.countFires({ start: "2024-01-01T00:00:00Z", end: "2024-04-01T00:00:00Z", bbox: null })).toBe(10);
     const summary = await read.filterSummary();
     expect(summary.counts.outside_vn).toBe(1);
-    expect(summary.counts.cropland).toBe(1);
+    expect(summary.counts.cropland).toBe(3);
     expect(summary.counts.persistent).toBe(0);
-    expect(summary.counts.duplicate).toBe(2);
+    expect(summary.counts.duplicate).toBe(1);
     expect(summary.counts.public).toBe(10);
     expect(JSON.stringify(summary)).not.toContain("110.35");
     const fire = await read.getFire("again");
@@ -546,21 +548,25 @@ describe("public D1 filter", () => {
     const swiddenResponse = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/swidden-again"), {
       api: read,
     });
-    expect(swiddenResponse.status).toBe(200);
-    const swidden = (await swiddenResponse.json()) as {
+    expect(swiddenResponse.status).toBe(404);
+    const sonlaResponse = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/sonla-forest"), {
+      api: read,
+    });
+    expect(sonlaResponse.status).toBe(200);
+    const swidden = (await sonlaResponse.json()) as {
       id: string;
       label: string;
       label_vi: string;
       label_en: string;
-      forest_susceptibility: { type_vi: string; doi: string; scale: { vi: string; en: string }[] };
+      forest_susceptibility: { type_vi: string | null; doi: string; scale: { vi: string; en: string }[] };
       historical_record: { vi: string; en: string; authors: string; doi: string };
     };
-    expect(swidden.id).toBe("swidden");
-    expect(swidden.label).toBe("agricultural_burning");
-    expect(swidden.label_vi).toBe("Đốt nương rẫy");
-    expect(swidden.label_en).toBe("Agricultural burning");
+    expect(swidden.id).toBe("sonla-forest");
+    expect(swidden.label).toBe("heat");
+    expect(swidden.label_vi).toBe("phát hiện điểm nóng");
+    expect(swidden.label_en).toBe("heat detection");
     expect(swidden.forest_susceptibility).not.toHaveProperty("score");
-    expect(swidden.forest_susceptibility.type_vi).toBe("nương rẫy");
+    expect(swidden.forest_susceptibility.type_vi).toBeNull();
     expect(swidden.forest_susceptibility.doi).toBe(THACH_DOI);
     expect(swidden.forest_susceptibility.scale.map((rung) => rung.vi)).toEqual([
       "rừng lá rộng thường xanh giàu (IIIa)",
@@ -735,33 +741,34 @@ describe("public D1 filter", () => {
     expect(publicSql.length).toBeGreaterThan(0);
     expect(publicSql.every((sql) => sql.includes("filter_reason IS NULL"))).toBe(true);
     expect(publicSql.every((sql) => sql.includes("UNION ALL") && sql.includes("filter_reason = ''"))).toBe(true);
+    expect(publicSql.every((sql) => sql.includes("landcover_class IN (10, 95)"))).toBe(true);
     expect(publicSql.some((sql) => /filter_reason IS NULL OR/i.test(sql))).toBe(false);
     const body = (await response.json()) as { total: number; rows: unknown[]; truncated: boolean };
-    expect(body.total).toBe(2);
+    expect(body.total).toBe(1);
     expect(body.rows).toHaveLength(1);
-    expect(body.truncated).toBe(true);
+    expect(body.truncated).toBe(false);
     expect(await read.getFire("mill")).toBeNull();
     expect(await read.getFire("china")).toBeNull();
     expect(await read.getFire("gap")).toBeNull();
-    const heat = await read.getFire("heat");
-    expect(heat?.label).toBe("heat");
-    expect(heat?.landcover_class).toBeNull();
+    expect(await read.getFire("heat")).toBeNull();
     const ranged = await read.filterSummary("2024-03-01T00:00:00Z", "2024-04-01T00:00:00Z");
     expect(ranged.truncated).toBe(false);
     expect(ranged.counts.outside_vn).toBe(1);
     expect(ranged.counts.persistent).toBe(1);
-    expect(ranged.counts.public).toBe(2);
-    expect(ranged.counts.kept).toBe(2);
+    expect(ranged.counts.not_forest).toBe(1);
+    expect(ranged.counts.public).toBe(1);
+    expect(ranged.counts.kept).toBe(1);
     const all = await read.filterSummary();
     expect(all.counts.outside_vn).toBe(2);
-    expect(all.counts.public).toBe(2);
+    expect(all.counts.not_forest).toBe(1);
+    expect(all.counts.public).toBe(1);
     const summary = await handleRequest(
       new Request("https://firetrace.orangecloud.vn/api/filter-summary?from=2024-03-01&to=2024-03-31"),
       { api: read },
     );
     const summaryBody = (await summary.json()) as { counts: { outside_vn: number; public: number }; truncated: boolean };
     expect(summaryBody.counts.outside_vn).toBe(1);
-    expect(summaryBody.counts.public).toBe(2);
+    expect(summaryBody.counts.public).toBe(1);
     expect(summaryBody.truncated).toBe(false);
   });
 
@@ -818,6 +825,38 @@ describe("public D1 filter", () => {
     });
     expect(fires.map((point) => point.frp)).toEqual([5]);
   });
+
+  it("hides a null class and Sơn La cropland when filter_reason is still empty", async () => {
+    const db = new DatabaseSync(":memory:");
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql"]) {
+      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    }
+    const insert = db.prepare(
+      `INSERT INTO detections (
+        id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence,
+        daynight, source, type, province, landcover_class, ingested_at, filter_reason, label
+      ) VALUES (?, 'N', 'VIIRS', '2024-03-02T00:00:00Z', ?, ?, ?, ?, ?, 'n', 'D', 'VIIRS_SNPP_SP', 0, ?, ?, '2026-01-01T00:00:00Z', NULL, ?)`,
+    );
+    insert.run("trees", 16.4, 107.6, latE4(16.4), lonE4(107.6), 5, "48", 10, "heat");
+    insert.run("unknown", 16.5, 107.7, latE4(16.5), lonE4(107.7), 8, "48", null, "heat");
+    insert.run("swidden", 21.3, 103.9, latE4(21.3), lonE4(103.9), 6, "14", 40, "agricultural_burning");
+    const read = new D1FireRead(asD1(db));
+    const window = { start: "2024-03-01T00:00:00Z", end: "2024-03-03T00:00:00Z", bbox: null };
+    expect((await read.queryFires({ ...window, limit: 20 })).map((point) => point.id)).toEqual(["trees"]);
+    expect(await read.countFires(window)).toBe(1);
+    expect(await read.getFire("unknown")).toBeNull();
+    expect(await read.getFire("swidden")).toBeNull();
+    expect(await read.counts(window.start, window.end)).toEqual([
+      { province_code: "48", count: 1, frp_sum: 5, frp_max: 5 },
+    ]);
+    const fires = await read.queryProvinceFires({ province: "14", start: window.start, end: window.end, limit: 20 });
+    expect(fires).toEqual([]);
+    const summary = await read.filterSummary();
+    expect(summary.counts.public).toBe(1);
+    expect(summary.counts.not_forest).toBe(1);
+    expect(summary.counts.cropland).toBe(1);
+    expect(summary.counts).not.toHaveProperty("no_landcover");
+  });
 });
 
 describe("five-year filter recompute", () => {
@@ -865,12 +904,12 @@ describe("five-year filter recompute", () => {
     const reasons = db.prepare("SELECT id, filter_reason FROM detections").all() as { id: string; filter_reason: string | null }[];
     const reason = new Map(reasons.map((row) => [row.id, row.filter_reason]));
     for (const [id, value] of reason) {
-      if (id.startsWith("season-") || id === "early" || id === "late" || id.startsWith("bulk-") || id === "yr-null") {
+      if (id.startsWith("season-") || id === "early" || id === "late" || id.startsWith("bulk-")) {
         expect(value, id).not.toBe("persistent");
       }
     }
     for (let month = 1; month <= 12; month++) expect(reason.get(`yr-${month}`)).toBe("persistent");
-    expect(reason.get("yr-null")).toBeNull();
+    expect(reason.get("yr-null")).toBe("not_forest");
 
     const before = db.prepare("SELECT id, filter_reason, label FROM detections ORDER BY id").all();
     await store.recomputePublicFilter(FILTER_RECOMPUTE_SINCE);
@@ -936,8 +975,8 @@ describe("five-year filter recompute", () => {
       filter_reason: string | null;
       label: string | null;
     };
-    expect(row.filter_reason).toBeNull();
-    expect(row.label).toBe("heat");
+    expect(row.filter_reason).toBe("not_forest");
+    expect(row.label).toBeNull();
   });
 
   it("classifies the first and last instant of a month in that month", async () => {
@@ -967,11 +1006,11 @@ describe("five-year filter recompute", () => {
       label: string | null;
     }[];
     expect(rows).toEqual([
-      { id: "end", filter_reason: null, label: "heat" },
-      { id: "next", filter_reason: null, label: "heat" },
-      { id: "next-ms", filter_reason: null, label: "heat" },
-      { id: "start", filter_reason: null, label: "heat" },
-      { id: "start-ms", filter_reason: null, label: "heat" },
+      { id: "end", filter_reason: "not_forest", label: null },
+      { id: "next", filter_reason: "not_forest", label: null },
+      { id: "next-ms", filter_reason: "not_forest", label: null },
+      { id: "start", filter_reason: "not_forest", label: null },
+      { id: "start-ms", filter_reason: "not_forest", label: null },
     ]);
   });
 });
