@@ -10,10 +10,10 @@ import type { DemGrid } from "./dem.ts";
 export type ReliefBake = { width: number; height: number; data: Uint8Array };
 
 /** Shading slope stretch. Lower than the mesh's 16x so plains do not turn to corduroy. */
-const SHADE_Z = 5;
+const SHADE_Z = 6.5;
 
 /** `localMetres` is the height step that reads as a full ridge or valley in G. */
-export function bakeRelief(grid: DemGrid, scale: number, shadeZ = SHADE_Z, localMetres = 260): ReliefBake {
+export function bakeRelief(grid: DemGrid, scale: number, shadeZ = SHADE_Z, localMetres = 200): ReliefBake {
   const width = Math.max(2, (grid.width - 1) * scale + 1);
   const height = Math.max(2, (grid.height - 1) * scale + 1);
   const count = width * height;

@@ -40,13 +40,31 @@ vec3 seaColor(float coast, float glance) {
 }
 `;
 
+/**
+ * Ground past the elevation grid (Laos, China): the ridged detail noise lit from the north-west
+ * like the relief bake, so it reads as distant hills rather than a flat haze band. Coordinates are
+ * relief UV, shared by the terrain rim and the sea plane, so the grid's edge carries no seam.
+ */
+const FAR = `
+vec3 farGround(vec2 ruv) {
+  vec2 p = ruv * vec2(2.6, 2.9);
+  float h = texture2D(uDetail, p, -1.0).r;
+  float nw = texture2D(uDetail, p - 0.012, -1.0).r;
+  float fine = texture2D(uDetail, p * 3.1, -1.0).r;
+  // Massifs and plains: without it the hills tile evenly, like a carpet.
+  float massif = smoothstep(0.25, 0.8, texture2D(uDetail, p * 0.23).r);
+  float lit = clamp(0.5 + (h - nw) * mix(1.0, 4.2, massif), 0.0, 1.0);
+  vec3 tint = mix(vec3(0.6, 0.66, 0.78), vec3(1.4, 1.34, 1.26), lit);
+  return uFarLand * tint * (0.52 + 0.3 * massif + 0.3 * mix(h, fine, 0.35));
+}
+`;
+
 const FOG = `
 uniform vec3 uFogColor;
 uniform vec2 uFog;
 uniform float uFogMax;
 vec3 applyFog(vec3 c, float dist) {
-  float f = smoothstep(uFog.x, uFog.y, dist);
-  return mix(c, uFogColor, f * (2.0 - f) * uFogMax);
+  return mix(c, uFogColor, smoothstep(uFog.x, uFog.y, dist) * uFogMax);
 }
 `;
 
@@ -123,6 +141,7 @@ uniform vec4 uHoles[TERRAIN_HOLES];
 uniform int uHoleCount;
 #endif
 ${SEA}
+${FAR}
 ${FOG}
 float band(float step) {
   float coord = vElev / step;
@@ -187,7 +206,7 @@ vec3 raisedColor(vec3 img) {
   hs = mix(hs, fine.r, uPatchHasRelief * vBlend);
   ridge = mix(ridge, (fine.g - 0.5) * 0.8, uPatchHasRelief * vBlend);
 #endif
-  float light = (0.24 + hs * 1.3) * (1.0 + ridge * 1.1);
+  float light = (0.18 + hs * 1.42) * (1.0 + ridge * 1.4);
   vec3 shadowTint = vec3(0.66, 0.72, 0.86);
   vec3 litTint = vec3(1.10, 1.0, 0.84);
   land *= light * mix(shadowTint, litTint, smoothstep(0.3, 0.85, hs));
@@ -222,8 +241,8 @@ vec3 raisedColor(vec3 img) {
   vec3 burnt = shade * vec3(1.75, 0.56, 0.4) + vec3(0.05, 0.0, 0.0);
   burnt *= min(1.0, 0.48 / max(burnt.r, 0.001));
   base = mix(base, burnt, scar * 0.82);
-  vec3 edge = mix(sea, uFarLand, rel.a * uHasRelief);
-  base = mix(edge, base, smoothstep(0.0, 0.35, vRim));
+  float inner = smoothstep(0.0, 1.0, vRim);
+  if (inner < 0.999) base = mix(mix(sea, farGround(vRuv), rel.a * uHasRelief), base, inner);
   return applyFog(base, vDist);
 }
 void main() {
@@ -275,6 +294,7 @@ varying float vDist;
 varying float vGlance;
 ${RELIEF_UV}
 ${SEA}
+${FAR}
 ${FOG}
 void main() {
   if (uPale > 0.5) {
@@ -290,16 +310,14 @@ void main() {
   // The blurred coast channel, not the hard mask: clamped edge texels smear outwards as streaks.
   float farLand = (1.0 - inside) * smoothstep(0.35, 0.8, rel.b) * uHasRelief;
   if (farLand > 0.001) {
-    // Ridged like distant hills, so the grid's edge does not read as a flat slab against the relief.
-    float n = texture2D(uDetail, vWorld.xz / 120000.0).r * 0.55 + texture2D(uDetail, vWorld.xz / 30000.0).r * 0.45;
-    c = mix(c, uFarLand * (0.4 + 1.2 * n), farLand);
+    c = mix(c, farGround(ruv), farLand);
   }
   c = applyFog(c, vDist);
   // Nothing past the grid is data, and clamped edge texels smear outwards: let it sink into the haze.
   float outside = length(max(abs(ruv - 0.5) - 0.5, 0.0));
-  c = mix(c, uFogColor, smoothstep(0.1, 0.9, outside) * 0.75 * step(0.001, uFogMax));
+  c = mix(c, uFogColor, smoothstep(0.3, 1.2, outside) * 0.6 * step(0.001, uFogMax));
   // Dissolve the plane's edge (4000 km out) into the haze so it never reads as a horizon line.
-  c = mix(c, uFogColor, smoothstep(1.3e6, 3.4e6, length(vWorld.xz)) * step(0.001, uFogMax));
+  c = mix(c, uFogColor, smoothstep(2.6e6, 3.9e6, length(vWorld.xz)) * step(0.001, uFogMax));
   gl_FragColor = vec4(c, 1.0);
 }
 `;

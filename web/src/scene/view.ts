@@ -672,8 +672,8 @@ export class FireScene {
     this.sky.visible = !pale;
     const raised = pale ? 0 : Math.min(1, Math.max(0, this.flatten));
     const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
-    this.look.uFog.value.set(distance * 1.2, distance * 5.5);
-    this.look.uFogMax.value = 0.5 * raised;
+    this.look.uFog.value.set(distance * 2.2, distance * 7);
+    this.look.uFogMax.value = 0.42 * raised;
     // Ground light and scars are kilometres wide; up close they recede so the 30 m imagery under them stays readable.
     const c = Math.min(1, Math.max(0, (this.cam.zoom - 8) / 2));
     const near = 1 - 0.4 * c * c * (3 - 2 * c);
