@@ -90,6 +90,49 @@ test("spread layer toggles on a phone and a narrow android width", async ({ page
   }
 });
 
+test("zoomed Nghệ An keeps spread inside the phone and the caption off the buttons", async ({ page }) => {
+  test.setTimeout(90_000);
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 412, height: 915 },
+  ]) {
+    await page.setViewportSize(size);
+    await ready(page);
+    await page.getByTestId("province-list").getByRole("button", { name: "Nghệ An" }).click();
+    await expect.poll(() => page.locator("#map").getAttribute("data-zoom"), { timeout: 12_000 }).toBe("9.00");
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const map = document.querySelector("#map")?.getBoundingClientRect();
+            if (!map || map.width < 2) return "no map";
+            const paths = [...document.querySelectorAll("[data-testid='spread-overlay'] path")]
+              .map((node) => node.getBoundingClientRect())
+              .filter((box) => box.width > 1 && box.height > 1);
+            if (!paths.length) return "no path";
+            const wide = paths.filter((box) => box.width > map.width + 1 || box.height > map.height + 1);
+            if (wide.length) return `path ${Math.round(wide[0].width)}x${Math.round(wide[0].height)}`;
+            const label = document.querySelector("[data-testid='spread-label']")?.getBoundingClientRect();
+            if (!label || label.width < 2) return "no caption";
+            if (label.left < map.left - 1 || label.top < map.top - 1 || label.right > map.right + 1 || label.bottom > map.bottom + 1) {
+              return "caption outside";
+            }
+            const hits: string[] = [];
+            for (const node of document.querySelectorAll("button, .compare, .dock, .topbar, .map-credit, .panel")) {
+              if (!(node instanceof HTMLElement) || node.hidden || node.closest("[hidden]")) continue;
+              const box = node.getBoundingClientRect();
+              if (box.width < 2 || box.height < 2) continue;
+              const overlap = label.left < box.right - 1 && label.right > box.left + 1 && label.top < box.bottom - 1 && label.bottom > box.top + 1;
+              if (overlap) hits.push(node.getAttribute("data-testid") || node.className || node.tagName);
+            }
+            return hits.length ? hits.join(",") : "ok";
+          }),
+        { timeout: 8_000 },
+      )
+      .toBe("ok");
+  }
+});
+
 test("province labels never sit under the spread caption at 1366, 390 and 412", async ({ page }) => {
   test.setTimeout(90_000);
   for (const size of [

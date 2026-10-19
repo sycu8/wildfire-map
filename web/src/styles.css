@@ -364,13 +364,16 @@ h1 {
 
 .spread-map-label {
   position: absolute;
-  z-index: 3;
+  z-index: 2;
   margin: 0;
-  max-width: 220px;
+  max-width: min(200px, calc(100% - 16px));
   pointer-events: none;
   font-size: 13px;
   font-weight: 600;
+  line-height: 1.25;
   color: #1c1917;
+  white-space: normal;
+  overflow-wrap: anywhere;
   text-shadow: 0 0 3px #fffcf7, 0 0 3px #fffcf7;
 }
 

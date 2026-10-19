@@ -36,6 +36,7 @@ import {
   unproject,
 } from "./geo.ts";
 import { bindScenePointer } from "./pointer.ts";
+import { clippedConeMetres } from "../spread/screen.ts";
 import { edgeWeight, type OpenEdges } from "./edges.ts";
 import type { DemTiles } from "./tiles.ts";
 
@@ -909,29 +910,6 @@ export class FireScene {
     this.look.uBurn.value.needsUpdate = true;
   }
 
-  /** Keep the spread path from painting over itself inside a dense cluster. */
-  private simplifyPath(spots: Spot[]): Spot[] {
-    if (spots.length < 3) return spots;
-    const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
-    const fov = (this.camera.fov * Math.PI) / 180;
-    const height = Math.max(1, this.container.clientHeight || 560);
-    const step = ((2 * distance * Math.tan(fov / 2)) / height) * 8;
-    const kept: Spot[] = [];
-    for (const spot of spots) {
-      const prev = kept[kept.length - 1];
-      if (!prev) {
-        kept.push(spot);
-        continue;
-      }
-      const dx = (spot.lon - prev.lon) * 111_320 * Math.cos((spot.lat * Math.PI) / 180);
-      const dy = (spot.lat - prev.lat) * 110_540;
-      if (Math.hypot(dx, dy) >= step) kept.push(spot);
-    }
-    const last = spots[spots.length - 1];
-    if (last && kept[kept.length - 1] !== last) kept.push(last);
-    return kept;
-  }
-
   private addBurn(event: FireEvent, burn: CanvasRenderingContext2D | null): void {
     const override = this.view?.scar && this.view.scar.code === event.provinceCode ? this.view.scar.ring : null;
     const ring = override ?? growRing(event.spots.map((spot) => ({ lon: spot.lon, lat: spot.lat })));
@@ -970,33 +948,37 @@ export class FireScene {
     }
   }
 
+  /**
+   * One convex ellipse on the newest detection, a few kilometres along the last step.
+   * A ribbon through every spot folds into a sawtooth that crosses the province.
+   */
   private addPath(event: FireEvent): void {
-    const spots = [...event.spots].sort((a, b) => a.time - b.time);
-    const span = (spots[spots.length - 1]?.time ?? 0) - (spots[0]?.time ?? 0);
-    if (span < 60_000) return;
-    const raw = this.simplifyPath(spots).map((spot) => {
-      const p = project(spot.lon, spot.lat, this.groundAt(spot.lon, spot.lat) * EXAG + 90);
-      return new THREE.Vector3(p.x, p.y, p.z);
-    });
-    const fine = this.fineGround();
-    let curvePoints = raw;
-    if (raw.length > 2) {
-      const curve = new THREE.CatmullRomCurve3(raw);
-      // Over 30 m relief the curve is resampled at the patch vertex spacing and set back on the ground, so ridges do not cut it.
-      const spacing = fine ? (fine.step / 360) * 40_075_016 : Infinity;
-      curvePoints = curve.getPoints(Math.min(600, Math.max(raw.length * 6, Math.ceil(curve.getLength() / spacing))));
-    } else if (fine && raw.length === 2) {
-      curvePoints = new THREE.LineCurve3(raw[0], raw[1]).getPoints(Math.min(600, Math.max(1, Math.ceil(raw[0].distanceTo(raw[1]) / ((fine.step / 360) * 40_075_016)))));
-    }
-    if (fine) {
-      for (const point of curvePoints) {
-        const { lon, lat } = unproject(point.x, point.z);
-        point.y = this.groundAt(lon, lat) * EXAG + 90;
-      }
-    }
-    const geometry = frontGeometry(curvePoints);
+    const spots = [...event.spots].filter((spot) => Number.isFinite(spot.time)).sort((a, b) => a.time - b.time);
+    const newest = spots[spots.length - 1];
+    const older = spots[spots.length - 2];
+    if (!newest || !older) return;
+    if (newest.time - (spots[0]?.time ?? newest.time) < 60_000) return;
+    const east = (newest.lon - older.lon) * 111_320 * Math.cos((newest.lat * Math.PI) / 180);
+    const north = (newest.lat - older.lat) * 110_540;
+    const length = clippedConeMetres(Math.hypot(east, north));
+    if (length == null) return;
+    const heading = Math.atan2(east, north);
+    const y = this.groundAt(newest.lon, newest.lat) * EXAG * this.lift() + 160;
+    const origin = project(newest.lon, newest.lat, y);
+    const geometry = coneGeometry(new THREE.Vector3(origin.x, origin.y, origin.z), heading, length);
     if (!geometry) return;
-    const mesh = new THREE.Mesh(geometry, this.markMaterials.path);
+    const material = new THREE.MeshBasicMaterial({
+      color: displayColor(0x9a3412),
+      transparent: true,
+      opacity: 0.2,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
+    });
+    material.toneMapped = false;
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.userData.kind = "path";
     mesh.renderOrder = 3;
     this.terrain.add(mesh);
@@ -2266,6 +2248,7 @@ function ribbonGeometry(points: THREE.Vector3[], halfWidth: number): THREE.Buffe
   const lengths = [0];
   for (let i = 1; i < points.length; i += 1) lengths.push(lengths[i - 1] + points[i].distanceTo(points[i - 1]));
   const total = lengths[lengths.length - 1] || 1;
+  let previousSide: THREE.Vector3 | null = null;
   for (let i = 0; i < points.length; i += 1) {
     const prev = points[Math.max(0, i - 1)];
     const next = points[Math.min(points.length - 1, i + 1)];
@@ -2273,7 +2256,10 @@ function ribbonGeometry(points: THREE.Vector3[], halfWidth: number): THREE.Buffe
     dir.y = 0;
     if (dir.lengthSq() < 1) dir.set(1, 0, 0);
     dir.normalize();
-    const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(halfWidth);
+    const side = new THREE.Vector3(-dir.z, 0, dir.x);
+    if (previousSide && side.dot(previousSide) < 0) side.negate();
+    previousSide = side.clone();
+    side.multiplyScalar(halfWidth);
     const left = points[i].clone().add(side);
     const right = points[i].clone().sub(side);
     positions.push(left.x, left.y, left.z, right.x, right.y, right.z);
@@ -2364,7 +2350,37 @@ function ribbonMaterial(hex: number): THREE.MeshBasicMaterial {
     opacity: 0.95,
     depthWrite: false,
     side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
   });
+}
+
+/** Convex ground ellipse. `length` is already clipped to a few kilometres. */
+function coneGeometry(origin: THREE.Vector3, heading: number, length: number): THREE.BufferGeometry | null {
+  if (length < 80) return null;
+  const head = length * 0.62;
+  const back = length * 0.38;
+  const flank = Math.max(160, length * 0.28);
+  const semiMajor = (head + back) / 2;
+  const center = (head - back) / 2;
+  const forward = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading));
+  const side = new THREE.Vector3(Math.cos(heading), 0, Math.sin(heading));
+  const steps = 22;
+  const positions = [origin.x, origin.y, origin.z];
+  for (let i = 0; i <= steps; i += 1) {
+    const theta = (i / steps) * Math.PI * 2;
+    const along = center + semiMajor * Math.cos(theta);
+    const across = flank * Math.sin(theta);
+    const point = origin.clone().addScaledVector(forward, along).addScaledVector(side, across);
+    positions.push(point.x, point.y, point.z);
+  }
+  const index: number[] = [];
+  for (let i = 1; i <= steps; i += 1) index.push(0, i, i + 1);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
+  return geometry;
 }
 
 /** The first-visit tour sits on top of the map. The fly-in waits until it is closed. */
