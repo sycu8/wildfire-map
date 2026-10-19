@@ -36,7 +36,7 @@ export const HEAT_LEVELS: Record<HeatLevel, Pair & { color: string }> = {
 };
 
 export const SURE_LEVELS: Record<SureLevel, Pair> = {
-  low: { vi: "Ít chắc", en: "Not very sure" },
+  low: { vi: "Chưa chắc", en: "Not sure yet" },
   fair: { vi: "Khá chắc", en: "Fairly sure" },
   high: { vi: "Rất chắc", en: "Very sure" },
 };
@@ -65,11 +65,10 @@ export const TECH = {
   summary: { vi: "Chi tiết kỹ thuật", en: "Technical details" },
   frp: { vi: "Cường độ (FRP)", en: "Intensity (FRP)" },
   confidence: { vi: "Mã độ tin cậy", en: "Confidence code" },
-  sensor: { vi: "Vệ tinh và máy đo", en: "Satellite and instrument" },
+  sensor: { vi: "Vệ tinh và cảm biến", en: "Satellite and sensor" },
   coords: { vi: "Tọa độ", en: "Coordinates" },
   utc: { vi: "Giờ UTC", en: "UTC time" },
   local: { vi: "Giờ Việt Nam", en: "Vietnam time" },
-  id: { vi: "Mã điểm", en: "Spot id" },
 } as const;
 
 const MINUTE = 60_000;

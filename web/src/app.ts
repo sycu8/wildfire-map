@@ -1173,7 +1173,6 @@ export function start(root: HTMLElement): void {
       },
       { key: "techUtc", value: blank(detail?.timeUtc || fire.time), testId: "fire-time-utc" },
       { key: "techLocal", value: blank(detail?.timeUtc7), testId: "fire-time-local" },
-      { key: "techId", value: blank(fire.id), testId: "fire-id" },
     ];
     ui.fireTech.replaceChildren(
       ...techRows.map((row) => {
