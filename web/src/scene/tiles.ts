@@ -20,18 +20,6 @@ export type DemData = Float32Array | null;
 /** `undefined` while a tile has not settled. */
 export type DemLookup = (x: number, y: number) => DemData | undefined;
 
-/** Patch sides with no neighbouring patch drawn, where the patch must meet the base surface. */
-export type OpenEdges = {
-  west: boolean;
-  east: boolean;
-  north: boolean;
-  south: boolean;
-  northWest: boolean;
-  northEast: boolean;
-  southWest: boolean;
-  southEast: boolean;
-};
-
 export function decodeTerrarium(rgba: ArrayLike<number>, count: number): Float32Array {
   const out = new Float32Array(count);
   for (let i = 0; i < count; i += 1) {
@@ -78,33 +66,6 @@ export function demHeight(lookup: DemLookup, z: number, homeX: number, homeY: nu
   const top = at(x0, y0) * (1 - fx) + at(x0 + 1, y0) * fx;
   const bottom = at(x0, y0 + 1) * (1 - fx) + at(x0 + 1, y0 + 1) * fx;
   return Math.max(0, top * (1 - fy) + bottom * fy);
-}
-
-function smoothstep(edge: number, x: number): number {
-  const t = Math.min(1, Math.max(0, x / edge));
-  return t * t * (3 - 2 * t);
-}
-
-/**
- * How much of the fine height to use at tile UV (u east, v south). 0 on an open side, so the
- * patch lands exactly on the base surface where the base takes over, and 1 inside.
- */
-export function edgeWeight(u: number, v: number, open: OpenEdges, band = 0.12): number {
-  let w = 1;
-  if (open.west) w *= smoothstep(band, u);
-  if (open.east) w *= smoothstep(band, 1 - u);
-  if (open.north) w *= smoothstep(band, v);
-  if (open.south) w *= smoothstep(band, 1 - v);
-  if (open.northWest) w *= smoothstep(band, Math.max(u, v));
-  if (open.northEast) w *= smoothstep(band, Math.max(1 - u, v));
-  if (open.southWest) w *= smoothstep(band, Math.max(u, 1 - v));
-  if (open.southEast) w *= smoothstep(band, Math.max(1 - u, 1 - v));
-  return w;
-}
-
-export function sameEdges(a: OpenEdges | null, b: OpenEdges): boolean {
-  if (!a) return false;
-  return (Object.keys(b) as (keyof OpenEdges)[]).every((key) => a[key] === b[key]);
 }
 
 /**

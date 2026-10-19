@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { DEM_TILE, decodeTerrarium, demHeight, demPixel, edgeWeight, type DemData, type OpenEdges } from "./tiles.ts";
+import { edgeWeight, type OpenEdges } from "./edges.ts";
+import { DEM_TILE, decodeTerrarium, demHeight, demPixel, type DemData } from "./tiles.ts";
 
 const CLOSED: OpenEdges = {
   west: false,

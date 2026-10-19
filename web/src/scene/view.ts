@@ -35,7 +35,8 @@ import {
   unproject,
 } from "./geo.ts";
 import { bindScenePointer } from "./pointer.ts";
-import type { DemTiles, OpenEdges } from "./tiles.ts";
+import { edgeWeight, type OpenEdges } from "./edges.ts";
+import type { DemTiles } from "./tiles.ts";
 
 type CloseTerrain = typeof import("./tiles.ts");
 
@@ -203,6 +204,7 @@ export class FireScene {
   private patchesShown = false;
   private patchesShownKey = "";
   private groundTimer = 0;
+  private atlas: THREE.Texture | null = null;
   private baseMetres: Float32Array | null = null;
   private baseCols = 0;
   private baseRows = 0;
@@ -534,6 +536,7 @@ export class FireScene {
       defines.TERRAIN_PATCH = 1;
       extra.uPatchRelief = { value: WHITE };
       extra.uPatchHasRelief = { value: 0 };
+      extra.uAtlas = { value: this.atlas ?? WHITE };
     }
     const material = new THREE.ShaderMaterial({
       uniforms: {
@@ -599,6 +602,8 @@ export class FireScene {
     texture.colorSpace = THREE.NoColorSpace;
     this.sharpen(texture);
     texture.needsUpdate = true;
+    this.atlas = texture;
+    for (const patch of this.patches.values()) (patch.mesh.material as THREE.ShaderMaterial).uniforms.uAtlas.value = texture;
     const material = this.base.material as THREE.ShaderMaterial;
     material.userData.photo = true;
     material.uniforms.uMap.value = texture;
@@ -1321,13 +1326,19 @@ export class FireScene {
     const seg = this.patchSeg;
     const count = (seg + 1) * (seg + 1);
     const uvs = new Float32Array(count * 2);
+    const atlasUvs = new Float32Array(count * 2);
     const metres = new Float32Array(count);
     const index: number[] = [];
+    const n = 2 ** z;
     for (let r = 0; r <= seg; r += 1) {
+      const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + r / seg)) / n))) * 180) / Math.PI;
       for (let c = 0; c <= seg; c += 1) {
         const i = r * (seg + 1) + c;
         uvs[i * 2] = c / seg;
         uvs[i * 2 + 1] = r / seg;
+        const atlas = atlasUv(bounds.west + ((bounds.east - bounds.west) * c) / seg, lat, this.atlasZ);
+        atlasUvs[i * 2] = atlas.u;
+        atlasUvs[i * 2 + 1] = atlas.v;
         if (r === seg || c === seg) continue;
         index.push(i, i + seg + 1, i + 1, i + 1, i + seg + 1, i + seg + 2);
       }
@@ -1337,6 +1348,8 @@ export class FireScene {
     geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
     geometry.setAttribute("elev", new THREE.BufferAttribute(metres, 1));
     geometry.setAttribute("rim", new THREE.BufferAttribute(new Float32Array(count).fill(1), 1));
+    geometry.setAttribute("blend", new THREE.BufferAttribute(new Float32Array(count), 1));
+    geometry.setAttribute("auv", new THREE.BufferAttribute(atlasUvs, 2));
     geometry.setIndex(index);
     const material = this.terrainMaterial("patch");
     const mesh = new THREE.Mesh(geometry, material);
@@ -1465,8 +1478,8 @@ export class FireScene {
   }
 
   /**
-   * Heights for one patch: the base surface, with the fine elevation blended in away from open
-   * sides so the patch meets the base exactly where the base takes over.
+   * Heights and look for one patch: the base surface and atlas at open sides, blending to the
+   * fine elevation, imagery and relief inside, so the patch meets the base without a seam.
    */
   private shapePatch(patch: Patch, open: OpenEdges | null, lookup: ReturnType<DemTiles["lookup"]> | null): void {
     const { bounds, seg, metres } = patch;
@@ -1474,6 +1487,7 @@ export class FireScene {
     const tile = this.demTile(patch);
     const geometry = patch.mesh.geometry;
     const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+    const blend = geometry.getAttribute("blend") as THREE.BufferAttribute;
     const n = 2 ** patch.z;
     for (let r = 0; r <= seg; r += 1) {
       const v = r / seg;
@@ -1481,18 +1495,21 @@ export class FireScene {
       for (let c = 0; c <= seg; c += 1) {
         const u = c / seg;
         const lon = bounds.west + (bounds.east - bounds.west) * u;
+        const w = open ? edgeWeight(u, v, open) : 0;
         let h = this.baseAt(lon, lat);
-        if (close && lookup && open) {
+        if (close && lookup && w > 0) {
           const fine = close.demHeight(lookup, tile.z, tile.x, tile.y, lon, lat);
-          if (fine != null) h += (fine - h) * close.edgeWeight(u, v, open);
+          if (fine != null) h += (fine - h) * w;
         }
         const i = r * (seg + 1) + c;
         metres[i] = h;
+        blend.setX(i, w);
         const p = project(lon, lat, h * EXAG);
         position.setXYZ(i, p.x, p.y, p.z);
       }
     }
     position.needsUpdate = true;
+    blend.needsUpdate = true;
     geometry.getAttribute("elev").needsUpdate = true;
     geometry.computeVertexNormals();
   }
@@ -1546,7 +1563,7 @@ export class FireScene {
     return cellHeight(metres, this.baseCols, this.baseRows, gx, gy);
   }
 
-  /** Ground metres of whatever surface is drawn at a point: the patch over it, else the base. */
+  /** Ground metres under marks and lines: the patch drawn over a point, else the DEM as before. */
   private groundAt(lon: number, lat: number): number {
     for (const patch of this.patches.values()) {
       if (!patch.mesh.visible) continue;
@@ -1556,7 +1573,7 @@ export class FireScene {
       const fy = ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n - patch.y;
       return cellHeight(patch.metres, patch.seg, patch.seg, ((lon - b.west) / (b.east - b.west)) * patch.seg, fy * patch.seg);
     }
-    return this.baseAt(lon, lat);
+    return sampleDem(this.grid, lon, lat);
   }
 
   /** Union of the drawn patches, and their vertex spacing in degrees of longitude. */

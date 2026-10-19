@@ -61,11 +61,21 @@ varying vec2 vRuv;
 varying float vDist;
 varying float vGlance;
 uniform float uFlatten;
+#ifdef TERRAIN_PATCH
+attribute float blend;
+attribute vec2 auv;
+varying float vBlend;
+varying vec2 vAuv;
+#endif
 ${RELIEF_UV}
 void main() {
   vElev = elev;
   vRim = rim;
   vUv = uv;
+#ifdef TERRAIN_PATCH
+  vBlend = blend;
+  vAuv = auv;
+#endif
   vRuv = reliefUv(position);
   vec3 lifted = mix(vec3(0.0, 1.0, 0.0), normalize(normal), clamp(uFlatten, 0.0, 1.0));
   vNormalMix = normalize(lifted);
@@ -102,6 +112,10 @@ varying float vGlance;
 // The patch's own relief from its 30 m elevation, in place of the country grid's 5 km bake.
 uniform sampler2D uPatchRelief;
 uniform float uPatchHasRelief;
+// The base's own atlas, which the patch shows at its open sides so it meets the base without a seam.
+uniform sampler2D uAtlas;
+varying float vBlend;
+varying vec2 vAuv;
 #endif
 #ifdef TERRAIN_HOLES
 // Ground already drawn by close patches, as relief UV rectangles (u0, v0, u1, v1).
@@ -147,6 +161,9 @@ vec3 raisedColor(vec3 img) {
 #ifndef TERRAIN_LOW
   // Unsharp mask against a coarser mip: the imagery's own edges come back where the atlas has them.
   vec3 soft = texture2D(uMap, vUv, 2.0).rgb;
+#ifdef TERRAIN_PATCH
+  soft = mix(texture2D(uAtlas, vAuv, 2.0).rgb, soft, vBlend);
+#endif
   img = clamp(img + (img - soft) * 0.8, 0.0, 1.0);
 #endif
   // Smoothstep between texels: one fetch, and the DEM's 5 km cells stop reading as flat facets up close.
@@ -167,8 +184,8 @@ vec3 raisedColor(vec3 img) {
   float ridge = mix(0.0, rel.g - 0.5, uHasRelief);
 #ifdef TERRAIN_PATCH
   vec4 fine = texture2D(uPatchRelief, vUv);
-  hs = mix(hs, fine.r, uPatchHasRelief);
-  ridge = mix(ridge, (fine.g - 0.5) * 0.8, uPatchHasRelief);
+  hs = mix(hs, fine.r, uPatchHasRelief * vBlend);
+  ridge = mix(ridge, (fine.g - 0.5) * 0.8, uPatchHasRelief * vBlend);
 #endif
   float light = (0.24 + hs * 1.3) * (1.0 + ridge * 1.1);
   vec3 shadowTint = vec3(0.66, 0.72, 0.86);
@@ -182,7 +199,7 @@ vec3 raisedColor(vec3 img) {
 #endif
 #ifdef TERRAIN_PATCH
   // 30 m imagery carries its own texture; the grain only stands in for detail the atlas lacks.
-  land *= 0.88 + 0.24 * grain;
+  land *= mix(0.62 + 0.76 * grain, 0.88 + 0.24 * grain, vBlend);
 #else
   land *= 0.62 + 0.76 * grain;
 #endif
@@ -218,6 +235,9 @@ void main() {
   }
 #endif
   vec3 img = texture2D(uMap, vUv).rgb;
+#ifdef TERRAIN_PATCH
+  if (vBlend < 0.999) img = mix(texture2D(uAtlas, vAuv).rgb, img, vBlend);
+#endif
   // A statement, not a ternary: a select can evaluate both sides, and software GL pays for both.
   vec3 color;
   if (max(uArtistic, uTopo) > 0.5) {
