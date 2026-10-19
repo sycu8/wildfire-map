@@ -444,7 +444,7 @@ export function renderDocument(doc: DocumentModel): string {
 <html lang="vi">
 <head>
 <meta charset="utf-8" />
-<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 ${BRAND_HEAD}
 <title>${escapeHtml(doc.title)}</title>
 <meta name="description" content="${escapeHtml(doc.description)}" />

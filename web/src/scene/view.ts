@@ -1,8 +1,12 @@
 import * as THREE from "three";
+import type { MapControls } from "three/addons/controls/MapControls.js";
 import { FIRE_COLUMN_CAP, GIBS_CLOSE_MAX_ZOOM, GIBS_CLOSE_TILES, SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
 import { columnHeightMeters, columnIntensity } from "../map/columns.ts";
 import { HEAT_LEVELS, heatLevel } from "../plain.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
+import { configureFireControls, createFireControls } from "./controls.ts";
+import { PHONE_MEDIA } from "../phone.ts";
+import { cameraAngles, distanceFromZoom, zoomFromDistance } from "./gesture-math.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
 import { hotspotLabel } from "./hotspot-label.ts";
 import { provinceAt, provinceFirePills, provinceLabel } from "./labels.ts";
@@ -212,6 +216,26 @@ export class FireScene {
   private baseRows = 0;
   private readonly onClick: (event: MouseEvent) => void;
   private readonly onResize = () => this.resize();
+  private readonly onPointerDown = (event: PointerEvent) => {
+    this.pointerDown = { x: event.clientX, y: event.clientY };
+    // A finger down stops the fly-in where it is, so a pinch that has not moved yet holds the zoom.
+    if (!this.phoneQuery.matches || !this.flight) return;
+    this.flight = null;
+    this.needsSync = true;
+    this.settleControls();
+  };
+  private controls: MapControls | null = null;
+  private interacting = false;
+  private aligning = false;
+  private dragged = false;
+  private pointerDown: { x: number; y: number } | null = null;
+  private needsSync = false;
+  private readonly phoneQuery = window.matchMedia(PHONE_MEDIA);
+  private readonly onPhoneChange = () => {
+    this.syncGestureMode();
+    this.needsSync = true;
+    this.requestDraw();
+  };
   private unbindPointer: (() => void) | null = null;
   private skipClick = false;
   private readyResolve = () => {};
@@ -263,13 +287,17 @@ export class FireScene {
     this.terrain.scale.y = 1;
     this.resize();
     this.applyCam(this.cam);
+    this.installControls();
+    this.phoneQuery.addEventListener("change", this.onPhoneChange);
     this.markFrame(23.5);
     this.onClick = (event) => this.pick(event);
     this.container.addEventListener("click", this.onClick);
+    this.container.addEventListener("pointerdown", this.onPointerDown, true);
     this.unbindPointer = bindScenePointer({
       element: this.container,
       dom: this.renderer.domElement,
       camera: this.camera,
+      enabled: () => !this.phoneQuery.matches,
       isFlat: () => Boolean(this.view?.flat) || this.flattenGoal === 0,
       getCam: () => this.cam,
       setCam: (cam) => {
@@ -344,6 +372,7 @@ export class FireScene {
     this.syncOverlays();
     this.syncProvinceLines();
     this.styleTerrain();
+    this.settleControls();
     this.requestDraw();
   }
 
@@ -367,6 +396,7 @@ export class FireScene {
     };
     if (this.options.reducedMotion) this.stepFlight(performance.now());
     this.warmTiles(next);
+    this.settleControls();
     this.requestDraw();
   }
 
@@ -387,8 +417,12 @@ export class FireScene {
     this.captionWatch.disconnect();
     cancelAnimationFrame(this.labelRaf);
     cancelAnimationFrame(this.raf);
+    this.phoneQuery.removeEventListener("change", this.onPhoneChange);
+    this.controls?.dispose();
+    this.controls = null;
     cancelAnimationFrame(this.animRaf);
     this.container.removeEventListener("click", this.onClick);
+    this.container.removeEventListener("pointerdown", this.onPointerDown, true);
     this.unbindPointer?.();
     this.unbindPointer = null;
     window.removeEventListener("resize", this.onResize);
@@ -1706,15 +1740,113 @@ export class FireScene {
     });
   }
 
-  private pick(event: MouseEvent): void {
-    if (this.skipClick) {
-      this.skipClick = false;
+  private installControls(): void {
+    const controls = createFireControls(this.camera, this.renderer.domElement);
+    controls.addEventListener("start", () => {
+      this.interacting = true;
+      this.dragged = false;
+    });
+    controls.addEventListener("end", () => {
+      this.interacting = false;
+      this.requestDraw();
+    });
+    controls.addEventListener("change", () => {
+      if (this.aligning || this.disposed) return;
+      if (this.interacting) this.dragged = true;
+      this.pullCam();
+      this.requestDraw();
+    });
+    this.controls = controls;
+    this.needsSync = true;
+    this.settleControls();
+  }
+
+  private gestureBusy(): boolean {
+    return this.flight != null || Math.abs(this.flatten - this.flattenGoal) > 0.002;
+  }
+
+  /** Keep MapControls on the same target as the scripted camera, except while a finger is down. */
+  private settleControls(): void {
+    const controls = this.controls;
+    if (!controls) return;
+    if (this.gestureBusy()) {
+      controls.enabled = false;
+      this.needsSync = true;
       return;
     }
+    controls.enabled = this.phoneQuery.matches;
+    if (this.interacting) {
+      // Keep draining the gesture while the finger is down so a held pan finishes.
+      controls.update();
+      return;
+    }
+    if (this.needsSync) this.pointControls();
+    else controls.update();
+  }
+
+  private syncGestureMode(): void {
+    const controls = this.controls;
+    if (!controls) return;
+    configureFireControls(controls, this.phoneQuery.matches, Boolean(this.view?.flat));
+  }
+
+  private pointControls(): void {
+    const controls = this.controls;
+    if (!controls || this.gestureBusy()) return;
+    this.aligning = true;
+    const metres = sampleDem(this.grid, this.cam.lon, this.cam.lat);
+    const target = project(this.cam.lon, this.cam.lat, metres * EXAG * this.flatten);
+    controls.target.set(target.x, target.y, target.z);
+    this.syncGestureMode();
+    controls.update();
+    this.aligning = false;
+    this.needsSync = false;
+  }
+
+  /** The last pill in the DOM is painted on top, so it wins a stacked tap. */
+  private pillUnder(x: number, y: number): HTMLElement | null {
+    const nodes = this.pills.querySelectorAll<HTMLElement>(".pill");
+    for (let index = nodes.length - 1; index >= 0; index -= 1) {
+      const node = nodes[index];
+      if (!node || node.hidden) continue;
+      const box = node.getBoundingClientRect();
+      if (x >= box.left && x <= box.right && y >= box.top && y <= box.bottom) return node;
+    }
+    return null;
+  }
+
+  private pullCam(): void {
+    const controls = this.controls;
+    if (!controls) return;
+    const target = controls.target;
+    const angles = cameraAngles(
+      this.camera.position.x - target.x,
+      this.camera.position.y - target.y,
+      this.camera.position.z - target.z,
+    );
+    if (!(angles.distance > 0)) return;
+    const geo = unproject(target.x, target.z);
+    this.cam.lon = geo.lon;
+    this.cam.lat = geo.lat;
+    this.cam.zoom = zoomFromDistance(angles.distance);
+    this.cam.pitch = angles.pitch;
+    this.cam.bearing = angles.bearing;
+  }
+
+  private pick(event: MouseEvent): void {
+    const down = this.pointerDown;
+    const travel = down ? Math.hypot(event.clientX - down.x, event.clientY - down.y) : 0;
+    const dragged = this.dragged;
+    const skipped = this.skipClick;
+    this.dragged = false;
+    this.skipClick = false;
+    this.pointerDown = null;
+    // A finger that travelled past this slop was panning, even if it ends on a label.
+    if (dragged || skipped || travel > 8) return;
     const target = event.target;
     if (!(target instanceof Element)) return;
-    const pill = target.closest(".pill");
-    if (pill instanceof HTMLElement && pill.dataset.province) {
+    const pill = this.pillUnder(event.clientX, event.clientY);
+    if (pill?.dataset.province) {
       const lon = Number(pill.dataset.lon);
       const lat = Number(pill.dataset.lat);
       if (pill.dataset.fire === "1" && Number.isFinite(lon)) {
@@ -1806,6 +1938,7 @@ export class FireScene {
     this.raf = 0;
     if (this.disposed) return;
     const moving = this.stepFlight(now) || this.stepFlatten(now);
+    this.settleControls();
     if (moving && !this.options.reducedMotion) this.clock = now / 1000;
     this.terrain.scale.y = Math.max(0.012, this.lift());
     if (this.animates()) this.fire.uTime.value = (now / 1000) % 3600;
@@ -1828,7 +1961,7 @@ export class FireScene {
     // A slow GPU can leave long gaps between frames mid-flight; this says whether more are coming.
     this.container.dataset.moving = moving ? "1" : "0";
     this.markFrame(this.northLat());
-    if (moving) this.requestDraw();
+    if (moving || this.interacting) this.requestDraw();
     this.scheduleAnim();
   };
 
@@ -1941,7 +2074,7 @@ export class FireScene {
     const target = project(cam.lon, cam.lat, metres * EXAG * this.lift(cam.zoom));
     const pitch = (cam.pitch * Math.PI) / 180;
     const bearing = (cam.bearing * Math.PI) / 180;
-    const distance = 1_520_000 * 2 ** (5 - cam.zoom);
+    const distance = distanceFromZoom(cam.zoom);
     const horizontal = distance * Math.sin(pitch);
     this.camera.position.set(
       target.x + Math.sin(bearing) * horizontal,
@@ -1953,6 +2086,7 @@ export class FireScene {
     this.camera.near = Math.max(40, distance / 90);
     this.camera.far = Math.max(2_500_000, distance * 40);
     this.camera.updateProjectionMatrix();
+    if (this.controls) this.needsSync = true;
     this.container.dataset.lon = cam.lon.toFixed(3);
     this.container.dataset.lat = cam.lat.toFixed(3);
     this.container.dataset.zoom = cam.zoom.toFixed(2);
@@ -1976,6 +2110,11 @@ export class FireScene {
     this.container.dataset.engine = "three";
     this.container.dataset.pitch = this.cam.pitch.toFixed(0);
     this.container.dataset.north = (Number.isFinite(north) ? north : DEM_NORTH).toFixed(2);
+    this.container.dataset.zoom = this.cam.zoom.toFixed(2);
+    this.container.dataset.lon = this.cam.lon.toFixed(2);
+    this.container.dataset.lat = this.cam.lat.toFixed(2);
+    this.container.dataset.bearing = this.cam.bearing.toFixed(1);
+    this.container.dataset.gestures = this.controls ? "map" : "none";
     const canvas = this.renderer.domElement;
     const label = this.container.getAttribute("aria-label");
     if (label) canvas.setAttribute("aria-label", label);

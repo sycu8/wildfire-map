@@ -17,6 +17,8 @@ export type PointerHost = {
   element: HTMLElement;
   dom: HTMLElement;
   camera: THREE.PerspectiveCamera;
+  /** When this returns false, touch controls own the camera. */
+  enabled?: () => boolean;
   isFlat: () => boolean;
   getCam: () => Cam;
   setCam: (cam: Cam) => void;
@@ -46,6 +48,7 @@ export function bindScenePointer(host: PointerHost): () => void {
   const raycaster = new THREE.Raycaster();
   const ground = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
   let session: PointerSession | null = null;
+  const live = () => host.enabled?.() !== false;
   host.dom.style.touchAction = "none";
 
   const groundAt = (clientX: number, clientY: number): THREE.Vector3 | null => {
@@ -61,6 +64,7 @@ export function bindScenePointer(host: PointerHost): () => void {
   };
 
   const onDown = (event: PointerEvent) => {
+    if (!live()) return;
     if (event.button !== 0 && event.button !== 2) return;
     if (isMapChrome(event.target)) return;
     const rotate = !host.isFlat() && (event.button === 2 || event.ctrlKey || event.metaKey);
@@ -123,6 +127,7 @@ export function bindScenePointer(host: PointerHost): () => void {
   };
 
   const onWheel = (event: WheelEvent) => {
+    if (!live()) return;
     if (isMapChrome(event.target)) return;
     event.preventDefault();
     host.cancelFlight();

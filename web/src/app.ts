@@ -12,6 +12,7 @@ import { renderSpreadPanel } from "./spread/panel.ts";
 import { publishSpread } from "./spread/state.ts";
 import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import { createWildfireMap, webgl2Available } from "./map/engine.ts";
+import { LANDSCAPE_PHONE_MEDIA, PHONE_MEDIA } from "./phone.ts";
 import { drawSeries } from "./scene/charts.ts";
 import { loadDem, sampleDem, type DemGrid } from "./scene/dem.ts";
 import { timeSeries, type Spot } from "./scene/events.ts";
@@ -134,7 +135,11 @@ export function start(root: HTMLElement): void {
   let fireNote: "local" | "loading" | "missing" | "ready" = "local";
   let fireToken = 0;
   let collapsed = false;
-  let dockOpen = !window.matchMedia("(max-width: 760px)").matches;
+  const phoneQuery = window.matchMedia(PHONE_MEDIA);
+  type SheetState = "peek" | "half" | "full";
+  let sheetState: SheetState = phoneQuery.matches ? "peek" : "half";
+  let sheetDragged = false;
+  let dockOpen = !phoneQuery.matches;
   let bundle: Bundle | null = null;
   let request = 0;
   let live: AbortController | null = null;
@@ -204,6 +209,9 @@ export function start(root: HTMLElement): void {
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
         <div id="map" tabindex="-1">
+          <div class="map-tools">
+            <button type="button" class="chip view-toggle phone-only" data-testid="view-toggle" data-i18n="view2d" data-i18n-aria="viewFlatLabel"></button>
+          </div>
           <section class="compare compare-collapsed" data-testid="compare">
             <button type="button" class="chip compare-chip" data-testid="compare-toggle" data-i18n="compareChip"></button>
             <div class="compare-body">
@@ -226,8 +234,11 @@ export function start(root: HTMLElement): void {
             </div>
           </section>
           <section class="dock${dockOpen ? "" : " collapsed"}" data-testid="timeline-dock" data-tour="scene-time">
+            <button type="button" class="dock-handle" data-testid="dock-handle" data-i18n-aria="dockHandleOpen" aria-expanded="false">
+              <span class="grip" aria-hidden="true"></span>
+            </button>
             <div class="dock-bar">
-              <button type="button" class="chip" data-testid="play" data-i18n="play"></button>
+              <button type="button" class="chip play-button" data-testid="play" data-i18n="play"></button>
               <button type="button" class="chip" data-testid="fire-tour" data-i18n="fireTour"></button>
               <span data-testid="playhead-label"></span>
               ${infoButton("timeline", true)}
@@ -254,8 +265,11 @@ export function start(root: HTMLElement): void {
           <button type="button" class="credit-toggle" data-testid="credit-toggle" data-i18n-aria="creditLabel" aria-expanded="false">©</button>
           <p class="credit-body" data-testid="credit-body" hidden></p>
         </div>
-        <aside class="panel" data-testid="sheet">
-          <button type="button" class="sheet-toggle" data-testid="sheet-toggle"></button>
+        <aside class="panel" data-testid="sheet" data-sheet="peek">
+          <button type="button" class="sheet-toggle" data-testid="sheet-toggle" data-i18n-aria="sheetDrag">
+            <span class="grip" aria-hidden="true"></span>
+            <span data-testid="sheet-label" data-i18n="sheetPeek"></span>
+          </button>
           <div class="panel-body">
             ${callCardHtml()}
             <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi" data-i18n="checklistLink"></a></p>
@@ -457,23 +471,47 @@ export function start(root: HTMLElement): void {
     render();
     pushMap();
   });
+  ui.sheetToggle.addEventListener("pointerdown", onSheetPointerDown);
+  ui.sheetToggle.addEventListener("pointermove", onSheetPointerMove);
+  ui.sheetToggle.addEventListener("pointerup", onSheetPointerUp);
+  ui.sheetToggle.addEventListener("pointercancel", onSheetPointerUp);
   for (const node of [ui.updated, ui.cursorLabel, ui.playheadLabel]) {
     node.classList.add("when");
     node.addEventListener("click", () => toggleWhen(node));
   }
 
   ui.sheetToggle.addEventListener("click", () => {
-    collapsed = !collapsed;
-    ui.sheet.classList.toggle("collapsed", collapsed);
-    ui.sheet.classList.toggle("fire-open", openFire != null);
-    adapter?.resize();
+    if (sheetDragged) {
+      sheetDragged = false;
+      return;
+    }
+    if (!phoneQuery.matches) {
+      collapsed = !collapsed;
+      ui.sheet.classList.toggle("collapsed", collapsed);
+      adapter?.resize();
+      render();
+      return;
+    }
+    const order: SheetState[] = ["peek", "half", "full"];
+    const index = order.indexOf(sheetState);
+    setSheet(order[(index + 1) % order.length]);
     render();
   });
   document.addEventListener("keydown", onKeydown);
   document.addEventListener("click", onDocumentClick);
+  const landscapeQuery = window.matchMedia(LANDSCAPE_PHONE_MEDIA);
+  landscapeQuery.addEventListener("change", () => {
+    if (!landscapeQuery.matches) return;
+    dockOpen = false;
+    setSheet("peek");
+    render();
+  });
   window.addEventListener("resize", () => {
+    if (!phoneQuery.matches) ui.sheet.style.height = "";
+    applySheetOffset();
     if (tourOpen) placeTour(false);
     if (infoKey) placePopover();
+    adapter?.resize();
   });
   document.addEventListener(
     "scroll",
@@ -506,6 +544,7 @@ export function start(root: HTMLElement): void {
         if (selected !== code) clearFire();
         selected = code;
         moveFocus = true;
+        revealSelection();
         const province = selectedProvince();
         if (province) fly(province);
         render();
@@ -514,8 +553,7 @@ export function start(root: HTMLElement): void {
       adapter.onSelectFire?.((fire) => {
         if (fire.provinceCode) selected = fire.provinceCode;
         moveFocus = true;
-        collapsed = false;
-        ui.sheet.classList.remove("collapsed");
+        revealSelection();
         flyPoint(fire.lon, fire.lat, 9.6);
         const match =
           (bundle?.fires ?? []).find((item) => fire.id && item.id === fire.id) ??
@@ -757,13 +795,20 @@ export function start(root: HTMLElement): void {
     }
     const canRelief = adapter ? adapter.hasRelief() : webgl2Available();
     const flatButton = root.querySelector<HTMLButtonElement>("[data-testid='flat']");
+    const raised = canRelief && !flat;
     if (flatButton) {
-      const raised = canRelief && !flat;
       flatButton.disabled = !canRelief;
       flatButton.title = canRelief ? "" : text("reliefOff");
       flatButton.setAttribute("aria-pressed", String(raised));
       flatButton.textContent = raised ? text("flatAction") : text("reliefAction");
       flatButton.setAttribute("aria-label", raised ? text("reliefPressed") : text("flatPressed"));
+    }
+    const viewToggle = root.querySelector<HTMLButtonElement>("[data-testid='view-toggle']");
+    if (viewToggle) {
+      viewToggle.disabled = !canRelief;
+      viewToggle.setAttribute("aria-pressed", String(raised));
+      viewToggle.textContent = text(raised ? "view3d" : "view2d");
+      viewToggle.setAttribute("aria-label", raised ? text("viewReliefLabel") : text("viewFlatLabel"));
     }
 
     ui.creditBody.textContent = mapCredit();
@@ -817,14 +862,25 @@ export function start(root: HTMLElement): void {
       ui.notice.hidden = true;
       ui.notice.textContent = "";
     }
-    ui.sheetToggle.textContent = collapsed ? text("sheetOpen") : text("sheetClose");
-    ui.sheetToggle.setAttribute("aria-expanded", String(!collapsed));
+    const sheetLabel = root.querySelector<HTMLElement>("[data-testid='sheet-label']");
+    if (sheetLabel) {
+      const sheetKey = sheetState === "half" ? "sheetHalf" : sheetState === "full" ? "sheetFull" : "sheetPeek";
+      sheetLabel.textContent = text(sheetKey);
+    }
+    ui.sheet.dataset.sheet = sheetState;
+    ui.sheetToggle.setAttribute("aria-expanded", String(sheetState !== "peek"));
+    applySheetOffset();
     const dock = root.querySelector<HTMLElement>("[data-testid='timeline-dock']");
     dock?.classList.toggle("collapsed", !dockOpen);
     const dockButton = root.querySelector<HTMLButtonElement>("[data-testid='dock-toggle']");
     if (dockButton) {
       dockButton.textContent = dockOpen ? text("dockHide") : text("dockToggle");
       dockButton.setAttribute("aria-expanded", String(dockOpen));
+    }
+    const dockHandle = root.querySelector<HTMLButtonElement>("[data-testid='dock-handle']");
+    if (dockHandle) {
+      dockHandle.setAttribute("aria-expanded", String(dockOpen));
+      dockHandle.setAttribute("aria-label", dockOpen ? text("dockHandle") : text("dockHandleOpen"));
     }
 
     const range = cursorRange();
@@ -1351,14 +1407,100 @@ export function start(root: HTMLElement): void {
     ui.sources.replaceChildren(...lines.map((line) => sourceListItem(line)));
   }
 
+  let sheetPointer: { id: number; y: number; height: number; moved: boolean } | null = null;
+
+  function onSheetPointerDown(event: PointerEvent): void {
+    if (!phoneQuery.matches || event.button !== 0) return;
+    sheetPointer = {
+      id: event.pointerId,
+      y: event.clientY,
+      height: ui.sheet.getBoundingClientRect().height,
+      moved: false,
+    };
+    try {
+      ui.sheetToggle.setPointerCapture(event.pointerId);
+    } catch {
+      /* The pointer is already gone. */
+    }
+  }
+
+  function onSheetPointerMove(event: PointerEvent): void {
+    if (!sheetPointer || event.pointerId !== sheetPointer.id) return;
+    const dy = sheetPointer.y - event.clientY;
+    if (Math.abs(dy) > 8) sheetPointer.moved = true;
+    if (!sheetPointer.moved) return;
+    const next = Math.max(64, Math.min(window.innerHeight * 0.92, sheetPointer.height + dy));
+    ui.sheet.classList.add("is-dragging");
+    ui.sheet.style.height = `${Math.round(next)}px`;
+  }
+
+  function onSheetPointerUp(event: PointerEvent): void {
+    if (!sheetPointer || event.pointerId !== sheetPointer.id) return;
+    const moved = sheetPointer.moved;
+    sheetPointer = null;
+    if (!moved) {
+      ui.sheet.classList.remove("is-dragging");
+      return;
+    }
+    sheetDragged = true;
+    const ratio = ui.sheet.getBoundingClientRect().height / window.innerHeight;
+    ui.sheet.classList.remove("is-dragging");
+    ui.sheet.style.height = "";
+    if (ratio > 0.68) setSheet("full");
+    else if (ratio > 0.28) setSheet("half");
+    else setSheet("peek");
+    render();
+  }
+
+  function setSheet(state: SheetState): void {
+    sheetState = state;
+    ui.sheet.style.height = "";
+    ui.sheet.classList.remove("is-dragging");
+    ui.sheet.dataset.sheet = state;
+    applySheetOffset();
+    adapter?.resize();
+  }
+
+  function applySheetOffset(): void {
+    const stage = root.querySelector<HTMLElement>(".stage");
+    if (!stage) return;
+    if (!phoneQuery.matches) {
+      ui.sheet.style.height = "";
+      stage.style.setProperty("--sheet-offset", "0px");
+      return;
+    }
+    if (ui.sheet.classList.contains("is-dragging")) return;
+    if (sheetState !== "peek") {
+      ui.sheet.style.height = "";
+      stage.style.setProperty("--sheet-offset", "76px");
+      return;
+    }
+    const summary = ui.sheet.querySelector<HTMLElement>(".summary");
+    const body = ui.sheet.querySelector<HTMLElement>(".panel-body");
+    const bodyShown = body != null && getComputedStyle(body).display !== "none";
+    const bodyStyle = bodyShown && body ? getComputedStyle(body) : null;
+    const padTop = bodyStyle ? Number.parseFloat(bodyStyle.paddingTop) || 0 : 0;
+    const padBottom = bodyStyle ? Number.parseFloat(bodyStyle.paddingBottom) || 0 : 0;
+    const sheetPad = Number.parseFloat(getComputedStyle(ui.sheet).paddingBottom) || 0;
+    const summaryHeight = bodyShown ? summary?.offsetHeight ?? 0 : 0;
+    const height = Math.ceil(ui.sheetToggle.offsetHeight + padTop + summaryHeight + padBottom + sheetPad + 2);
+    ui.sheet.style.height = `${height}px`;
+    stage.style.setProperty("--sheet-offset", `${height}px`);
+  }
+
   function choose(province: ProvinceFeature): void {
     if (selected !== province.code) clearFire();
     selected = province.code;
-    collapsed = false;
-    ui.sheet.classList.remove("collapsed");
+    revealSelection();
     fly(province);
     render();
     pushMap();
+  }
+
+  function revealSelection(): void {
+    collapsed = false;
+    ui.sheet.classList.remove("collapsed");
+    if (phoneQuery.matches) setSheet("half");
   }
 
   function fly(province: ProvinceFeature): void {
@@ -1481,8 +1623,7 @@ export function start(root: HTMLElement): void {
       const stop = stops[paradeStep % stops.length];
       paradeStep += 1;
       selected = stop.code;
-      collapsed = false;
-      ui.sheet.classList.remove("collapsed");
+      revealSelection();
       flyPoint(stop.lon, stop.lat, 9.3);
       render();
       pushMap();
@@ -1634,7 +1775,7 @@ export function start(root: HTMLElement): void {
       cursor = 1;
       ui.cursor.value = "100";
       void reload();
-    } else if (button.dataset.testid === "flat") {
+    } else if (button.dataset.testid === "flat" || button.dataset.testid === "view-toggle") {
       if (button.disabled) return;
       flat = !flat;
       render();
@@ -1643,7 +1784,7 @@ export function start(root: HTMLElement): void {
       togglePlay();
     } else if (button.dataset.testid === "fire-tour") {
       toggleParade();
-    } else if (button.dataset.testid === "dock-toggle") {
+    } else if (button.dataset.testid === "dock-toggle" || button.dataset.testid === "dock-handle") {
       dockOpen = !dockOpen;
       render();
     } else if (button.dataset.testid === "fire-close") {
@@ -1665,7 +1806,7 @@ export function start(root: HTMLElement): void {
   function onKeydown(event: KeyboardEvent): void {
     if (event.key === "Tab") {
       if (infoKey) trapTab(event, ui.popover);
-      else if (tourOpen) trapTab(event, ui.tour);
+      else if (tourOpen && ui.tour.getAttribute("aria-modal") !== "false") trapTab(event, ui.tour);
       return;
     }
     if (event.key !== "Escape") return;
@@ -1790,8 +1931,9 @@ export function start(root: HTMLElement): void {
     if (!step) return;
     ui.tour.hidden = false;
     ui.tourStep.textContent = `${text("tourStep")} ${tourStep + 1}/${TOUR_STEPS.length}`;
-    ui.tourTitle.textContent = text(step.title);
-    ui.tourBody.textContent = text(step.body);
+    const phoneRelief = phoneQuery.matches && step.title === "tourReliefTitle";
+    ui.tourTitle.textContent = text(phoneRelief ? "tourReliefPhoneTitle" : step.title);
+    ui.tourBody.textContent = text(phoneRelief ? "tourReliefPhoneBody" : step.body);
     ui.tourBack.disabled = tourStep === 0;
     ui.tourNext.textContent = tourStep === TOUR_STEPS.length - 1 ? text("tourDone") : text("tourNext");
     placeTour(focus);
@@ -1799,6 +1941,26 @@ export function start(root: HTMLElement): void {
   }
 
   function placeTour(scroll: boolean): void {
+    const compact = phoneQuery.matches;
+    ui.tour.classList.toggle("tour-compact", compact);
+    ui.tour.setAttribute("aria-modal", compact ? "false" : "true");
+    if (compact) {
+      ui.tourRing.hidden = true;
+      const dock = root.querySelector<HTMLElement>("[data-testid='timeline-dock']");
+      const dockTop = dock ? dock.getBoundingClientRect().top : window.innerHeight - 140;
+      const gap = 8;
+      const bottom = Math.max(12, Math.round(window.innerHeight - dockTop + gap));
+      const room = Math.max(160, Math.round(dockTop - gap - 12));
+      ui.tour.style.top = "auto";
+      ui.tour.style.right = "auto";
+      ui.tour.style.left = "12px";
+      ui.tour.style.bottom = `${bottom}px`;
+      ui.tour.style.maxHeight = `${Math.min(room, Math.round(window.innerHeight * 0.32))}px`;
+      return;
+    }
+    ui.tour.style.bottom = "auto";
+    ui.tour.style.right = "auto";
+    ui.tour.style.maxHeight = "";
     const step = TOUR_STEPS[tourStep];
     const target = step ? root.querySelector<HTMLElement>(step.target) : null;
     if (!target) {

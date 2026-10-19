@@ -123,7 +123,9 @@ test("the island inset is gone and archipelago labels stay on the map", async ({
   await expect(phoneHoang).toHaveText(/Hoàng Sa · [\d.]+ điểm nhiệt · (vừa xong|\d+ (phút|giờ|ngày|tháng|năm) trước)/);
   await expect(phoneTruong).toHaveText(/Trường Sa · [\d.]+ điểm nhiệt · (vừa xong|\d+ (phút|giờ|ngày|tháng|năm) trước)/);
   expect(await pillLayout(page)).toEqual({ problems: [], zones: [] });
-  await phoneHoang.click();
+  const hoangBox = await phoneHoang.boundingBox();
+  expect(hoangBox).toBeTruthy();
+  await page.mouse.click(hoangBox!.x + hoangBox!.width / 2, hoangBox!.y + 8);
   await expect(phoneHoang).toHaveText(/Đặc khu Hoàng Sa \(TP Đà Nẵng\) · [\d.]+ điểm nhiệt · (vừa xong|\d+ (phút|giờ|ngày|tháng|năm) trước)/);
   await chip.click();
   await expect(page.locator(".compare-title")).toHaveText("Trước và sau");

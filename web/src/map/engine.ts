@@ -1,4 +1,5 @@
 import type { MapAdapterOptions, WildfireMapAdapter } from "./adapter.ts";
+import { PHONE_MEDIA } from "../phone.ts";
 
 export type MapEngine = "three" | "maplibre" | "static";
 export type SceneDetail = "low" | "high";
@@ -19,7 +20,7 @@ export function webgl2Available(): boolean {
 
 /** Phones and very small GPUs draw a coarser mesh. Every device starts in the raised 3D view. */
 export function sceneDetail(): SceneDetail {
-  const mobile = window.matchMedia("(max-width: 760px)").matches;
+  const mobile = window.matchMedia(PHONE_MEDIA).matches;
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
   if (mobile || (memory != null && memory <= 2)) return "low";
   return "high";
