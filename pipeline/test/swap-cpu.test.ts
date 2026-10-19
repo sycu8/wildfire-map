@@ -10,6 +10,7 @@ import {
   parseSwapExpect,
   stringRanges,
   swapAlreadyRenamed,
+  swapCountQuery,
   swapRestoreStatements,
   yearRanges,
   type SwapCounts,
@@ -83,9 +84,13 @@ function stage(db: DatabaseSync): void {
   }
 }
 
-function apply(db: DatabaseSync, steps: readonly SwapStep[], options?: { failAt?: number; stopBefore?: number }): void {
-  let staged = false;
-  for (let index = 0; index < steps.length; index++) {
+function apply(
+  db: DatabaseSync,
+  steps: readonly SwapStep[],
+  options?: { failAt?: number; stopBefore?: number; startAt?: number; alreadyStaged?: boolean },
+): void {
+  let staged = options?.alreadyStaged === true;
+  for (let index = options?.startAt ?? 0; index < steps.length; index++) {
     if (options?.stopBefore === index) return;
     const step = steps[index]!;
     if (!staged && step.kind !== "reset" && step.kind !== "index") {
@@ -148,6 +153,7 @@ describe("event swap CPU steps", () => {
     }
     const loader = readFixture("scripts/load-remote-backfill.ts");
     expect(loader).toContain("event_swap_count_mismatch");
+    expect(loader).toContain("event_swap_member_delta");
     expect(loader).toContain("event_swap_restored");
     expect(loader).toContain("event_swap_restore_failed");
     expect(loader).toContain('"--command"');
@@ -241,6 +247,110 @@ describe("event swap CPU steps", () => {
       }),
     ).toEqual({ action: "already-renamed" });
   });
+
+  it("copies a detection that arrives after the member fold", () => {
+    const steps = scaledPlan();
+    const countAt = steps.findIndex((step) => step.kind === "count");
+    const db = openDb();
+    apply(db, steps, { stopBefore: countAt });
+    expect(tableNames(db)).toContain("event_detections_load");
+    expect(tableNames(db)).not.toContain("fire_events_old");
+    insertLate(db);
+    expect(loadDetections(db, ["det_late", "det_late_folded"])).toEqual([]);
+    expect(db.prepare("SELECT id FROM fire_events_load WHERE id = 'late-evt'").get()).toBeUndefined();
+    apply(db, steps, { startAt: countAt, alreadyStaged: true });
+    expect(finalIds(db)).toEqual(["0-evt", "1-evt", "a-evt", "cron-kept", "cron-other", "late-evt", "z-evt"]);
+    expect(memberPairs(db)).toEqual(
+      expect.arrayContaining([
+        { event_id: "late-evt", detection_id: "det_late" },
+        { event_id: "cron-other", detection_id: "det_late_folded" },
+      ]),
+    );
+    expect(db.prepare("SELECT event_id, day FROM event_daily_stats WHERE event_id = 'late-evt'").all()).toEqual([
+      { event_id: "late-evt", day: "2026-10-19" },
+    ]);
+    expect(stampMembers(db, "event_detections", "fire_events")).toBe(STAGED.length);
+    expect(db.prepare("SELECT event_id, detection_id FROM event_detections GROUP BY event_id, detection_id HAVING COUNT(*) > 1").all()).toEqual(
+      [],
+    );
+    expect(tableNames(db)).not.toContain("event_swap_member_delta");
+    expect(tableNames(db)).not.toContain("fire_events_load");
+    const again = snapshot(db);
+    apply(db, steps);
+    expect(snapshot(db)).toEqual(again);
+
+    const leftover = openDb();
+    apply(leftover, steps, { stopBefore: countAt });
+    insertLate(leftover);
+    expect(tableNames(leftover)).not.toContain("fire_events_old");
+    apply(leftover, steps);
+    expect(snapshot(leftover)).toEqual(again);
+  });
+
+  it("records a late detection on a staged event id as an exact delta", () => {
+    const steps = scaledPlan();
+    const renameAt = steps.findIndex((step) => step.kind === "rename");
+    const db = openDb();
+    insertCollision(db);
+    apply(db, steps, { stopBefore: renameAt });
+    expect(db.prepare("SELECT detection_id FROM event_swap_member_delta ORDER BY detection_id").all()).toEqual([
+      { detection_id: "det_same_id" },
+    ]);
+    expect(db.prepare("SELECT ok FROM event_swap_count_guard").get()).toEqual({ ok: 1 });
+    expect(stampMembers(db, "event_detections_load", "fire_events_load")).toBe(STAGED.length + 1);
+    const observed = db.prepare(swapCountQuery(STAMP)).get() as {
+      events: number;
+      members: number;
+      daily: number;
+      orphans: number;
+      member_delta: number;
+      guard_ok: number;
+    };
+    expect(observed).toMatchObject({ events: 4, members: 5, daily: 4, orphans: 0, member_delta: 1, guard_ok: 1 });
+    expect(
+      decideSwapRename({
+        tables: tableNames(db),
+        actual: { events: observed.events, members: observed.members, daily: observed.daily },
+        expected: { events: 4, members: 4, daily: 4 },
+        orphans: observed.orphans,
+        memberDelta: observed.member_delta,
+        guardOk: observed.guard_ok,
+        phase: "rename",
+      }),
+    ).toEqual({ action: "rename" });
+    expect(
+      decideSwapRename({
+        tables: tableNames(db),
+        actual: { events: 4, members: 5, daily: 4 },
+        expected: { events: 4, members: 4, daily: 4 },
+        orphans: 0,
+        memberDelta: 0,
+        phase: "count",
+      }),
+    ).toEqual({ action: "mismatch" });
+    expect(tableNames(db)).not.toContain("fire_events_old");
+    apply(db, steps, { stopBefore: renameAt });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM event_swap_member_delta").get()).toEqual({ n: 1 });
+    expect(stampMembers(db, "event_detections_load", "fire_events_load")).toBe(STAGED.length + 1);
+  });
+
+  it("rejects a load membership whose event is missing", () => {
+    const steps = scaledPlan();
+    const countAt = steps.findIndex((step) => step.kind === "count");
+    const db = openDb();
+    apply(db, steps, { stopBefore: countAt });
+    db.prepare("INSERT INTO event_detections_load (event_id, detection_id) VALUES (?, ?)").run("missing-evt", "det_orphan");
+    expect(() => db.exec(steps[countAt]!.contents)).toThrow(/CHECK constraint failed/i);
+    expect(snapshot(db)).toEqual(snapshot(openDb()));
+    expect(
+      decideSwapRename({
+        tables: tableNames(db),
+        actual: { events: 4, members: 4, daily: 4 },
+        expected: { events: 4, members: 4, daily: 4 },
+        orphans: 1,
+      }),
+    ).toEqual({ action: "mismatch" });
+  });
 });
 
 function finalIds(db: DatabaseSync): string[] {
@@ -248,4 +358,55 @@ function finalIds(db: DatabaseSync): string[] {
     .prepare("SELECT id FROM fire_events ORDER BY id")
     .all()
     .map((row) => String(row.id));
+}
+
+function memberPairs(db: DatabaseSync): { event_id: string; detection_id: string }[] {
+  return db.prepare("SELECT event_id, detection_id FROM event_detections ORDER BY event_id, detection_id").all() as {
+    event_id: string;
+    detection_id: string;
+  }[];
+}
+
+function loadDetections(db: DatabaseSync, ids: readonly string[]): unknown[] {
+  return db.prepare(`SELECT detection_id FROM event_detections_load WHERE detection_id IN (${ids.map(() => "?").join(", ")})`).all(...ids);
+}
+
+function stampMembers(db: DatabaseSync, members: string, events: string): number {
+  const row = db
+    .prepare(`SELECT COUNT(*) AS n FROM ${members} m JOIN ${events} e ON e.id = m.event_id AND e.updated_at = ?`)
+    .get(STAMP) as { n: number };
+  return row.n;
+}
+
+function insertDetection(db: DatabaseSync, id: string, latE4: number): void {
+  db.prepare(`INSERT INTO detections (
+    id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence, brightness,
+    daynight, source, type, ingested_at
+  ) VALUES (?, 'N', 'VIIRS', '2026-10-19T01:54:30Z', 13, 109, ?, 1090000, 2, 'n', 300, 'D', 'VIIRS_SNPP_SP', 0, '2026-10-19T01:54:30Z')`).run(
+    id,
+    latE4,
+  );
+}
+
+function insertLate(db: DatabaseSync): void {
+  db.prepare(`INSERT INTO fire_events (
+    id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+    detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
+  ) VALUES ('late-evt', '2026-10-19T01:54:30Z', '2026-10-19T01:54:30Z', 13, 109, 109, 13, 109, 13, 1, 2, 2, 1, '52', 1.5, 36, '2026-10-19T01:54:30Z')`).run();
+  insertDetection(db, "det_late", 130100);
+  insertDetection(db, "det_late_folded", 130200);
+  const member = db.prepare("INSERT INTO event_detections (event_id, detection_id) VALUES (?, ?)");
+  member.run("late-evt", "det_late");
+  member.run("cron-other", "det_late_folded");
+  db.exec(`INSERT INTO event_daily_stats (event_id, day, detection_count, max_frp, sum_frp, est_area_ha) VALUES
+    ('late-evt', '2026-10-19', 1, 2, 2, 1)`);
+}
+
+function insertCollision(db: DatabaseSync): void {
+  db.prepare(`INSERT INTO fire_events (
+    id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+    detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
+  ) VALUES ('0-evt', '2024-06-02T01:00:00Z', '2024-06-02T04:00:00Z', 16.1, 108.2, 108.2, 16.1, 108.2, 16.1, 1, 6, 6, 1, '48', 1.5, 36, '2026-10-19T01:54:40Z')`).run();
+  insertDetection(db, "det_same_id", 130300);
+  db.prepare("INSERT INTO event_detections (event_id, detection_id) VALUES (?, ?)").run("0-evt", "det_same_id");
 }
