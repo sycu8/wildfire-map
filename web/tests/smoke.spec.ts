@@ -88,6 +88,7 @@ function place(
 test("production api renders vietnamese satellite shell", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
+  await expect(page.getByTestId("landcover-note")).toBeHidden();
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   await expect(page.getByTestId("firms")).toHaveText(copy.vi.firms);
   await expect(page.locator(".fresh")).toContainText(copy.vi.updated);
@@ -127,11 +128,12 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect(page.getByTestId("sources")).toContainText("ODbL-1.0");
   await expect(page.getByTestId("sources")).toContainText("/data/provinces.geojson");
   await expect(page.getByTestId("sources")).toContainText("/data/provinces_with_fires.geojson");
-  await expect(page.getByTestId("total-heat")).toContainText("17");
+  await expect(page.getByTestId("total-heat")).toContainText("Vừa");
   await expect(page.getByTestId("total-heat")).not.toContainText("FRP");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
-  await expect(page.getByTestId("updated")).toContainText("2024");
-  await expect(page.getByTestId("updated")).toContainText("UTC+7");
+  await expect(page.getByTestId("updated")).toContainText("năm trước");
+  await expect(page.getByTestId("updated")).toHaveAttribute("title", /2024/);
+  await expect(page.getByTestId("updated")).toHaveAttribute("title", /UTC\+7/);
   await expect(page.locator("main")).toHaveCount(1);
   await expect(page.getByTestId("truncation")).toHaveText(copy.vi.showingColumns.replaceAll("{total}", "17764"));
   await expect(page.getByTestId("cursor")).toBeDisabled();
@@ -183,6 +185,7 @@ test("english toggle, artistic credit, focus, and tap size", async ({ page }) =>
   await expect(page.locator("[data-code='hoang-sa']")).toContainText("Hoang Sa Special Zone (Da Nang)");
   await expect(page.locator("[data-code='hoang-sa']")).toContainText("1 point");
   await expect(page.locator(".pill[data-province='hoang-sa']")).toContainText("Hoang Sa Special Zone (Da Nang)");
+  await expect(page.locator(".pill[data-province='hoang-sa']")).toHaveText(/^Hoang Sa Special Zone \(Da Nang\) · [\d,]+ hotspots?$/);
   await page.getByTestId("mode-artistic").click();
   await page.getByTestId("credit-toggle").click();
   await expect(page.getByTestId("credit-body")).toContainText(copy.en.artisticLead);
@@ -393,8 +396,9 @@ test("hides heat when it is missing or zero", async ({ page }) => {
   const detail = await page.getByTestId("detail").innerText();
   expect(detail).not.toContain(copy.vi.heat);
   expect(detail).not.toContain("FRP");
-  expect(detail).toContain("Suomi NPP");
-  expect(detail).toContain("bình thường");
+  expect(detail).not.toContain("Suomi NPP");
+  expect(detail).toContain("Khá chắc");
+  expect(detail).not.toContain("bình thường");
   expect(detail).not.toContain(`${copy.vi.confidence} n`);
 });
 
@@ -690,7 +694,16 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("fire-label")).toHaveText("điểm nhiệt trong vùng rừng");
   await expect(page.getByTestId("fire-place")).toContainText("Sơn La");
   await expect(page.getByTestId("fire-place")).toContainText("Huyện Mường La");
-  await expect(page.getByTestId("fire-time")).toContainText(timeUtc7);
+  await expect(page.getByTestId("fire-time")).toContainText("ngày trước");
+  await expect(page.getByTestId("fire-time")).toHaveAttribute("title", /UTC\+7/);
+  await expect(page.getByTestId("fire-confidence")).toHaveText("Khá chắc");
+  await expect(page.getByTestId("fire-heat-level")).toContainText("Vừa");
+  await expect(page.getByTestId("fire-tech")).not.toHaveAttribute("open");
+  await page.getByTestId("fire-tech").locator("summary").click();
+  await expect(page.getByTestId("fire-time-local")).toContainText(timeUtc7);
+  await expect(page.getByTestId("fire-sensor")).toContainText("VIIRS · Suomi NPP");
+  await expect(page.getByTestId("fire-heat")).toContainText("12.4");
+  await expect(page.getByTestId("fire-confidence-raw")).toHaveText("n");
   await expect(page.getByTestId("fire-forest")).toHaveText("rừng cây");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText(copy.vi.noData);
   await page.getByTestId("fire-fields").getByRole("button", { name: copy.vi.infoSusceptibilityLabel }).click();
@@ -781,6 +794,20 @@ test("Sơn La cropland does not use an agricultural-burning label", async ({ pag
   await expect(page.getByTestId("fire-label")).toHaveText("no data");
   await expect(page.getByTestId("fire-label")).not.toHaveText("Agricultural burning");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("swidden field");
+});
+
+test("shows the forest cover note while landcover is pending", async ({ page }) => {
+  await mockApi(page);
+  const detections = { ...(detectionsFixture as Record<string, unknown>), landcoverPending: true };
+  const stats = { ...(statsFixture as Record<string, unknown>), landcoverPending: true };
+  await page.route("**/api/detections**", (route) => route.fulfill({ json: detections }));
+  await page.route("**/api/stats**", (route) => route.fulfill({ json: stats }));
+  await page.goto("/");
+  const note = page.getByTestId("landcover-note");
+  await expect(note).toBeVisible();
+  await expect(note).toHaveText(copy.vi.landcoverPending);
+  await page.getByTestId("lang-en").click();
+  await expect(note).toHaveText(copy.en.landcoverPending);
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {

@@ -23,5 +23,6 @@
       "frp_sum": 3,
       "frp_max": 3
     }
-  ]
+  ],
+  "landcoverPending": false
 }

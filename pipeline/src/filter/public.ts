@@ -17,7 +17,8 @@ import type { Detection } from "../types.ts";
  *    February–April. Repeat burning across years is not persistent. Only a forest class can be persistent.
  *
  * Undefined landcover_class means the column is absent. Null means WorldCover was not stored:
- * the point is not public.
+ * the point is not public, unless the requested window is more than 5% null
+ * (`landcoverSharePending`). Exactly 5% still hides a null class.
  *
  * A kept point is tree cover (10) or mangrove (95), one public dot after dedupe across MODIS, VIIRS, and NOAA.
  * `likely_fire` is a hotspot in forest, not a confirmed fire. It needs that forest class,
@@ -543,6 +544,16 @@ function clusterKept(kept: readonly ClassifiedInput[]): ClassifiedInput[][] {
 
 export function forestSql(column: string): string {
   return `${column} IN (${FILTER_RULES.forestClasses.join(", ")})`;
+}
+
+/**
+ * True when NULL landcover is strictly more than 5% of the rows in the window.
+ * `1 / 20` is the cutoff: `nullCount * 20 > total`. Exactly 5% (1 of 20) is not pending.
+ * An empty window is not pending.
+ */
+export function landcoverSharePending(nullCount: number, total: number): boolean {
+  if (!Number.isFinite(nullCount) || !Number.isFinite(total) || total <= 0 || nullCount <= 0) return false;
+  return nullCount * 20 > total;
 }
 
 /** Tree cover (10) or mangrove (95). A null class is not public. */

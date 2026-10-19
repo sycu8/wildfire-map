@@ -32,6 +32,25 @@ test("parse fires keeps valid rows only", () => {
   assert.equal(fires[0].frp, 12);
 });
 
+test("landcoverPending is true only when the API flag is true", () => {
+  const pending = parseDetections({
+    cols: ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code"],
+    rows: [[16.1, 108.1, 4, "n", "N", "2026-10-18T00:00:00Z", "48"]],
+    total: 3,
+    landcoverPending: true,
+  });
+  assert.equal(pending.landcoverPending, true);
+  assert.equal(pending.total, 3);
+  const quiet = parseDetections({
+    cols: ["lat", "lon", "frp", "confidence", "satellite", "acq_datetime_utc", "province_code"],
+    rows: [[16.1, 108.1, 4, "n", "N", "2026-10-18T00:00:00Z", "48"]],
+    landcoverPending: false,
+  });
+  assert.equal(quiet.landcoverPending, false);
+  assert.equal(parseStats({ total: 1, landcoverPending: true }).landcoverPending, true);
+  assert.equal(parseStats({ total: 1 }).landcoverPending, false);
+});
+
 test("stats read frp_sum and leave missing heat empty", () => {
   const stats = parseStats({
     last_updated: "2026-10-18T03:00:00Z",

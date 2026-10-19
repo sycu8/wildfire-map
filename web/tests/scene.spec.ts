@@ -89,8 +89,8 @@ test("the island inset is gone and archipelago labels stay on the map", async ({
   const truong = map.locator(".pill[data-province='truong-sa']");
   await expect(hoang).toHaveCount(1);
   await expect(truong).toHaveCount(1);
-  await expect(hoang).toHaveText(/Đặc khu Hoàng Sa \(TP Đà Nẵng\) · \d+ điểm cháy/);
-  await expect(truong).toHaveText(/Đặc khu Trường Sa \(tỉnh Khánh Hòa\) · \d+ điểm cháy/);
+  await expect(hoang).toHaveText(/Đặc khu Hoàng Sa \(TP Đà Nẵng\) · [\d.]+ điểm nhiệt · (vừa xong|\d+ (phút|giờ|ngày|tháng|năm) trước)/);
+  await expect(truong).toHaveText(/Đặc khu Trường Sa \(tỉnh Khánh Hòa\) · [\d.]+ điểm nhiệt · (vừa xong|\d+ (phút|giờ|ngày|tháng|năm) trước)/);
   await expect(hoang).not.toHaveText("Hoàng Sa");
   await expect(truong).not.toHaveText("Trường Sa");
   await expect(hoang).toBeVisible();
@@ -109,8 +109,8 @@ test("the island inset is gone and archipelago labels stay on the map", async ({
   const phoneTruong = map.locator(".pill[data-province='truong-sa']");
   await expect(phoneHoang).toHaveCount(1);
   await expect(phoneTruong).toHaveCount(1);
-  await expect(phoneHoang).toHaveAttribute("title", /Đặc khu Hoàng Sa \(TP Đà Nẵng\) · \d+ điểm cháy/);
-  await expect(phoneTruong).toHaveAttribute("title", /Đặc khu Trường Sa \(tỉnh Khánh Hòa\) · \d+ điểm cháy/);
+  await expect(phoneHoang).toHaveAttribute("title", /Đặc khu Hoàng Sa \(TP Đà Nẵng\) · [\d.]+ điểm nhiệt · (vừa xong|\d+ (phút|giờ|ngày|tháng|năm) trước)/);
+  await expect(phoneTruong).toHaveAttribute("title", /Đặc khu Trường Sa \(tỉnh Khánh Hòa\) · [\d.]+ điểm nhiệt · (vừa xong|\d+ (phút|giờ|ngày|tháng|năm) trước)/);
   expect(await pillLayout(page)).toEqual({ problems: [], zones: [] });
   for (let step = 0; step < 8; step += 1) {
     const hoangHidden = (await phoneHoang.getAttribute("hidden")) !== null;
@@ -120,13 +120,13 @@ test("the island inset is gone and archipelago labels stay on the map", async ({
   }
   await expect(phoneHoang).toBeVisible();
   await expect(phoneTruong).toBeVisible();
-  await expect(phoneHoang).toHaveText(/Hoàng Sa · \d+ điểm cháy/);
-  await expect(phoneTruong).toHaveText(/Trường Sa · \d+ điểm cháy/);
+  await expect(phoneHoang).toHaveText(/Hoàng Sa · [\d.]+ điểm nhiệt · (vừa xong|\d+ (phút|giờ|ngày|tháng|năm) trước)/);
+  await expect(phoneTruong).toHaveText(/Trường Sa · [\d.]+ điểm nhiệt · (vừa xong|\d+ (phút|giờ|ngày|tháng|năm) trước)/);
   expect(await pillLayout(page)).toEqual({ problems: [], zones: [] });
   const hoangBox = await phoneHoang.boundingBox();
   expect(hoangBox).toBeTruthy();
   await page.mouse.click(hoangBox!.x + hoangBox!.width / 2, hoangBox!.y + 8);
-  await expect(phoneHoang).toHaveText(/Đặc khu Hoàng Sa \(TP Đà Nẵng\) · \d+ điểm cháy/);
+  await expect(phoneHoang).toHaveText(/Đặc khu Hoàng Sa \(TP Đà Nẵng\) · [\d.]+ điểm nhiệt · (vừa xong|\d+ (phút|giờ|ngày|tháng|năm) trước)/);
   await chip.click();
   await expect(page.locator(".compare-title")).toHaveText("Trước và sau");
   const lines = await page.locator(".compare-title").evaluate((node) => node.getClientRects().length);

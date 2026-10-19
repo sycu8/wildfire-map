@@ -15,8 +15,20 @@ export type SpreadFront = {
   head: [number, number];
   headKm: number;
   headingDeg: number;
+  backKm: number;
+  flankKm: number;
   simulated: boolean;
 };
+
+/** A cone needs a real wind. Missing or absurd samples draw nothing. */
+export function windUsable(sample: WeatherSample): boolean {
+  return (
+    Number.isFinite(sample.windKmh) &&
+    sample.windKmh >= 0 &&
+    sample.windKmh <= 200 &&
+    Number.isFinite(sample.windFromDeg)
+  );
+}
 
 const MATCH_DEG = 0.38;
 
@@ -60,19 +72,23 @@ function frontFor(fire: SpreadFire, cut: number, horizonHours: number, cell: Spr
   const elapsed = Math.max(0, (cut - fire.time) / 3_600_000);
   const shownHours = Math.min(horizonHours, elapsed);
   const weather = cell ? weatherOf(cell) : demoWeather(fire.lat, fire.lon);
-  const shape = spreadShape({ lon: fire.lon, lat: fire.lat }, weather, Math.max(shownHours, 0.05));
+  const usable = windUsable(weather);
+  const shape = usable ? spreadShape({ lon: fire.lon, lat: fire.lat }, weather, Math.max(shownHours, 0.05)) : null;
+  const drawn = usable && shownHours >= 0.08 && shape != null;
   return {
     lon: fire.lon,
     lat: fire.lat,
     provinceCode: fire.provinceCode,
     frp: fire.frp,
     weather,
-    modelIndex: cell?.modelIndex ?? modelIndex(weather),
+    modelIndex: cell?.modelIndex ?? (usable ? modelIndex(weather) : 0),
     shownHours,
-    ring: shownHours < 0.08 ? [] : shape.ring,
-    head: shape.head,
-    headKm: shownHours < 0.08 ? 0 : shape.headKm,
-    headingDeg: shape.headingDeg,
+    ring: drawn ? shape.ring : [],
+    head: shape?.head ?? [fire.lon, fire.lat],
+    headKm: drawn ? shape.headKm : 0,
+    headingDeg: shape?.headingDeg ?? 0,
+    backKm: drawn ? shape.backKm : 0,
+    flankKm: drawn ? shape.flankKm : 0,
     simulated: cell == null,
   };
 }

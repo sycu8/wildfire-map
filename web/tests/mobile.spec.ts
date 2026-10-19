@@ -30,6 +30,7 @@ test("mobile tap targets, free map, and no overflow", async ({ page }) => {
   const sizes = [
     { width: 390, height: 844, name: "iphone-390x844" },
     { width: 360, height: 740, name: "android-360x740" },
+    { width: 412, height: 915, name: "android-412x915" },
   ];
   for (const size of sizes) {
     await page.setViewportSize(size);
@@ -79,7 +80,7 @@ test("mobile tap targets, free map, and no overflow", async ({ page }) => {
     await shot(page, `${size.name}-detail`);
     await page.getByTestId("lang-en").click();
     await expect(page.getByTestId("compare-toggle")).toHaveText(copy.en.compareChip);
-    await expect(page.getByTestId("view-toggle")).toHaveText(copy.en.view2d);
+    await expect(page.getByTestId("view-toggle")).toHaveText(copy.en.view3d);
     await expect(page.getByTestId("sheet-label")).toHaveText(copy.en.sheetHalf);
     await expectNoOverflow(page);
     await page.getByTestId("lang-vi").click();
@@ -205,7 +206,6 @@ test("pinch keeps the camera still on the opening sample", async ({ page }) => {
   expect(canvas).toBeTruthy();
   const cx = canvas!.x + canvas!.width / 2;
   const cy = canvas!.y + canvas!.height / 2;
-  const before = Number(await map.getAttribute("data-zoom"));
   const session = await page.context().newCDPSession(page);
   await session.send("Input.dispatchTouchEvent", {
     type: "touchStart",
@@ -221,6 +221,7 @@ test("pinch keeps the camera still on the opening sample", async ({ page }) => {
       { x: cx + 40, y: cy, id: 1 },
     ],
   });
+  const before = Number(await map.getAttribute("data-zoom"));
   await expect.poll(async () => Number(await map.getAttribute("data-zoom"))).toBeCloseTo(before, 1);
   await session.send("Input.dispatchTouchEvent", {
     type: "touchMove",
@@ -302,7 +303,9 @@ test("one-finger pan tracks the finger and a pinch does not jump", async ({ page
   await page.goto("/?demo=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-gestures", "map", { timeout: 20_000 });
-  await expect(map).toHaveAttribute("data-pitch", "0");
+  await expect.poll(async () => map.getAttribute("data-pitch")).toBe("58");
+  await page.getByTestId("view-toggle").click();
+  await expect.poll(async () => map.getAttribute("data-pitch"), { timeout: 8_000 }).toBe("0");
   const pill = page.locator(".pill:not([hidden])").first();
   await expect.poll(async () => pill.boundingBox()).toBeTruthy();
   const before = await pill.boundingBox();
@@ -379,7 +382,6 @@ test("a 3D pinch does not twist unless the fingers turn", async ({ page }) => {
   await page.goto("/?demo=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-gestures", "map", { timeout: 20_000 });
-  await page.getByTestId("view-toggle").click();
   await expect.poll(async () => map.getAttribute("data-pitch"), { timeout: 8_000 }).toBe("58");
   const canvas = await page.locator("#map canvas").first().boundingBox();
   expect(canvas).toBeTruthy();

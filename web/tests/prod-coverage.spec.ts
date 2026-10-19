@@ -14,12 +14,12 @@ const month = JSON.parse(readFileSync(join(prodDir, "30d.json"), "utf8"));
 const yearHeat = JSON.parse(readFileSync(join(prodDir, "1y-heat.json"), "utf8"));
 const fiveHeat = JSON.parse(readFileSync(join(prodDir, "5y-heat.json"), "utf8"));
 
-/** Main's saturated-warm share at 390. The floor is about 70% of that. */
+/** Saturated-warm share at 390 with the three legend colours. About 85% of the measured share. */
 const WARM_FLOOR = {
-  "7d": 0.0124,
+  "7d": 0.01,
   "30d": 0.0124,
-  "1y": 0.0133,
-  "5y": 0.0133,
+  "1y": 0.01,
+  "5y": 0.0105,
 } as const;
 
 /** Same marks on a 1366 screenshot, scaled by the page area. */
@@ -28,6 +28,12 @@ const WARM_FLOOR_DESK = {
   "30d": 0.0039,
   "1y": 0.0042,
   "5y": 0.0042,
+} as const;
+
+/** Raised columns use those colours. A dark brown column covers less saturated area than a flat disc. */
+const RAISED_WARM_FLOOR = {
+  "1y": 0.0025,
+  "5y": 0.0025,
 } as const;
 
 /** Largest connected saturated-warm region, rim included, stays at or under 0.31%. */
@@ -83,6 +89,8 @@ function frameCount(page: Page): Promise<number> {
 /** The draw loop stops when the camera is still, so two equal counts mean the canvas has settled. */
 async function waitSettled(page: Page): Promise<void> {
   await page.waitForFunction(() => Number(document.querySelector("#map")?.dataset.frames ?? 0) >= 1);
+  // The three.js scene marks camera moves; frame gaps alone can exceed the poll interval on software GL.
+  await page.waitForFunction(() => document.querySelector("#map")?.getAttribute("data-moving") !== "1", undefined, { timeout: 15_000 });
   let previous = -1;
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const now = await frameCount(page);
@@ -249,7 +257,7 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
   expect(hidden.warm).toBeLessThan(0.006);
 });
 
-test("province pills do not cover each other and islands stay put", async ({ page }) => {
+test("province pills keep clear space between them and islands stay put", async ({ page }) => {
   test.setTimeout(180_000);
   await mockProd(page);
   for (const viewport of [
@@ -266,19 +274,21 @@ test("province pills do not cover each other and islands stay put", async ({ pag
     await expect(pills.filter({ hasText: top })).toBeVisible();
     const texts = await pills.allTextContents();
     expect(texts.some((text) => text.includes(top)), texts.join(" | ")).toBe(true);
-    const boxes = await pills.evaluateAll((nodes) =>
+    const boxes = await page.locator("#map .pill:not([hidden])").evaluateAll((nodes) =>
       nodes.map((node) => {
         const rect = node.getBoundingClientRect();
         return { left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, text: node.textContent ?? "" };
       }),
     );
+    // Neighbouring pills keep at least 8 px apart (half a pixel for rounding), so none read as touching.
+    const gap = 7.5;
     for (let i = 0; i < boxes.length; i += 1) {
       for (let j = i + 1; j < boxes.length; j += 1) {
         const a = boxes[i];
         const b = boxes[j];
         if (!a || !b) continue;
-        const overlaps = a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
-        expect(overlaps, `${a.text} on ${b.text}`).toBe(false);
+        const crowded = a.left < b.right + gap && a.right + gap > b.left && a.top < b.bottom + gap && a.bottom + gap > b.top;
+        expect(crowded, `${a.text} crowds ${b.text}`).toBe(false);
       }
     }
     const layout = await page.evaluate(() => {
@@ -332,7 +342,7 @@ test("raised columns at 1366 stay as warm as the flat discs", async ({ page }) =
     await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
     const color = await paint(page);
     measured.push(`1366 ${preset} raised warm=${color.warm.toFixed(4)} largest=${color.largest.toFixed(4)} core=${color.coreLargest.toFixed(4)}`);
-    expect(color.warm, `${preset} raised warm ${color.warm}`).toBeGreaterThanOrEqual(WARM_FLOOR_DESK[preset]);
+    expect(color.warm, `${preset} raised warm ${color.warm}`).toBeGreaterThanOrEqual(RAISED_WARM_FLOOR[preset]);
     expect(color.largest, `${preset} raised slab ${color.largest}`).toBeLessThanOrEqual(SOLID_CAP);
     const anGiang = page.locator("#map .pill[data-fire='1']:not([hidden])").filter({ hasText: "An Giang" });
     await expect(anGiang).toBeVisible();
@@ -372,4 +382,87 @@ test("compare title stays on one line at 390", async ({ page }) => {
   await page.getByTestId("compare-close").click();
   await expect(chip).toBeVisible();
   await expect(page.locator(".compare-body")).toBeHidden();
+});
+
+test("the Nghệ An label stays clear of the spread caption at 1366, 390 and 412", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockProd(page);
+  for (const viewport of [
+    { width: 1366, height: 768 },
+    { width: 390, height: 844 },
+    { width: 412, height: 915 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await showPreset(page, "7d", false);
+    await expect(page.getByTestId("spread-label")).toBeVisible();
+    await expect(page.locator("#map .pill[data-fire='1']:not([hidden])").filter({ hasText: "Nghệ An" })).toBeVisible();
+    await expect
+      .poll(
+        () =>
+          page.evaluate(() => {
+            const captions = [...document.querySelectorAll("#map .spread-overlay:not([hidden]) text, #map .spread-map-label")]
+              .map((node) => node.getBoundingClientRect())
+              .filter((rect) => rect.width > 1 && rect.height > 1);
+            if (!captions.length) return ["no caption"];
+            const hits: string[] = [];
+            for (const pill of document.querySelectorAll<HTMLElement>("#map .pill:not([hidden])")) {
+              const box = pill.getBoundingClientRect();
+              for (const cap of captions) {
+                if (box.left < cap.right && box.right > cap.left && box.top < cap.bottom && box.bottom > cap.top) hits.push(pill.textContent ?? "");
+              }
+            }
+            return hits;
+          }),
+        { message: `labels under the caption at ${viewport.width}`, timeout: 8_000 },
+      )
+      .toEqual([]);
+  }
+});
+
+test("a phone opens tilted, and fires stay flame-sized from the country view to a valley", async ({ page }) => {
+  test.setTimeout(150_000);
+  await mockProd(page);
+  const map = page.locator("#map");
+  const measured: string[] = [];
+  for (const viewport of [
+    { width: 390, height: 844 },
+    { width: 412, height: 915 },
+  ]) {
+    await page.setViewportSize(viewport);
+    await page.goto("/");
+    await expect(map).toHaveAttribute("data-relief", "ready", { timeout: 20_000 });
+    await waitSettled(page);
+    await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
+    const pitch = Number(await map.getAttribute("data-pitch"));
+    expect(pitch, `pitch at ${viewport.width}`).toBeGreaterThanOrEqual(50);
+    expect(pitch, `pitch at ${viewport.width}`).toBeLessThanOrEqual(60);
+    const flames = Number(await map.getAttribute("data-flames"));
+    expect(flames, `flames at ${viewport.width}`).toBeGreaterThan(0);
+    expect(Number(await map.getAttribute("data-embers"))).toBeGreaterThanOrEqual(flames);
+    const far = Number(await map.getAttribute("data-flame-px"));
+    expect(far, `overview flame px at ${viewport.width}`).toBeGreaterThanOrEqual(4);
+    expect(far, `overview flame px at ${viewport.width}`).toBeLessThanOrEqual(16);
+
+    await page.getByTestId("province-list").getByRole("button", { name: "Nghệ An" }).click();
+    await waitSettled(page);
+    const box = await map.boundingBox();
+    expect(box).toBeTruthy();
+    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height * 0.45);
+    for (let step = 0; step < 6; step += 1) {
+      await page.mouse.wheel(0, -240);
+      await page.waitForTimeout(200);
+    }
+    await expect.poll(async () => Number(await map.getAttribute("data-zoom")), { timeout: 15_000 }).toBeGreaterThanOrEqual(9.5);
+    await waitSettled(page);
+    expect(Number(await map.getAttribute("data-pitch"))).toBeGreaterThanOrEqual(50);
+    const near = Number(await map.getAttribute("data-flame-px"));
+    expect(near, `close flame px at ${viewport.width}`).toBeGreaterThan(far);
+    expect(near, `close flame px at ${viewport.width}`).toBeLessThanOrEqual(48);
+    // A metre-sized disc filled most of this view; a flame and its glow stay a small patch.
+    const color = await paint(page);
+    measured.push(`${viewport.width} close flame=${near}px overview=${far}px largest=${color.largest.toFixed(4)}`);
+    expect(color.largest, `close slab at ${viewport.width}`).toBeLessThanOrEqual(0.01);
+  }
+  console.log(measured.join("\n"));
 });

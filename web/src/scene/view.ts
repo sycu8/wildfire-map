@@ -1,15 +1,31 @@
 import * as THREE from "three";
 import type { MapControls } from "three/addons/controls/MapControls.js";
-import { SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
-import { columnHeightMeters, columnIntensity, withinColumnCap } from "../map/columns.ts";
+import { FIRE_COLUMN_CAP, GIBS_CLOSE_MAX_ZOOM, GIBS_CLOSE_TILES, SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
+import { columnHeightMeters, columnIntensity } from "../map/columns.ts";
+import { HEAT_LEVELS, heatLevel } from "../plain.ts";
 import type { CameraTarget, LayerFlags, MapViewState } from "../map/adapter.ts";
 import { configureFireControls, createFireControls } from "./controls.ts";
 import { PHONE_MEDIA } from "../phone.ts";
 import { cameraAngles, distanceFromZoom, zoomFromDistance } from "./gesture-math.ts";
 import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from "./dem.ts";
-import { fireDiscRadius, rawDiscRadii, separatedHeatRadius } from "./heat.ts";
-import { hotspotLabel, provinceAt, provinceFirePills, provinceLabel } from "./labels.ts";
+import { hotspotLabel } from "./hotspot-label.ts";
+import { provinceAt, provinceFirePills, provinceLabel } from "./labels.ts";
 import { clusterSpots, growRing, type FireEvent, type Spot } from "./events.ts";
+import { FireBloom, GLOW_LAYER, OCCLUDER_LAYER, haloMaterial, pickQuality, type SceneQuality } from "./glow.ts";
+import { createFireUniforms, flameGeometry, flameMaterial, frontGeometry, frontMaterial, leadingEdge, pathMaterial, smokeGeometry, smokeMaterial } from "./fire.ts";
+import {
+  LOOK,
+  TERRAIN_FRAG,
+  TERRAIN_VERT,
+  createLookUniforms,
+  createSeaMaterial,
+  createSky,
+  burnTexture,
+  heatTexture,
+  reliefTexture,
+  type LookUniforms,
+} from "./look.ts";
+import { bakeRelief, rankWeights, splatHeat } from "./relief.ts";
 import {
   DEM_EAST,
   DEM_NORTH,
@@ -24,96 +40,21 @@ import {
   unproject,
 } from "./geo.ts";
 import { bindScenePointer } from "./pointer.ts";
+import { clippedConeMetres } from "../spread/screen.ts";
+import { edgeWeight, type OpenEdges } from "./edges.ts";
+import type { DemTiles } from "./tiles.ts";
+
+type CloseTerrain = typeof import("./tiles.ts");
+
+/** Base-terrain cut-outs, one per drawn patch. At least the high tier's patch budget. */
+const MAX_HOLES = 16;
 
 /** Metres are tiny next to a country-sized map, so ridges are stretched to read. */
 const EXAG = 16;
-
-const TERRAIN_VERT = `
-attribute float elev;
-attribute float rim;
-varying float vElev;
-varying float vRim;
-varying vec3 vNormalMix;
-varying vec2 vUv;
-uniform float uFlatten;
-void main() {
-  vElev = elev;
-  vRim = rim;
-  vUv = uv;
-  vec3 lifted = mix(vec3(0.0, 1.0, 0.0), normalize(normal), clamp(uFlatten, 0.0, 1.0));
-  vNormalMix = normalize(lifted);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const TERRAIN_FRAG = `
-precision highp float;
-uniform sampler2D uMap;
-uniform float uImagery;
-uniform float uArtistic;
-uniform float uContours;
-uniform float uTopo;
-varying float vElev;
-varying float vRim;
-varying vec3 vNormalMix;
-varying vec2 vUv;
-float band(float step) {
-  float coord = vElev / step;
-  float w = max(fwidth(coord), 0.002);
-  float f = abs(fract(coord) - 0.5);
-  float aa = w * 1.35;
-  float line = 1.0 - smoothstep(aa * 0.35, aa * 1.15, f);
-  float keep = 1.0 - smoothstep(0.22, 0.55, w);
-  return line * keep;
-}
-void main() {
-  vec3 img = texture2D(uMap, vUv).rgb;
-  float lum = dot(img, vec3(0.30, 0.52, 0.18));
-  vec3 paper = vec3(0.965, 0.955, 0.930);
-  vec3 art = mix(paper, vec3(lum * 0.55 + 0.28, lum * 0.58 + 0.30, lum * 0.50 + 0.28), 0.34);
-  vec3 hypo = mix(vec3(0.89, 0.92, 0.86), vec3(0.62, 0.50, 0.38), clamp(vElev / 2600.0, 0.0, 1.0));
-  float topo = max(uArtistic, uTopo);
-  vec3 base = mix(hypo, mix(img, art, topo), uImagery * (1.0 - topo * 0.85));
-  float shade = mix(0.42, 1.18, clamp(dot(normalize(vNormalMix), normalize(vec3(-0.55, 0.62, 0.48))), 0.0, 1.0));
-  shade = mix(shade, 1.02, topo);
-  base *= shade;
-  vec3 sea = mix(vec3(0.11, 0.29, 0.40), vec3(0.83, 0.89, 0.91), topo);
-  float wet = 1.0 - smoothstep(0.0, 6.0, vElev);
-  base = mix(base, sea, wet * mix(0.72, 0.96, topo));
-  float onLand = smoothstep(8.0, 22.0, vElev);
-  float fine = band(120.0) * 0.55;
-  float coarse = band(480.0) * 0.85;
-  float lines = mix(coarse * 0.22, max(fine, coarse), topo) * onLand;
-  vec3 ink = mix(vec3(0.96, 0.97, 0.95), vec3(0.28, 0.22, 0.16), topo);
-  base = mix(base, ink, lines * uContours * mix(0.28, 0.4, topo));
-  base = mix(sea, base, smoothstep(0.0, 0.35, vRim));
-  gl_FragColor = vec4(base, 1.0);
-}
-`;
-
-const RIBBON_VERT = `
-attribute float along;
-varying float vAlong;
-void main() {
-  vAlong = along;
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const RIBBON_FRAG = `
-precision highp float;
-varying float vAlong;
-uniform float uTime;
-uniform vec3 uColor;
-uniform float uAlpha;
-uniform float uChevrons;
-void main() {
-  float chevron = fract(vAlong * 14.0 - uTime * 0.35);
-  float mark = smoothstep(0.08, 0.28, chevron) * smoothstep(0.62, 0.4, chevron);
-  vec3 color = mix(uColor, vec3(1.0, 0.86, 0.45), mark * uChevrons);
-  gl_FragColor = vec4(color, uAlpha);
-}
-`;
+/** Oblique enough that hazy far ridges and a strip of sky frame the land, as in the reference clip. */
+const RAISED_PITCH = 58;
+/** Flames on the low tier; every other spot still gets its glow. */
+const LOW_FLAME_CAP = 400;
 
 export type SceneDetail = "low" | "high";
 
@@ -128,9 +69,25 @@ export type SceneOptions = {
 
 type Cam = { lon: number; lat: number; zoom: number; pitch: number; bearing: number };
 
-type Flight = { from: Cam; to: Cam; start: number; duration: number };
+/** `arc` lifts the camera mid-flight by that many zoom levels, so a long hop reads as travel. */
+type Flight = { from: Cam; to: Cam; start: number; duration: number; arc?: number; intro?: boolean };
 
-type Patch = { key: string; mesh: THREE.Mesh };
+type TileRect = { west: number; east: number; north: number; south: number };
+
+type Patch = {
+  key: string;
+  z: number;
+  x: number;
+  y: number;
+  mesh: THREE.Mesh;
+  bounds: TileRect;
+  seg: number;
+  /** Ground metres per vertex, rows north to south: what marks and lines drape on. */
+  metres: Float32Array;
+  /** Open edges and which elevation tiles had settled when the heights were last set. */
+  shape: string;
+  relief: boolean;
+};
 
 type ColumnSpot = {
   lon: number;
@@ -164,10 +121,39 @@ export class FireScene {
   private base: THREE.Mesh | null = null;
   private patches = new Map<string, Patch>();
   private columnMesh: THREE.InstancedMesh | null = null;
-  private heatMesh: THREE.InstancedMesh | null = null;
-  private heatSpots: ColumnSpot[] = [];
-  private heatRadius = 0;
-  private discRadii: number[] = [];
+  private haloMesh: THREE.InstancedMesh | null = null;
+  private smokeMesh: THREE.InstancedMesh | null = null;
+  private smokeFires: number[] = [];
+  /** Kept across rebuilds: disposing the last user of a program deletes it, and every selection would recompile. */
+  private readonly fire = createFireUniforms();
+  private readonly markMaterials = {
+    flame: flameMaterial(this.fire),
+    flameOver: flameMaterial(this.fire, true),
+    halo: haloMaterial(),
+    haloOver: haloMaterial(true),
+    smoke: smokeMaterial(this.fire),
+    front: frontMaterial(this.fire),
+    frontOver: frontMaterial(this.fire, true),
+    path: pathMaterial(this.fire),
+  };
+  /** Island outlines are rebuilt on most moving frames; the materials stay so the program is not recompiled each time. */
+  private readonly ribbonMaterials = { light: ribbonMaterial(0xf7fbff), dark: ribbonMaterial(0x1c1917) };
+  private glowing = false;
+  private readonly look: LookUniforms = createLookUniforms();
+  private readonly burnCanvas = document.createElement("canvas");
+  private readonly sky = createSky();
+  private readonly quality: SceneQuality;
+  private readonly software: boolean;
+  private bloom: FireBloom | null = null;
+  private degradeStep = 0;
+  private frameTimes: number[] = [];
+  private lastTick = 0;
+  private introDone = false;
+  private heatData: Uint8Array | null = null;
+  /** Every shown spot or bin gets a glow; the hottest, up to the tier's cap, also get a flame. */
+  private markSpots: ColumnSpot[] = [];
+  private markRank: number[] = [];
+  private flameOf: number[] = [];
   private readonly discDummy = new THREE.Object3D();
   private readonly discColor = new THREE.Color();
   private readonly labelPoint = new THREE.Vector3();
@@ -179,7 +165,7 @@ export class FireScene {
   private readonly openIslandLabels = new Set<string>();
   private grid: DemGrid = emptyDem();
   private view: MapViewState | null = null;
-  private cam: Cam = { lon: 107.6, lat: 15.8, zoom: 4.62, pitch: 58, bearing: -16 };
+  private cam: Cam = { lon: 107.6, lat: 15.8, zoom: 4.62, pitch: RAISED_PITCH, bearing: -16 };
   private flight: Flight | null = null;
   private flatten = 1;
   private flattenFrom = 1;
@@ -189,17 +175,54 @@ export class FireScene {
   private selectProvince: (code: string) => void = () => {};
   private selectFire: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void = () => {};
   private raf = 0;
+  /** Flames, smoke and the front flicker on their own throttled loop that repaints without counting as a settled frame. */
+  private animRaf = 0;
+  private animLast = 0;
   private frames = 0;
   private disposed = false;
   private clock = 0;
   private patchTimer = 0;
+  /** The regional mosaic on screen, and the one being fetched. */
+  private mid: { key: string; z: number; x0: number; y0: number; n: number } | null = null;
+  private midLoading = "";
+  private midFade = { from: 0, goal: 0, start: 0 };
   private readonly atlasZ: number;
   private readonly stride: number;
   private readonly maxPatches: number;
+  private readonly patchSeg: number;
+  /** Imagery for close patches: 30 m Landsat on GIBS, else the configured basemap. */
+  private readonly closeImagery: { template: string; maxZoom: number };
+  /** Copernicus elevation tiles for close patches, when the site hosts them. */
+  private readonly closeDem: string | null;
+  private close: CloseTerrain | null = null;
+  private closeLoading = false;
+  private dem: DemTiles | null = null;
+  private patchesDirty = false;
+  private patchesShown = false;
+  private patchesShownKey = "";
+  private groundTimer = 0;
+  /** Keeps "3 giờ trước" on the pills true while the map sits idle. */
+  private readonly labelClock = window.setInterval(() => {
+    if (!this.disposed) this.syncLabels();
+  }, 60_000);
+  /** The spread overlay repaints after the scene frame, so labels move again once its caption lands. */
+  private readonly captionWatch = new MutationObserver((records) => {
+    if (records.some(touchesCaption)) this.scheduleLabels();
+  });
+  private labelRaf = 0;
+  private atlas: THREE.Texture | null = null;
+  private baseMetres: Float32Array | null = null;
+  private baseCols = 0;
+  private baseRows = 0;
   private readonly onClick: (event: MouseEvent) => void;
   private readonly onResize = () => this.resize();
   private readonly onPointerDown = (event: PointerEvent) => {
     this.pointerDown = { x: event.clientX, y: event.clientY };
+    // A finger down stops the fly-in where it is, so a pinch that has not moved yet holds the zoom.
+    if (!this.phoneQuery.matches || !this.flight) return;
+    this.flight = null;
+    this.needsSync = true;
+    this.settleControls();
   };
   private controls: MapControls | null = null;
   private interacting = false;
@@ -226,9 +249,20 @@ export class FireScene {
       this.readyResolve = resolve;
     });
     const software = softwareRenderer();
-    this.atlasZ = atlasZoom(options.imageryMaxZoom, options.detail);
+    this.software = software;
+    this.quality = pickQuality(options.detail, software);
+    this.burnCanvas.width = this.burnCanvas.height = this.quality.heatSize * 2;
+    this.look.uBurn.value.dispose();
+    this.look.uBurn.value = burnTexture(this.burnCanvas);
+    this.atlasZ = atlasZoom(options.imageryMaxZoom);
     this.stride = options.detail === "low" ? 3 : software ? 2 : 1;
-    this.maxPatches = options.detail === "low" ? 4 : 12;
+    this.maxPatches = options.detail === "low" || software ? 9 : MAX_HOLES;
+    this.patchSeg = options.detail === "low" || software ? 32 : 64;
+    this.closeImagery = options.imageryTemplate.includes("gibs.earthdata.nasa.gov")
+      ? { template: GIBS_CLOSE_TILES, maxZoom: GIBS_CLOSE_MAX_ZOOM }
+      : { template: options.imageryTemplate, maxZoom: options.imageryMaxZoom };
+    const terrain = options.terrainTemplate;
+    this.closeDem = terrain && (terrain.startsWith("/tiles/terrain/") || /copernicus|glo-30|cop-dem/i.test(terrain)) ? terrain : null;
     this.renderer = new THREE.WebGLRenderer({
       antialias: options.detail === "high" && !software,
       alpha: false,
@@ -236,14 +270,19 @@ export class FireScene {
       powerPreference: "high-performance",
     });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, options.detail === "low" ? 1 : 1.5));
+    this.renderer.setPixelRatio(this.quality.pixelRatio);
     this.renderer.setClearColor(displayColor(0x1c4a66), 1);
     this.camera = new THREE.PerspectiveCamera(38, 1, 40, 8_000_000);
+    if (this.quality.bloom) this.bloom = new FireBloom(this.renderer, this.quality.bloomScale, this.quality.bloomPasses);
+    this.look.uDetail.value.anisotropy = this.software ? 1 : Math.min(this.renderer.capabilities.getMaxAnisotropy(), 4);
+    container.dataset.quality = this.quality.tier;
     this.container.appendChild(this.renderer.domElement);
     this.pills = document.createElement("div");
     this.pills.className = "pills";
     this.container.appendChild(this.pills);
-    this.scene.add(this.terrain, this.fireRoot);
+    this.captionWatch.observe(this.container, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"] });
+    this.sky.visible = false;
+    this.scene.add(this.sky, this.terrain, this.fireRoot);
     this.flatten = 1;
     this.terrain.scale.y = 1;
     this.resize();
@@ -253,7 +292,7 @@ export class FireScene {
     this.markFrame(23.5);
     this.onClick = (event) => this.pick(event);
     this.container.addEventListener("click", this.onClick);
-    this.container.addEventListener("pointerdown", this.onPointerDown);
+    this.container.addEventListener("pointerdown", this.onPointerDown, true);
     this.unbindPointer = bindScenePointer({
       element: this.container,
       dom: this.renderer.domElement,
@@ -267,6 +306,7 @@ export class FireScene {
       },
       cancelFlight: () => {
         this.flight = null;
+        this.introDone = true;
       },
       redraw: () => this.requestDraw(),
       onDrag: () => {
@@ -292,6 +332,8 @@ export class FireScene {
 
   setReducedMotion(reduced: boolean): void {
     this.options.reducedMotion = reduced;
+    if (reduced) this.fire.uTime.value = 0;
+    this.requestDraw();
   }
 
   onSelectProvince(handler: (code: string) => void): void {
@@ -311,14 +353,16 @@ export class FireScene {
     if (first) {
       this.flatten = this.flattenGoal;
       this.flattenFrom = this.flattenGoal;
-      this.cam.pitch = state.flat ? 0 : 58;
+      this.cam.pitch = state.flat ? 0 : RAISED_PITCH;
       this.applyCam(this.cam);
     } else if (flatChanged) {
       this.flattenFrom = this.flatten;
       this.flattenStart = performance.now();
+      // Interrupting the fly-in (or any flight) still lands where that flight was going.
+      const goal = this.flight?.to ?? this.cam;
       this.flight = {
         from: { ...this.cam },
-        to: { ...this.cam, pitch: state.flat ? 0 : 58, bearing: this.options.reducedMotion ? 0 : this.cam.bearing },
+        to: { ...goal, pitch: state.flat ? 0 : RAISED_PITCH, bearing: this.options.reducedMotion ? 0 : goal.bearing },
         start: performance.now(),
         duration: this.options.reducedMotion ? 0 : 1100,
       };
@@ -338,14 +382,17 @@ export class FireScene {
       lon: target.center[0],
       lat: target.center[1],
       zoom: target.zoom,
-      pitch: this.view?.flat ? 0 : 58,
+      pitch: this.view?.flat ? 0 : RAISED_PITCH,
       bearing: this.options.reducedMotion ? 0 : -18,
     };
+    this.introDone = true;
+    const hop = Math.hypot((next.lon - this.cam.lon) * Math.cos((next.lat * Math.PI) / 180), next.lat - this.cam.lat);
     this.flight = {
       from: { ...this.cam },
       to: next,
       start: performance.now(),
-      duration: this.options.reducedMotion ? 0 : 1700,
+      duration: this.options.reducedMotion ? 0 : 1500 + Math.min(900, hop * 140),
+      arc: Math.min(1.3, hop / 3.5),
     };
     if (this.options.reducedMotion) this.stepFlight(performance.now());
     this.warmTiles(next);
@@ -357,6 +404,7 @@ export class FireScene {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(width, height, false);
+    this.bloom?.setSize(this.renderer.domElement.width, this.renderer.domElement.height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.requestDraw();
@@ -364,16 +412,28 @@ export class FireScene {
 
   destroy(): void {
     this.disposed = true;
+    clearTimeout(this.groundTimer);
+    clearInterval(this.labelClock);
+    this.captionWatch.disconnect();
+    cancelAnimationFrame(this.labelRaf);
     cancelAnimationFrame(this.raf);
     this.phoneQuery.removeEventListener("change", this.onPhoneChange);
     this.controls?.dispose();
     this.controls = null;
+    cancelAnimationFrame(this.animRaf);
     this.container.removeEventListener("click", this.onClick);
-    this.container.removeEventListener("pointerdown", this.onPointerDown);
+    this.container.removeEventListener("pointerdown", this.onPointerDown, true);
     this.unbindPointer?.();
     this.unbindPointer = null;
     window.removeEventListener("resize", this.onResize);
     this.pills.remove();
+    this.bloom?.dispose();
+    for (const material of [...Object.values(this.markMaterials), ...Object.values(this.ribbonMaterials)]) material.dispose();
+    this.look.uRelief.value.dispose();
+    this.look.uHeat.value.dispose();
+    this.look.uBurn.value.dispose();
+    this.look.uDetail.value.dispose();
+    this.look.uMid.value.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.scene.traverse((obj) => {
@@ -393,14 +453,45 @@ export class FireScene {
       console.warn(error);
     }
     if (this.disposed) return;
+    // Tiles first: the bake below is synchronous, and the atlas only resolves after buildBase has run.
+    const atlas = this.loadAtlas();
+    this.bakeRelief();
     this.buildBase();
     this.container.dataset.relief = "ready";
     this.syncColumns();
     this.syncOverlays();
     this.syncProvinceLines();
     this.readyResolve();
+    if (!tourIsOpen()) this.playIntro();
     this.requestDraw();
-    void this.loadAtlas();
+    await atlas;
+  }
+
+  private bakeRelief(): void {
+    if (this.grid.width < 8) return;
+    const bake = bakeRelief(this.grid, this.quality.reliefScale);
+    this.look.uRelief.value.dispose();
+    this.look.uRelief.value = reliefTexture(bake.data, bake.width, bake.height);
+    this.look.uReliefSize.value.set(bake.width, bake.height);
+    this.look.uBounds.value.set(this.grid.west, this.grid.east, this.grid.south, this.grid.north);
+    this.look.uHasRelief.value = 1;
+  }
+
+  /**
+   * Fly in from a low, wide angle to the raised overview. Only on first paint of the raised
+   * satellite view, never after the user or the app has moved the camera.
+   */
+  playIntro(): void {
+    if (this.introDone) return;
+    this.introDone = true;
+    const view = this.view;
+    if (this.options.reducedMotion || !view || view.flat || view.mode === "artistic" || this.flight) return;
+    const to = { ...this.cam };
+    const from: Cam = { lon: to.lon + 0.9, lat: to.lat - 3.1, zoom: to.zoom - 0.75, pitch: 22, bearing: to.bearing - 38 };
+    this.cam = { ...from };
+    this.applyCam(this.cam);
+    this.flight = { from, to, start: performance.now(), duration: 2800, intro: true };
+    this.requestDraw();
   }
 
   private buildBase(): void {
@@ -452,36 +543,60 @@ export class FireScene {
     geometry.setAttribute("rim", new THREE.BufferAttribute(rim, 1));
     geometry.setIndex(index);
     geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, this.terrainMaterial(null));
+    const mesh = new THREE.Mesh(geometry, this.terrainMaterial("base"));
     mesh.frustumCulled = false;
+    mesh.layers.enable(OCCLUDER_LAYER);
     this.base = mesh;
+    this.baseMetres = elev;
+    this.baseCols = cols;
+    this.baseRows = rows;
     this.terrain.add(mesh);
-    const sea = new THREE.Mesh(
-      new THREE.PlaneGeometry(8_000_000, 8_000_000),
-      new THREE.MeshBasicMaterial({ color: displayColor(0x1c4a66) }),
-    );
-    sea.rotation.x = -Math.PI / 2;
+    const sea = new THREE.Mesh(seaFrame(grid), createSeaMaterial(this.look));
     sea.position.y = -30;
     sea.frustumCulled = false;
+    // After the terrain, so the ground it hides is never shaded. 30 m under the coast is below depth
+    // precision at country scale, so a polygon offset keeps it behind instead.
+    sea.renderOrder = 50;
+    const seaMaterial = sea.material as THREE.Material;
+    seaMaterial.polygonOffset = true;
+    seaMaterial.polygonOffsetFactor = 4;
+    seaMaterial.polygonOffsetUnits = 4;
     this.sea = sea;
     this.scene.add(sea);
   }
 
-  private terrainMaterial(map: THREE.Texture | null): THREE.ShaderMaterial {
+  private terrainMaterial(kind: "base" | "patch"): THREE.ShaderMaterial {
+    // Phones skip the unsharp pass and the second grain octave: two fewer texture reads per pixel.
+    const defines: Record<string, number> = this.quality.tier === "low" ? { TERRAIN_LOW: 1 } : {};
+    const extra: Record<string, THREE.IUniform> = {};
+    if (kind === "base") {
+      defines.TERRAIN_HOLES = MAX_HOLES;
+      extra.uHoles = { value: Array.from({ length: MAX_HOLES }, () => new THREE.Vector4()) };
+      extra.uHoleCount = { value: 0 };
+    } else {
+      defines.TERRAIN_PATCH = 1;
+      extra.uPatchRelief = { value: WHITE };
+      extra.uPatchHasRelief = { value: 0 };
+      extra.uAtlas = { value: this.atlas ?? WHITE };
+      extra.uPatchFade = { value: 0 };
+    }
     const material = new THREE.ShaderMaterial({
       uniforms: {
-        uMap: { value: map ?? WHITE },
-        uImagery: { value: map ? 1 : 0 },
+        ...this.look,
+        uMap: { value: WHITE },
+        uImagery: { value: 0 },
         uArtistic: { value: this.view?.mode === "artistic" ? 1 : 0 },
         uContours: { value: this.view?.layers.contours === false ? 0 : 1 },
         uTopo: { value: this.view?.mode === "artistic" ? 1 : 0 },
         uFlatten: { value: this.flatten },
+        ...extra,
       },
       vertexShader: TERRAIN_VERT,
       fragmentShader: TERRAIN_FRAG,
+      defines,
     });
     material.toneMapped = false;
-    material.userData.photo = Boolean(map);
+    material.userData.photo = false;
     this.materials.push(material);
     return material;
   }
@@ -499,7 +614,8 @@ export class FireScene {
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext("2d");
+    // CPU-backed: uploading a GPU canvas this size to WebGL forces a pixel readback that can stall a frame for 300+ ms.
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) {
       this.container.dataset.imagery = "ready";
       return;
@@ -520,16 +636,48 @@ export class FireScene {
       }
     }
     await Promise.all(jobs);
+    await this.betweenMoves();
     if (this.disposed || !this.base) return;
     const texture = new THREE.CanvasTexture(canvas);
+    // atlasUv puts v = 0 at the northern edge, the canvas's top row. The patches' ImageBitmaps are not flipped either.
+    texture.flipY = false;
     texture.colorSpace = THREE.NoColorSpace;
+    this.sharpen(texture);
     texture.needsUpdate = true;
+    this.atlas = texture;
+    for (const patch of this.patches.values()) (patch.mesh.material as THREE.ShaderMaterial).uniforms.uAtlas.value = texture;
     const material = this.base.material as THREE.ShaderMaterial;
     material.userData.photo = true;
     material.uniforms.uMap.value = texture;
     material.uniforms.uImagery.value = this.view?.layers.imagery === false ? 0 : 1;
     this.container.dataset.imagery = "ready";
     this.requestDraw();
+  }
+
+  /**
+   * The atlas upload can hold the GPU for a few hundred ms on weak devices. Keep it out of
+   * camera moves, except the fly-in, which should not play over bare terrain.
+   */
+  private async betweenMoves(): Promise<void> {
+    const moving = () => (this.flight && !this.flight.intro) || Math.abs(this.flatten - this.flattenGoal) > 0.001;
+    while (!this.disposed && moving()) await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+
+  /**
+   * The raised camera sees most of the map at a grazing angle, where plain bilinear sampling
+   * smears the imagery. Mipmaps plus anisotropic filtering keep the far slopes crisp.
+   * Software GL pays twice per read for trilinear filtering, so it keeps plain bilinear.
+   */
+  private sharpen(texture: THREE.Texture): void {
+    if (this.software) {
+      texture.generateMipmaps = false;
+      texture.minFilter = THREE.LinearFilter;
+      return;
+    }
+    texture.generateMipmaps = true;
+    texture.minFilter = THREE.LinearMipmapLinearFilter;
+    texture.magFilter = THREE.LinearFilter;
+    texture.anisotropy = Math.min(this.renderer.capabilities.getMaxAnisotropy(), this.options.detail === "low" ? 4 : 8);
   }
 
   private styleTerrain(): void {
@@ -545,125 +693,231 @@ export class FireScene {
       else if (material.userData.photo) material.uniforms.uImagery.value = 1;
     }
     const pale = this.view?.mode === "artistic";
-    const seaColor = displayColor(pale ? 0xd4e3e8 : 0x1c4a66);
-    this.renderer.setClearColor(seaColor, 1);
+    this.renderer.setClearColor(displayColor(pale ? LOOK.seaPale : LOOK.haze), 1);
     const seaMaterial = this.sea?.material;
-    if (seaMaterial instanceof THREE.MeshBasicMaterial) seaMaterial.color.copy(seaColor);
+    if (seaMaterial instanceof THREE.ShaderMaterial) seaMaterial.uniforms.uPale.value = pale ? 1 : 0;
+    this.sky.visible = !pale;
+    const raised = pale ? 0 : Math.min(1, Math.max(0, this.flatten));
+    const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
+    this.look.uFog.value.set(distance * 2.2, distance * 7);
+    this.look.uFogMax.value = 0.42 * raised;
+    // Ground light and scars are baked into country-wide textures a few kilometres a texel. Up close
+    // one texel spans tens of pixels and the soft splats turn into flat polygons, so they hand over
+    // to the screen-sized glows and the fire front.
+    this.look.uHeatGlow.value = this.glowing ? raised * (1 - smoothstep01((this.cam.zoom - 7) / 1.5)) : 0;
+    this.look.uBurnMix.value = Math.min(1, Math.max(0, this.flatten)) * (1 - smoothstep01((this.cam.zoom - 8) / 1.5));
   }
 
   private syncColumns(): void {
     const show = this.view?.layers.hotspots !== false;
     const spots = show ? columnSpots(this.view) : [];
-    const columns = this.drawsColumns(spots);
-    this.columnSpots = columns ? spots : [];
-    this.heatSpots = columns ? [] : spots;
-    const binned = Boolean(this.view?.heat?.length) && !columns;
-    const height = this.container.clientHeight || 560;
-    this.heatRadius = binned ? separatedHeatRadius(spots) : 0;
-    this.discRadii = binned
-      ? []
-      : rawDiscRadii(
-          spots.map((spot) => ({
-            lon: spot.lon,
-            lat: spot.lat,
-            intensity: columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4,
-          })),
-          height,
-        );
     this.disposeInstances(this.columnMesh);
     this.columnMesh = null;
-    this.disposeInstances(this.heatMesh);
-    this.heatMesh = null;
+    this.disposeInstances(this.haloMesh);
+    this.haloMesh = null;
+    this.disposeInstances(this.smokeMesh);
+    this.smokeMesh = null;
+    const glowing = this.glowMode();
+    this.glowing = glowing && spots.length > 0;
+    this.markSpots = spots;
+    this.markRank = rankWeights(spots.map((spot) => columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0));
+    // Heat bins are a regular grid of cells, not fires: a flame on every one reads as a lattice and
+    // the glows fuse along the rows, so only the hottest third burn and the rest glow.
+    const tierCap = this.quality.tier === "low" ? LOW_FLAME_CAP : FIRE_COLUMN_CAP;
+    const cap = this.view?.heat?.length ? Math.min(tierCap, Math.ceil(spots.length / 3)) : tierCap;
+    this.flameOf =
+      spots.length <= cap
+        ? spots.map((_, index) => index)
+        : this.markRank
+            .map((rank, index) => ({ rank, index }))
+            .sort((a, b) => b.rank - a.rank)
+            .slice(0, cap)
+            .map((item) => item.index)
+            .sort((a, b) => a - b);
+    this.columnSpots = this.flameOf.map((index) => spots[index]);
+    this.splatGround(glowing ? spots : []);
+    this.container.dataset.flames = String(this.flameOf.length);
+    this.container.dataset.embers = String(spots.length);
     if (!spots.length) return;
-    const geometry = new THREE.CylinderGeometry(1, 1, 1, this.options.detail === "low" ? 12 : 16);
-    const material = new THREE.MeshBasicMaterial({
-      color: displayColor(0xffffff),
-      transparent: true,
-      opacity: 0.82,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-    });
-    material.toneMapped = false;
-    material.onBeforeCompile = columns ? columnRim : discRim;
-    const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
-    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
-    mesh.frustumCulled = false;
-    this.fireRoot.add(mesh);
-    if (columns) {
-      this.columnMesh = mesh;
-      this.placeColumns();
-    } else {
-      this.heatMesh = mesh;
-      this.placeHeat();
+    const flames = new THREE.InstancedMesh(flameGeometry(), glowing ? this.markMaterials.flame : this.markMaterials.flameOver, this.flameOf.length);
+    flames.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    flames.frustumCulled = false;
+    flames.renderOrder = 6;
+    const halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), glowing ? this.markMaterials.halo : this.markMaterials.haloOver, spots.length);
+    halo.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    halo.frustumCulled = false;
+    // Added light can go on top of the flames; painted glow has to go under them.
+    halo.renderOrder = glowing ? 7 : 4;
+    if (glowing) {
+      flames.layers.enable(GLOW_LAYER);
+      halo.layers.enable(GLOW_LAYER);
     }
+    this.fireRoot.add(halo, flames);
+    this.columnMesh = flames;
+    this.haloMesh = halo;
+    this.smokeMesh = this.makeSmoke();
+    this.placeColumns();
   }
 
-  /** Same gate as MapLibre: raised satellite terrain, and at most 1200 spots or bins. */
-  private drawsColumns(spots: ColumnSpot[]): boolean {
+  /** Smoke rises from the hottest fires, three puffs each, so it reads as fire without muddying the map. */
+  private makeSmoke(): THREE.InstancedMesh | null {
+    const limit = this.quality.tier === "low" ? 48 : 120;
+    this.smokeFires = this.flameOf
+      .map((index) => ({ rank: this.markRank[index] ?? 0, index }))
+      .sort((a, b) => b.rank - a.rank)
+      .slice(0, limit)
+      .map((item) => item.index);
+    if (!this.smokeFires.length) return null;
+    const mesh = new THREE.InstancedMesh(smokeGeometry(), this.markMaterials.smoke, this.smokeFires.length * 3);
+    mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    mesh.frustumCulled = false;
+    mesh.renderOrder = 5;
+    const seed = new THREE.Color();
+    this.smokeFires.forEach((fire, i) => {
+      const heat = this.markRank[fire] ?? 0.5;
+      for (let puff = 0; puff < 3; puff += 1) {
+        seed.setRGB(((fire * 0.618) % 1 + puff / 3) % 1, heat, 0, THREE.LinearSRGBColorSpace);
+        mesh.setColorAt(i * 3 + puff, seed);
+      }
+    });
+    this.fireRoot.add(mesh);
+    return mesh;
+  }
+
+  /**
+   * Vertical scale of the relief. EXAG reads well for the whole country, but the DEM is about
+   * 5 km a sample, so at province zoom the same stretch turns ridges into spikes. Closer still,
+   * patches carry 30 m relief, which still needs several times true height to read as hills
+   * under the tilted camera.
+   */
+  private lift(zoom = this.cam.zoom): number {
+    const t = Math.min(1, Math.max(0, (zoom - 6) / 3));
+    const c = Math.min(1, Math.max(0, (zoom - 8.5) / 1.5));
+    return this.flatten * (1 - 0.4 * t * t * (3 - 2 * t)) * (1 - 0.3 * c * c * (3 - 2 * c));
+  }
+
+  /** Satellite imagery: fire marks add light, and the raised view adds ground light and bloom. The pale drawn map paints them over instead. */
+  private glowMode(): boolean {
     const state = this.view;
-    if (!state || state.flat || state.mode === "artistic" || !this.options.terrainTemplate) return false;
-    return withinColumnCap(spots.length);
+    return Boolean(state && state.mode !== "artistic");
+  }
+
+  /** Bake the light each fire throws on the ground. Only when the fires change, never per frame. */
+  private splatGround(spots: ColumnSpot[]): void {
+    const size = this.quality.heatSize;
+    const grid = this.grid;
+    const splats = spots.map((spot, index) => {
+      const rank = this.markRank[index] ?? 0.5;
+      return { lon: spot.lon, lat: spot.lat, weight: 0.18 + 0.5 * rank, radiusM: 4_000 + 4_500 * rank };
+    });
+    const data = splats.length ? splatHeat(splats, grid, size, size) : new Uint8Array(size * size);
+    const current = this.look.uHeat.value;
+    if (this.heatData && this.heatData.length === data.length && current instanceof THREE.DataTexture) {
+      this.heatData.set(data);
+      current.needsUpdate = true;
+      return;
+    }
+    current.dispose();
+    this.heatData = data;
+    this.look.uHeat.value = heatTexture(data, size, size);
+  }
+
+  /** Ground metres under one CSS pixel at the camera target. */
+  private metresPerPixel(zoom = this.cam.zoom): number {
+    const distance = 1_520_000 * 2 ** (5 - zoom);
+    const fov = (this.camera.fov * Math.PI) / 180;
+    return (2 * distance * Math.tan(fov / 2)) / Math.max(1, this.container.clientHeight || 560);
+  }
+
+  private placeHalo(index: number, lon: number, lat: number, lift: number, size: number, color: THREE.Color): void {
+    const halo = this.haloMesh;
+    if (!halo) return;
+    const dummy = this.discDummy;
+    const p = project(lon, lat, lift);
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.scale.setScalar(size);
+    dummy.updateMatrix();
+    halo.setMatrixAt(index, dummy.matrix);
+    halo.setColorAt(index, color);
+  }
+
+  private finishHalos(): void {
+    const halo = this.haloMesh;
+    if (!halo) return;
+    halo.instanceMatrix.needsUpdate = true;
+    if (halo.instanceColor) halo.instanceColor.needsUpdate = true;
   }
 
   private disposeInstances(mesh: THREE.InstancedMesh | null): void {
     mesh?.removeFromParent();
     mesh?.geometry.dispose();
-    (mesh?.material as THREE.Material | undefined)?.dispose();
+    const material = mesh?.material as THREE.Material | undefined;
+    if (material && !Object.values(this.markMaterials).includes(material as THREE.ShaderMaterial)) material.dispose();
   }
 
+  /**
+   * Flames, glows, and smoke are sized in screen pixels every frame, so a fire reads at the
+   * country overview and stays a flame, never a swollen disc, up close.
+   */
   private placeColumns(): void {
     const mesh = this.columnMesh;
     if (!mesh) return;
-    const maxFrp = Math.max(1, ...this.columnSpots.map((spot) => spot.frp ?? 1));
     const dummy = this.discDummy;
     const color = this.discColor;
-    this.columnSpots.forEach((spot, index) => {
-      const metres = sampleDem(this.grid, spot.lon, spot.lat);
+    const mpp = this.metresPerPixel();
+    const near = Math.min(1, Math.max(0, (this.cam.zoom - 6) / 3));
+    const lift = Math.max(0.012, this.lift());
+    let flame = 0;
+    let widest = 0;
+    this.markSpots.forEach((spot, index) => {
+      const ground = this.groundAt(spot.lon, spot.lat) * EXAG * lift;
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count });
-      const height = columnHeightMeters(intensity);
-      const radius = Math.min(3_200, 900 + height * 0.05);
-      const shown = height;
-      const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + shown * 0.5);
-      dummy.position.set(p.x, p.y, p.z);
-      dummy.scale.set(radius, shown, radius);
-      dummy.updateMatrix();
-      mesh.setMatrixAt(index, dummy.matrix);
-      const heat = intensity ?? 0;
-      writeDisplay(color, heat / maxFrp > 0.66 ? 0xffd35a : heat / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12);
-      mesh.setColorAt(index, color);
+      const rank = this.markRank[index] ?? 0.5;
+      writeDisplay(color, levelHex(intensity));
+      let glow = (3 + 3.5 * rank) * (1 + 0.35 * near) * mpp;
+      let base = ground;
+      if (this.flameOf[flame] === index) {
+        const width = (5 + 4 * rank + 26 * near) * mpp;
+        // Shorter at the country view, where rows of fires crowd together under the tilt and tall flames would fuse.
+        const height = Math.min(Math.max(width * 1.4, columnHeightMeters(intensity) * 0.1), width * (1.7 + 0.5 * near));
+        const p = project(spot.lon, spot.lat, ground);
+        dummy.position.set(p.x, p.y, p.z);
+        dummy.scale.set(width, height, width);
+        dummy.updateMatrix();
+        mesh.setMatrixAt(flame, dummy.matrix);
+        mesh.setColorAt(flame, color);
+        glow = Math.max(width * 1.1, glow);
+        base = ground + width * 0.3;
+        widest = Math.max(widest, width / mpp);
+        flame += 1;
+      }
+      this.placeHalo(index, spot.lon, spot.lat, base, glow, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.finishHalos();
+    this.placeSmoke(mpp, near, lift);
+    this.container.dataset.flamePx = String(Math.round(widest));
   }
 
-  /** Heat discs. Used whenever MapLibre would draw the heatmap instead of columns. */
-  private placeHeat(): void {
-    const mesh = this.heatMesh;
-    if (!mesh) return;
+  private placeSmoke(mpp: number, near: number, lift: number): void {
+    const smoke = this.smokeMesh;
+    if (!smoke) return;
     const dummy = this.discDummy;
-    const color = this.discColor;
-    const maxFrp = Math.max(1, ...this.heatSpots.map((spot) => spot.frp ?? 1));
-    this.heatSpots.forEach((spot, index) => {
-      const metres = sampleDem(this.grid, spot.lon, spot.lat);
-      const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0.4;
-      const radius = this.heatRadius > 0 ? this.heatRadius : (this.discRadii[index] ?? fireDiscRadius(intensity));
-      if (radius <= 0) {
-        dummy.position.set(0, 0, 0);
-        dummy.scale.set(0, 0, 0);
-        dummy.updateMatrix();
-        mesh.setMatrixAt(index, dummy.matrix);
-        return;
-      }
-      const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + 60);
+    // Faded in from regional zoom: at the country view the puffs read as bubbles, not smoke.
+    const fade = Math.min(1, Math.max(0, (this.cam.zoom - 5.2) / 1));
+    this.smokeFires.forEach((fire, i) => {
+      const spot = this.markSpots[fire];
+      const rank = this.markRank[fire] ?? 0.5;
+      const size = (8 + 8 * rank + 24 * near) * mpp * fade;
+      const ground = spot ? this.groundAt(spot.lon, spot.lat) * EXAG * lift : 0;
+      const p = spot ? project(spot.lon, spot.lat, ground + size * 0.9) : { x: 0, y: 0, z: 0 };
       dummy.position.set(p.x, p.y, p.z);
-      dummy.scale.set(radius, 80, radius);
+      dummy.scale.setScalar(spot && size > 0 ? size : 0);
       dummy.updateMatrix();
-      mesh.setMatrixAt(index, dummy.matrix);
-      writeDisplay(color, intensity / maxFrp > 0.66 ? 0xffd35a : intensity / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12);
-      mesh.setColorAt(index, color);
+      for (let puff = 0; puff < 3; puff += 1) smoke.setMatrixAt(i * 3 + puff, dummy.matrix);
     });
-    mesh.instanceMatrix.needsUpdate = true;
-    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    smoke.instanceMatrix.needsUpdate = true;
   }
 
   private syncOverlays(): void {
@@ -672,79 +926,45 @@ export class FireScene {
         child.removeFromParent();
         const mesh = child as THREE.Mesh;
         mesh.geometry?.dispose();
-        (mesh.material as THREE.Material | undefined)?.dispose();
+        const material = mesh.material as THREE.Material | undefined;
+        if (material !== this.markMaterials.front && material !== this.markMaterials.frontOver && material !== this.markMaterials.path) material?.dispose();
       }
     }
     const layers = this.view?.layers ?? EMPTY_LAYERS;
     const selected = this.view?.selected;
-    for (const event of this.events.slice(0, 8)) {
-      const active = !selected || event.provinceCode === selected;
-      if (!active && selected) continue;
-      if (layers.burn) this.addBurn(event);
-      if (layers.progression && event.spots.length > 1) this.addPath(event, false);
-      if (layers.front && event.spots.length > 1 && (!selected || event.provinceCode === selected)) this.addPath(event, true);
+    const burn = this.burnCanvas.getContext("2d");
+    burn?.clearRect(0, 0, this.burnCanvas.width, this.burnCanvas.height);
+    // The largest events nationwide, or the selected province's own, even when none of them rank nationally.
+    const shown = selected ? this.events.filter((event) => event.provinceCode === selected) : this.events;
+    for (const event of shown.slice(0, 8)) {
+      if (layers.burn) this.addBurn(event, burn);
+      if (layers.progression && event.spots.length > 1) this.addPath(event);
+      if (layers.front && event.spots.length > 1) this.addFront(event);
     }
+    this.look.uBurn.value.needsUpdate = true;
   }
 
-  /** Keep the spread path from painting over itself inside a dense cluster. */
-  private simplifyPath(spots: Spot[]): Spot[] {
-    if (spots.length < 3) return spots;
-    const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
-    const fov = (this.camera.fov * Math.PI) / 180;
-    const height = Math.max(1, this.container.clientHeight || 560);
-    const step = ((2 * distance * Math.tan(fov / 2)) / height) * 8;
-    const kept: Spot[] = [];
-    for (const spot of spots) {
-      const prev = kept[kept.length - 1];
-      if (!prev) {
-        kept.push(spot);
-        continue;
-      }
-      const dx = (spot.lon - prev.lon) * 111_320 * Math.cos((spot.lat * Math.PI) / 180);
-      const dy = (spot.lat - prev.lat) * 110_540;
-      if (Math.hypot(dx, dy) >= step) kept.push(spot);
-    }
-    const last = spots[spots.length - 1];
-    if (last && kept[kept.length - 1] !== last) kept.push(last);
-    return kept;
-  }
-
-  private addBurn(event: FireEvent): void {
+  private addBurn(event: FireEvent, burn: CanvasRenderingContext2D | null): void {
     const override = this.view?.scar && this.view.scar.code === event.provinceCode ? this.view.scar.ring : null;
     const ring = override ?? growRing(event.spots.map((spot) => ({ lon: spot.lon, lat: spot.lat })));
     if (ring.length < 3) return;
-    let lon = 0;
-    let lat = 0;
     const body = ring.slice(0, -1);
-    for (const pair of body) {
-      lon += pair[0];
-      lat += pair[1];
-    }
-    const center = project(lon / body.length, lat / body.length, sampleDem(this.grid, lon / body.length, lat / body.length) * EXAG + 40);
-    const positions = [center.x, center.y, center.z];
-    body.forEach((pair) => {
-      const p = project(pair[0], pair[1], sampleDem(this.grid, pair[0], pair[1]) * EXAG + 40);
-      positions.push(p.x, p.y, p.z);
-    });
-    const index: number[] = [];
-    for (let i = 1; i <= body.length; i += 1) index.push(0, i, i === body.length ? 1 : i + 1);
-    const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
-    geometry.setIndex(index);
     const flat = (this.view?.flat ?? false) || this.flattenGoal === 0;
-    if (flat) geometry.dispose();
-    if (!flat) {
-      const material = new THREE.MeshBasicMaterial({
-        color: displayColor(0x8a2a16),
-        transparent: true,
-        opacity: 0.46,
-        depthWrite: false,
-        side: THREE.DoubleSide,
+    if (!flat && burn) {
+      // Painted under the terrain shader instead of a floating fan, so the scar drapes over ridges with a soft edge.
+      const bounds = this.look.uBounds.value;
+      const { width, height } = this.burnCanvas;
+      burn.filter = "blur(1.5px)";
+      burn.fillStyle = "#ff0000";
+      burn.beginPath();
+      body.forEach((pair, i) => {
+        const x = ((pair[0] - bounds.x) / (bounds.y - bounds.x)) * width;
+        const y = ((bounds.w - pair[1]) / (bounds.w - bounds.z)) * height;
+        if (i === 0) burn.moveTo(x, y);
+        else burn.lineTo(x, y);
       });
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.userData.kind = "burn";
-      mesh.renderOrder = 2;
-      this.terrain.add(mesh);
+      burn.closePath();
+      burn.fill();
     }
     if (flat) {
       const loop = new THREE.BufferGeometry().setFromPoints(
@@ -762,37 +982,80 @@ export class FireScene {
     }
   }
 
-  private addPath(event: FireEvent, front: boolean): void {
-    const spots = [...event.spots].sort((a, b) => a.time - b.time);
-    const span = (spots[spots.length - 1]?.time ?? 0) - (spots[0]?.time ?? 0);
-    if (!front && span < 60_000) return;
-    const used = front ? spots.slice(Math.max(0, spots.length - 2)) : this.simplifyPath(spots);
-    const raw = used.map((spot) => {
-      const p = project(spot.lon, spot.lat, sampleDem(this.grid, spot.lon, spot.lat) * EXAG + (front ? 180 : 90));
-      return new THREE.Vector3(p.x, p.y, p.z);
-    });
-    const curvePoints = raw.length > 2 ? new THREE.CatmullRomCurve3(raw).getPoints(raw.length * 6) : raw;
-    const geometry = ribbonGeometry(curvePoints, front ? 2800 : 1600);
+  /**
+   * One convex ellipse on the newest detection, a few kilometres along the last step.
+   * A ribbon through every spot folds into a sawtooth that crosses the province.
+   */
+  private addPath(event: FireEvent): void {
+    const spots = [...event.spots].filter((spot) => Number.isFinite(spot.time)).sort((a, b) => a.time - b.time);
+    const newest = spots[spots.length - 1];
+    const older = spots[spots.length - 2];
+    if (!newest || !older) return;
+    if (newest.time - (spots[0]?.time ?? newest.time) < 60_000) return;
+    const east = (newest.lon - older.lon) * 111_320 * Math.cos((newest.lat * Math.PI) / 180);
+    const north = (newest.lat - older.lat) * 110_540;
+    const length = clippedConeMetres(Math.hypot(east, north));
+    if (length == null) return;
+    const heading = Math.atan2(east, north);
+    const y = this.groundAt(newest.lon, newest.lat) * EXAG * this.lift() + 160;
+    const origin = project(newest.lon, newest.lat, y);
+    const geometry = coneGeometry(new THREE.Vector3(origin.x, origin.y, origin.z), heading, length);
     if (!geometry) return;
-    const material = new THREE.ShaderMaterial({
-      uniforms: {
-        uTime: { value: this.options.reducedMotion ? 0 : this.clock },
-        uColor: { value: displayColor((this.view?.flat || this.flattenGoal === 0) ? 0x3d342c : front ? 0xffc14d : 0xff6a1a) },
-        uAlpha: { value: front ? 0.95 : 0.82 },
-        uChevrons: { value: front ? 0 : 1 },
-      },
-      vertexShader: RIBBON_VERT,
-      fragmentShader: RIBBON_FRAG,
+    const material = new THREE.MeshBasicMaterial({
+      color: displayColor(0x9a3412),
       transparent: true,
+      opacity: 0.2,
       depthWrite: false,
       side: THREE.DoubleSide,
-      blending: front ? THREE.AdditiveBlending : THREE.NormalBlending,
+      polygonOffset: true,
+      polygonOffsetFactor: -4,
+      polygonOffsetUnits: -4,
     });
     material.toneMapped = false;
     const mesh = new THREE.Mesh(geometry, material);
-    mesh.userData.kind = front ? "front" : "path";
-    mesh.userData.time = material;
-    mesh.renderOrder = front ? 4 : 3;
+    mesh.userData.kind = "path";
+    mesh.renderOrder = 3;
+    this.terrain.add(mesh);
+  }
+
+  /**
+   * The burning edge: the arc of the burn ring that faces the newest detections, draped on the
+   * terrain and drawn a constant few pixels wide so it reads at any zoom.
+   */
+  private addFront(event: FireEvent): void {
+    const spots = [...event.spots].filter((spot) => Number.isFinite(spot.time)).sort((a, b) => a.time - b.time);
+    const span = (spots[spots.length - 1]?.time ?? 0) - (spots[0]?.time ?? 0);
+    if (spots.length < 2 || span < 60_000) return;
+    const override = this.view?.scar && this.view.scar.code === event.provinceCode ? this.view.scar.ring : null;
+    const ring = override ?? growRing(spots.map((spot) => ({ lon: spot.lon, lat: spot.lat })));
+    const recent = spots.slice(Math.floor(spots.length * 0.75));
+    const mean = (list: { lon: number; lat: number }[]) => ({
+      lon: list.reduce((sum, item) => sum + item.lon, 0) / list.length,
+      lat: list.reduce((sum, item) => sum + item.lat, 0) / list.length,
+    });
+    const arc = leadingEdge(ring, mean(recent), mean(spots));
+    if (!arc) return;
+    const points: THREE.Vector3[] = [];
+    const spacing = Math.min(0.006, this.fineGround()?.step ?? 0.006);
+    for (let i = 0; i < arc.length; i += 1) {
+      const [lon, lat] = arc[i];
+      const next = arc[i + 1];
+      const steps = next ? Math.max(1, Math.ceil(Math.hypot(next[0] - lon, next[1] - lat) / spacing)) : 1;
+      for (let s = 0; s < steps; s += 1) {
+        const t = s / steps;
+        const x = next ? lon + (next[0] - lon) * t : lon;
+        const y = next ? lat + (next[1] - lat) * t : lat;
+        const p = project(x, y, this.groundAt(x, y) * EXAG + 120);
+        points.push(new THREE.Vector3(p.x, p.y, p.z));
+      }
+    }
+    const geometry = frontGeometry(points);
+    if (!geometry) return;
+    const glowing = this.glowMode();
+    const mesh = new THREE.Mesh(geometry, glowing ? this.markMaterials.front : this.markMaterials.frontOver);
+    mesh.userData.kind = "front";
+    mesh.renderOrder = 4;
+    if (glowing) mesh.layers.enable(GLOW_LAYER);
     this.terrain.add(mesh);
   }
 
@@ -802,6 +1065,7 @@ export class FireScene {
       child.removeFromParent();
       const mesh = child as THREE.Mesh;
       mesh.geometry?.dispose();
+      if (child.userData.ribbon === 1) continue;
       const material = mesh.material;
       if (Array.isArray(material)) material.forEach((item) => item.dispose());
       else material?.dispose();
@@ -813,6 +1077,7 @@ export class FireScene {
     }
     const segments: number[] = [];
     const offshore: number[][][] = [];
+    const fine = this.fineGround();
     for (const feature of this.view?.provinces.features ?? []) {
       for (const ring of outerRings(feature.geometry)) {
         if (ring.every((pair) => (pair?.[0] ?? 0) > 110)) offshore.push(ring);
@@ -820,9 +1085,19 @@ export class FireScene {
           const a = ring[i - 1];
           const b = ring[i];
           if (!a || !b) continue;
-          const pa = project(a[0], a[1], sampleDem(this.grid, a[0], a[1]) * EXAG + 30);
-          const pb = project(b[0], b[1], sampleDem(this.grid, b[0], b[1]) * EXAG + 30);
-          segments.push(pa.x, pa.y, pa.z, pb.x, pb.y, pb.z);
+          // Split where 30 m patches are drawn, so a border follows the ridges instead of tunnelling through them.
+          const box = fine?.box;
+          const crosses =
+            fine && box && Math.max(a[0], b[0]) >= box.west && Math.min(a[0], b[0]) <= box.east && Math.max(a[1], b[1]) >= box.south && Math.min(a[1], b[1]) <= box.north;
+          const steps = crosses ? Math.min(64, Math.max(1, Math.ceil(Math.max(Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])) / fine.step))) : 1;
+          let prev = project(a[0], a[1], this.groundAt(a[0], a[1]) * EXAG + 30);
+          for (let s = 1; s <= steps; s += 1) {
+            const lon = a[0] + ((b[0] - a[0]) * s) / steps;
+            const lat = a[1] + ((b[1] - a[1]) * s) / steps;
+            const next = project(lon, lat, this.groundAt(lon, lat) * EXAG + 30);
+            segments.push(prev.x, prev.y, prev.z, next.x, next.y, next.z);
+            prev = next;
+          }
         }
       }
     }
@@ -858,11 +1133,7 @@ export class FireScene {
     for (const child of [...this.terrain.children]) {
       if (child.userData.ribbon !== 1) continue;
       child.removeFromParent();
-      const mesh = child as THREE.Mesh;
-      mesh.geometry?.dispose();
-      const material = mesh.material;
-      if (Array.isArray(material)) material.forEach((item) => item.dispose());
-      else material?.dispose();
+      (child as THREE.Mesh).geometry?.dispose();
     }
     this.ribbonZoom = this.cam.zoom;
     if (!this.islandRings.length) return;
@@ -877,14 +1148,7 @@ export class FireScene {
       });
       const geometry = ribbonGeometry(points, half);
       if (!geometry) continue;
-      const material = new THREE.MeshBasicMaterial({
-        color: displayColor(satellite ? 0xf7fbff : 0x1c1917),
-        transparent: true,
-        opacity: 0.95,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = new THREE.Mesh(geometry, satellite ? this.ribbonMaterials.light : this.ribbonMaterials.dark);
       mesh.userData.kind = "provinces";
       mesh.userData.ribbon = 1;
       mesh.renderOrder = 5;
@@ -907,6 +1171,7 @@ export class FireScene {
     if (!this.patches.size) return;
     for (const patch of this.patches.values()) this.disposePatch(patch);
     this.patches.clear();
+    this.patchesDirty = true;
   }
 
   private disposePatch(patch: Patch): void {
@@ -915,163 +1180,473 @@ export class FireScene {
     const material = patch.mesh.material as THREE.ShaderMaterial;
     const index = this.materials.indexOf(material);
     if (index >= 0) this.materials.splice(index, 1);
-    const map = material.uniforms.uMap?.value as THREE.Texture | undefined;
-    if (map && map !== WHITE) map.dispose();
+    for (const name of ["uMap", "uPatchRelief"]) {
+      const texture = material.uniforms[name]?.value as THREE.Texture | undefined;
+      if (texture && texture !== WHITE) texture.dispose();
+    }
     material.dispose();
   }
 
   private syncPatches(now: number): void {
-    if (this.flight) return;
-    const wanted = Math.round(this.cam.zoom + 0.5);
-    if (wanted <= this.atlasZ) {
+    // Detail only pays off at rest: each patch shades its ground again, and mid-flight nobody sees it.
+    const show = !this.flight;
+    let fading = false;
+    for (const patch of this.patches.values()) {
+      const mesh = patch.mesh;
+      mesh.visible = show && mesh.userData.ready === true;
+      if (!mesh.visible) continue;
+      // The sharper imagery fades in over the coarser level instead of popping in tile by tile.
+      mesh.userData.shownAt ??= now;
+      const fade = this.options.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - mesh.userData.shownAt) / 450));
+      (mesh.material as THREE.ShaderMaterial).uniforms.uPatchFade.value = fade;
+      if (fade < 1) fading = true;
+    }
+    if (this.patchZoom(this.cam) == null) this.fadeMid(0, now);
+    if (this.stepMid(now) || fading) this.requestDraw();
+    if (show !== this.patchesShown) {
+      this.patchesShown = show;
+      this.patchesDirty = true;
+    }
+    if (show) this.pickPatches(now);
+    if (this.patchesDirty) this.refreshPatches();
+  }
+
+  /** Tile zoom whose imagery matches the screen at `cam`, or null while the base atlas is as sharp. */
+  private patchZoom(cam: Cam): number | null {
+    const mpp = this.metresPerPixel(cam.zoom);
+    const ideal = Math.round(Math.log2((156_543 * Math.cos((cam.lat * Math.PI) / 180)) / mpp) + 0.25);
+    const zoom = Math.min(this.closeImagery.maxZoom, ideal);
+    return zoom > this.atlasZ ? zoom : null;
+  }
+
+  /**
+   * Imagery template for one patch. Landsat WELD has no data over Hoàng Sa and Trường Sa, so
+   * patches out there keep the basemap, and only to its own maximum zoom.
+   */
+  private patchImagery(bounds: TileRect, zoom: number): string | null {
+    if (bounds.west < 110 || this.closeImagery.template === this.options.imageryTemplate) return this.closeImagery.template;
+    return zoom <= this.options.imageryMaxZoom ? this.options.imageryTemplate : null;
+  }
+
+  private pickPatches(now: number): void {
+    const zoom = this.patchZoom(this.cam);
+    if (zoom == null) {
       this.dropPatches();
+      this.fadeMid(0, now);
       return;
     }
     if (now - this.patchTimer < 500) return;
     this.patchTimer = now;
-    const zoom = Math.max(this.atlasZ + 1, Math.min(this.options.imageryMaxZoom, wanted));
-    const keys = new Set<string>();
-    const seeds: { lon: number; lat: number }[] = [{ lon: this.cam.lon, lat: this.cam.lat }];
-    if (this.view?.selected) {
-      for (const event of this.events) {
-        if (event.provinceCode === this.view.selected && event.spots[0]) seeds.push(event.spots[0]);
+    this.pickMid(zoom, now);
+    const n = 2 ** zoom;
+    const fx = ((this.cam.lon + 180) / 360) * n;
+    const fy = ((1 - Math.asinh(Math.tan((this.cam.lat * Math.PI) / 180)) / Math.PI) / 2) * n;
+    const radius = this.options.detail === "low" ? 1 : 2;
+    // Each patch shades its ground a second time over the base, so the budget goes to the tiles nearest the view centre.
+    const near: { x: number; y: number; d: number }[] = [];
+    for (let dy = -radius; dy <= radius; dy += 1) {
+      for (let dx = -radius; dx <= radius; dx += 1) {
+        const x = Math.floor(fx) + dx;
+        const y = Math.floor(fy) + dy;
+        if (x < 0 || y < 0 || x >= n || y >= n) continue;
+        const bounds = tileBounds(x, y, zoom);
+        if (!this.patchImagery(bounds, zoom) || !this.tileHasLand(bounds)) continue;
+        near.push({ x, y, d: Math.hypot(x + 0.5 - fx, y + 0.5 - fy) });
       }
     }
-    for (const seed of seeds) {
-      const tile = tileXY(seed.lon, seed.lat, zoom);
-      for (let dy = -1; dy <= 1; dy += 1) {
-        for (let dx = -1; dx <= 1; dx += 1) {
-          const x = tile.x + dx;
-          const y = tile.y + dy;
-          if (x < 0 || y < 0) continue;
-          const bounds = tileBounds(x, y, zoom);
-          if (!this.tileHasLand(bounds)) continue;
-          keys.add(`${zoom}/${x}/${y}`);
-          if (keys.size >= this.maxPatches) break;
-        }
-      }
-    }
+    near.sort((a, b) => a.d - b.d);
+    const keys = new Set(near.slice(0, this.maxPatches).map((item) => `${zoom}/${item.x}/${item.y}`));
     for (const [key, patch] of this.patches) {
       if (keys.has(key)) continue;
       this.disposePatch(patch);
       this.patches.delete(key);
+      this.patchesDirty = true;
     }
     for (const key of keys) {
       if (this.patches.has(key)) continue;
       const [z, x, y] = key.split("/").map(Number);
-      this.patches.set(key, { key, mesh: this.makePatch(z, x, y) });
+      this.patches.set(key, this.makePatch(z, x, y));
     }
   }
 
-  private makePatch(z: number, x: number, y: number): THREE.Mesh {
-    const bounds = tileBounds(x, y, z);
-    const seg = this.options.detail === "low" ? 10 : 22;
-    const positions = new Float32Array((seg + 1) * (seg + 1) * 3);
-    const uvs = new Float32Array((seg + 1) * (seg + 1) * 2);
-    const elev = new Float32Array((seg + 1) * (seg + 1));
-    const rim = new Float32Array((seg + 1) * (seg + 1));
-    const index: number[] = [];
-    const at = (c: number, r: number) => r * (seg + 1) + c;
-    for (let r = 0; r <= seg; r += 1) {
-      for (let c = 0; c <= seg; c += 1) {
-        const pad = 0.02;
-        const u = (c / seg) * (1 + pad * 2) - pad;
-        const v = (r / seg) * (1 + pad * 2) - pad;
-        const lon = bounds.west + (bounds.east - bounds.west) * u;
-        const lat = bounds.north - (bounds.north - bounds.south) * v;
-        const metres = sampleDem(this.grid, lon, lat);
-        const p = project(lon, lat, metres * EXAG);
-        const i = at(c, r);
-        positions[i * 3] = p.x;
-        positions[i * 3 + 1] = p.y;
-        positions[i * 3 + 2] = p.z;
-        elev[i] = metres;
-        rim[i] = 1;
-        uvs[i * 2] = Math.min(1, Math.max(0, c / seg));
-        uvs[i * 2 + 1] = Math.min(1, Math.max(0, r / seg));
+  /**
+   * Close patches only reach a few tiles from the view centre, and past them the country atlas
+   * is a 600 m blur in different colours. A mosaic of the same close imagery, two zooms coarser,
+   * covers the rest of the ground in view so the levels meet without a patchwork.
+   */
+  private pickMid(patchZoom: number, now: number): void {
+    if (this.software) return;
+    const z = Math.min(patchZoom, Math.max(this.atlasZ + 1, patchZoom - 2));
+    const n = this.options.detail === "low" ? 4 : 6;
+    const pitch = (this.cam.pitch * Math.PI) / 180;
+    const bearing = (this.cam.bearing * Math.PI) / 180;
+    // Most of a tilted view lies beyond the target, so the mosaic is centred ahead of it.
+    const ahead = 1_520_000 * 2 ** (5 - this.cam.zoom) * Math.sin(pitch) * 0.6;
+    const target = project(this.cam.lon, this.cam.lat);
+    const centre = unproject(target.x - Math.sin(bearing) * ahead, target.z - Math.cos(bearing) * ahead);
+    const scale = 2 ** z;
+    const fx = ((centre.lon + 180) / 360) * scale;
+    const fy = ((1 - Math.asinh(Math.tan((centre.lat * Math.PI) / 180)) / Math.PI) / 2) * scale;
+    const current = this.mid;
+    const inside = (m: { z: number; x0: number; y0: number; n: number }) =>
+      m.z === z && fx > m.x0 + m.n * 0.25 && fx < m.x0 + m.n * 0.75 && fy > m.y0 + m.n * 0.25 && fy < m.y0 + m.n * 0.75;
+    if (current && inside(current)) {
+      this.fadeMid(1, now);
+      return;
+    }
+    const x0 = Math.round(fx - n / 2);
+    const y0 = Math.round(fy - n / 2);
+    const key = `${z}/${x0}/${y0}/${n}`;
+    if (key === this.midLoading) return;
+    this.midLoading = key;
+    void this.loadMid({ key, z, x0, y0, n });
+  }
+
+  private async loadMid(want: { key: string; z: number; x0: number; y0: number; n: number }): Promise<void> {
+    const { z, x0, y0, n } = want;
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = n * 256;
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
+    if (!ctx) return;
+    // Tiles with no close imagery, at sea or off the islands, keep what the base atlas shows there.
+    const atlas = this.atlas?.image as CanvasImageSource | undefined;
+    if (atlas) {
+      const k = 2 ** (z - this.atlasZ);
+      const origin = tileXY(DEM_WEST, DEM_NORTH, this.atlasZ);
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(atlas, (x0 / k - origin.x) * 256, (y0 / k - origin.y) * 256, (n / k) * 256, (n / k) * 256, 0, 0, n * 256, n * 256);
+    }
+    const jobs: Promise<void>[] = [];
+    const limit = 2 ** z;
+    for (let dy = 0; dy < n; dy += 1) {
+      for (let dx = 0; dx < n; dx += 1) {
+        const x = x0 + dx;
+        const y = y0 + dy;
+        if (x < 0 || y < 0 || x >= limit || y >= limit) continue;
+        const bounds = tileBounds(x, y, z);
+        const template = this.patchImagery(bounds, z);
+        if (!template || !this.tileHasLand(bounds)) continue;
+        jobs.push(
+          this.loadTile(tileUrl(template, z, x, y)).then((img) => {
+            if (img) ctx.drawImage(img, dx * 256, dy * 256, 256, 256);
+          }),
+        );
       }
     }
-    for (let r = 0; r < seg; r += 1) {
-      for (let c = 0; c < seg; c += 1) {
-        const a = at(c, r);
-        const b = at(c + 1, r);
-        const d = at(c, r + 1);
-        const e = at(c + 1, r + 1);
-        index.push(a, d, b, b, d, e);
+    await Promise.all(jobs);
+    await this.betweenMoves();
+    if (this.disposed || this.midLoading !== want.key) return;
+    this.midLoading = "";
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.flipY = false;
+    texture.colorSpace = THREE.NoColorSpace;
+    this.sharpen(texture);
+    texture.needsUpdate = true;
+    const nw = tileBounds(x0, y0, z);
+    const se = tileBounds(x0 + n - 1, y0 + n - 1, z);
+    const a = project(nw.west, nw.north);
+    const b = project(se.east, se.south);
+    this.look.uMidRect.value.set(a.x, a.z, b.x - a.x, b.z - a.z);
+    this.look.uMid.value.dispose();
+    this.look.uMid.value = texture;
+    const fresh = !this.mid;
+    this.mid = want;
+    this.container.dataset.mid = want.key;
+    if (fresh) this.look.uMidMix.value = this.midFade.from = 0;
+    this.fadeMid(1, performance.now());
+    this.requestDraw();
+  }
+
+  private fadeMid(goal: number, now: number): void {
+    if (this.midFade.goal === goal) return;
+    this.midFade = { from: this.look.uMidMix.value, goal, start: now };
+    this.requestDraw();
+  }
+
+  /** True while the mosaic is still fading in or out. */
+  private stepMid(now: number): boolean {
+    const { from, goal, start } = this.midFade;
+    const t = this.options.reducedMotion ? 1 : Math.min(1, Math.max(0, (now - start) / 450));
+    this.look.uMidMix.value = from + (goal - from) * t;
+    return t < 1;
+  }
+
+  private makePatch(z: number, x: number, y: number): Patch {
+    const bounds = tileBounds(x, y, z);
+    const seg = this.patchSeg;
+    const count = (seg + 1) * (seg + 1);
+    const uvs = new Float32Array(count * 2);
+    const atlasUvs = new Float32Array(count * 2);
+    const metres = new Float32Array(count);
+    const index: number[] = [];
+    const n = 2 ** z;
+    for (let r = 0; r <= seg; r += 1) {
+      const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + r / seg)) / n))) * 180) / Math.PI;
+      for (let c = 0; c <= seg; c += 1) {
+        const i = r * (seg + 1) + c;
+        uvs[i * 2] = c / seg;
+        uvs[i * 2 + 1] = r / seg;
+        const atlas = atlasUv(bounds.west + ((bounds.east - bounds.west) * c) / seg, lat, this.atlasZ);
+        atlasUvs[i * 2] = atlas.u;
+        atlasUvs[i * 2 + 1] = atlas.v;
+        if (r === seg || c === seg) continue;
+        index.push(i, i + seg + 1, i + 1, i + 1, i + seg + 1, i + seg + 2);
       }
     }
     const geometry = new THREE.BufferGeometry();
-    geometry.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+    geometry.setAttribute("position", new THREE.BufferAttribute(new Float32Array(count * 3), 3));
     geometry.setAttribute("uv", new THREE.BufferAttribute(uvs, 2));
-    geometry.setAttribute("elev", new THREE.BufferAttribute(elev, 1));
-    geometry.setAttribute("rim", new THREE.BufferAttribute(rim, 1));
+    geometry.setAttribute("elev", new THREE.BufferAttribute(metres, 1));
+    geometry.setAttribute("rim", new THREE.BufferAttribute(new Float32Array(count).fill(1), 1));
+    geometry.setAttribute("blend", new THREE.BufferAttribute(new Float32Array(count), 1));
+    geometry.setAttribute("auv", new THREE.BufferAttribute(atlasUvs, 2));
     geometry.setIndex(index);
-    geometry.computeVertexNormals();
-    const mesh = new THREE.Mesh(geometry, this.terrainMaterial(null));
+    const material = this.terrainMaterial("patch");
+    const mesh = new THREE.Mesh(geometry, material);
     mesh.frustumCulled = false;
-    mesh.renderOrder = 1;
+    mesh.layers.enable(OCCLUDER_LAYER);
+    // Before the base mesh: the offset still wins the depth test where the two meet at an open edge.
+    mesh.renderOrder = -1;
     mesh.visible = false;
-    const material = mesh.material as THREE.ShaderMaterial;
     material.polygonOffset = true;
     material.polygonOffsetFactor = -1;
     material.polygonOffsetUnits = -1;
+    const patch: Patch = { key: `${z}/${x}/${y}`, z, x, y, mesh, bounds, seg, metres, shape: "", relief: false };
+    this.shapePatch(patch, null, null);
     this.terrain.add(mesh);
-    const imagery = tileUrl(this.options.imageryTemplate, z, x, y);
-    void this.loadTile(imagery)
-      .then((img) => {
-        if (this.disposed || !img) {
-          mesh.removeFromParent();
-          return;
-        }
-        const texture = new THREE.Texture(img);
-        texture.colorSpace = THREE.NoColorSpace;
-        texture.needsUpdate = true;
-        material.userData.photo = true;
-        material.uniforms.uMap.value = texture;
-        material.uniforms.uImagery.value = this.view?.layers.imagery === false ? 0 : 1;
-        mesh.visible = true;
-        this.requestDraw();
-      });
-    const terrain = this.options.terrainTemplate;
-    if (terrain && terrain.startsWith("/") && z <= this.options.terrainMaxZoom) {
-      void this.refineHeights(mesh, tileUrl(terrain, z, x, y), bounds, seg);
-    }
-    return mesh;
+    void this.loadTile(tileUrl(this.patchImagery(bounds, z) ?? this.options.imageryTemplate, z, x, y)).then((img) => {
+      if (this.disposed || !img || this.patches.get(patch.key) !== patch) return;
+      const texture = new THREE.Texture(img);
+      texture.colorSpace = THREE.NoColorSpace;
+      this.sharpen(texture);
+      texture.needsUpdate = true;
+      material.userData.photo = true;
+      material.uniforms.uMap.value = texture;
+      material.uniforms.uImagery.value = this.view?.layers.imagery === false ? 0 : 1;
+      mesh.userData.ready = true;
+      this.patchesDirty = true;
+      this.requestDraw();
+    });
+    this.ensureClose();
+    return patch;
   }
 
-  private async refineHeights(mesh: THREE.Mesh, url: string, bounds: { west: number; east: number; north: number; south: number }, seg: number): Promise<void> {
-    try {
-      const img = await loadImage(url);
-      if (this.disposed) return;
-      const canvas = document.createElement("canvas");
-      canvas.width = img.width;
-      canvas.height = img.height;
-      const ctx = canvas.getContext("2d", { willReadFrequently: true });
-      if (!ctx) return;
-      ctx.drawImage(img, 0, 0);
-      const pixels = ctx.getImageData(0, 0, img.width, img.height).data;
-      const position = mesh.geometry.getAttribute("position") as THREE.BufferAttribute;
-      const elev = mesh.geometry.getAttribute("elev") as THREE.BufferAttribute;
-      for (let r = 0; r <= seg; r += 1) {
-        for (let c = 0; c <= seg; c += 1) {
-          const px = Math.min(img.width - 1, Math.round((c / seg) * (img.width - 1)));
-          const py = Math.min(img.height - 1, Math.round((r / seg) * (img.height - 1)));
-          const offset = (py * img.width + px) * 4;
-          const metres = Math.max(0, pixels[offset] * 256 + pixels[offset + 1] + pixels[offset + 2] / 256 - 32768);
-          const lon = bounds.west + ((bounds.east - bounds.west) * c) / seg;
-          const lat = bounds.north - ((bounds.north - bounds.south) * r) / seg;
-          const p = project(lon, lat, metres * EXAG);
-          const i = r * (seg + 1) + c;
-          position.setXYZ(i, p.x, p.y, p.z);
-          elev.setX(i, metres);
+  /** The Copernicus tile reader is only fetched once the camera first comes close. */
+  private ensureClose(): void {
+    if (this.close || this.closeLoading || !this.closeDem) return;
+    this.closeLoading = true;
+    const template = this.closeDem;
+    import("./tiles.ts").then(
+      (module) => {
+        if (this.disposed) return;
+        this.close = module;
+        this.dem = new module.DemTiles(template, () => {
+          this.patchesDirty = true;
+          this.requestDraw();
+        });
+        this.patchesDirty = true;
+        this.requestDraw();
+      },
+      () => {
+        this.closeLoading = false;
+      },
+    );
+  }
+
+  /** Elevation tile behind a patch: its own tile, or its parent past the deepest generated zoom. */
+  private demTile(patch: Patch): { z: number; x: number; y: number } {
+    const z = Math.min(patch.z, this.options.terrainMaxZoom);
+    const shift = patch.z - z;
+    return { z, x: patch.x >> shift, y: patch.y >> shift };
+  }
+
+  /**
+   * Fit every patch to its neighbours and the elevation that has arrived, then cut the base
+   * where patches are drawn. Heights are only recomputed when that picture changes.
+   */
+  private refreshPatches(): void {
+    this.patchesDirty = false;
+    const live = new Set<string>();
+    for (const patch of this.patches.values()) if (patch.mesh.visible) live.add(patch.key);
+    const shown = [...live].sort().join(",");
+    let moved = shown !== this.patchesShownKey;
+    this.patchesShownKey = shown;
+    const close = this.close;
+    let bakes = 2;
+    if (this.patchesShown) {
+      for (const patch of this.patches.values()) {
+        const has = (dx: number, dy: number) => live.has(`${patch.z}/${patch.x + dx}/${patch.y + dy}`);
+        const open: OpenEdges = {
+          west: !has(-1, 0),
+          east: !has(1, 0),
+          north: !has(0, -1),
+          south: !has(0, 1),
+          northWest: !has(-1, -1),
+          northEast: !has(1, -1),
+          southWest: !has(-1, 1),
+          southEast: !has(1, 1),
+        };
+        const tile = this.demTile(patch);
+        const lookup = close && this.dem ? this.dem.lookup(tile.z) : null;
+        if (lookup) this.dem?.request(tile.z, tile.x, tile.y);
+        let settled = "-";
+        if (lookup) {
+          settled = "";
+          for (let dy = -1; dy <= 1; dy += 1) {
+            for (let dx = -1; dx <= 1; dx += 1) {
+              const data = lookup(tile.x + dx, tile.y + dy);
+              settled += data === undefined ? "u" : data === null ? "n" : "d";
+            }
+          }
         }
+        const shape = `${Object.values(open).map(Number).join("")}|${settled}`;
+        if (shape === patch.shape) continue;
+        const wantsRelief = Boolean(close && lookup && tile.z === patch.z && lookup(tile.x, tile.y));
+        const reliefStale = wantsRelief && (!patch.relief || patch.shape.split("|")[1] !== settled);
+        if (reliefStale && bakes <= 0) {
+          this.patchesDirty = true;
+          continue;
+        }
+        this.shapePatch(patch, open, lookup);
+        if (reliefStale && close && lookup) {
+          bakes -= 1;
+          const texture = close.patchRelief(lookup, tile.z, tile.x, tile.y, patch.bounds);
+          const material = patch.mesh.material as THREE.ShaderMaterial;
+          const old = material.uniforms.uPatchRelief.value as THREE.Texture;
+          if (old !== WHITE) old.dispose();
+          material.uniforms.uPatchRelief.value = texture ?? WHITE;
+          material.uniforms.uPatchHasRelief.value = texture ? 1 : 0;
+          patch.relief = Boolean(texture);
+        }
+        patch.shape = shape;
+        if (patch.mesh.visible) moved = true;
       }
-      position.needsUpdate = true;
-      elev.needsUpdate = true;
-      mesh.geometry.computeVertexNormals();
-    } catch {
-      /* Same-origin tiles are optional. The baked grid stays. */
     }
+    this.updateHoles();
+    if (moved) this.scheduleGround();
+    if (this.patchesDirty) this.requestDraw();
+  }
+
+  /**
+   * Heights and look for one patch: the base surface and atlas at open sides, blending to the
+   * fine elevation, imagery and relief inside, so the patch meets the base without a seam.
+   */
+  private shapePatch(patch: Patch, open: OpenEdges | null, lookup: ReturnType<DemTiles["lookup"]> | null): void {
+    const { bounds, seg, metres } = patch;
+    const close = this.close;
+    const tile = this.demTile(patch);
+    const geometry = patch.mesh.geometry;
+    const position = geometry.getAttribute("position") as THREE.BufferAttribute;
+    const blend = geometry.getAttribute("blend") as THREE.BufferAttribute;
+    const n = 2 ** patch.z;
+    for (let r = 0; r <= seg; r += 1) {
+      const v = r / seg;
+      const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (patch.y + v)) / n))) * 180) / Math.PI;
+      for (let c = 0; c <= seg; c += 1) {
+        const u = c / seg;
+        const lon = bounds.west + (bounds.east - bounds.west) * u;
+        const w = open ? edgeWeight(u, v, open) : 0;
+        let h = this.baseAt(lon, lat);
+        if (close && lookup && w > 0) {
+          const fine = close.demHeight(lookup, tile.z, tile.x, tile.y, lon, lat);
+          if (fine != null) h += (fine - h) * w;
+        }
+        const i = r * (seg + 1) + c;
+        metres[i] = h;
+        blend.setX(i, w);
+        const p = project(lon, lat, h * EXAG);
+        position.setXYZ(i, p.x, p.y, p.z);
+      }
+    }
+    position.needsUpdate = true;
+    blend.needsUpdate = true;
+    geometry.getAttribute("elev").needsUpdate = true;
+    geometry.computeVertexNormals();
+  }
+
+  /** Cut the base under every drawn patch, inset a little so the two overlap at the seam. */
+  private updateHoles(): void {
+    const base = this.base;
+    if (!base) return;
+    const uniforms = (base.material as THREE.ShaderMaterial).uniforms;
+    const holes = uniforms.uHoles.value as THREE.Vector4[];
+    const b = this.look.uBounds.value;
+    let count = 0;
+    for (const patch of this.patches.values()) {
+      if (!patch.mesh.visible || count >= MAX_HOLES) continue;
+      const { west, east, north, south } = patch.bounds;
+      const du = (east - west) * 0.004;
+      const dv = (north - south) * 0.004;
+      holes[count]?.set(
+        (west + du - b.x) / (b.y - b.x),
+        (b.w - (north - dv)) / (b.w - b.z),
+        (east - du - b.x) / (b.y - b.x),
+        (b.w - (south + dv)) / (b.w - b.z),
+      );
+      count += 1;
+    }
+    uniforms.uHoleCount.value = count;
+    // The occluder pass has no holes: a base left in it would hide flames in valleys the patches cut deeper.
+    if (count) base.layers.disable(OCCLUDER_LAYER);
+    else base.layers.enable(OCCLUDER_LAYER);
+  }
+
+  /** Lines and fronts are draped once, so they follow the patches a moment after the patches settle. */
+  private scheduleGround(): void {
+    clearTimeout(this.groundTimer);
+    this.groundTimer = window.setTimeout(() => {
+      this.groundTimer = 0;
+      if (this.disposed) return;
+      this.syncOverlays();
+      this.syncProvinceLines();
+      this.requestDraw();
+    }, 250);
+  }
+
+  /** Ground metres of the base mesh itself: the same triangles the GPU draws. */
+  private baseAt(lon: number, lat: number): number {
+    const metres = this.baseMetres;
+    const grid = this.grid;
+    if (!metres) return sampleDem(grid, lon, lat);
+    const gx = (((lon - grid.west) / (grid.east - grid.west)) * (grid.width - 1)) / this.stride;
+    const gy = (((grid.north - lat) / (grid.north - grid.south)) * (grid.height - 1)) / this.stride;
+    return cellHeight(metres, this.baseCols, this.baseRows, gx, gy);
+  }
+
+  /** Ground metres under marks and lines: the patch drawn over a point, else the DEM as before. */
+  private groundAt(lon: number, lat: number): number {
+    for (const patch of this.patches.values()) {
+      if (!patch.mesh.visible) continue;
+      const b = patch.bounds;
+      if (lon < b.west || lon > b.east || lat < b.south || lat > b.north) continue;
+      const n = 2 ** patch.z;
+      const fy = ((1 - Math.asinh(Math.tan((lat * Math.PI) / 180)) / Math.PI) / 2) * n - patch.y;
+      return cellHeight(patch.metres, patch.seg, patch.seg, ((lon - b.west) / (b.east - b.west)) * patch.seg, fy * patch.seg);
+    }
+    return sampleDem(this.grid, lon, lat);
+  }
+
+  /** Union of the drawn patches, and their vertex spacing in degrees of longitude. */
+  private fineGround(): { box: TileRect; step: number } | null {
+    let box: TileRect | null = null;
+    let step = Infinity;
+    for (const patch of this.patches.values()) {
+      if (!patch.mesh.visible) continue;
+      const b = patch.bounds;
+      box = box
+        ? { west: Math.min(box.west, b.west), east: Math.max(box.east, b.east), north: Math.max(box.north, b.north), south: Math.min(box.south, b.south) }
+        : { ...b };
+      step = Math.min(step, (b.east - b.west) / patch.seg);
+    }
+    return box ? { box, step } : null;
+  }
+
+  private scheduleLabels(): void {
+    if (this.labelRaf || this.disposed) return;
+    this.labelRaf = requestAnimationFrame(() => {
+      this.labelRaf = 0;
+      if (!this.disposed) this.syncLabels();
+    });
   }
 
   private syncLabels(): void {
@@ -1083,8 +1658,10 @@ export class FireScene {
     const narrow = window.innerWidth <= 760;
     const lang = this.view?.lang ?? "vi";
     const limit = narrow ? 3 : 6;
-    const counted = this.events.flatMap((event) => event.spots);
+    const timed = !this.view?.heat?.length;
+    const counted = this.events.flatMap((event) => event.spots).map((spot) => (timed ? spot : { ...spot, time: undefined }));
     const ranked = provinceFirePills(counted, 400);
+    const now = Date.now();
     const byCode = new Map(ranked.map((pill) => [pill.code, pill]));
     const labels = this.view?.labels ?? [];
     const islandCodes = new Set(labels.map((label) => label.code));
@@ -1094,8 +1671,8 @@ export class FireScene {
       const open = !narrow || this.openIslandLabels.has(label.code);
       const shownName = open ? fullName : shortName;
       const fires = byCode.get(label.code);
-      const text = fires ? hotspotLabel({ name: shownName, count: fires.count, lang }) : shownName;
-      const title = fires ? hotspotLabel({ name: fullName, count: fires.count, lang }) : fullName;
+      const text = fires ? hotspotLabel({ name: shownName, count: fires.count, lang, latest: fires.latest, now }) : shownName;
+      const title = fires ? hotspotLabel({ name: fullName, count: fires.count, lang, latest: fires.latest, now }) : fullName;
       items.push({
         key: label.code,
         lon: label.lon,
@@ -1112,7 +1689,7 @@ export class FireScene {
       if (firesShown >= limit) break;
       firesShown += 1;
       const name = provinceLabel(this.view?.provinces, pill.code, lang);
-      const text = hotspotLabel({ name, count: pill.count, lang });
+      const text = hotspotLabel({ name, count: pill.count, lang, latest: pill.latest, now });
       items.push({
         key: `f-${pill.code}`,
         lon: pill.lon,
@@ -1145,8 +1722,8 @@ export class FireScene {
       node.dataset.lat = String(item.lat);
       node.dataset.fire = item.fire ? "1" : "0";
       node.classList.toggle("selected", this.view?.selected === item.code);
-      const metres = sampleDem(this.grid, item.lon, item.lat);
-      const p = project(item.lon, item.lat, metres * EXAG * this.flatten);
+      const metres = this.groundAt(item.lon, item.lat);
+      const p = project(item.lon, item.lat, metres * EXAG * this.lift());
       const vector = this.labelPoint.set(p.x, p.y, p.z).project(this.camera);
       const x = (vector.x * 0.5 + 0.5) * this.container.clientWidth;
       const y = (-vector.y * 0.5 + 0.5) * this.container.clientHeight;
@@ -1157,7 +1734,9 @@ export class FireScene {
       const protect = item.fire && topFire;
       if (item.fire) topFire = false;
       placeInView(node, x, y, this.container, blockers, placed, protect);
-      if (!node.hidden) placed.push(node.getBoundingClientRect());
+      if (node.hidden) return;
+      const box = node.getBoundingClientRect();
+      placed.push(new DOMRect(box.x - PILL_GAP, box.y - PILL_GAP, box.width + PILL_GAP * 2, box.height + PILL_GAP * 2));
     });
   }
 
@@ -1313,27 +1892,40 @@ export class FireScene {
     return null;
   }
 
+  /** Fetch the patch imagery around a flight's destination while the camera is still travelling. */
   private warmTiles(cam: Cam): void {
-    const zoom = Math.max(6, Math.min(this.options.imageryMaxZoom, Math.round(cam.zoom + 1)));
+    const zoom = this.patchZoom(cam);
+    if (zoom == null) return;
     const tile = tileXY(cam.lon, cam.lat, zoom);
     for (let dy = -1; dy <= 1; dy += 1) {
       for (let dx = -1; dx <= 1; dx += 1) {
         const x = tile.x + dx;
         const y = tile.y + dy;
         if (x < 0 || y < 0) continue;
-        void this.loadTile(tileUrl(this.options.imageryTemplate, zoom, x, y));
+        const template = this.patchImagery(tileBounds(x, y, zoom), zoom);
+        if (template) void this.loadTile(tileUrl(template, zoom, x, y));
       }
     }
   }
 
   private loadTile(url: string): Promise<ImageBitmap | null> {
     const cached = this.images.get(url);
-    if (cached) return cached;
+    if (cached) {
+      this.images.delete(url);
+      this.images.set(url, cached);
+      return cached;
+    }
     const job = loadImage(url).then(
       (img) => img,
       () => null,
     );
     this.images.set(url, job);
+    // 30 m imagery means many small tiles over a session; drop the least recently used. Live textures keep their own reference.
+    while (this.images.size > 96) {
+      const oldest = this.images.keys().next().value;
+      if (oldest === undefined) break;
+      this.images.delete(oldest);
+    }
     return job;
   }
 
@@ -1348,7 +1940,9 @@ export class FireScene {
     const moving = this.stepFlight(now) || this.stepFlatten(now);
     this.settleControls();
     if (moving && !this.options.reducedMotion) this.clock = now / 1000;
-    this.terrain.scale.y = Math.max(0.012, this.flatten);
+    this.terrain.scale.y = Math.max(0.012, this.lift());
+    if (this.animates()) this.fire.uTime.value = (now / 1000) % 3600;
+    this.fire.uHalfWidth.value = 4.4 * this.metresPerPixel();
     this.styleTerrain();
     if (moving) {
       for (const child of this.terrain.children) {
@@ -1357,26 +1951,102 @@ export class FireScene {
       }
     }
     this.placeColumns();
-    this.placeHeat();
     if (moving || Math.abs(this.cam.zoom - this.ribbonZoom) > 0.04) this.drawIslandRibbons();
     this.syncLabels();
     this.syncPatches(now);
-    this.renderer.render(this.scene, this.camera);
+    this.paint();
+    this.sampleFrame(now, moving);
     this.frames += 1;
     this.container.dataset.frames = String(this.frames);
+    // A slow GPU can leave long gaps between frames mid-flight; this says whether more are coming.
+    this.container.dataset.moving = moving ? "1" : "0";
     this.markFrame(this.northLat());
     if (moving || this.interacting) this.requestDraw();
+    this.scheduleAnim();
   };
+
+  /** Software GL takes ~100 ms a frame at desktop size, so it keeps still flames like reduced motion. */
+  private animates(): boolean {
+    if (this.software || this.options.reducedMotion) return false;
+    return this.columnMesh != null || this.terrain.children.some((child) => child.userData.kind === "front" || child.userData.kind === "path");
+  }
+
+  private scheduleAnim(): void {
+    if (this.disposed || this.animRaf || !this.animates()) return;
+    this.animRaf = requestAnimationFrame(this.animTick);
+  }
+
+  private readonly animTick = (now: number) => {
+    this.animRaf = 0;
+    if (this.disposed || !this.animates()) return;
+    // A pending full frame paints anyway; otherwise repaint at about 30 fps (20 on phones) for the flicker alone.
+    if (!this.raf && now - this.animLast >= (this.quality.tier === "low" ? 48 : 32)) {
+      this.animLast = now;
+      this.fire.uTime.value = (now / 1000) % 3600;
+      this.paint();
+    }
+    this.scheduleAnim();
+  };
+
+  private paint(): void {
+    if (this.sky.visible) {
+      this.sky.position.copy(this.camera.position);
+      this.sky.scale.setScalar(this.camera.far * 0.5);
+    }
+    this.renderer.render(this.scene, this.camera);
+    const strength = this.glowing ? Math.min(1, Math.max(0, this.flatten)) : 0;
+    if (this.bloom && strength > 0.05) this.bloom.render(this.scene, this.camera, 0.6 * strength);
+  }
+
+  /**
+   * Time camera-move frames on real GPUs in windows of 30. A window that ran under 45 fps steps
+   * the quality down once: device pixel ratio first, then a smaller bloom, then no bloom.
+   * Windows span flights, so short or interrupted moves still count, and a slow device steps
+   * down mid-flight instead of after it. Software GL is already on the low tier and is not stepped further.
+   */
+  private sampleFrame(now: number, moving: boolean): void {
+    const last = this.lastTick;
+    this.lastTick = moving ? now : 0;
+    if (!moving || last <= 0) return;
+    this.frameTimes.push(now - last);
+    if (this.software || this.frameTimes.length < 30) return;
+    const samples = this.frameTimes.sort((a, b) => a - b);
+    this.frameTimes = [];
+    if ((samples[15] ?? 0) > 1000 / 45) this.degrade();
+  }
+
+  private degrade(): void {
+    this.degradeStep += 1;
+    const ratio = this.renderer.getPixelRatio();
+    if (this.degradeStep === 1 && ratio > 1) {
+      this.renderer.setPixelRatio(1);
+    } else if (this.degradeStep <= 2 && this.bloom) {
+      this.degradeStep = 2;
+      this.bloom.configure(Math.min(0.2, this.quality.bloomScale), 2);
+    } else if (this.degradeStep <= 3 && this.bloom) {
+      this.degradeStep = 3;
+      this.bloom.dispose();
+      this.bloom = null;
+    } else if (ratio > 0.75) {
+      this.degradeStep = 4;
+      this.renderer.setPixelRatio(0.75);
+    } else {
+      return;
+    }
+    this.container.dataset.quality = `${this.quality.tier}-${this.degradeStep}`;
+    this.resize();
+  }
 
   private stepFlight(now: number): boolean {
     const flight = this.flight;
     if (!flight) return false;
     const t = flight.duration <= 0 ? 1 : Math.min(1, (now - flight.start) / flight.duration);
     const e = easeInOutCubic(t);
+    const lift = (flight.arc ?? 0) * Math.sin(Math.PI * e);
     this.cam = {
       lon: flight.from.lon + (flight.to.lon - flight.from.lon) * e,
       lat: flight.from.lat + (flight.to.lat - flight.from.lat) * e,
-      zoom: flight.from.zoom + (flight.to.zoom - flight.from.zoom) * e,
+      zoom: flight.from.zoom + (flight.to.zoom - flight.from.zoom) * e - lift,
       pitch: flight.from.pitch + (flight.to.pitch - flight.from.pitch) * e,
       bearing: flight.from.bearing + (flight.to.bearing - flight.from.bearing) * e,
     };
@@ -1401,7 +2071,7 @@ export class FireScene {
 
   private applyCam(cam: Cam): void {
     const metres = sampleDem(this.grid, cam.lon, cam.lat);
-    const target = project(cam.lon, cam.lat, metres * EXAG * this.flatten);
+    const target = project(cam.lon, cam.lat, metres * EXAG * this.lift(cam.zoom));
     const pitch = (cam.pitch * Math.PI) / 180;
     const bearing = (cam.bearing * Math.PI) / 180;
     const distance = distanceFromZoom(cam.zoom);
@@ -1452,8 +2122,9 @@ export class FireScene {
   }
 }
 
-function atlasZoom(maxZoom: number, detail: SceneDetail): number {
-  const cap = detail === "low" ? 1536 : 2048;
+/** The largest zoom whose tiles over the DEM fit a 2048 px atlas: z7, about 600 m a pixel. */
+function atlasZoom(maxZoom: number): number {
+  const cap = 2048;
   for (let zoom = Math.min(8, maxZoom); zoom >= 5; zoom -= 1) {
     const nw = tileXY(DEM_WEST, DEM_NORTH, zoom);
     const se = tileXY(DEM_EAST, DEM_SOUTH, zoom);
@@ -1483,6 +2154,26 @@ function smoothLand(grid: DemGrid, gx: number, gy: number): number {
     }
   }
   return weight ? sum / weight : raw;
+}
+
+/**
+ * Height inside a grid of `cols` x `rows` cells at fractional cell coordinates, on the same two
+ * triangles per cell the meshes are indexed with (diagonal from the top-right to the bottom-left corner).
+ */
+function cellHeight(values: Float32Array, cols: number, rows: number, gx: number, gy: number): number {
+  const x = Math.min(cols, Math.max(0, gx));
+  const y = Math.min(rows, Math.max(0, gy));
+  const c = Math.min(cols - 1, Math.floor(x));
+  const r = Math.min(rows - 1, Math.floor(y));
+  const fx = x - c;
+  const fy = y - r;
+  const a = r * (cols + 1) + c;
+  const va = values[a] ?? 0;
+  const vb = values[a + 1] ?? 0;
+  const vd = values[a + cols + 1] ?? 0;
+  const ve = values[a + cols + 2] ?? 0;
+  if (fx + fy <= 1) return va + (vb - va) * fx + (vd - va) * fy;
+  return ve + (vd - ve) * (1 - fx) + (vb - ve) * (1 - fy);
 }
 
 function columnSpots(state: MapViewState | null): ColumnSpot[] {
@@ -1533,13 +2224,24 @@ function toSpots(state: MapViewState): Spot[] {
   return fires.filter((spot) => Number.isFinite(spot.lon) && Number.isFinite(spot.lat));
 }
 
-const PILL_BLOCKERS = [".dock", ".compare", ".map-credit", ".panel", ".topbar", ".firms-row", ".disclaimer", ".legend"];
+/** Clear space between neighbouring pills, in px. Wider than the 5 px tail each pill hangs below its box. */
+const PILL_GAP = 8;
+
+/** Map captions drawn by other layers, such as the spread overlay's model-estimate text, block labels too. */
+const CAPTION_BLOCKERS = [".spread-overlay text", ".spread-map-label"];
+const PILL_BLOCKERS = [".dock", ".compare", ".map-credit", ".panel", ".topbar", ".firms-row", ".disclaimer", ".legend", ...CAPTION_BLOCKERS];
+
+function touchesCaption(record: MutationRecord): boolean {
+  const caption = CAPTION_BLOCKERS.join(",");
+  const inside = (node: Node) => node instanceof Element && (node.matches(caption) || node.closest(".spread-overlay") !== null);
+  return inside(record.target) || [...record.addedNodes].some(inside) || [...record.removedNodes].some(inside);
+}
 
 function pillBlockers(container: HTMLElement): DOMRect[] {
   const map = container.getBoundingClientRect();
   const rects: DOMRect[] = [];
   for (const node of document.querySelectorAll(PILL_BLOCKERS.join(","))) {
-    if (!(node instanceof HTMLElement) || node.hidden) continue;
+    if (!(node instanceof HTMLElement || node instanceof SVGElement) || node.closest("[hidden]")) continue;
     const style = getComputedStyle(node);
     if (style.display === "none" || style.visibility === "hidden") continue;
     const rect = node.getBoundingClientRect();
@@ -1685,6 +2387,7 @@ function ribbonGeometry(points: THREE.Vector3[], halfWidth: number): THREE.Buffe
   const lengths = [0];
   for (let i = 1; i < points.length; i += 1) lengths.push(lengths[i - 1] + points[i].distanceTo(points[i - 1]));
   const total = lengths[lengths.length - 1] || 1;
+  let previousSide: THREE.Vector3 | null = null;
   for (let i = 0; i < points.length; i += 1) {
     const prev = points[Math.max(0, i - 1)];
     const next = points[Math.min(points.length - 1, i + 1)];
@@ -1692,7 +2395,10 @@ function ribbonGeometry(points: THREE.Vector3[], halfWidth: number): THREE.Buffe
     dir.y = 0;
     if (dir.lengthSq() < 1) dir.set(1, 0, 0);
     dir.normalize();
-    const side = new THREE.Vector3(-dir.z, 0, dir.x).multiplyScalar(halfWidth);
+    const side = new THREE.Vector3(-dir.z, 0, dir.x);
+    if (previousSide && side.dot(previousSide) < 0) side.negate();
+    previousSide = side.clone();
+    side.multiplyScalar(halfWidth);
     const left = points[i].clone().add(side);
     const right = points[i].clone().sub(side);
     positions.push(left.x, left.y, left.z, right.x, right.y, right.z);
@@ -1737,7 +2443,9 @@ function softwareRenderer(): boolean {
   try {
     const canvas = document.createElement("canvas");
     const gl = canvas.getContext("webgl");
-    const renderer = String(gl?.getParameter(gl.RENDERER) ?? "");
+    // Chrome reports RENDERER as "WebKit WebGL"; only the debug extension names SwiftShader.
+    const debug = gl?.getExtension("WEBGL_debug_renderer_info");
+    const renderer = String((debug && gl?.getParameter(debug.UNMASKED_RENDERER_WEBGL)) || (gl?.getParameter(gl.RENDERER) ?? ""));
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
     return /swiftshader|llvmpipe|software/i.test(renderer);
   } catch {
@@ -1745,37 +2453,90 @@ function softwareRenderer(): boolean {
   }
 }
 
-/** Saturated column core, thin darker edge, normal-blended like the discs. */
-function columnRim(shader: { vertexShader: string; fragmentShader: string }): void {
-  shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vColumnNormal;")
-    .replace("#include <defaultnormal_vertex>", "#include <defaultnormal_vertex>\n\tvColumnNormal = normalize(transformedNormal);");
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vColumnNormal;")
-    .replace(
-      "#include <color_fragment>",
-      `#include <color_fragment>
-	float facing = abs(normalize(vColumnNormal).z);
-	float rim = smoothstep(0.55, 0.12, facing);
-	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.10, 0.04), rim);
-	diffuseColor.a *= mix(1.0, 0.75, rim);`,
-    );
+/**
+ * Open water and far ground around the elevation grid, 4000 km out. The terrain mesh already
+ * draws the sea inside the grid, so the frame leaves a hole there instead of shading every pixel twice.
+ * The hole is inset a little: the coarse mesh strides stop up to one cell short of the east and south edges.
+ */
+function seaFrame(grid: DemGrid): THREE.BufferGeometry {
+  const inset = 0.2;
+  const reach = 4_000_000;
+  const nw = project(grid.west + inset, grid.north - inset);
+  const se = project(grid.east - inset, grid.south + inset);
+  const xs = [-reach, nw.x, se.x, reach];
+  const zs = [-reach, nw.z, se.z, reach];
+  const positions: number[] = [];
+  for (const z of zs) for (const x of xs) positions.push(x, 0, z);
+  const index: number[] = [];
+  for (let r = 0; r < 3; r += 1) {
+    for (let c = 0; c < 3; c += 1) {
+      if (r === 1 && c === 1) continue;
+      const a = r * 4 + c;
+      const b = a + 4;
+      index.push(a, b, b + 1, a, b + 1, a + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
+  return geometry;
 }
 
-/** Saturated middle, darker rim, so overlapping discs do not bloom into one slab. */
-function discRim(shader: { vertexShader: string; fragmentShader: string }): void {
-  shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying float vDisc;")
-    .replace("#include <begin_vertex>", "#include <begin_vertex>\n\tvDisc = length(position.xz);");
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying float vDisc;")
-    .replace(
-      "#include <color_fragment>",
-      `#include <color_fragment>
-	float rim = smoothstep(0.78, 1.0, vDisc);
-	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.10, 0.04), rim);
-	diffuseColor.a *= mix(1.0, 0.7, rim);`,
-    );
+function ribbonMaterial(hex: number): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    color: displayColor(hex),
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: -2,
+    polygonOffsetUnits: -2,
+  });
+}
+
+/** Convex ground ellipse. `length` is already clipped to a few kilometres. */
+function coneGeometry(origin: THREE.Vector3, heading: number, length: number): THREE.BufferGeometry | null {
+  if (length < 80) return null;
+  const head = length * 0.62;
+  const back = length * 0.38;
+  const flank = Math.max(160, length * 0.28);
+  const semiMajor = (head + back) / 2;
+  const center = (head - back) / 2;
+  const forward = new THREE.Vector3(Math.sin(heading), 0, -Math.cos(heading));
+  const side = new THREE.Vector3(Math.cos(heading), 0, Math.sin(heading));
+  const steps = 22;
+  const positions = [origin.x, origin.y, origin.z];
+  for (let i = 0; i <= steps; i += 1) {
+    const theta = (i / steps) * Math.PI * 2;
+    const along = center + semiMajor * Math.cos(theta);
+    const across = flank * Math.sin(theta);
+    const point = origin.clone().addScaledVector(forward, along).addScaledVector(side, across);
+    positions.push(point.x, point.y, point.z);
+  }
+  const index: number[] = [];
+  for (let i = 1; i <= steps; i += 1) index.push(0, i, i + 1);
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+/** The first-visit tour sits on top of the map. The fly-in waits until it is closed. */
+function tourIsOpen(): boolean {
+  const tour = document.querySelector("[data-testid='tour']");
+  return tour instanceof HTMLElement && !tour.hidden;
+}
+
+function smoothstep01(x: number): number {
+  const t = Math.min(1, Math.max(0, x));
+  return t * t * (3 - 2 * t);
+}
+
+/** Absolute heat level, the same three colours as the legend. */
+function levelHex(frp: number | null): number {
+  const level = heatLevel(frp) ?? "low";
+  return Number.parseInt(HEAT_LEVELS[level].color.slice(1), 16);
 }
 
 /** Hex is the colour we want on screen. The renderer writes linear values through unchanged. */

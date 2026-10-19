@@ -91,6 +91,7 @@ export type Stats = {
   /** `detections` means the five-year rollup was not complete. */
   totalsFrom: "daily" | "detections" | null;
   provinces: ProvinceStat[];
+  landcoverPending: boolean;
 };
 
 export type SourceLine = {
@@ -109,6 +110,7 @@ export type DetectionPage = {
   fires: FirePoint[];
   total: number;
   truncated: boolean;
+  landcoverPending: boolean;
 };
 
 export type HeatBin = {
@@ -278,12 +280,12 @@ export function parseFireDetail(body: unknown): FireDetail | null {
 /** `/api/detections`: newest first, with the full total and a truncated flag. */
 export function parseDetections(body: unknown): DetectionPage {
   const fires = parseFires(body);
-  if (!body || typeof body !== "object") return { fires, total: 0, truncated: false };
-  const record = body as { total?: unknown; truncated?: unknown };
+  if (!body || typeof body !== "object") return { fires, total: 0, truncated: false, landcoverPending: false };
+  const record = body as { total?: unknown; truncated?: unknown; landcoverPending?: unknown };
   const parsedTotal = optionalNumber(record.total);
   const total = parsedTotal == null ? fires.length : parsedTotal;
   const truncated = record.truncated === true || total > fires.length;
-  return { fires, total, truncated };
+  return { fires, total, truncated, landcoverPending: record.landcoverPending === true };
 }
 
 /** `/api/heat` grid bins. Missing heat is null, not zero. */
@@ -334,7 +336,7 @@ export function parseProvinces(body: unknown): ProvinceFeature[] {
 }
 
 export function parseStats(body: unknown): Stats {
-  const empty: Stats = { lastUpdated: null, totalCount: 0, totalFrp: null, totalsFrom: null, provinces: [] };
+  const empty: Stats = { lastUpdated: null, totalCount: 0, totalFrp: null, totalsFrom: null, provinces: [], landcoverPending: false };
   if (!body || typeof body !== "object") return empty;
   const record = body as Record<string, unknown>;
   const provinces: ProvinceStat[] = [];
@@ -369,6 +371,7 @@ export function parseStats(body: unknown): Stats {
     totalFrp,
     totalsFrom,
     provinces,
+    landcoverPending: record.landcoverPending === true,
   };
 }
 

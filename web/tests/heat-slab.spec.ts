@@ -231,7 +231,9 @@ test("count pills stay on the map at 360, 390, and 1366", async ({ page }) => {
     expect(new Set(codes).size, texts.join(" | ")).toBe(codes.length);
     expect(texts.some((text) => text.includes("520"))).toBe(true);
     expect(texts.some((text) => text.includes("5576"))).toBe(false);
-    expect(texts.every((text) => /điểm cháy|detections/.test(text))).toBe(true);
+    expect(texts.every((text) => /điểm nhiệt|hotspots?/.test(text))).toBe(true);
+    expect(texts.some((text) => /trước|vừa xong|\bago\b|just now/.test(text)), "heat bins carry no time").toBe(false);
+    expect(texts.some((text) => /FRP|MW|VIIRS|MODIS|NOAA|\b[A-Z]{2,}\d*\b/.test(text))).toBe(false);
     expect(texts.some((text) => /độ nóng|\bheat\b/.test(text))).toBe(false);
     if (viewport.width <= 760) expect(texts.length).toBeLessThanOrEqual(3);
     if (viewport.width === 390) {

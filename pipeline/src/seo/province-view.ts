@@ -1,6 +1,7 @@
 import type { FirePoint } from "../store/read.ts";
 import type { ProvinceNotice } from "../province/notices.ts";
-import type { ProvincePageData } from "../province/page.ts";
+import type { ProvincePageData, ProvinceWindowStats } from "../province/page.ts";
+import { HEAT_LEVELS, SURE_LEVELS, TECH, heatLevel, plainDay, rawNumber, sureLevel } from "../../../web/src/plain.ts";
 import { escapeHtml } from "./copy.ts";
 
 /**
@@ -43,8 +44,8 @@ export function provinceViewHtml(data: ProvincePageData): string {
       <h2>7 ngày / 7 days · 30 ngày / 30 days
         <button type="button" class="info" data-info="stats" data-testid="info-stats" aria-expanded="false" aria-haspopup="dialog"><span aria-hidden="true">ⓘ</span></button>
       </h2>
-      <div class="stat-card"><p>7 ngày / 7 days</p><strong data-testid="stat-7">${data.stats.days_7.count}</strong><span data-testid="stat-7-window">${escapeHtml(data.stats.days_7.from)} – ${escapeHtml(data.stats.days_7.to)}</span></div>
-      <div class="stat-card"><p>30 ngày / 30 days</p><strong data-testid="stat-30">${data.stats.days_30.count}</strong><span data-testid="stat-30-window">${escapeHtml(data.stats.days_30.from)} – ${escapeHtml(data.stats.days_30.to)}</span></div>
+      <div class="stat-card"><p>7 ngày / 7 days</p><strong data-testid="stat-7">${data.stats.days_7.count}</strong>${levelChip(data.stats.days_7)}<span data-testid="stat-7-window">${windowLabel(data.stats.days_7)}</span></div>
+      <div class="stat-card"><p>30 ngày / 30 days</p><strong data-testid="stat-30">${data.stats.days_30.count}</strong>${levelChip(data.stats.days_30)}<span data-testid="stat-30-window">${windowLabel(data.stats.days_30)}</span></div>
     </section>
     <div class="province-layout">
       <div id="province-map" data-testid="province-map"></div>
@@ -65,9 +66,34 @@ export function provinceViewHtml(data: ProvincePageData): string {
   </section>`;
 }
 
+function windowLabel(stat: ProvinceWindowStats): string {
+  return escapeHtml(`${plainDay(stat.from, "vi")} – ${plainDay(stat.to, "vi")} / ${plainDay(stat.from, "en")} – ${plainDay(stat.to, "en")}`);
+}
+
+function levelChip(stat: ProvinceWindowStats): string {
+  const level = heatLevel(stat.frp_max);
+  if (!level) return "";
+  const words = HEAT_LEVELS[level];
+  return `<span class="level-chip"><span class="swatch" style="background:${words.color}"></span>${words.vi} / ${words.en}</span>`;
+}
+
 function hotspotItem(point: FirePoint): string {
-  const heat = point.frp == null ? "" : ` · ${point.frp}`;
-  return `<li>${escapeHtml(point.acq_datetime_utc)} · ${escapeHtml(point.satellite)}${escapeHtml(heat)}</li>`;
+  const level = heatLevel(point.frp);
+  const sure = sureLevel(point.confidence);
+  const bits = [
+    `${plainDay(point.acq_datetime_utc, "vi")} / ${plainDay(point.acq_datetime_utc, "en")}`,
+    level ? `${HEAT_LEVELS[level].vi} / ${HEAT_LEVELS[level].en}` : "",
+    sure ? `${SURE_LEVELS[sure].vi} / ${SURE_LEVELS[sure].en}` : "",
+  ].filter(Boolean);
+  const raw = [
+    `FRP ${rawNumber(point.frp) ?? "—"}`,
+    point.confidence,
+    point.satellite,
+    point.acq_datetime_utc,
+  ]
+    .map((part) => escapeHtml(part))
+    .join(" · ");
+  return `<li><div class="hotspot-main">${escapeHtml(bits.join(" · "))}</div><details class="tech"><summary>${TECH.summary.vi} / ${TECH.summary.en}</summary><p>${raw}</p></details></li>`;
 }
 
 function noticeItem(notice: ProvinceNotice): string {
