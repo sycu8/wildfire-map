@@ -7,6 +7,8 @@ export type Bundle = {
   truncated: boolean;
   provinces: ReturnType<typeof parseProvinces>;
   stats: ReturnType<typeof parseStats>;
+  statsLive: boolean;
+  metaLive: boolean;
   meta: ReturnType<typeof parseMeta>;
   from: string;
   to: string;
@@ -27,8 +29,8 @@ const places = [
   { code: "KH", nameVi: "Khánh Hòa", nameEn: "Khanh Hoa", lat: 12.25, lon: 109.19, box: 0.2 },
   { code: "SG", nameVi: "TP. Hồ Chí Minh", nameEn: "Ho Chi Minh City", lat: 10.78, lon: 106.7, box: 0.16 },
   { code: "CT", nameVi: "Cần Thơ", nameEn: "Can Tho", lat: 10.03, lon: 105.77, box: 0.12 },
-  { code: "hoang-sa", nameVi: "Hoàng Sa", nameEn: "Hoàng Sa", lat: 16.5, lon: 112.05, box: 0.08 },
-  { code: "truong-sa", nameVi: "Trường Sa", nameEn: "Trường Sa", lat: 9.9, lon: 114.35, box: 0.1 },
+  { code: "hoang-sa", nameVi: "Đặc khu Hoàng Sa (TP Đà Nẵng)", nameEn: "Hoang Sa Special Zone (Da Nang)", lat: 16.5, lon: 112.05, box: 0.08 },
+  { code: "truong-sa", nameVi: "Đặc khu Trường Sa (tỉnh Khánh Hòa)", nameEn: "Truong Sa Special Zone (Khanh Hoa)", lat: 9.9, lon: 114.35, box: 0.1 },
 ];
 
 function mulberry32(seed: number): () => number {
@@ -122,6 +124,8 @@ export function demoBundle(now = Date.now()): Bundle {
     truncated: false,
     provinces: parseProvinces(api.provinces),
     stats: parseStats(api.stats),
+    statsLive: true,
+    metaLive: true,
     meta: parseMeta(api.meta),
     from: range.from,
     to: range.to,

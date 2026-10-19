@@ -102,9 +102,10 @@ export const OSM_PROVINCE_RELATIONS: Readonly<Record<string, number>> = {
 export const OSM_HOANG_SA_RELATION = 2417005;
 
 /**
- * Hoàng Sa and Trường Sa are their own areas. They are not merged into the
- * parent province polygon. `parent_id` is the Decision 19 code of that province.
- * Parts of the parent whose centroid is at or east of `min_lon` are the archipelago.
+ * Hoàng Sa and Trường Sa are part of Vietnam. Đặc khu Hoàng Sa belongs to
+ * TP. Đà Nẵng. Đặc khu Trường Sa belongs to tỉnh Khánh Hòa. `parent_id` is
+ * the Decision 19 code of that province. Each đặc khu is stored as its own
+ * polygon. Parts of the parent whose centroid is at or east of `min_lon` are that đặc khu.
  */
 export const ARCHIPELAGOS = [
   { id: "hoang-sa", name_vi: "Hoàng Sa", name_en: "Hoàng Sa", parent_id: "48", min_lon: 110.5 },

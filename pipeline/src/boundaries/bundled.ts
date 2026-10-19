@@ -1,4 +1,5 @@
 import { PROVINCE_BOUNDARY_SOURCE, provinceIndexFromGeoJson, type ProvinceIndex } from "../admin/provinces.ts";
+import { slugForCode, unitByCode } from "../province/units.ts";
 import { readBoundaryText } from "./geojson-file.ts";
 
 export interface BoundaryFeature {
@@ -47,6 +48,19 @@ export const bundledProvinceIndex: ProvinceIndex = {
   },
 };
 
+let featureByCode: Map<string, BoundaryFeature> | null = null;
+
+function featuresByCode(): Map<string, BoundaryFeature> {
+  if (!featureByCode) {
+    featureByCode = new Map(provinces().features.map((feature) => [String(feature.properties.code ?? ""), feature]));
+  }
+  return featureByCode;
+}
+
+export function boundaryFeature(code: string): BoundaryFeature | null {
+  return featuresByCode().get(code) ?? null;
+}
+
 export function provinceCollection(codes: ReadonlySet<string>, since: string): BoundaryCollection & {
   attribution: string;
   licence: string;
@@ -60,9 +74,20 @@ export function provinceCollection(codes: ReadonlySet<string>, since: string): B
     in_scope_since: since,
     features: source.features.map((feature) => {
       const code = String(feature.properties.code ?? "");
+      const slug = slugForCode(code);
+      const unit = unitByCode(code);
+      const zone = unit?.parent_province
+        ? {
+            name: unit.full_name_vi,
+            name_vi: unit.full_name_vi,
+            name_en: unit.full_name_en,
+            full_name_vi: unit.full_name_vi,
+            full_name_en: unit.full_name_en,
+          }
+        : {};
       return {
         ...feature,
-        properties: { ...feature.properties, in_scope: codes.has(code) },
+        properties: { ...feature.properties, ...zone, in_scope: codes.has(code), ...(slug ? { slug } : {}) },
       };
     }),
   };

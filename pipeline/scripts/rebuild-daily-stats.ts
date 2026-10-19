@@ -18,7 +18,7 @@ import {
 } from "../src/backfill/import-lock.ts";
 import { isRemoteD1Execute, withWranglerRetry, wranglerFailureText } from "../src/backfill/wrangler-retry.ts";
 import { BACKFILL_START_YEAR } from "../src/config.ts";
-import { addUtcDays, rebuildBatches } from "../src/export/vietnam-stats.ts";
+import { addUtcDays, rebuildBatches, rebuildFinalSql, vietnamDay } from "../src/export/vietnam-stats.ts";
 
 /**
  * Write idempotent SQL that rebuilds event_daily_stats from Vietnam detections.
@@ -29,10 +29,11 @@ import { addUtcDays, rebuildBatches } from "../src/export/vietnam-stats.ts";
  *
  * #27 appends one last file to this list: fire_events.detection_count and
  * province_daily_coverage. Keep that file in `paths` and in order.txt so
- * `--apply` loads it under the same lock.
+ * `--apply` loads it under the same lock. The default end is the next
+ * Asia/Ho_Chi_Minh day.
  */
 const exec = promisify(execFile);
-const tomorrow = addUtcDays(new Date().toISOString().slice(0, 10), 1);
+const tomorrow = addUtcDays(vietnamDay(Date.now()), 1);
 const { values } = parseArgs({
   options: {
     from: { type: "string", default: `${BACKFILL_START_YEAR}-01-01` },
@@ -54,6 +55,10 @@ batches.forEach((batch, index) => {
   writeFileSync(relative, batch.sql);
   paths.push(relative);
 });
+const countName = `${String(paths.length + 1).padStart(4, "0")}.sql`;
+const countPath = join(values.out, countName);
+writeFileSync(countPath, rebuildFinalSql(values.from, values.to));
+paths.push(countPath);
 const order = join(values.out, "order.txt");
 writeFileSync(order, `${paths.join("\n")}\n`);
 console.log(

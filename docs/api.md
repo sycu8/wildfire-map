@@ -86,14 +86,14 @@ Aggregated grid for a window that is too large to draw as points. `from`, `to`, 
 
 ## `GET /api/provinces`
 
-GeoJSON `FeatureCollection` of the 34 provincial units plus two archipelago features, from `pipeline/boundaries/vietnam_provinces_34.geojson`. No query parameters. The file is the pipeline's OpenStreetMap derivative (ODbL 1.0). Coastal units are clipped to land, then each province's own offshore islands are added back, so territorial sea is not inside a province. Hoàng Sa and Trường Sa are not merged into Đà Nẵng or Khánh Hòa.
+GeoJSON `FeatureCollection` of the 34 provincial units plus Hoàng Sa and Trường Sa, from `pipeline/boundaries/vietnam_provinces_34.geojson`. No query parameters. The Worker serves the two đặc khu under the zone titles in the table below. The committed file keeps the short catalog names. The file is the pipeline's OpenStreetMap derivative (ODbL 1.0). Coastal units are clipped to land, then each province's own offshore islands are added back, so territorial sea is not inside a province. Hoàng Sa and Trường Sa are separate features. Đặc khu Hoàng Sa belongs to TP. Đà Nẵng. Đặc khu Trường Sa belongs to tỉnh Khánh Hòa. Both are part of Vietnam.
 
 Archipelago features:
 
-| `id` / `code` | `name_vi` | `parent_id` |
-| --- | --- | --- |
-| `hoang-sa` | Hoàng Sa | `48` (Đà Nẵng) |
-| `truong-sa` | Trường Sa | `56` (Khánh Hòa) |
+| `id` / `code` | `name_vi` | `name_en` | `parent_id` |
+| --- | --- | --- | --- |
+| `hoang-sa` | Đặc khu Hoàng Sa (TP Đà Nẵng) | Hoang Sa Special Zone (Da Nang) | `48` (Đà Nẵng) |
+| `truong-sa` | Đặc khu Trường Sa (tỉnh Khánh Hòa) | Truong Sa Special Zone (Khanh Hoa) | `56` (Khánh Hòa) |
 
 Their `kind` is `archipelago`. Geometry is the OpenStreetMap island and reef polygons. A provincial feature has `parent_id` null and `id` equal to its Decision 19 `code`.
 
@@ -105,19 +105,19 @@ The same geometries, without `in_scope`, are the public files below.
 
 ## `GET /api/stats`
 
-`from` and `to` use the same date rules as `/api/detections`, except the inclusive span may be up to 2,200 days. A span of 366 days or less is counted from `detections`. A longer span is the sum of `event_daily_stats` (joined to `fire_events` for the province), so a five-year total does not scan every detection. `Cache-Control` stays `public, max-age=300`.
+`from` and `to` use the same date rules as `/api/detections`, except the inclusive span may be up to 2,200 days. A span of 366 days or less is counted from `detections`, grouped by `detections.province`. A longer span is the sum of `province_daily_stats` (one row per province per UTC day, built from those same detections) only when `province_daily_coverage` covers that window. The coverage row is written by a full rebuild and holds an inclusive `start_day` and an exclusive `end_day`. `end_day` means coverage is complete through that day. The read compares it with the Vietnam dates converted to UTC: the `from` day starts at 17:00Z on the previous date, and `to` runs through 17:00Z on that date, so the exclusive UTC end is the next date. The read does not change `start_day`. The cron does not insert the marker. After a successful run it rewrites every UTC day from the day before `end_day` through today UTC and through the UTC day that contains the end of the current Vietnam day, including a day with no fires, in the same transaction as the `end_day` update. That same batch also rewrites empty days through the Vietnam day that contains three hours after the run, matching the `0 */3 * * *` slot, and `end_day` becomes the later of the current bound and the exclusive UTC day that covers that Vietnam day. The past-day range does not change. A gap in that set does not move `end_day`. A failed batch leaves `end_day` where it is. A partial table, a gap, or a cleared marker uses the detection query instead, and the JSON sets `totals_from` to `detections`. A covered window sets `totals_from` to `daily`. A detection is attributed to the province stored on the detection in both windows, not to the event's province. `Cache-Control` on a 200 is `public, max-age=300`. If the read fails, the route retries once and then returns 503 `{ "error": "stats_unavailable" }` with `Cache-Control: no-store` and `Retry-After: 30`. It does not answer 200 with empty totals, and that 503 is not cached.
 
-A detection with `province` null is outside Vietnam and is omitted from `/api/detections`, `/api/heat`, and these totals (one year, five years, and any other window). Hoàng Sa (`hoang-sa`) and Trường Sa (`truong-sa`) have province codes and are included. The rows stay in D1. The predicate is `province IS NOT NULL`.
+A detection with `province` null is outside Vietnam and is omitted from `/api/detections`, `/api/heat`, and these totals (one year, five years, and any other window). Hoàng Sa (`hoang-sa`) and Trường Sa (`truong-sa`) have province codes and are included. The rows stay in D1. The predicate is `publicWhere`, which composes `vietnamScopeWhere` (`province IS NOT NULL`). A later forest filter is added in `publicWhere` only.
 
 ```json
 {
   "from": "2024-01-01",
   "to": "2024-12-31",
   "total": 3,
-  "total_frp": 19.5,
-  "unassigned": 0,
-  "unassigned_frp": 0,
-  "unassigned_frp_max": null,
+  "total_frp": 20.5,
+  "unassigned": 1,
+  "unassigned_frp": 1,
+  "unassigned_frp_max": 1,
   "last_updated": "2026-10-18T03:00:00.000Z",
   "provinces": [
     {
@@ -137,9 +137,9 @@ A detection with `province` null is outside Vietnam and is omitted from `/api/de
       "id": "hoang-sa",
       "province_code": "hoang-sa",
       "code": "hoang-sa",
-      "name": "Hoàng Sa",
-      "name_vi": "Hoàng Sa",
-      "name_en": "Hoàng Sa",
+      "name": "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+      "name_vi": "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+      "name_en": "Hoang Sa Special Zone (Da Nang)",
       "parent_id": "48",
       "count": 1,
       "frp_sum": 3,
@@ -150,7 +150,29 @@ A detection with `province` null is outside Vietnam and is omitted from `/api/de
 }
 ```
 
-`provinces` always has 36 rows: each of the 34 units, with `hoang-sa` immediately after `48` and `truong-sa` immediately after `56`. `count` is public forest detections in the requested window, after the dedupe above. `frp_sum` is the sum of non-null FRP on those public dots. `frp_max` is the maximum, or null when the count is 0 or every FRP is null. `in_scope` uses the five-year rule on public detections, not the window. Points outside the 36 units, including China and Hainan, are not in `total`, `total_frp`, or `unassigned`. Those three outside fields stay at 0 so an older client cannot add them back. The audit counts are `GET /api/filter-summary`. `last_updated` is the later of max `detections.ingested_at` and max `pipeline_runs.finished_at`, or null.
+`provinces` always has 36 rows: each of the 34 units, with `hoang-sa` immediately after `48` and `truong-sa` immediately after `56`. `count` is detections in the requested window. `frp_sum` is the sum of non-null FRP. `frp_max` is the maximum, or null when the count is 0 or every FRP is null. `in_scope` uses the five-year rule, not the window. `unassigned` is a null or empty province, plus any code outside those 36. `total` is assigned plus unassigned. `total_frp` is the sum of every matched detection's FRP, including unassigned. `last_updated` is `finished_at` of the latest `pipeline_runs` row whose `status` is `ok` and whose `job` is not `fwi` (newest `finished_at`, then greatest `id`). A `failed`, `skipped`, or `partial` row is never that time. An FWI-only `ok` is never that time. It is null when no other successful row exists. It is not `detections.ingested_at`.
+
+A window longer than a year reads `province_daily_stats` when `province_daily_coverage` covers that window, and `totals_from` is `daily`. Otherwise the route counts `detections` and `totals_from` is `detections`. Those totals use `province IS NOT NULL`, including a row whose `filter_reason` is set. The map, `/api/detections`, and `/api/heat` omit a non-empty `filter_reason`. The audit counts are `GET /api/filter-summary`.
+
+## `GET /api/tinh/{slug}`
+
+Page data for `/tinh/{slug}`. The Worker function `loadProvincePage` in `pipeline/src/province/page.ts` builds this object. Server rendering can call that function. The SPA reads this route and draws the page.
+
+`slug` is the catalog `source_dir` with the Decision 19 prefix removed (`48_da_nang` → `da-nang`). Hoàng Sa and Trường Sa use `hoang-sa` and `truong-sa`. An unknown slug is `404` `{ "error": "not_found" }`.
+
+The route covers all 36 `/api/provinces` features. `parent_province` is a page slug, or null. Hoàng Sa (`hoang-sa`) has `parent_province: "da-nang"`: Đặc khu Hoàng Sa is part of Vietnam and belongs to TP. Đà Nẵng. Trường Sa (`truong-sa`) has `parent_province: "khanh-hoa"`: Đặc khu Trường Sa is part of Vietnam and belongs to tỉnh Khánh Hòa. `note_vi` and `note_en` say that. `parent_label_vi` and `parent_label_en` are the link text for `/tinh/{parent_province}`. Other pages have `parent_province: null`. For those two zones, `name_en` is the full English title, the same string as `full_name_en`: `Hoang Sa Special Zone (Da Nang)` and `Truong Sa Special Zone (Khanh Hoa)`.
+
+`disclaimer` is always `{ "vi": "Điểm nhiệt không phải đám cháy đã xác nhận", "en": "A hotspot is not a confirmed fire" }`.
+
+`stats.days_7` and `stats.days_30` are inclusive UTC calendar windows ending on the request day. `count`, `frp_sum`, and `frp_max` match `/api/stats` for that province code. `hotspots` is the newest detections for that code inside the 7-day window, capped at 100. `front_matter` is `slug`, `title_vi`, `title_en`, `description_vi`, `description_en`, and `updated` (the store refresh time, or null). `notices` is the notices read below. An unapplied `province_notices` table yields `notices: []`.
+
+Cached for 60 seconds: `public, max-age=60`.
+
+## `GET /api/notices?province={slug}`
+
+Official notices for one province slug. `{ "province_slug", "notices" }`. Each notice has `id`, `province_slug`, `title_vi`, `title_en`, `body_vi`, `body_en`, `source_url`, `source_name`, `published_at`, `created_at`. Rows are newest `published_at` first. A `source_url` that is not `http` or `https` is omitted. An unknown slug is `400` `{ "error": "invalid_province", "param": "province" }`. A known slug with no rows is `200` and `"notices": []`.
+
+The table is `province_notices` in `pipeline/migrations/0007_province_notices.sql`. This API does not create the table.
 
 ## `GET /api/meta`
 
@@ -177,6 +199,8 @@ A detection with `province` null is outside Vietnam and is omitted from `/api/de
   "province_scope": "A province is in_scope when it has at least one detection in the last 5 years."
 }
 ```
+
+If the read fails, the route retries once and then returns 503 `{ "error": "meta_unavailable" }` with `Cache-Control: no-store` and `Retry-After: 30`. That 503 is not cached.
 
 `sources[].name` is the label the map prints. `attribution` repeats `sources[].attribution`. The province attribution includes the two public boundary URLs. FIRMS and the province boundary source are always present. Open-Meteo is disabled and is not a production source: its line is omitted while `open_meteo_enabled` is false, which is the deployed value. `runs` is the last 10 `pipeline_runs` rows whose `source` has no `/`, newest first, and does not include `detail` or SQL paths.
 
@@ -209,11 +233,11 @@ One public fire. `id` is the detection id returned in `/api/detections`. A missi
 
 Counts only. `counts` has `outside_vn`, `non_vegetation`, `cropland`, `built_up`, `not_forest`, `persistent`, `duplicate`, `kept`, and `public`. A null land-cover class is kept in `public`. There is no `no_landcover` reason. `rules` restates the thresholds. There is no point list. Optional `from` and `to` (both, or neither) limit the aggregate to that window. The count is a `GROUP BY filter_reason` over that range, not a capped row sample.
 
-`migrations/0009_filter_reason.sql` adds nullable `detections.filter_reason` and `detections.label`, plus indexes on `filter_reason` and `(filter_reason, acq_datetime_utc)`. It is 0009 because 0006 is the daily-stats migration on #14, 0007 is province notices on #21, and 0008 is province daily stats on #27. After that file is applied, a public read searches that time index twice (`filter_reason IS NULL`, then `filter_reason = ''`) and keeps a known province code. An empty reason is the same as null. An OR of the two reasons scans the index, so the read is a `UNION ALL` of the two searches. A null reason with no province is not public. The read does not scan the table to recompute which cells burn year-round. Province totals and the heat grid are SQL aggregates on that same predicate. This summary is one `GROUP BY` over the requested range. A null reason with no province is counted as `outside_vn` until the fill stores that reason.
+`migrations/0009_filter_reason.sql` adds nullable `detections.filter_reason` and `detections.label`, plus indexes on `filter_reason` and `(filter_reason, acq_datetime_utc)`. It is 0009 because 0006 is the daily-stats migration on #14, 0007 is province notices on #21, and 0008 is province daily stats on #27. After that file is applied, a public read searches that time index twice (`filter_reason IS NULL`, then `filter_reason = ''`) and keeps a known province code. An empty reason is the same as null. An OR of the two reasons scans the index, so the read is a `UNION ALL` of the two searches. A null reason with no province is not public. The read does not scan the table to recompute which cells burn year-round. The detection list, the detection count, and the heat grid use that predicate. `/api/stats` province totals use the Vietnam province predicate described under `/api/stats`. This summary is one `GROUP BY` over the requested range. A null reason with no province is counted as `outside_vn` until the fill stores that reason.
 
 The firms cron writes the columns for rows that run inserted, and recomputes only those rows plus detections in the current 12-month window whose cell gained a detection day. A run that inserts nothing writes nothing. If that recompute throws, clustering and the export still run. The full history, including rows already stored with no province, is `npm run fill-filter` (`scripts/fill-filter.ts`; see `docs/deploy.md`). It walks one month at a time and can be stopped and started again. The backfill also writes `sql/filter_reason_*.sql`, one year at a time. Running a finished month again writes the same reason and label.
 
-`migrations/0010_public_daily_stats.sql` adds `public_detection_count`, `public_sum_frp`, and `public_max_frp` on `event_daily_stats`. Five-year totals sum those columns so they match the filtered map. They do not fall back to `detection_count`. The event swap and `npm run rebuild:daily-stats` write them from rows whose `filter_reason` is null or empty. `fill-filter` does not. A day with no public detection stores 0, not NULL. TA applies both migrations after QA PASS. This pull request does not apply them.
+`migrations/0010_public_daily_stats.sql` adds `public_detection_count`, `public_sum_frp`, and `public_max_frp` on `event_daily_stats`. Those columns record the filtered event-day counts. They are 0, not NULL, when a day has no public detection. They are not the `/api/stats` five-year total: that route reads `province_daily_stats` when the coverage marker covers the window. The event swap and `npm run rebuild:daily-stats` write `public_*` from rows whose `filter_reason` is null or empty. `fill-filter` does not. TA applies both migrations after QA PASS. This pull request does not apply them.
 
 SQLite has no `ADD COLUMN IF NOT EXISTS`. 0009 creates its indexes with `IF NOT EXISTS`, so those statements can run again. The three `ADD COLUMN` statements in 0010 cannot. Remote apply is `wrangler d1 migrations apply vn_wildfire --remote`, which stores the filename in `d1_migrations` and skips a name already stored. `wrangler d1 execute --file` does not store that row. When the columns are already present, record the filename instead of executing the file again. `scripts/apply-guarded-migration.ts` skips an `ADD COLUMN` whose name is already on a local sqlite file. It does not write `d1_migrations`. See `docs/deploy.md`.
 

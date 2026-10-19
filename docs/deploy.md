@@ -76,7 +76,7 @@ After the merge, from the repository root, in this order. Each block below is a 
    )
    ```
 
-   `0009_filter_reason.sql` adds `detections.filter_reason` and `label`. Its indexes use `CREATE INDEX IF NOT EXISTS`, so those two statements can run again. `0010_public_daily_stats.sql` adds `public_detection_count`, `public_sum_frp`, and `public_max_frp`. SQLite has no `ADD COLUMN IF NOT EXISTS`, so those ALTER statements cannot run again. Five-year totals sum `public_*`. They do not fall back to `detection_count`.
+   `0009_filter_reason.sql` adds `detections.filter_reason` and `label`. Its indexes use `CREATE INDEX IF NOT EXISTS`, so those two statements can run again. `0010_public_daily_stats.sql` adds `public_detection_count`, `public_sum_frp`, and `public_max_frp`. SQLite has no `ADD COLUMN IF NOT EXISTS`, so those ALTER statements cannot run again. `public_*` record the filtered event-day counts and are 0, not NULL, when a day has no public detection. `/api/stats` five-year totals read `province_daily_stats` when `province_daily_coverage` covers the window.
 
    When the columns from step 1 are already present and the filename is still missing from `d1_migrations`, do not execute the migration file. Record it as applied. `INSERT OR IGNORE` matches the `name TEXT UNIQUE` column Wrangler creates. Create the bookkeeping table first when a previous `d1 execute --file` left the columns and never created `d1_migrations`:
 
@@ -386,7 +386,7 @@ SQL
 
    Run the apply loop a second time. The second run replaces the same rows. Detection counts for 2026-10-16 through 2026-10-18 must match the first run, and `detections` must be unchanged.
 
-The public read uses one province predicate, `province IS NOT NULL`, plus `filter_reason IS NULL OR filter_reason = ''` after step 3. A null province stays out of the map and the totals. A firms run classifies only the rows that run inserted, plus current 12-month cells whose detection-day set changed, and a run that inserts nothing writes nothing.
+The map, `/api/detections`, and `/api/heat` use `province IS NOT NULL` plus `filter_reason IS NULL OR filter_reason = ''` after step 3. A null province stays out of those reads. `/api/stats` five-year totals read `province_daily_stats` when the coverage marker covers the window, and that rollup counts every detection with a Vietnam province. A firms run classifies only the rows that run inserted, plus current 12-month cells whose detection-day set changed, and a run that inserts nothing writes nothing.
 
 WorldCover is not on production yet. A null land-cover class stays a public heat detection. After land cover is stored, run step 3 again and then step 4. That rerun is a follow-up, not a blocker for this deploy.
 
@@ -433,7 +433,7 @@ Do not run this workflow from a pull request. Do not pass `--remote` locally unl
 
 ## Rebuild daily stats after merge
 
-The 2026 area search stored detections with no province, and 22 cron events still have daily stats that count 62 detections again on 2026-10-16 through 2026-10-18. Public reads already ignore `province IS NULL`. Five-year totals read `event_daily_stats`, so Tech Assistant rebuilds that table after this change is on `main`. The script does not delete detections and does not deploy.
+The 2026 area search stored detections with no province, and 22 cron events still have daily stats that count 62 detections again on 2026-10-16 through 2026-10-18. Public reads already ignore `province IS NULL`. Deploy applies migration `0008_province_daily_stats.sql` before the Worker. Five-year totals read `province_daily_stats` only after the last SQL file writes `province_daily_coverage` for the whole window. A table with some days and no marker is not used. Tech Assistant rebuilds both daily tables, the stored event detection counts, and that marker, after this change is on `main`. The script does not delete detections and does not deploy. The default end day is the next calendar day in Asia/Ho_Chi_Minh.
 
 From `pipeline/`:
 
@@ -441,7 +441,7 @@ From `pipeline/`:
 npm run rebuild:daily-stats
 ```
 
-That writes one SQL file per 31-day window, from `2021-01-01` through tomorrow UTC (exclusive), under `out/sql/rebuild-daily-stats/`. `order.txt` lists them. Each file deletes `event_daily_stats` for its days and inserts them again from detections whose `province` is not null. A detection on two events counts on the event with the latest `updated_at`. Hoàng Sa and Trường Sa stay.
+That writes one SQL file per 31-day window, from `2021-01-01` through the day after today in Asia/Ho_Chi_Minh (exclusive), under `out/sql/rebuild-daily-stats/`, then one last file that updates `fire_events.detection_count` and writes `province_daily_coverage`. `order.txt` lists them in that order. Each day file creates `province_daily_stats` if needed, deletes `event_daily_stats` and `province_daily_stats` for its days, and inserts them again from detections whose `province` is not null. A day file does not write the coverage marker. A detection on two events counts on the event with the latest `updated_at`. Province rows group by `detections.province`, so a five-year total uses the same province as a one-year total. The last file sets each event's `detection_count` to its winning Vietnam members (0 when none remain) and marks the rollup complete from `--from` through `--to`. It does not delete the event. Hoàng Sa and Trường Sa stay. A later backfill deletes that marker so the map counts detections until the next full rebuild. The cron rewrites every UTC day from the day before `end_day` through today UTC and through the UTC day that contains the end of the current Vietnam day, including days with no fires, and moves `end_day` forward in that same transaction. The same batch also rewrites empty days through the Vietnam day three hours ahead, so `end_day` still covers the next `0 */3 * * *` slot. The past-day range does not change. It does not change `start_day` and does not insert the marker. A gap does not move `end_day`. A failed batch leaves the old `end_day`.
 
 Apply with the same script. It uses the D1 import lock that the remote backfill and Deploy also write (`pipeline_runs` row `job` `d1-import`, `source` `lock`). The lock read is `wrangler d1 execute vn_wildfire --remote --json --command "SELECT status, detail, started_at FROM pipeline_runs WHERE job = 'd1-import' AND source = 'lock' ORDER BY id DESC LIMIT 1"`. A remote `--file` import returns a summary row and no SELECT rows, so it cannot be used for that read. `--apply` checks Backfill and Deploy runs whose status is `queued`, `waiting`, `requested`, `pending`, or `in_progress`. It refuses, and does not execute the SQL, when any of these is true:
 
@@ -468,6 +468,33 @@ That releases a running lock whose `detail` is `<id>`. If the row is held by a d
 During the backfill, a transient remote execute, including `Currently processing a long-running import`, is retried after 30s, 60s, 120s, and 240s. The fifth attempt does not wait again. The job then fails, so the missed chunk stays red.
 
 Run `--apply` a second time. The second run replaces the same rows. Detection counts for 2026-10-16 through 2026-10-18 must match the first run, and `detections` must be unchanged.
+
+While a file is loading, `/api/stats` may answer `503` with `{ "error": "stats_unavailable" }` and `/api/meta` may answer `503` with `{ "error": "meta_unavailable" }`, each with `Retry-After: 30` and `Cache-Control: no-store`, instead of `500`. The map retries both and still draws detections, with the status line `Đang cập nhật dữ liệu`. A 503 during this rebuild is not a failed deploy.
+
+### Check the rebuild
+
+From `pipeline/`, after both `--apply` runs. Each command is one statement.
+
+Per-year Vietnam totals. These two results must match year for year:
+
+```bash
+npx wrangler d1 execute vn_wildfire --remote --command="SELECT substr(acq_datetime_utc, 1, 4) AS year, COUNT(*) AS detections FROM detections WHERE province IS NOT NULL GROUP BY year ORDER BY year;"
+npx wrangler d1 execute vn_wildfire --remote --command="SELECT substr(day, 1, 4) AS year, SUM(detection_count) AS detections FROM province_daily_stats GROUP BY year ORDER BY year;"
+```
+
+16–18 October 2026. These three numbers must be equal. A higher total in either stats table means those 62 detections are still counted twice:
+
+```bash
+npx wrangler d1 execute vn_wildfire --remote --command="SELECT COUNT(*) AS detections FROM detections WHERE province IS NOT NULL AND acq_datetime_utc >= '2026-10-16' AND acq_datetime_utc < '2026-10-19';"
+npx wrangler d1 execute vn_wildfire --remote --command="SELECT COALESCE(SUM(detection_count), 0) AS detections FROM event_daily_stats WHERE day >= '2026-10-16' AND day < '2026-10-19';"
+npx wrangler d1 execute vn_wildfire --remote --command="SELECT COALESCE(SUM(detection_count), 0) AS detections FROM province_daily_stats WHERE day >= '2026-10-16' AND day < '2026-10-19';"
+```
+
+Stored event counts. `mismatched` must be 0:
+
+```bash
+npx wrangler d1 execute vn_wildfire --remote --command="SELECT COUNT(*) AS mismatched FROM fire_events AS fe WHERE fe.detection_count != (SELECT COUNT(*) FROM (SELECT ed.event_id AS event_id, ROW_NUMBER() OVER (PARTITION BY ed.detection_id ORDER BY e.updated_at DESC, e.id DESC) AS rn FROM event_detections AS ed JOIN fire_events AS e ON e.id = ed.event_id JOIN detections AS d ON d.id = ed.detection_id WHERE d.province IS NOT NULL) AS winners WHERE winners.rn = 1 AND winners.event_id = fe.id);"
+```
 
 Do not run this from a pull request. Do not delete rows from `detections`.
 

@@ -1,6 +1,7 @@
 import type { BBoxQuery } from "../api/validate.ts";
 import { bundledProvinceIndex } from "../boundaries/bundled.ts";
 import { API_MAX_RANGE_DAYS } from "../config.ts";
+import { addUtcDays } from "../export/vietnam-stats.ts";
 import {
   classifyDetections,
   dedupeKept,
@@ -13,6 +14,7 @@ import {
   type FireLabel,
   type PublicPoint,
 } from "../filter/public.ts";
+import { publicWhere } from "./public-sql.ts";
 
 export interface FirePoint {
   lat: number;
@@ -116,9 +118,12 @@ export interface FireRead {
     bbox: BBoxQuery | null;
     limit: number;
   }): Promise<FirePoint[]>;
+  queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]>;
   countFires(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<number>;
   heat(args: { start: string; end: string; bbox: BBoxQuery | null; cell: number }): Promise<HeatBin[]>;
   counts(start: string, end: string): Promise<ProvinceCount[]>;
+  /** `daily` only when the full-rebuild marker covers `[start, end)`. */
+  totalsFrom?(start: string, end: string): Promise<"daily" | "detections">;
   lastUpdated(): Promise<string | null>;
   provincesSince(start: string): Promise<string[]>;
   lastRuns(): Promise<PipelineRunRow[]>;
@@ -161,6 +166,28 @@ export class D1FireRead implements FireRead {
     return points.slice(0, args.limit).map(toFirePoint);
   }
 
+  async queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]> {
+    const response = await this.db
+      .prepare(
+        `SELECT lat, lon, frp, confidence, satellite, acq_datetime_utc, province AS province_code
+         FROM detections
+         WHERE province = ?1 AND acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3
+         ORDER BY acq_datetime_utc DESC, id DESC
+         LIMIT ?4`,
+      )
+      .bind(args.province, args.start, args.end, args.limit)
+      .all<FireSqlRow>();
+    return (response.results ?? []).map((row) => ({
+      lat: Number(row.lat),
+      lon: Number(row.lon),
+      frp: row.frp == null ? null : Number(row.frp),
+      confidence: String(row.confidence ?? ""),
+      satellite: String(row.satellite ?? ""),
+      acq_datetime_utc: row.acq_datetime_utc,
+      province_code: row.province_code,
+    }));
+  }
+
   async countFires(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<number> {
     const cols = await this.columns();
     if (cols.has("filter_reason")) return this.countSql(args);
@@ -189,74 +216,79 @@ export class D1FireRead implements FireRead {
   }
 
   async counts(start: string, end: string): Promise<ProvinceCount[]> {
-    const fromDay = start.slice(0, 10);
-    const endDay = end.slice(0, 10);
-    if (daySpan(fromDay, endDay) > API_MAX_RANGE_DAYS + 1) return this.countsFromDaily(fromDay, endDay);
-    const cols = await this.columns();
-    if (cols.has("filter_reason")) return this.countsSql(start, end);
-    const points = await this.publicPoints({ start, end, bbox: null, limit: Number.MAX_SAFE_INTEGER });
-    const groups = new Map<string, ProvinceCount>();
-    for (const point of points) {
-      const key = point.province_code ?? "";
-      const prev = groups.get(key);
-      if (!prev) {
-        groups.set(key, {
-          province_code: point.province_code ?? null,
-          count: 1,
-          frp_sum: point.frp ?? 0,
-          frp_max: point.frp,
-        });
-      } else {
-        prev.count += 1;
-        prev.frp_sum += point.frp ?? 0;
-        if (point.frp != null && (prev.frp_max == null || point.frp > prev.frp_max)) prev.frp_max = point.frp;
-      }
+    const window = coverageWindow(start, end);
+    if (daySpan(window.fromDay, window.endDay) > API_MAX_RANGE_DAYS + 1 && (await this.coverageCovers(window))) {
+      return this.countsFromDaily(window.fromDay, window.endDay);
     }
-    return [...groups.values()];
+    return this.countsFromDetections(start, end);
+  }
+
+  async totalsFrom(start: string, end: string): Promise<"daily" | "detections"> {
+    const window = coverageWindow(start, end);
+    if (daySpan(window.fromDay, window.endDay) <= API_MAX_RANGE_DAYS + 1) return "detections";
+    return (await this.coverageCovers(window)) ? "daily" : "detections";
+  }
+
+  /** One-year and shorter totals. Grouped by the province on the detection. */
+  private async countsFromDetections(start: string, end: string): Promise<ProvinceCount[]> {
+    const response = await this.db
+      .prepare(
+        `SELECT province AS province_code,
+                COUNT(*) AS count,
+                COALESCE(SUM(frp), 0) AS frp_sum,
+                MAX(frp) AS frp_max
+         FROM detections
+         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("detections")}
+         GROUP BY province`,
+      )
+      .bind(start, end)
+      .all<ProvinceCount>();
+    return mapCounts(response.results ?? []);
   }
 
   /**
-   * Five-year province totals from per-event UTC days. `endDay` is exclusive.
-   * Sums public_detection_count when migration 0010 is present. A null public
-   * count stays out of the total. detection_count is not a fallback.
+   * Five-year totals from `province_daily_stats`. `endDay` is exclusive.
+   * Call only when `coverageCovers` is true. A partial table is not read.
    */
   private async countsFromDaily(fromDay: string, endDay: string): Promise<ProvinceCount[]> {
-    const daily = await this.dailyColumns();
-    if (!daily.has("public_detection_count")) {
-      return this.countsSql(`${fromDay}T00:00:00.000Z`, `${endDay}T00:00:00.000Z`);
-    }
     const response = await this.db
       .prepare(
-        `SELECT e.province AS province_code,
-                SUM(s.public_detection_count) AS count,
-                COALESCE(SUM(s.public_sum_frp), 0) AS frp_sum,
-                MAX(s.public_max_frp) AS frp_max
-         FROM event_daily_stats AS s INDEXED BY idx_event_daily_stats_day
-         JOIN fire_events AS e ON e.id = s.event_id
-         WHERE s.day >= ?1 AND s.day < ?2 AND e.province IS NOT NULL
-         GROUP BY e.province`,
+        `SELECT province AS province_code,
+                SUM(detection_count) AS count,
+                COALESCE(SUM(sum_frp), 0) AS frp_sum,
+                MAX(max_frp) AS frp_max
+         FROM province_daily_stats INDEXED BY idx_province_daily_stats_day
+         WHERE day >= ?1 AND day < ?2
+         GROUP BY province`,
       )
       .bind(fromDay, endDay)
       .all<ProvinceCount>();
     return mapCounts(response.results ?? []);
   }
 
-  private async dailyColumns(): Promise<Set<string>> {
-    const response = await this.db.prepare("PRAGMA table_info(event_daily_stats)").all<{ name: string }>();
-    return new Set((response.results ?? []).map((row) => row.name));
+  /**
+   * The marker must cover the UTC days the Vietnam window touches.
+   * This select does not write `start_day` or `end_day`.
+   */
+  private async coverageCovers(window: { coveredFrom: string; endDay: string }): Promise<boolean> {
+    const response = await this.db
+      .prepare("SELECT start_day, end_day FROM province_daily_coverage WHERE id = 1")
+      .all<{ start_day: string; end_day: string }>();
+    const row = response.results?.[0];
+    if (!row) return false;
+    return row.start_day <= window.coveredFrom && row.end_day >= window.endDay;
   }
 
   async lastUpdated(): Promise<string | null> {
-    const detections = await this.db
-      .prepare("SELECT MAX(ingested_at) AS last_updated FROM detections")
-      .all<{ last_updated: string | null }>();
-    const fromRows = detections.results?.[0]?.last_updated ?? null;
     const runs = await this.db
-      .prepare("SELECT MAX(finished_at) AS last_updated FROM pipeline_runs")
+      .prepare(
+        `SELECT finished_at AS last_updated FROM pipeline_runs
+         WHERE status = 'ok' AND job != 'fwi'
+         ORDER BY finished_at DESC, id DESC
+         LIMIT 1`,
+      )
       .all<{ last_updated: string | null }>();
-    const fromRuns = runs.results?.[0]?.last_updated ?? null;
-    if (fromRows && fromRuns) return fromRows > fromRuns ? fromRows : fromRuns;
-    return fromRows ?? fromRuns;
+    return runs.results?.[0]?.last_updated ?? null;
   }
 
   async provincesSince(start: string): Promise<string[]> {
@@ -274,12 +306,11 @@ export class D1FireRead implements FireRead {
         .all<{ province_code: string }>();
       return (response.results ?? []).map((row) => row.province_code);
     }
-    const clause = await this.publicClause("detections");
     const response = await this.db
       .prepare(
         `SELECT DISTINCT province AS province_code
          FROM detections
-         WHERE acq_datetime_utc >= ?1 AND ${clause}`,
+         WHERE ${publicWhere("")} AND acq_datetime_utc >= ?1`,
       )
       .bind(start)
       .all<{ province_code: string }>();
@@ -532,31 +563,6 @@ export class D1FireRead implements FireRead {
     return Number(response.results?.[0]?.total ?? 0);
   }
 
-  private async countsSql(start: string, end: string): Promise<ProvinceCount[]> {
-    const cols = await this.columns();
-    const province = cols.has("province") ? " AND province IS NOT NULL" : "";
-    const from = cols.has("filter_reason")
-      ? `(${indexedPublicReadSql("province, frp", `acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2${province}`)})`
-      : `detections WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${await this.publicClause("detections")}`;
-    const response = await this.db
-      .prepare(
-        `SELECT province AS province_code,
-                COUNT(*) AS count,
-                COALESCE(SUM(frp), 0) AS frp_sum,
-                MAX(frp) AS frp_max
-         FROM ${from}
-         GROUP BY province`,
-      )
-      .bind(start, end)
-      .all<ProvinceCount>();
-    return (response.results ?? []).map((row) => ({
-      province_code: row.province_code ?? null,
-      count: Number(row.count),
-      frp_sum: Number(row.frp_sum),
-      frp_max: row.frp_max == null ? null : Number(row.frp_max),
-    }));
-  }
-
   private async heatSql(args: { start: string; end: string; bbox: BBoxQuery | null; cell: number }): Promise<HeatBin[]> {
     const cols = await this.columns();
     const binds: (string | number)[] = [args.cell, args.start, args.end];
@@ -685,6 +691,19 @@ function toClassified(row: FireSqlRow, cols: Set<string>): ClassifiedInput {
 
 function roundCell(value: number): number {
   return Math.round(value * 1e6) / 1e6;
+}
+
+/**
+ * `start` and `end` are the API bounds: Vietnam `from` at UTC midnight, and
+ * the UTC midnight after Vietnam `to`. The Vietnam `from` day begins at
+ * 17:00Z the previous date, so the marker has to include that UTC day.
+ * The sum still uses the API dates. A short marker is a fallback, not a
+ * reason to rewrite `start_day`.
+ */
+function coverageWindow(start: string, end: string): { fromDay: string; endDay: string; coveredFrom: string } {
+  const fromDay = start.slice(0, 10);
+  const endDay = end.slice(0, 10);
+  return { fromDay, endDay, coveredFrom: addUtcDays(fromDay, -1) };
 }
 
 function daySpan(from: string, to: string): number {

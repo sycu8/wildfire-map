@@ -1,6 +1,6 @@
 import type { Article } from "./articles.ts";
 import { CANONICAL_ORIGIN, DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml } from "./copy.ts";
-import { PROVINCE_PAGES, provincesByName } from "./provinces.ts";
+import { PROVINCE_PAGES, provinceForest } from "./provinces.ts";
 
 const AI_AGENTS = [
   "Googlebot",
@@ -27,19 +27,31 @@ export function robotsTxt(): string {
 }
 
 export function sitemapPaths(articles: readonly Article[]): string[] {
-  return ["/", "/about", "/bai-viet", ...PROVINCE_PAGES.map((page) => `/tinh/${page.slug}`), ...articles.map((article) => `/bai-viet/${article.slug}`)];
+  const provinces = provinceForest().flatMap(({ page, children }) => [
+    `/tinh/${page.slug}`,
+    ...children.map((child) => `/tinh/${child.slug}`),
+  ]);
+  return ["/", "/about", "/bai-viet", ...provinces, ...articles.map((article) => `/bai-viet/${article.slug}`)];
 }
 
 export function sitemapXml(articles: readonly Article[]): string {
   const urls = sitemapPaths(articles)
-    .map((path) => `  <url><loc>${escapeHtml(canonicalUrl(path))}</loc></url>`)
+    .map((path) => {
+      const page = PROVINCE_PAGES.find((item) => path === `/tinh/${item.slug}`);
+      const nested = page?.parentSlug ? `  <!-- /tinh/${page.slug} nested under /tinh/${page.parentSlug} -->\n` : "";
+      return `${nested}  <url><loc>${escapeHtml(canonicalUrl(path))}</loc></url>`;
+    })
     .join("\n");
   return `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urls}\n</urlset>\n`;
 }
 
+function provinceLine(page: { fullNameVi: string; fullNameEn: string; slug: string }, indent: string): string {
+  return `${indent}- [${page.fullNameVi} / ${page.fullNameEn}](${canonicalUrl(`/tinh/${page.slug}`)}): Satellite hotspots for this area. Điểm nhiệt vệ tinh trong địa bàn này.`;
+}
+
 export function llmsTxt(articles: readonly Article[]): string {
-  const provinces = provincesByName()
-    .map((page) => `- [${page.fullNameVi} / ${page.fullNameEn}](${canonicalUrl(`/tinh/${page.slug}`)}): Satellite hotspots for this area. Điểm nhiệt vệ tinh trong địa bàn này.`)
+  const provinces = provinceForest()
+    .map(({ page, children }) => [provinceLine(page, ""), ...children.map((child) => provinceLine(child, "  "))].join("\n"))
     .join("\n");
   const pieces =
     articles.length === 0

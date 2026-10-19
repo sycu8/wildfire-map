@@ -72,6 +72,7 @@ export type ProvinceFeature = {
   code: string;
   nameVi: string;
   nameEn: string;
+  slug?: string;
   geometry: Geometry;
 };
 
@@ -87,6 +88,8 @@ export type Stats = {
   lastUpdated: string | null;
   totalCount: number;
   totalFrp: number | null;
+  /** `detections` means the five-year rollup was not complete. */
+  totalsFrom: "daily" | "detections" | null;
   provinces: ProvinceStat[];
 };
 
@@ -117,9 +120,6 @@ export type HeatBin = {
 };
 
 export type Preset = "24h" | "7d" | "30d" | "1y" | "5y";
-
-/** First day of the public FIRMS history this map offers. */
-export const HISTORY_FROM = "2021-01-01";
 
 /** `/api/heat` cell sizes, in degrees. `0.25` is the API default. */
 export const HEAT_CELLS = ["0.1", "0.25", "0.5"] as const;
@@ -326,6 +326,7 @@ export function parseProvinces(body: unknown): ProvinceFeature[] {
       code,
       nameVi: nameVi || code,
       nameEn: String(props.name_en ?? props.name ?? nameVi ?? code),
+      slug: typeof props.slug === "string" ? props.slug : "",
       geometry: row.geometry,
     });
   }
@@ -333,7 +334,7 @@ export function parseProvinces(body: unknown): ProvinceFeature[] {
 }
 
 export function parseStats(body: unknown): Stats {
-  const empty: Stats = { lastUpdated: null, totalCount: 0, totalFrp: null, provinces: [] };
+  const empty: Stats = { lastUpdated: null, totalCount: 0, totalFrp: null, totalsFrom: null, provinces: [] };
   if (!body || typeof body !== "object") return empty;
   const record = body as Record<string, unknown>;
   const provinces: ProvinceStat[] = [];
@@ -356,6 +357,7 @@ export function parseStats(body: unknown): Stats {
   const totals =
     record.totals && typeof record.totals === "object" ? (record.totals as Record<string, unknown>) : {};
   const last = record.last_updated ?? record.lastUpdated;
+  const totalsFrom = record.totals_from === "daily" || record.totals_from === "detections" ? record.totals_from : null;
   const totalCount =
     Number(record.total_count ?? record.total ?? totals.count ?? totals.fires ?? 0) ||
     provinces.reduce((sum, row) => sum + row.count, 0);
@@ -365,6 +367,7 @@ export function parseStats(body: unknown): Stats {
     lastUpdated: typeof last === "string" ? last : null,
     totalCount,
     totalFrp,
+    totalsFrom,
     provinces,
   };
 }
@@ -401,14 +404,28 @@ function presetSpan(preset: Exclude<Preset, "5y">): number {
   return 365 * 86_400_000;
 }
 
-function utcDay(ms: number): string {
-  return new Date(ms).toISOString().slice(0, 10);
+/** Calendar day in Vietnam (UTC+7). */
+function vietnamDay(ms: number): string {
+  return new Intl.DateTimeFormat("en-CA", {
+    timeZone: "Asia/Ho_Chi_Minh",
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).format(ms);
 }
 
-/** Calendar days for the stats query. `to` is an inclusive UTC day. Five years starts in 2021. */
+function shiftDay(day: string, days: number): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + days)).toISOString().slice(0, 10);
+}
+
+/** Calendar days for the stats query. `to` is the Vietnam day. `from` counts back from that day. */
 export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: string } {
-  if (preset === "5y") return { from: HISTORY_FROM, to: utcDay(now) };
-  return { from: utcDay(now - presetSpan(preset)), to: utcDay(now) };
+  const to = vietnamDay(now);
+  if (preset === "5y") return { from: yearsBack(now, 5), to };
+  if (preset === "1y") return { from: yearsBack(now, 1), to };
+  const back = preset === "24h" ? 1 : preset === "7d" ? 7 : 30;
+  return { from: shiftDay(to, -back), to };
 }
 
 /**
@@ -420,11 +437,12 @@ export function mapWindow(preset: Preset, cursor = 1, now = Date.now()): { from:
   const span = rangeMillis("5y", now);
   const clamped = Math.min(1, Math.max(0, cursor));
   const at = span.fromMs + (span.toMs - span.fromMs) * clamped;
-  const day = new Date(at).toISOString().slice(0, 10);
+  const day = vietnamDay(at);
   const year = day.slice(0, 4);
-  const today = utcDay(now);
+  const today = vietnamDay(now);
+  const opened = vietnamDay(span.fromMs);
   let from = `${year}-01-01`;
-  if (from < HISTORY_FROM) from = HISTORY_FROM;
+  if (from < opened) from = opened;
   let to = `${year}-12-31`;
   if (to > today) to = today;
   if (to < from) to = from;
@@ -433,8 +451,14 @@ export function mapWindow(preset: Preset, cursor = 1, now = Date.now()): { from:
 
 /** Cursor window in milliseconds. `toMs` is now, so the last day is not clipped at midnight. */
 export function rangeMillis(preset: Preset, now = Date.now()): { fromMs: number; toMs: number } {
-  if (preset === "5y") return { fromMs: Date.parse(`${HISTORY_FROM}T00:00:00Z`), toMs: now };
+  if (preset === "5y") return { fromMs: Date.parse(`${yearsBack(now, 5)}T00:00:00Z`), toMs: now };
   return { fromMs: now - presetSpan(preset), toMs: now };
+}
+
+/** Vietnam calendar day `years` before `now`. A 29 February target becomes 1 March. */
+function yearsBack(now: number, years: number): string {
+  const [year, month, date] = vietnamDay(now).split("-").map(Number);
+  return new Date(Date.UTC(year - years, month - 1, date)).toISOString().slice(0, 10);
 }
 
 export function filterByCursor(fires: FirePoint[], fromMs: number, toMs: number, cursor: number): FirePoint[] {
