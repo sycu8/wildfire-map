@@ -6,10 +6,10 @@ import { latE4, lonE4 } from "../src/ids.ts";
 import { runSpreadRefresh } from "../src/jobs/spread.ts";
 import { D1FireRead, EMPTY_FRESHNESS, type FireRead } from "../src/store/read.ts";
 import type { ObjectStore } from "../src/store/types.ts";
-import { gfsAsciiUrl, gfsCycle, gfsIndex, parseGfsAscii, windFromUv } from "../src/weather/gfs.ts";
+import { gfsCycle, gfsFilterUrl, gfsIndex, parseGfsAscii, parseGfsSubset, windFromUv } from "../src/weather/gfs.ts";
 import { headRateKmh, modelIndex, spreadShape, windToDeg } from "../src/weather/spread.ts";
 import { recentFirePoints } from "../src/weather/points.ts";
-import { readSpreadCache, selectActiveCells, spreadApiBody, SPREAD_TTL_MS, writeSpreadCache } from "../src/weather/spread-cache.ts";
+import { readSpreadCache, selectActiveCells, spreadApiBody, SPREAD_FAIL_TTL_MS, SPREAD_TTL_MS, writeSpreadCache } from "../src/weather/spread-cache.ts";
 import { fixturePath, readFixture } from "./helpers.ts";
 
 const emptyRead: FireRead = {
@@ -225,19 +225,39 @@ describe("spread cache", () => {
 });
 
 describe("NOAA GFS text", () => {
-  it("builds a single-point ASCII url and parses u and v", () => {
+  it("builds a Vietnam GRIB filter url and reads one grid point", () => {
     const cycle = gfsCycle(new Date("2026-10-19T12:00:00.000Z"));
     expect(cycle).toEqual({ date: "20261019", hour: "06" });
     expect(gfsIndex(16, 108)).toEqual({ lat: 424, lon: 432 });
-    const url = gfsAsciiUrl({ date: cycle.date, hour: cycle.hour, lat: 16, lon: 108 });
-    expect(url).toContain("https://nomads.ncep.noaa.gov/dods/gfs_0p25/gfs20261019/gfs_0p25_06z.ascii?");
-    expect(url).toContain("tmp2m[6:6][424:424][432:432]");
+    const url = gfsFilterUrl({ date: cycle.date, hour: cycle.hour });
+    expect(url).toContain("https://nomads.ncep.noaa.gov/cgi-bin/filter_gfs_0p25.pl?");
+    expect(url).toContain("file=gfs.t06z.pgrb2.0p25.f006");
+    expect(url).toContain("dir=%2Fgfs.20261019%2F06%2Fatmos");
+    expect(url).toContain("toplat=23.5");
+    expect(url).toContain("bottomlat=6.5");
+    expect(url).toContain("leftlon=102");
+    expect(url).toContain("rightlon=117.5");
+    expect(url).not.toContain("dods");
     expect(url).not.toContain("open-meteo");
     const sample = parseGfsAscii(readFixture("test/fixtures/gfs/point.ascii"));
     expect(sample?.tempC).toBeCloseTo(30, 5);
     expect(sample?.rhPct).toBe(55);
     expect(windFromUv(5, 0).windFromDeg).toBeCloseTo(270);
     expect(sample?.windKmh).toBeCloseTo(18, 5);
+    const grid = parseGfsSubset(readFileSync(fixturePath("test/fixtures/gfs/point.grib2")));
+    const point = grid?.sample(16, 108);
+    expect(point?.tempC).toBeCloseTo(22.03, 1);
+    expect(point?.rhPct).toBeCloseTo(97.7, 1);
+    expect(point?.windKmh).toBeGreaterThan(0);
+    expect(grid?.sample(10, 105)).toBeNull();
+  });
+
+  it("rejects an empty GFS grid", () => {
+    expect(parseGfsSubset(new Uint8Array())).toBeNull();
+    expect(parseGfsSubset(new TextEncoder().encode("OpenDAP format has been retired"))).toBeNull();
+    const header = new Uint8Array(16);
+    header.set([71, 82, 73, 66]);
+    expect(parseGfsSubset(header)).toBeNull();
   });
 });
 
@@ -343,8 +363,8 @@ describe("spread refresh", () => {
   it("writes the cache from the fixture and skips a second fetch while it is fresh", async () => {
     const objects = new MemoryObjects();
     const now = new Date("2026-10-19T12:00:00.000Z");
-    const ascii = readFixture("test/fixtures/gfs/point.ascii");
-    const fetchMock = vi.fn(async () => new Response(ascii, { status: 200 }));
+    const grib = readFileSync(fixturePath("test/fixtures/gfs/point.grib2"));
+    const fetchMock = vi.fn<typeof fetch>(async () => new Response(grib, { status: 200 }));
     const points = [
       { lat: 16.02, lon: 108.1 },
       { lat: 16.03, lon: 108.11 },
@@ -354,7 +374,9 @@ describe("spread refresh", () => {
     expect(first.skipped).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledTimes(1);
     const stored = await readSpreadCache(objects, now);
-    expect(stored?.cells[0]).toMatchObject({ id: "c16.00_108.00", wind_from_deg: 270 });
+    expect(stored?.cells[0]).toMatchObject({ id: "c16.00_108.00", temp_c: 22, rh_pct: 98 });
+    expect(stored?.cells[0]?.wind_kmh).toBeGreaterThan(0);
+    expect(String(fetchMock.mock.calls[0]?.[0])).toContain("filter_gfs_0p25.pl");
     expect(JSON.stringify(stored)).not.toMatch(/fwi/i);
     const second = await runSpreadRefresh({ objects, fetch: fetchMock, now, points });
     expect(second.skipped).toBe(true);
@@ -372,5 +394,23 @@ describe("spread refresh", () => {
     });
     expect(result.cells).toBe(0);
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("does not cache an empty GFS grid as a live forecast", async () => {
+    const objects = new MemoryObjects();
+    const now = new Date("2026-10-19T12:00:00.000Z");
+    const fetchMock = vi.fn(async () => new Response(new Uint8Array(), { status: 200 }));
+    const result = await runSpreadRefresh({
+      objects,
+      fetch: fetchMock,
+      now,
+      points: [{ lat: 16.02, lon: 108.1 }],
+    });
+    expect(result).toMatchObject({ cells: 0, reason: "upstream_empty" });
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const stored = objects.map.get("weather/spread/latest.json") as { cells: unknown[]; fetched_at: string; expires_at: string; source: string };
+    expect(stored.source).toBe("noaa_gfs");
+    expect(stored.cells).toEqual([]);
+    expect(Date.parse(stored.expires_at) - Date.parse(stored.fetched_at)).toBe(SPREAD_FAIL_TTL_MS);
   });
 });
