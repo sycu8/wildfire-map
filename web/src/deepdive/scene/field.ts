@@ -134,6 +134,47 @@ export function buildField(input: FieldInput): ArrivalField {
   return { size, data, metersPerLon: mpd.lon, metersPerLat: mpd.lat, widthM, heightM };
 }
 
+/**
+ * Two-channel texture: R arrival, G 255 where the fire ever reaches. Arrival is carried a few
+ * cells past the burn edge, so linear filtering between a burnt cell and an untouched one does
+ * not pass through "burning now" and draw a false front around the whole scar.
+ */
+export function fieldTextureData(field: ArrivalField, passes = 3): Uint8Array {
+  const { size, data } = field;
+  let value = Float32Array.from(data, (v) => (v === NEVER ? -1 : v));
+  for (let pass = 0; pass < passes; pass += 1) {
+    const next = value.slice();
+    for (let r = 0; r < size; r += 1) {
+      for (let c = 0; c < size; c += 1) {
+        const i = r * size + c;
+        if (value[i]! >= 0) continue;
+        let sum = 0;
+        let count = 0;
+        for (let dr = -1; dr <= 1; dr += 1) {
+          for (let dc = -1; dc <= 1; dc += 1) {
+            const rr = r + dr;
+            const cc = c + dc;
+            if (rr < 0 || cc < 0 || rr >= size || cc >= size) continue;
+            const v = value[rr * size + cc]!;
+            if (v >= 0) {
+              sum += v;
+              count += 1;
+            }
+          }
+        }
+        if (count) next[i] = sum / count;
+      }
+    }
+    value = next;
+  }
+  const out = new Uint8Array(size * size * 2);
+  for (let i = 0; i < data.length; i += 1) {
+    out[i * 2] = value[i]! < 0 ? NEVER : Math.round(value[i]!);
+    out[i * 2 + 1] = data[i] === NEVER ? 0 : 255;
+  }
+  return out;
+}
+
 /** Arrival in [0, 1], or null where the fire never reaches. `u` west to east, `v` north to south. */
 export function arrivalAt(field: ArrivalField, u: number, v: number): number | null {
   const c = Math.min(field.size - 1, Math.max(0, Math.floor(u * field.size)));
@@ -156,21 +197,22 @@ export function rng(seed: number): () => number {
 }
 
 /**
- * Sites spread evenly over arrival time rather than area, so the front has about the same number
- * of flames whatever moment the timeline shows.
+ * Sites spread over arrival time rather than area, so the front has flames whatever moment the
+ * timeline shows. `weight` gives some moments more, such as "now", where the view opens.
  */
-export function sitesByArrival(field: ArrivalField, count: number, random: () => number, bins = 40): Site[] {
+export function sitesByArrival(field: ArrivalField, count: number, random: () => number, bins = 40, weight: (arrival: number) => number = () => 1): Site[] {
   const buckets: number[][] = Array.from({ length: bins }, () => []);
   for (let i = 0; i < field.data.length; i += 1) {
     const value = field.data[i]!;
     if (value === NEVER) continue;
     buckets[Math.min(bins - 1, Math.floor((value / 254) * bins))]!.push(i);
   }
-  const filled = buckets.filter((bucket) => bucket.length > 0);
-  if (!filled.length || count <= 0) return [];
-  const per = Math.max(1, Math.floor(count / filled.length));
+  const filled = buckets.map((bucket, index) => ({ bucket, w: bucket.length ? weight((index + 0.5) / bins) : 0 })).filter((item) => item.w > 0);
+  const total = filled.reduce((sum, item) => sum + item.w, 0);
+  if (!filled.length || count <= 0 || total <= 0) return [];
   const sites: Site[] = [];
-  for (const bucket of filled) {
+  for (const { bucket, w } of filled) {
+    const per = Math.max(1, Math.round((count * w) / total));
     for (let k = 0; k < per && sites.length < count; k += 1) {
       const index = bucket[Math.floor(random() * bucket.length)]!;
       const c = index % field.size;
@@ -179,6 +221,11 @@ export function sitesByArrival(field: ArrivalField, count: number, random: () =>
     }
   }
   return sites;
+}
+
+/** More flames around "now", where the view opens, than in the distant past. */
+export function nowWeight(arrival: number): number {
+  return 1 + 3 * Math.exp(-(((arrival - HISTORY) / 0.12) ** 2));
 }
 
 /** Timeline position for a moment: 0 at the first detection, HISTORY now, 1 at +24 h. */

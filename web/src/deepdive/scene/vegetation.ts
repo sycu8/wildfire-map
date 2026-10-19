@@ -7,7 +7,7 @@ import { FOG_GLSL, NOISE_GLSL, type Frame, type HeightField, type SceneUniforms 
 const DENSITY: Record<number, number> = { 10: 1, 95: 0.9, 20: 0.55, 90: 0.18, 30: 0.07, 40: 0.05, 60: 0.02 };
 /** Height range in metres and crown width relative to height. */
 const FORM: Record<number, [number, number, number]> = {
-  10: [14, 28, 0.55],
+  10: [15, 27, 0.68],
   95: [7, 13, 0.7],
   20: [3, 6, 0.9],
   90: [4, 9, 0.7],
@@ -66,7 +66,7 @@ function place(land: Landscape, count: number, random: () => number, accept: (x:
 function lowPolyTree(): THREE.BufferGeometry {
   const trunk = new THREE.CylinderGeometry(0.045, 0.07, 0.42, 4, 1, true).translate(0, 0.21, 0);
   const crown = new THREE.IcosahedronGeometry(0.34, 0).scale(1, 1.3, 1).translate(0, 0.66, 0);
-  const parts = [trunk.toNonIndexed(), crown.toNonIndexed()];
+  const parts = [trunk, crown].map((part) => (part.index ? part.toNonIndexed() : part));
   const positions: number[] = [];
   const part: number[] = [];
   parts.forEach((geometry, index) => {
@@ -100,9 +100,12 @@ void main() {
   float can = step(iArrival, 0.995);
   float burnt = can * smoothstep(0.0, uBand * 1.4, since);
   float burning = can * step(0.0, since) * (1.0 - smoothstep(0.0, uBand, since));
+  float h = fract(sin(dot(iPos.xz, vec2(12.9898, 78.233))) * 43758.5453);
   vec3 p = position;
   vec3 crownCentre = vec3(0.0, 0.66, 0.0);
-  if (part > 0.5) p = crownCentre + (p - crownCentre) * mix(1.0, 0.32, burnt);
+  if (part > 0.5) p = crownCentre + (p - crownCentre) * mix(1.0, 0.42 + 0.2 * h, burnt);
+  // Burnt snags stand lower, and some have fallen.
+  p.y *= mix(1.0, 0.6 + 0.25 * h, burnt);
   float c = cos(iShape.z);
   float s = sin(iShape.z);
   mat2 turn = mat2(c, -s, s, c);
@@ -114,16 +117,17 @@ void main() {
   float sway = sin(uTime * 1.3 + iPos.x * 0.05 + iPos.z * 0.07) * 0.012 * p.y * part;
   p.x += sway;
   float d = distance(cameraPosition, iPos);
-  float keep = 1.0 - smoothstep(uFar * 0.85, uFar, d);
+  float keep = (1.0 - smoothstep(uFar * 0.85, uFar, d)) * (1.0 - burnt * step(h, 0.4));
   vec3 world = iPos + p * keep;
   vWorld = world;
   vNormal = normalize(n);
   vec3 leaf = mix(vec3(0.12, 0.22, 0.08), vec3(0.25, 0.32, 0.12), iShape.w);
   vec3 bark = vec3(0.22, 0.16, 0.11);
   vec3 col = mix(bark, leaf, part);
+  col = mix(col, vec3(0.13, 0.05, 0.02), burning * 0.7);
   col = mix(col, vec3(0.045, 0.04, 0.035), burnt);
   vColor = col;
-  vGlow = burning * (0.6 + 0.4 * part);
+  vGlow = burning * (0.3 + 0.7 * part);
   vec4 mv = viewMatrix * vec4(world, 1.0);
   vDist = length(mv.xyz);
   gl_Position = projectionMatrix * mv;
@@ -149,9 +153,10 @@ void main() {
   vec3 col = vColor * (0.5 + 0.5 * n.y * 0.6 + 1.0 * ndl);
   vec3 toFire = uFirePos - vWorld;
   float d2 = dot(toFire.xz, toFire.xz);
-  col += vec3(1.0, 0.42, 0.12) * uFireGlow * exp(-d2 / 6e5) * max(dot(n, normalize(toFire)), 0.0) * 0.5;
+  float fl = uFireGlow * exp(-d2 / 2.5e5) * max(dot(n, normalize(toFire)), 0.0);
+  col = col * (1.0 + vec3(1.2, 0.5, 0.12) * fl) + vec3(1.0, 0.42, 0.12) * fl * 0.05;
   float flick = noise2(vec2(vWorld.y * 0.3 - uTime * 3.0, vWorld.x * 0.1));
-  vec3 glow = vec3(1.0, 0.38, 0.07) * vGlow * (0.7 + 0.6 * flick);
+  vec3 glow = vec3(1.0, 0.3, 0.05) * vGlow * (0.35 + 0.9 * flick);
   gl_FragColor = vec4(applyFog(col, vDist) + glow, 1.0);
 }
 `;
@@ -231,16 +236,24 @@ export type Vegetation = { near: THREE.Mesh; far: THREE.Mesh; counts: { near: nu
  * Low-poly trees in a disc around the fire, where the camera spends its time; flat billboards
  * from there to the edge of the box. Both follow the land cover, in clumps.
  */
-export function vegetation(land: Landscape, focus: { x: number; z: number }, nearCount: number, farCount: number, nearRadius: number, random: () => number, uniforms: SceneUniforms): Vegetation {
-  const { widthM, heightM } = land.frame;
-  const inDisc = (): { x: number; z: number } => {
-    const r = nearRadius * Math.sqrt(random());
+export function vegetation(
+  land: Landscape,
+  focus: { x: number; z: number },
+  nearCount: number,
+  farCount: number,
+  nearRadius: number,
+  farRadius: number,
+  random: () => number,
+  uniforms: SceneUniforms,
+): Vegetation {
+  const ring = (inner: number, outer: number) => (): { x: number; z: number } => {
+    // Uniform over the annulus area.
+    const r = Math.sqrt(inner * inner + random() * (outer * outer - inner * inner));
     const a = random() * Math.PI * 2;
     return { x: focus.x + Math.cos(a) * r, z: focus.z + Math.sin(a) * r };
   };
-  const inBox = (): { x: number; z: number } => ({ x: (random() - 0.5) * widthM, z: (random() - 0.5) * heightM });
-  const near = place(land, nearCount, random, () => true, inDisc);
-  const far = place(land, farCount, random, (x, z) => Math.hypot(x - focus.x, z - focus.z) > nearRadius * 0.92, inBox);
+  const near = place(land, nearCount, random, () => true, ring(0, nearRadius));
+  const far = place(land, farCount, random, () => true, ring(nearRadius * 0.9, farRadius));
 
   const shared = {
     uProgress: uniforms.uProgress,

@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import type { DeepDive, SceneGrids } from "../types.ts";
 import { frameStats, FrameWindow, type FrameStats } from "./bench.ts";
 import { fauna } from "./fauna.ts";
-import { buildField, FRONT_BAND, HISTORY, rng, sitesByArrival, type Site } from "./field.ts";
+import { buildField, fieldTextureData, FRONT_BAND, HISTORY, nowWeight, rng, sitesByArrival, type Site } from "./field.ts";
 import { fireFx } from "./fx.ts";
 import { DRAW_CALL_CAP, FrameMonitor, nextDegrade, PARTICLE_CAP, pickTier, readDeviceHints, settingsFor, type Tier, type TierSettings } from "./quality.ts";
 import { fieldTexture, HeightField, imageryTexture, makeFrame, sceneUniforms, skyMesh, terrainMesh } from "./terrain.ts";
@@ -77,7 +77,8 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
     throw new Error("webgl2 unavailable");
   }
   const hints = readDeviceHints(probe);
-  const tier = tierOverride() ?? pickTier(hints);
+  const forced = tierOverride();
+  const tier = forced ?? pickTier(hints);
   let settings: TierSettings = settingsFor(tier, hints.devicePixelRatio);
   const renderer = new THREE.WebGLRenderer({ canvas, context: probe, antialias: false, powerPreference: "high-performance" });
   renderer.setPixelRatio(settings.pixelRatio);
@@ -95,7 +96,7 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
     projection: dive.projection ? { fromLon: dive.projection.from.lon, fromLat: dive.projection.from.lat, ring: dive.projection.ring } : null,
   });
   const uniforms = sceneUniforms(frame);
-  uniforms.uField.value = fieldTexture(field.size, field.data);
+  uniforms.uField.value = fieldTexture(field.size, fieldTextureData(field));
   uniforms.uBand.value = FRONT_BAND;
   uniforms.uSmolder.value = dive.severity.state === "smoldering_risk" ? 1 : 0;
   const windTo = ((dive.weather?.windToDeg ?? dive.projection?.headingDeg ?? 45) * Math.PI) / 180;
@@ -111,16 +112,21 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
   const terrain = terrainMesh(heights, settings.terrainStep, imagery.texture, uniforms);
   scene.add(skyMesh(uniforms), terrain);
 
+  const flameSites = shuffle(sitesByArrival(field, settings.flames, random, 40, nowWeight), random);
   const centroid = dive.points.reduce((sum, point) => ({ lon: sum.lon + point.lon / dive.points.length, lat: sum.lat + point.lat / dive.points.length }), { lon: 0, lat: 0 });
-  const focus = frame.toLocal(dive.points.length ? centroid.lon : dive.center.lon, dive.points.length ? centroid.lat : dive.center.lat);
+  const fallback = frame.toLocal(dive.points.length ? centroid.lon : dive.center.lon, dive.points.length ? centroid.lat : dive.center.lat);
+  // The newest burning edge, else the newest burn: where the camera starts and the 3D trees grow.
+  const recent = flameSites.filter((site) => site.arrival <= HISTORY && site.arrival > HISTORY - FRONT_BAND * 3);
+  const anchor = recent.length ? recent : flameSites.filter((site) => site.arrival <= HISTORY);
+  const focus = anchor.length
+    ? frame.fromUv(anchor.reduce((sum, site) => sum + site.u, 0) / anchor.length, anchor.reduce((sum, site) => sum + site.v, 0) / anchor.length)
+    : fallback;
   const land = { frame, heights, field, cover: grids.cover };
-  const nearRadius = settings.tier === "low" ? 1300 : 1700;
-  const trees = vegetation(land, focus, settings.nearTrees, settings.farTrees, nearRadius, random, uniforms);
+  const nearRadius = settings.tier === "low" ? 750 : settings.tier === "mid" ? 950 : 1150;
+  const trees = vegetation(land, focus, settings.nearTrees, settings.farTrees, nearRadius, 3600, random, uniforms);
   scene.add(trees.near, trees.far);
 
-  const flameSites = shuffle(sitesByArrival(field, settings.flames, random), random);
-  const smokeSites = shuffle(sitesByArrival(field, settings.smoke, random, 24), random);
-  const fx = fireFx(flameSites, smokeSites, frame, heights, uniforms, INTENSITY[dive.severity.intensity], dive.weather?.windKmh ?? 5, random);
+  const fx = fireFx(flameSites, settings.smoke, frame, heights, uniforms, INTENSITY[dive.severity.intensity], dive.weather?.windKmh ?? 5, random);
   scene.add(fx.halos, fx.smoke, fx.flames);
   const animals = fauna(heights, settings.birds, settings.animals, wind, random, { uTime: uniforms.uTime, uPxToWorld: uniforms.uPxToWorld });
   scene.add(animals.birds, animals.animals);
@@ -141,14 +147,13 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
 
   const groundAt = (x: number, z: number): number => heights.at(x, z);
   function home(): void {
-    const front = fx.front(HISTORY, FRONT_BAND * 3);
-    const tx = front?.x ?? focus.x;
-    const tz = front?.z ?? focus.z;
+    const tx = focus.x;
+    const tz = focus.z;
     controls.target.set(tx, groundAt(tx, tz) + 20, tz);
     // Side-on to the wind so the smoke leans across the view, a little behind the fire.
     const side = { x: -wind.z, z: wind.x };
-    const distance = 2600;
-    const elevation = 0.5;
+    const distance = 1500;
+    const elevation = 0.4;
     camera.position.set(
       tx + (side.x * 0.92 - wind.x * 0.4) * distance * Math.cos(elevation),
       controls.target.y + distance * Math.sin(elevation),
@@ -193,6 +198,7 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
       uniforms.uFirePos.value.set(front.x, front.y + 60, front.z);
       uniforms.uFireGlow.value = Math.min(1, 0.35 + front.share * 12);
     } else uniforms.uFireGlow.value = 0;
+    fx.updateSmoke(progress, FRONT_BAND, time, uniforms.uSmolder.value);
     animals.update(time, front, (rand) => {
       const ahead = flameSites.filter((site) => site.arrival > progress && site.arrival < progress + 0.08);
       const site: Site | undefined = ahead[Math.floor(rand() * ahead.length)];
@@ -259,7 +265,7 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
     if (benchDeltas) {
       benchDeltas.push(dt);
       benchOrbit?.(dt);
-    } else if (!reducedMotion && monitor.push(dt)) degrade();
+    } else if (!reducedMotion && !forced && monitor.push(dt)) degrade();
     if (!reducedMotion) time += Math.min(dt, 100) / 1000;
     if (playing) {
       progress += Math.min(dt, 100) / 1000 / TIMELINE_SECONDS;
@@ -318,6 +324,10 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
   host.dataset.particleCap = String(PARTICLE_CAP);
   host.dataset.imageryTiles = String(imagery.tiles);
   wake();
+
+  if (new URLSearchParams(location.search).has("scene-debug")) {
+    (window as unknown as { __fireScene?: unknown }).__fireScene = { scene, camera, controls, uniforms, renderer, render, field, focus };
+  }
 
   return {
     setProgress(value) {

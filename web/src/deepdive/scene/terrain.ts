@@ -183,8 +183,9 @@ export async function imageryTexture(grids: SceneGrids, size: number, signal: Ab
   return { texture, tiles: results.filter(Boolean).length, failed: results.filter((ok) => !ok).length };
 }
 
+/** RG data from `fieldTextureData`: arrival and burn mask. */
 export function fieldTexture(size: number, data: Uint8Array): THREE.DataTexture {
-  const texture = new THREE.DataTexture(data, size, size, THREE.RedFormat, THREE.UnsignedByteType);
+  const texture = new THREE.DataTexture(data, size, size, THREE.RGFormat, THREE.UnsignedByteType);
   texture.colorSpace = THREE.NoColorSpace;
   texture.magFilter = THREE.LinearFilter;
   texture.minFilter = THREE.LinearFilter;
@@ -242,13 +243,13 @@ export function sceneUniforms(frame: Frame): SceneUniforms {
   };
 }
 
-/** GLSL: field lookup from world xz. Shared so every layer agrees on where the fire is. */
+/** GLSL: arrival (x) and burn mask (y) from world xz. Shared so every layer agrees on where the fire is. */
 export const FIELD_GLSL = `
 uniform sampler2D uField;
 uniform vec2 uBox;
-float arrivalAt(vec2 xz) {
-  vec2 uv = xz / uBox + 0.5;
-  return texture2D(uField, uv).r;
+vec2 fieldAt(vec2 xz) {
+  vec2 f = texture2D(uField, xz / uBox + 0.5).rg;
+  return vec2(f.r * (255.0 / 254.0), smoothstep(0.3, 0.7, f.g));
 }
 `;
 
@@ -297,6 +298,7 @@ ${FOG_GLSL}
 void main() {
   vec3 n = normalize(vNormal);
   vec3 base = texture2D(uImagery, vUv).rgb;
+  base = mix(vec3(dot(base, vec3(0.3, 0.59, 0.11))), base, 0.8);
   // Landsat at 30 m is soft up close; a little canopy grain keeps the forest from looking painted.
   float grain = noise2(vWorld.xz * 0.06) * 0.6 + noise2(vWorld.xz * 0.21) * 0.4;
   base *= 0.86 + 0.28 * grain * smoothstep(9000.0, 1500.0, vDist);
@@ -304,26 +306,31 @@ void main() {
   float sky = 0.5 + 0.5 * n.y;
   vec3 col = base * (0.42 * sky + 0.95 * ndl) * vec3(1.04, 1.0, 0.94);
 
-  float a = arrivalAt(vWorld.xz);
-  float since = uProgress - a;
+  vec2 f = fieldAt(vWorld.xz);
+  float since = uProgress - f.x;
   vec3 glow = vec3(0.0);
-  if (a < 0.995 && since > -0.01) {
-    float burnt = smoothstep(-0.004, 0.02, since);
-    float age = clamp(since / 0.35, 0.0, 1.0);
-    float ash = noise2(vWorld.xz * 0.05);
-    vec3 charred = mix(vec3(0.05, 0.04, 0.035), vec3(0.2, 0.18, 0.16), ash * (0.4 + 0.6 * age));
-    col = mix(col, charred * (0.55 + 0.6 * ndl), burnt * 0.94);
-    float flick = noise2(vec2(vWorld.x * 0.02 + uTime * 0.9, vWorld.z * 0.02 - uTime * 0.6));
-    float front = (1.0 - smoothstep(0.0, uBand, since)) * smoothstep(-0.01, 0.0, since);
-    glow += vec3(1.0, 0.36, 0.06) * front * (0.75 + 0.6 * flick);
-    float spark = smoothstep(0.78, 0.95, noise2(vWorld.xz * 0.09 + vec2(uTime * 0.05, 0.0)));
-    float embers = spark * (1.0 - smoothstep(0.02, 0.3 + uSmolder * 0.3, since)) * (0.6 + uSmolder * 1.6);
-    glow += vec3(1.0, 0.28, 0.04) * embers * (0.5 + 0.5 * flick);
+  if (f.y > 0.0 && since > -0.01) {
+    float burnt = smoothstep(-0.004, 0.02, since) * f.y;
+    float age = clamp(since / 0.4, 0.0, 1.0);
+    float ash = noise2(vWorld.xz * 0.05) * 0.7 + noise2(vWorld.xz * 0.23) * 0.3;
+    vec3 charred = mix(vec3(0.045, 0.04, 0.035), vec3(0.3, 0.28, 0.26), ash * age);
+    col = mix(col, charred * (0.55 + 0.6 * ndl), burnt * 0.95);
+    float flick = noise2(vec2(vWorld.x * 0.03 + uTime * 0.9, vWorld.z * 0.03 - uTime * 0.6));
+    float lick = smoothstep(0.3, 0.75, noise2(vWorld.xz * 0.025 + vec2(uTime * 0.15, -uTime * 0.1)));
+    float edge = (1.0 - smoothstep(0.0, uBand * 0.45, since)) * smoothstep(-0.006, 0.0, since) * f.y;
+    float hot = (1.0 - smoothstep(0.0, uBand, since)) * step(0.0, since) * f.y;
+    glow += vec3(1.0, 0.32, 0.05) * edge * (0.25 + 0.95 * lick) * (0.7 + 0.5 * flick);
+    glow += vec3(0.55, 0.1, 0.02) * hot * 0.3;
+    float spark = smoothstep(0.84, 0.97, noise2(vWorld.xz * 0.32 + vec2(uTime * 0.04, 0.0)));
+    float embers = spark * (1.0 - smoothstep(0.01, 0.08 + uSmolder * 0.25, since)) * (0.7 + uSmolder) * f.y;
+    glow += vec3(1.0, 0.3, 0.05) * embers * (0.5 + 0.5 * flick);
   }
   vec3 toFire = uFirePos - vWorld;
   float d2 = dot(toFire.xz, toFire.xz);
   float lit = max(dot(n, normalize(toFire + vec3(0.0, 120.0, 0.0))), 0.0);
-  col += vec3(1.0, 0.42, 0.12) * uFireGlow * exp(-d2 / 1.2e6) * (0.25 + 0.75 * lit) * 0.55;
+  // Mostly multiplicative so charred ground stays dark instead of turning orange.
+  float fl = uFireGlow * exp(-d2 / 1.6e5) * (0.25 + 0.75 * lit);
+  col = col * (1.0 + vec3(0.9, 0.38, 0.1) * fl) + vec3(1.0, 0.42, 0.12) * fl * 0.07;
   col = applyFog(col, vDist);
   gl_FragColor = vec4(col + glow, 1.0);
 }
