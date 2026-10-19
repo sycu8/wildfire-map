@@ -19,6 +19,8 @@
     "worldcover": "tsx scripts/worldcover.ts",
     "landcover:fill": "tsx scripts/fill-landcover.ts",
     "landcover:apply": "tsx scripts/apply-landcover.ts",
+    "urban:mask": "tsx scripts/urban-mask.ts",
+    "urban:apply": "tsx scripts/apply-urban.ts",
     "content": "tsx scripts/bundle-articles.ts",
     "classify-sample": "tsx scripts/classify-sample.ts",
     "fill-filter": "tsx scripts/fill-filter.ts",
