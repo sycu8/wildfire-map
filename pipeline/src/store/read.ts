@@ -1,5 +1,7 @@
 import type { BBoxQuery } from "../api/validate.ts";
 import { API_MAX_RANGE_DAYS } from "../config.ts";
+import { addUtcDays } from "../export/vietnam-stats.ts";
+import { publicWhere } from "./public-sql.ts";
 
 export interface FirePoint {
   lat: number;
@@ -76,6 +78,8 @@ export interface FireRead {
   countFires(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<number>;
   heat(args: { start: string; end: string; bbox: BBoxQuery | null; cell: number }): Promise<HeatBin[]>;
   counts(start: string, end: string): Promise<ProvinceCount[]>;
+  /** `daily` only when the full-rebuild marker covers `[start, end)`. */
+  totalsFrom?(start: string, end: string): Promise<"daily" | "detections">;
   lastUpdated(): Promise<string | null>;
   provincesSince(start: string): Promise<string[]>;
   lastRuns(): Promise<PipelineRunRow[]>;
@@ -95,9 +99,10 @@ interface FireSqlRow {
 /**
  * Public map and totals. A null province is outside every Vietnam polygon
  * (Laos, Cambodia, Thailand, open sea). Hoàng Sa and Trường Sa have codes
- * and stay. Rows are not deleted. A later filter_reason can narrow this.
+ * and stay. Rows are not deleted. `publicWhere` composes `vietnamScopeWhere`.
+ * #13 adds `filter_reason IS NULL` in `publicWhere` only.
  */
-const IN_VIETNAM = "province IS NOT NULL";
+const IN_VIETNAM = publicWhere("");
 
 export class D1FireRead implements FireRead {
   constructor(private readonly db: D1Database) {}
@@ -175,9 +180,21 @@ export class D1FireRead implements FireRead {
   }
 
   async counts(start: string, end: string): Promise<ProvinceCount[]> {
-    const fromDay = start.slice(0, 10);
-    const endDay = end.slice(0, 10);
-    if (daySpan(fromDay, endDay) > API_MAX_RANGE_DAYS + 1) return this.countsFromDaily(fromDay, endDay);
+    const window = coverageWindow(start, end);
+    if (daySpan(window.fromDay, window.endDay) > API_MAX_RANGE_DAYS + 1 && (await this.coverageCovers(window))) {
+      return this.countsFromDaily(window.fromDay, window.endDay);
+    }
+    return this.countsFromDetections(start, end);
+  }
+
+  async totalsFrom(start: string, end: string): Promise<"daily" | "detections"> {
+    const window = coverageWindow(start, end);
+    if (daySpan(window.fromDay, window.endDay) <= API_MAX_RANGE_DAYS + 1) return "detections";
+    return (await this.coverageCovers(window)) ? "daily" : "detections";
+  }
+
+  /** One-year and shorter totals. Grouped by the province on the detection. */
+  private async countsFromDetections(start: string, end: string): Promise<ProvinceCount[]> {
     const response = await this.db
       .prepare(
         `SELECT province AS province_code,
@@ -185,7 +202,7 @@ export class D1FireRead implements FireRead {
                 COALESCE(SUM(frp), 0) AS frp_sum,
                 MAX(frp) AS frp_max
          FROM detections
-         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${IN_VIETNAM}
+         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND ${publicWhere("detections")}
          GROUP BY province`,
       )
       .bind(start, end)
@@ -194,37 +211,48 @@ export class D1FireRead implements FireRead {
   }
 
   /**
-   * Province totals from per-event UTC days. `endDay` is exclusive.
-   * The day index keeps a five-year read off the detections table.
+   * Five-year totals from `province_daily_stats`. `endDay` is exclusive.
+   * Call only when `coverageCovers` is true. A partial table is not read.
    */
   private async countsFromDaily(fromDay: string, endDay: string): Promise<ProvinceCount[]> {
     const response = await this.db
       .prepare(
-        `SELECT e.province AS province_code,
-                SUM(s.detection_count) AS count,
-                COALESCE(SUM(s.sum_frp), 0) AS frp_sum,
-                MAX(s.max_frp) AS frp_max
-         FROM event_daily_stats AS s INDEXED BY idx_event_daily_stats_day
-         JOIN fire_events AS e ON e.id = s.event_id
-         WHERE s.day >= ?1 AND s.day < ?2 AND e.province IS NOT NULL
-         GROUP BY e.province`,
+        `SELECT province AS province_code,
+                SUM(detection_count) AS count,
+                COALESCE(SUM(sum_frp), 0) AS frp_sum,
+                MAX(max_frp) AS frp_max
+         FROM province_daily_stats INDEXED BY idx_province_daily_stats_day
+         WHERE day >= ?1 AND day < ?2
+         GROUP BY province`,
       )
       .bind(fromDay, endDay)
       .all<ProvinceCount>();
     return mapCounts(response.results ?? []);
   }
 
+  /**
+   * The marker must cover the UTC days the Vietnam window touches.
+   * This select does not write `start_day` or `end_day`.
+   */
+  private async coverageCovers(window: { coveredFrom: string; endDay: string }): Promise<boolean> {
+    const response = await this.db
+      .prepare("SELECT start_day, end_day FROM province_daily_coverage WHERE id = 1")
+      .all<{ start_day: string; end_day: string }>();
+    const row = response.results?.[0];
+    if (!row) return false;
+    return row.start_day <= window.coveredFrom && row.end_day >= window.endDay;
+  }
+
   async lastUpdated(): Promise<string | null> {
-    const detections = await this.db
-      .prepare("SELECT MAX(ingested_at) AS last_updated FROM detections")
-      .all<{ last_updated: string | null }>();
-    const fromRows = detections.results?.[0]?.last_updated ?? null;
     const runs = await this.db
-      .prepare("SELECT MAX(finished_at) AS last_updated FROM pipeline_runs")
+      .prepare(
+        `SELECT finished_at AS last_updated FROM pipeline_runs
+         WHERE status = 'ok' AND job != 'fwi'
+         ORDER BY finished_at DESC, id DESC
+         LIMIT 1`,
+      )
       .all<{ last_updated: string | null }>();
-    const fromRuns = runs.results?.[0]?.last_updated ?? null;
-    if (fromRows && fromRuns) return fromRows > fromRuns ? fromRows : fromRuns;
-    return fromRows ?? fromRuns;
+    return runs.results?.[0]?.last_updated ?? null;
   }
 
   async provincesSince(start: string): Promise<string[]> {
@@ -232,7 +260,7 @@ export class D1FireRead implements FireRead {
       .prepare(
         `SELECT DISTINCT province AS province_code
          FROM detections
-         WHERE province IS NOT NULL AND acq_datetime_utc >= ?1`,
+         WHERE ${publicWhere("")} AND acq_datetime_utc >= ?1`,
       )
       .bind(start)
       .all<{ province_code: string }>();
@@ -293,6 +321,19 @@ export class D1FireRead implements FireRead {
 
 function roundCell(value: number): number {
   return Math.round(value * 1e6) / 1e6;
+}
+
+/**
+ * `start` and `end` are the API bounds: Vietnam `from` at UTC midnight, and
+ * the UTC midnight after Vietnam `to`. The Vietnam `from` day begins at
+ * 17:00Z the previous date, so the marker has to include that UTC day.
+ * The sum still uses the API dates. A short marker is a fallback, not a
+ * reason to rewrite `start_day`.
+ */
+function coverageWindow(start: string, end: string): { fromDay: string; endDay: string; coveredFrom: string } {
+  const fromDay = start.slice(0, 10);
+  const endDay = end.slice(0, 10);
+  return { fromDay, endDay, coveredFrom: addUtcDays(fromDay, -1) };
 }
 
 function daySpan(from: string, to: string): number {

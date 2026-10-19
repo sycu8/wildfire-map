@@ -1,7 +1,9 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
-import { displacedDailyStatsSql, rebuildBatches, rebuildDailyStatsSql } from "../src/export/vietnam-stats.ts";
+import { clearProvinceCoverageSql, coverageMarkerSql, displacedDailyStatsSql, eventDetectionCountSql, extendCoverageEndSql, rebuildBatches, rebuildDailyStatsSql, rebuildFinalSql, vietnamDay } from "../src/export/vietnam-stats.ts";
+import { publicWhere, vietnamScopeWhere } from "../src/store/public-sql.ts";
+import { eventSwapPlan } from "../src/export/event-swap.ts";
 import { fixturePath } from "./helpers.ts";
 
 function openDb(): DatabaseSync {
@@ -85,8 +87,20 @@ describe("Vietnam daily-stats rebuild", () => {
       n: number;
     };
     expect(counted.n).toBe(3);
+    const provinces = db
+      .prepare("SELECT province, day, detection_count, sum_frp FROM province_daily_stats ORDER BY day, province")
+      .all();
+    expect(provinces).toEqual([
+      { province: "48", day: "2026-10-16", detection_count: 1, sum_frp: 4 },
+      { province: "48", day: "2026-10-17", detection_count: 1, sum_frp: 7 },
+      { province: "hoang-sa", day: "2026-10-18", detection_count: 1, sum_frp: 3 },
+    ]);
     db.exec(sql);
     expect(stats(db)).toEqual(once);
+    expect(db.prepare("SELECT province, day, detection_count, sum_frp FROM province_daily_stats ORDER BY day, province").all()).toEqual(
+      provinces,
+    );
+    expect(sql).not.toContain("province_daily_coverage");
     expect(rebuildBatches("2021-01-01", "2021-02-15", 31).map((batch) => [batch.from, batch.to])).toEqual([
       ["2021-01-01", "2021-02-01"],
       ["2021-02-01", "2021-02-15"],
@@ -117,5 +131,105 @@ describe("Vietnam daily-stats rebuild", () => {
       { event_id: "backfill", day: "2026-10-16", detection_count: 1, sum_frp: 5 },
       { event_id: "cron", day: "2026-10-16", detection_count: 1, sum_frp: 2 },
     ]);
+  });
+
+  it("corrects a stale detection_count to the winning Vietnam members", () => {
+    const db = openDb();
+    event(db, "cron", "48", "2026-10-18T03:00:00.000Z");
+    event(db, "backfill", "48", "2021-01-01T00:00:00.000Z");
+    event(db, "empty", "01", "2026-10-18T03:00:00.000Z");
+    detection(db, "kept", "2026-10-16T01:00:00Z", 2, "48");
+    db.exec(`INSERT INTO event_detections (event_id, detection_id) VALUES
+      ('cron', 'kept'),
+      ('backfill', 'kept')`);
+    db.exec("UPDATE fire_events SET detection_count = 4");
+    const sql = eventDetectionCountSql();
+    expect(sql).not.toContain("DELETE FROM detections");
+    expect(sql).not.toContain("DELETE FROM fire_events");
+    const counts = (): { id: string; detection_count: number }[] =>
+      db.prepare("SELECT id, detection_count FROM fire_events ORDER BY id").all() as { id: string; detection_count: number }[];
+    db.exec(sql);
+    const once = [
+      { id: "backfill", detection_count: 0 },
+      { id: "cron", detection_count: 1 },
+      { id: "empty", detection_count: 0 },
+    ];
+    expect(counts()).toEqual(once);
+    db.exec(sql);
+    expect(counts()).toEqual(once);
+    expect(db.prepare("SELECT COUNT(*) AS n FROM detections").get()).toEqual({ n: 1 });
+    expect(db.prepare("SELECT COUNT(*) AS n FROM fire_events").get()).toEqual({ n: 3 });
+  });
+
+  it("marks a full rebuild and lets a backfill clear that marker", () => {
+    expect(vietnamDay(Date.parse("2026-10-18T17:30:00Z"))).toBe("2026-10-19");
+    const batch = rebuildDailyStatsSql("2021-01-01", "2021-02-01");
+    expect(batch).not.toContain("province_daily_coverage");
+    expect(eventDetectionCountSql()).not.toContain("province_daily_coverage");
+    const finalSql = rebuildFinalSql("2021-01-01", "2026-10-19");
+    expect(finalSql).toContain("INSERT OR REPLACE INTO province_daily_coverage");
+    expect(finalSql).toContain("'2021-01-01', '2026-10-19'");
+    const db = openDb();
+    db.exec(finalSql);
+    expect(db.prepare("SELECT start_day, end_day FROM province_daily_coverage").get()).toEqual({
+      start_day: "2021-01-01",
+      end_day: "2026-10-19",
+    });
+    const swap = eventSwapPlan({
+      tableSql: "",
+      counts: { events: 0, members: 0, daily: 0 },
+      stamp: "2026-10-18T00:00:00Z",
+      resetEvents: false,
+    }).find((step) => step.kind === "drop-old")?.contents;
+    expect(swap).toContain("DELETE FROM province_daily_coverage");
+    expect(swap).not.toContain("INSERT OR REPLACE INTO province_daily_coverage");
+    db.exec(clearProvinceCoverageSql());
+    expect(db.prepare("SELECT COUNT(*) AS n FROM province_daily_coverage").get()).toEqual({ n: 0 });
+    expect(coverageMarkerSql("2021-01-01", "2026-10-19")).toContain("INSERT OR REPLACE INTO province_daily_coverage");
+    expect(publicWhere("d")).toBe(vietnamScopeWhere("d"));
+    expect(publicWhere("detections")).toBe("detections.province IS NOT NULL");
+  });
+
+  it("moves coverage end_day across contiguous cron days and leaves a gap", () => {
+    const db = openDb();
+    db.exec(coverageMarkerSql("2021-01-01", "2026-10-19"));
+    const twoDays = extendCoverageEndSql(["2026-10-19", "2026-10-20"]);
+    expect(twoDays).not.toMatch(/start_day\s*=/);
+    expect(twoDays).toContain("UPDATE province_daily_coverage");
+    expect(twoDays).not.toContain("INSERT");
+    db.exec("BEGIN");
+    db.exec(twoDays);
+    db.exec("COMMIT");
+    expect(db.prepare("SELECT start_day, end_day FROM province_daily_coverage").get()).toEqual({
+      start_day: "2021-01-01",
+      end_day: "2026-10-21",
+    });
+    db.exec("DELETE FROM province_daily_coverage");
+    db.exec(coverageMarkerSql("2021-01-01", "2026-10-19"));
+    db.exec(extendCoverageEndSql(["2020-12-31", "2026-10-20"]));
+    expect(db.prepare("SELECT start_day, end_day FROM province_daily_coverage").get()).toEqual({
+      start_day: "2021-01-01",
+      end_day: "2026-10-19",
+    });
+    db.exec("DELETE FROM province_daily_coverage");
+    db.exec(extendCoverageEndSql(["2026-10-19", "2026-10-20"]));
+    expect(db.prepare("SELECT COUNT(*) AS n FROM province_daily_coverage").get()).toEqual({ n: 0 });
+  });
+
+  it("counts events with the Vietnam scope and leaves the public filter for the map rollup", () => {
+    const source = readFileSync(fixturePath("src/export/vietnam-stats.ts"), "utf8");
+    const eventFn = source.slice(
+      source.indexOf("export function eventDetectionCountSql"),
+      source.indexOf("const PROVINCE_DAILY_TABLE"),
+    );
+    const insertFn = source.slice(source.indexOf("function insertVietnamDailyStats"));
+    const provinceInsert = source.slice(source.indexOf("INSERT INTO province_daily_stats"), source.indexOf("const COVERAGE_TABLE"));
+    expect(eventFn).toContain("vietnamScopeWhere(");
+    expect(eventFn).not.toContain("publicWhere(");
+    expect(insertFn).toContain("vietnamScopeWhere(");
+    expect(insertFn).not.toContain("publicWhere(");
+    expect(provinceInsert).toContain("publicWhere(");
+    expect(eventDetectionCountSql()).toContain(vietnamScopeWhere("d"));
+    expect(displacedDailyStatsSql()).toContain(vietnamScopeWhere("d"));
   });
 });

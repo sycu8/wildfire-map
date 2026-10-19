@@ -1,6 +1,8 @@
 import { latE4, lonE4 } from "../ids.ts";
 import type { BeforeAfterImagery, Detection, FireEvent, FwiCellState, FwiDailyRow } from "../types.ts";
 import { r2Keys } from "../export/keys.ts";
+import { cronLeadDays, cronRefreshDays, extendCoverageEndSql } from "../export/vietnam-stats.ts";
+import { publicWhere } from "./public-sql.ts";
 import type { ClusterLoad, FireStore, ReplaceEventsArgs } from "./types.ts";
 
 /**
@@ -169,7 +171,57 @@ export class D1FireStore implements FireStore {
           .bind(stat.event_id, stat.day, stat.detection_count, stat.max_frp, stat.sum_frp, stat.est_area_ha),
       );
     }
+    const dayStatements: D1PreparedStatement[] = [];
+    const fireDays = args.daily.map((stat) => stat.day);
+    const markerEnd = await this.coverageEndDay();
+    const nowMs = Date.parse(args.updatedAt);
+    // Past days stay cronRefreshDays. The lead adds empty days through the
+    // Vietnam day three hours ahead so end_day reaches the next cron slot.
+    // One batch: the day rows and end_day commit or roll back together.
+    const refreshedDays = [
+      ...new Set(
+        markerEnd ? [...fireDays, ...cronRefreshDays(markerEnd, nowMs), ...cronLeadDays(markerEnd, nowMs)] : fireDays,
+      ),
+    ].sort();
+    for (const day of refreshedDays) {
+      const next = nextUtcDay(day);
+      dayStatements.push(this.db.prepare("DELETE FROM province_daily_stats WHERE day = ?").bind(day));
+      dayStatements.push(
+        this.db
+          .prepare(
+            `INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp)
+             SELECT province, ?1, COUNT(*), MAX(frp), COALESCE(SUM(frp), 0)
+             FROM detections
+             WHERE ${publicWhere("")}
+               AND acq_datetime_utc >= ?2
+               AND acq_datetime_utc < ?3
+             GROUP BY province`,
+          )
+          .bind(day, `${day}T00:00:00Z`, `${next}T00:00:00Z`),
+      );
+    }
+    // Contiguous days, including quiet ones, move end_day. A gap does not.
+    // No marker means the UPDATE matches nothing. One batch so the day rows
+    // and end_day commit or roll back together. start_day is not assigned.
+    const extend = extendCoverageEndSql(refreshedDays);
+    if (extend) dayStatements.push(this.db.prepare(extend));
     await this.runBatch(statements);
+    if (dayStatements.length > 0) await this.db.batch(dayStatements);
+  }
+
+  /** Stored exclusive end, or null when the rebuild has not written the marker. */
+  private async coverageEndDay(): Promise<string | null> {
+    try {
+      const response = await this.db
+        .prepare("SELECT end_day FROM province_daily_coverage WHERE id = 1")
+        .all<{ end_day: string }>();
+      const end = response.results?.[0]?.end_day;
+      return typeof end === "string" && end.length > 0 ? end : null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/no such table/i.test(message)) return null;
+      throw error;
+    }
   }
 
   async listEventsOverlappingYear(year: number): Promise<FireEvent[]> {
@@ -465,6 +517,11 @@ function rowToEvent(row: EventRow): FireEvent {
 
 function rowToFwiState(row: FwiStateRow): FwiCellState {
   return { ...row };
+}
+
+function nextUtcDay(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10);
 }
 
 function chunks<T>(items: readonly T[], size: number): T[][] {

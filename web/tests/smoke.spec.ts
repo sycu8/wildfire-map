@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { expect, test, type Page } from "@playwright/test";
 import { GIBS_ACKNOWLEDGEMENT } from "../src/attribution.ts";
 import { copy } from "../src/i18n.ts";
+import { mapWindow, rangeFor } from "../src/parse.ts";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "fixtures/api");
 
@@ -344,6 +345,8 @@ test("a rejected range does not say to check the network", async ({ page }) => {
   await expect(page.getByTestId("status")).toHaveText(copy.vi.errorRange);
   await expect(page.getByTestId("status")).not.toContainText("mạng");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("status")).toHaveText(copy.en.errorRange);
 });
 
 test("failed api does not fall back to demo data", async ({ page }) => {
@@ -493,25 +496,28 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
   await expect(tour).toBeHidden();
 });
 
-test("five year preset starts in 2021 and the disclaimer is on the map", async ({ page }) => {
+test("five year preset rolls forward from today and the disclaimer is on the map", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
   await expect(page.getByTestId("about-link")).toHaveText(copy.vi.aboutLink);
-  const year = new Date().getUTCFullYear();
+  const history = rangeFor("5y");
+  const newest = mapWindow("5y", 1);
+  const oldest = mapWindow("5y", 0);
   await page.getByTestId("preset-5y").click();
-  await expect.poll(() => statsUrl).toContain("from=2021-01-01");
-  await expect.poll(() => detectionUrl).toContain(`from=${year}-01-01`);
-  await expect.poll(() => detectionUrl).not.toContain("from=2021-01-01");
-  await expect(page.getByTestId("cursor-note")).toContainText(String(year));
+  await expect.poll(() => statsUrl).toContain(`from=${history.from}`);
+  await expect.poll(() => statsUrl).toContain(`to=${history.to}`);
+  await expect.poll(() => detectionUrl).toContain(`from=${newest.from}`);
+  await expect.poll(() => detectionUrl).toContain(`to=${newest.to}`);
+  await expect(page.getByTestId("cursor-note")).toContainText(newest.from.slice(0, 4));
   await page.getByTestId("cursor").evaluate((element) => {
     const input = element as HTMLInputElement;
     input.value = "0";
     input.dispatchEvent(new Event("input", { bubbles: true }));
   });
-  await expect.poll(() => detectionUrl).toContain("from=2021-01-01");
-  await expect.poll(() => detectionUrl).toContain("to=2021-12-31");
-  await expect(page.getByTestId("cursor-note")).toContainText("2021");
+  await expect.poll(() => detectionUrl).toContain(`from=${oldest.from}`);
+  await expect.poll(() => detectionUrl).toContain(`to=${oldest.to}`);
+  await expect(page.getByTestId("cursor-note")).toContainText(oldest.from.slice(0, 4));
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
 });
@@ -545,6 +551,56 @@ test("a special zone links to its zone page", async ({ page }) => {
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("province-page")).toHaveText(copy.en.zonePage);
   await expect(page.getByTestId("province-page")).not.toContainText("province page");
+});
+
+test("a stats or meta failure shows updating, then recovers without a reload", async ({ page }) => {
+  test.setTimeout(30_000);
+  let statsHits = 0;
+  let metaHits = 0;
+  await mockApi(page);
+  await page.route("**/api/stats**", (route) => {
+    statsHits += 1;
+    if (statsHits >= 3) return route.fulfill({ json: statsFixture });
+    return route.fulfill({ status: 503, headers: { "Retry-After": "30" }, body: "busy" });
+  });
+  await page.route("**/api/meta**", (route) => {
+    metaHits += 1;
+    if (metaHits >= 3) return route.fulfill({ json: metaFixture });
+    return route.fulfill({ status: 503, headers: { "Retry-After": "30" }, body: "busy" });
+  });
+  await page.goto("/");
+  await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
+  await expect(page.getByTestId("status")).toHaveText(copy.vi.updating);
+  await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
+  await expect(page.getByTestId("total")).toHaveText("—");
+  await expect(page.getByTestId("demo-banner")).toBeHidden();
+  await expect(page.getByTestId("total")).toHaveText("4", { timeout: 20_000 });
+  await expect(page.getByTestId("status")).not.toHaveText(copy.vi.updating);
+  await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
+  expect(statsHits).toBeGreaterThanOrEqual(3);
+  expect(metaHits).toBeGreaterThanOrEqual(3);
+});
+
+test("a detection fallback labels the five year total", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/stats**", (route) => {
+    const stats = structuredClone(statsFixture) as { totals_from?: string };
+    stats.totals_from = "detections";
+    return route.fulfill({ json: stats });
+  });
+  await page.goto("/");
+  await expect(page.getByTestId("stats-fallback")).toBeHidden();
+  await page.getByTestId("preset-5y").click();
+  await expect(page.getByTestId("stats-fallback")).toHaveText(copy.vi.fallbackTotals);
+  await page.setViewportSize({ width: 390, height: 844 });
+  const box = await page.getByTestId("stats-fallback").boundingBox();
+  expect(box).toBeTruthy();
+  expect(box!.x).toBeGreaterThanOrEqual(0);
+  expect(box!.x + box!.width).toBeLessThanOrEqual(390);
+  const clipped = await page.getByTestId("stats-fallback").evaluate((element) => element.scrollWidth > element.clientWidth + 1);
+  expect(clipped).toBe(false);
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("stats-fallback")).toHaveText(copy.en.fallbackTotals);
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {

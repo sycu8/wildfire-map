@@ -104,15 +104,40 @@ async function provincesResponse(deps: ApiDeps): Promise<Response> {
   return json(provinceCollection(new Set(codes), since));
 }
 
+/** Seconds a client should wait before calling again while D1 is mid-import. */
+const IMPORT_RETRY_AFTER = "30";
+
+function unavailable(error: "stats_unavailable" | "meta_unavailable"): Response {
+  return json({ error }, 503, { "Retry-After": IMPORT_RETRY_AFTER });
+}
+
+async function readOrRetry<T>(read: () => Promise<T>): Promise<T | "unavailable"> {
+  try {
+    return await read();
+  } catch {
+    try {
+      return await read();
+    } catch {
+      return "unavailable";
+    }
+  }
+}
+
 async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
   const parsed = parseStatsQuery(url.searchParams);
   if (!parsed.ok) return json(parsed.error, 400);
   const bounds = windowBounds(parsed.window.from, parsed.window.to);
-  const [counts, lastUpdated, scoped] = await Promise.all([
-    deps.api.counts(bounds.start, bounds.end),
-    deps.api.lastUpdated(),
-    deps.api.provincesSince(`${scopeStart(deps.now ?? new Date())}T00:00:00Z`),
-  ]);
+  const since = `${scopeStart(deps.now ?? new Date())}T00:00:00Z`;
+  const read = () =>
+    Promise.all([
+      deps.api.counts(bounds.start, bounds.end),
+      deps.api.lastUpdated(),
+      deps.api.provincesSince(since),
+      deps.api.totalsFrom ? deps.api.totalsFrom(bounds.start, bounds.end) : Promise.resolve("detections" as const),
+    ]);
+  const loaded = await readOrRetry(read);
+  if (loaded === "unavailable") return unavailable("stats_unavailable");
+  const [counts, lastUpdated, scoped, totalsFrom] = loaded;
   const byCode = new Map<string, ProvinceCount>();
   for (const row of counts) {
     const key = row.province_code == null || row.province_code === "" ? "" : row.province_code;
@@ -180,6 +205,7 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     unassigned_frp: unassignedFrp,
     unassigned_frp_max: unassignedMax,
     last_updated: lastUpdated,
+    totals_from: totalsFrom,
     provinces,
   });
 }
@@ -193,7 +219,9 @@ function maxFrp(left: number | null, right: number | null): number | null {
 async function metaResponse(deps: ApiDeps): Promise<Response> {
   const enabled = openMeteoEnabled(deps.openMeteo);
   const sources = dataSources(enabled);
-  const [runs, freshness] = await Promise.all([deps.api.lastRuns(), deps.api.freshness()]);
+  const loaded = await readOrRetry(() => Promise.all([deps.api.lastRuns(), deps.api.freshness()]));
+  if (loaded === "unavailable") return unavailable("meta_unavailable");
+  const [runs, freshness] = loaded;
   return json({
     service: "vn-wildfire",
     open_meteo_enabled: enabled,
