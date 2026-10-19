@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { spreadFronts } from "./animate.ts";
+import { spreadFronts, windUsable } from "./animate.ts";
 import { publishSpread, type SpreadSnapshot } from "./state.ts";
 
 const hour = 3_600_000;
@@ -83,6 +83,30 @@ test("an empty newest fire does not take a top slot", () => {
   assert.equal(fronts.length, 8);
   assert.equal(fronts.some((front) => front.provinceCode === "NEW"), false);
   assert.ok(fronts.every((front) => front.ring.length > 3));
+});
+
+test("a fire with no usable wind draws no cone", () => {
+  assert.equal(windUsable({ tempC: 30, rhPct: 40, windKmh: Number.NaN, windFromDeg: 20 }), false);
+  const fronts = spreadFronts(
+    snapshot({
+      cursor: 1,
+      live: true,
+      cells: [
+        {
+          id: "bad",
+          lat: 16,
+          lon: 108.2,
+          tempC: 30,
+          rhPct: 40,
+          windKmh: Number.NaN,
+          windFromDeg: 10,
+          modelIndex: 10,
+        },
+      ],
+    }),
+  );
+  assert.equal(fronts.find((front) => front.provinceCode === "DN"), undefined);
+  assert.ok(fronts.every((front) => front.ring.length > 3 && front.headKm > 0));
 });
 
 test("the horizon caps an old detection", () => {

@@ -5,6 +5,7 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { frpFill, heatRange, palette } from "../brand/palette.ts";
 import { spreadCollection, spreadFronts } from "../spread/animate.ts";
+import { placeCaption } from "../spread/screen.ts";
 import { spreadSnapshot } from "../spread/state.ts";
 import { SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
 import { columnHeightMeters, columnIntensity, glowRadiusMeters, withinColumnCap } from "./columns.ts";
@@ -386,13 +387,26 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     label.textContent = snapshot.label;
     const point = map.project(front.head);
     const width = container.clientWidth;
-    const textWidth = 220;
-    let x = point.x + 8;
-    let y = point.y - 18;
-    if (x + textWidth > width - 8) x = Math.max(8, width - textWidth - 8);
-    if (y < 8) y = point.y + 12;
-    label.style.left = `${Math.round(x)}px`;
-    label.style.top = `${Math.round(y)}px`;
+    const height = container.clientHeight;
+    const mapBox = container.getBoundingClientRect();
+    const blockers = [...document.querySelectorAll(".compare, .dock, .topbar, .map-credit, .panel, .pill, button")]
+      .filter((node): node is HTMLElement => node instanceof HTMLElement && node !== label && !node.hidden)
+      .map((node) => {
+        const box = node.getBoundingClientRect();
+        return { x: box.left - mapBox.left, y: box.top - mapBox.top, width: box.width, height: box.height };
+      })
+      .filter((box) => box.width > 2 && box.height > 2 && box.x < width && box.y < height && box.x + box.width > 0 && box.y + box.height > 0);
+    label.style.whiteSpace = "nowrap";
+    label.style.maxWidth = "none";
+    const placed = placeCaption({ width, height }, point, blockers, { width: Math.max(72, label.offsetWidth), height: Math.max(16, label.offsetHeight) });
+    label.style.whiteSpace = "normal";
+    if (!placed) {
+      label.remove();
+      return;
+    }
+    label.style.left = `${Math.round(placed.x)}px`;
+    label.style.top = `${Math.round(placed.y)}px`;
+    label.style.maxWidth = `${Math.round(placed.width)}px`;
   }
 
   private syncData(): void {
