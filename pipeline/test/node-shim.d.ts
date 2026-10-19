@@ -37,6 +37,18 @@ declare module "node:child_process" {
       stdio: ["ignore", "pipe", "pipe"];
     },
   ): string;
+  export function execFile(
+    file: string,
+    args: readonly string[],
+    options: {
+      cwd: string;
+      env: Record<string, string | undefined>;
+      encoding: "utf8";
+      timeout: number;
+      maxBuffer: number;
+    },
+    callback: (error: Error | null, stdout: string, stderr: string) => void,
+  ): void;
 }
 
 declare const process: {
