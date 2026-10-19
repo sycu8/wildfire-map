@@ -195,7 +195,8 @@ export async function osmImpact(tiles: OsmTiles | null, origin: LonLat, ring: re
       if (distance > radiusKm) continue;
       const hit = edge.some(([x, y]) => kmRings.some((r) => inRing(x, y, r)));
       if (contains && !originCommune) originCommune = name;
-      communes.set(id, { name, distance_km: round1(distance), contains_origin: contains, in_path: contains || hit });
+      // Without a projected area nothing is "in the path", not even the origin commune.
+      communes.set(id, { name, distance_km: round1(distance), contains_origin: contains, in_path: ringKm != null && (contains || hit) });
     }
     for (const [kind, ref, name, lines] of tile.roads) {
       const key = `${kind}|${ref}|${name}`;

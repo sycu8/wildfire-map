@@ -186,6 +186,9 @@ describe("projection and impact", () => {
     expect(body?.projection).toBeNull();
     expect(body?.summary_vi).toContain("chưa có số liệu gió NOAA GFS");
     expect(body?.summary_en).toContain("no NOAA GFS wind");
+    expect(body?.impact.origin_commune).toBe("Xã Châu Khê");
+    expect(body?.impact.communes.find((item) => item.contains_origin)?.in_path).toBe(false);
+    expect([...body!.impact.communes, ...body!.impact.settlements, ...body!.impact.roads].some((item) => item.in_path)).toBe(false);
   });
 
   it("does not project a quiet fire, and reports missing OSM tiles", async () => {

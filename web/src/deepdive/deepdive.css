@@ -108,6 +108,8 @@ body:has(.dive-shell), body:has(.dive-shell) #app { height: auto; min-height: 10
 .dive-ticks span:first-child { left: 0; }
 .dive-ticks span:nth-child(2) { transform: translateX(-50%); font-weight: 700; color: var(--ft-accent-strong); }
 .dive-ticks span:last-child { right: 0; }
+.dive-ticks.no-future span:nth-child(2) { left: auto !important; right: 0; transform: none; }
+.dive-ticks.no-future span:last-child { display: none; }
 .dive-when { min-width: 9.5em; font-variant-numeric: tabular-nums; font-weight: 600; }
 .dive-caption { margin: 6px 0 0; color: var(--ft-muted); font-size: 13px; line-height: 1.4; }
 

@@ -163,6 +163,8 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
   }
   home();
 
+  // With no projected spread the timeline ends at the last detection.
+  const end = dive.projection ? 1 : HISTORY;
   let progress = HISTORY;
   let playing = false;
   let time = 7.3;
@@ -269,8 +271,8 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
     if (!reducedMotion) time += Math.min(dt, 100) / 1000;
     if (playing) {
       progress += Math.min(dt, 100) / 1000 / TIMELINE_SECONDS;
-      if (progress >= 1) {
-        progress = 1;
+      if (progress >= end) {
+        progress = end;
         playing = false;
       }
       options.onProgress?.(progress, playing);
@@ -332,14 +334,14 @@ export async function mountFireScene(host: HTMLElement, options: SceneOptions): 
 
   return {
     setProgress(value) {
-      progress = Math.min(1, Math.max(0, value));
+      progress = Math.min(end, Math.max(0, value));
       if (!looping) render();
     },
     get progress() {
       return progress;
     },
     play() {
-      if (progress >= 0.999) progress = 0;
+      if (progress >= end - 0.001) progress = 0;
       playing = true;
       options.onProgress?.(progress, playing);
       wake();

@@ -84,6 +84,37 @@ test("fire detail view explains the estimate in Vietnamese and English", async (
   await expect(page.getByTestId("popover-body")).toHaveText(DIVE_COPY.en.infoSpread);
 });
 
+test("without a NOAA GFS cache the page says so and the timeline stops at now", async ({ page }) => {
+  test.setTimeout(120_000);
+  await mockDive(page);
+  await page.route("**/api/verified-fires/demo-nghe-an", (route) => {
+    const body = JSON.parse(shiftedFixture("demo-nghe-an.json")) as Record<string, unknown>;
+    Object.assign(body, {
+      weather: null,
+      ecmwf: null,
+      projection: null,
+      summary_vi: "Ước tính: chưa có số liệu gió NOAA GFS cho vùng này nên chưa dự đoán hướng lan; đám cháy gần xã Châu Khê.",
+      summary_en: "Estimate: there is no NOAA GFS wind for this area yet, so no spread direction is projected; the fire is near Châu Khê commune.",
+    });
+    return route.fulfill({ json: body });
+  });
+  await page.goto("/fire/demo-nghe-an?quality=low");
+  await expect(page.locator("#app")).toHaveAttribute("data-hydrated", "true");
+  await expect(page.getByTestId("dive-weather-none")).toHaveText(DIVE_COPY.vi.weatherNone);
+  await expect(page.getByTestId("dive-spread-none")).toHaveText(DIVE_COPY.vi.spreadNone);
+  await expect(page.getByTestId("dive-wind-dir")).toHaveCount(0);
+  await expect(page.getByTestId("dive-summary-text")).toContainText("chưa có số liệu gió NOAA GFS");
+  await expect(page.getByTestId("dive-state")).toHaveText(DIVE_COPY.vi.stateActive);
+  await waitForScene(page);
+  await expect(page.getByTestId("scene-timeline")).toHaveAttribute("max", "550");
+  await expect(page.getByTestId("scene-ticks")).toHaveClass(/no-future/);
+  await page.getByTestId("scene-timeline").fill("550");
+  await expect(page.getByTestId("scene-when")).toContainText("UTC+7");
+  await expect(page.getByTestId("scene-when")).not.toContainText(DIVE_COPY.vi.estimateTag.toLowerCase());
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("dive-weather-none")).toHaveText(DIVE_COPY.en.weatherNone);
+});
+
 test("an unknown fire id shows a plain not-found message", async ({ page }) => {
   await mockDive(page);
   await page.goto("/fire/not-a-real-fire");

@@ -111,7 +111,7 @@ export function startFire(root: HTMLElement, id: string): void {
                   <label class="dive-timeline">
                     <span class="sr-only" data-k="sceneTimeline"></span>
                     <input type="range" min="0" max="1000" step="1" value="${HISTORY * 1000}" data-testid="scene-timeline" />
-                    <span class="dive-ticks" aria-hidden="true"><span data-k="scenePast"></span><span data-k="sceneNow" style="left:${HISTORY * 100}%"></span><span data-k="sceneFuture"></span></span>
+                    <span class="dive-ticks" aria-hidden="true" data-testid="scene-ticks"><span data-k="scenePast"></span><span data-k="sceneNow" style="left:${HISTORY * 100}%"></span><span data-k="sceneFuture"></span></span>
                   </label>
                   <output class="dive-when" data-testid="scene-when"></output>
                   <button type="button" class="chip" data-testid="scene-reset" data-k="sceneReset"></button>
@@ -168,6 +168,7 @@ export function startFire(root: HTMLElement, id: string): void {
     controls: $<HTMLElement>("[data-testid='scene-controls']"),
     play: $<HTMLButtonElement>("[data-testid='scene-play']"),
     timeline: $<HTMLInputElement>("[data-testid='scene-timeline']"),
+    ticks: $<HTMLElement>("[data-testid='scene-ticks']"),
     when: $<HTMLOutputElement>("[data-testid='scene-when']"),
     popover: $<HTMLElement>("[data-testid='popover']"),
     popoverBody: $<HTMLElement>("[data-testid='popover-body']"),
@@ -397,6 +398,8 @@ export function startFire(root: HTMLElement, id: string): void {
       const parsed = parseDeepDive(await response.json());
       if (!parsed) throw new Error("shape");
       dive = parsed;
+      ui.timeline.max = String(Math.round((parsed.projection ? 1 : HISTORY) * 1000));
+      ui.ticks.classList.toggle("no-future", !parsed.projection);
       ui.status.textContent = "";
       ui.status.hidden = true;
       ui.article.hidden = false;
