@@ -22,6 +22,9 @@ The static-assets binding is `WEB` because the R2 bucket already uses `ASSETS`. 
 | --- | --- | --- |
 | `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1`, for the NRT sources |
 | `0 18 * * *` | 18:00 UTC | FWI from ECMWF/ERA5 noon objects. Open-Meteo only when the flag is true |
+| `30 */6 * * *` | every 6 hours at :30 | NOAA GFS temperature, humidity, and wind for cells near active fires. One R2 object. |
+
+The spread cron uses the existing `ASSETS` R2 binding. It does not add a bucket, a KV namespace, a queue, or a secret. `GET /api/spread` reads `weather/spread/latest.json` from that bucket and does not call NOMADS. The cron itself runs one detections query (last 48 hours, limit 400) and, when the cache is stale, at most 12 NOMADS requests.
 
 Each invocation writes one `pipeline_runs` row (`0004_pipeline_runs.sql`) when that table exists. `/api/meta` returns the last 10 rows whose source has no `/`, and `freshness`: the newest detection time, the stored detection date range (with `partial` and `missing` when the area catch-up left windows out), and the last successful FIRMS and FWI cron. The row does not contain the map key. The 2021–2025 load and the 2026 area catch-up are the manual backfill workflow, not this cron.
 

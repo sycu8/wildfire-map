@@ -18,11 +18,13 @@
       "enabled": false
     }
   },
-  // 0 */3 * * *  FIRMS NRT pull (8 times/day × 4 sources when FIRMS_INCLUDE_NOAA is true).
-  // 0 18 * * *   01:00 Asia/Ho_Chi_Minh. FWI reads ECMWF/ERA5 noon grids already in R2.
-  //               Open-Meteo is called only when OPEN_METEO_ENABLED is true.
+  // 0 */3 * * *   FIRMS NRT pull (8 times/day × 4 sources when FIRMS_INCLUDE_NOAA is true).
+  // 0 18 * * *    01:00 Asia/Ho_Chi_Minh. FWI reads ECMWF/ERA5 noon grids already in R2.
+  //                Open-Meteo is called only when OPEN_METEO_ENABLED is true.
+  // 30 */6 * * *  Spread weather. NOAA GFS for cells near active fires, one R2 object.
+  //                GET /api/spread reads that object and does not call NOMADS.
   "triggers": {
-    "crons": ["0 */3 * * *", "0 18 * * *"]
+    "crons": ["0 */3 * * *", "0 18 * * *", "30 */6 * * *"]
   },
   "vars": {
     "OPEN_METEO_ENABLED": "false",

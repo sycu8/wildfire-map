@@ -18,6 +18,8 @@ export type LayerFlags = {
   labels: boolean;
   hotspots: boolean;
   provinces: boolean;
+  /** Wind-driven spread estimate. Optional so other map work can omit it. */
+  spread?: boolean;
 };
 
 export type MapHeatBin = {

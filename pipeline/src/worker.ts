@@ -1,8 +1,10 @@
 import { handleRequest, type ResponseCache } from "./api/http.ts";
-import { CRON_FIRMS, CRON_FWI } from "./config.ts";
+import { CRON_FIRMS, CRON_FWI, CRON_SPREAD } from "./config.ts";
 import { firmsIncludeNoaa, openMeteoEnabled } from "./flags.ts";
 import { runFirmsIncremental } from "./jobs/firms.ts";
 import { runFwiForecast } from "./jobs/fwi.ts";
+import { runSpreadRefresh } from "./jobs/spread.ts";
+import { recentFirePoints } from "./weather/points.ts";
 import { log } from "./log.ts";
 import { D1NoticeRead } from "./province/notices.ts";
 import { loadProvincePage } from "./province/page.ts";
@@ -45,15 +47,15 @@ const emptyRead: FireRead = {
 };
 
 export async function runScheduled(cron: string, env: EnvWithSecret, now = new Date()): Promise<unknown> {
-  if (cron !== CRON_FIRMS && cron !== CRON_FWI) {
+  if (cron !== CRON_FIRMS && cron !== CRON_FWI && cron !== CRON_SPREAD) {
     log("warn", "unknown_cron", { cron });
     return { ignored: true, cron };
   }
   const started = now.toISOString();
   const store = new D1FireStore(env.DB);
   const objects = new R2ObjectStore(env.ASSETS);
-  const job = cron === CRON_FIRMS ? "firms" : "fwi";
-  const source = cron === CRON_FIRMS ? "FIRMS" : "fwi";
+  const job = cron === CRON_FIRMS ? "firms" : cron === CRON_SPREAD ? "spread" : "fwi";
+  const source = cron === CRON_FIRMS ? "FIRMS" : cron === CRON_SPREAD ? "noaa_gfs" : "fwi";
   try {
     const result =
       cron === CRON_FIRMS
@@ -65,7 +67,14 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
             includeNoaa: firmsIncludeNoaa(env.FIRMS_INCLUDE_NOAA),
             now,
           })
-        : await runFwiForecast({ store, objects, fetch, now, enabled: openMeteoEnabled(env.OPEN_METEO_ENABLED) });
+        : cron === CRON_SPREAD
+          ? await runSpreadRefresh({
+              objects,
+              fetch,
+              now,
+              points: await recentFirePoints(env.DB, new Date(now.getTime() - 48 * 3_600_000).toISOString()),
+            })
+          : await runFwiForecast({ store, objects, fetch, now, enabled: openMeteoEnabled(env.OPEN_METEO_ENABLED) });
     await notePipelineRun(env.DB, {
       job,
       source,
@@ -110,6 +119,7 @@ export default {
       cache: defaultCache(),
       assets: env?.WEB,
       tiles: env?.ASSETS,
+      objects: env?.ASSETS ? new R2ObjectStore(env.ASSETS) : null,
     });
   },
 

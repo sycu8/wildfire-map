@@ -6,6 +6,8 @@ import type { FireRead, ProvinceCount } from "../store/read.ts";
 import { dataSources } from "./meta.ts";
 import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
 import { unitByCode, unitBySlug } from "../province/units.ts";
+import type { ObjectStore } from "../store/types.ts";
+import { readSpreadCache, spreadApiBody } from "../weather/spread-cache.ts";
 import { parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
 
 export const FIRE_COLUMNS = [
@@ -22,6 +24,8 @@ export interface ApiDeps extends ProvincePageDeps {
   api: FireRead;
   now?: Date;
   openMeteo?: string;
+  /** R2 cache for GET /api/spread. The route never calls the weather upstream. */
+  objects?: ObjectStore | null;
 }
 
 export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
@@ -31,9 +35,17 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/stats") return statsResponse(url, deps);
   if (url.pathname === "/api/meta") return metaResponse(deps);
   if (url.pathname === "/api/notices") return noticesResponse(url, deps);
+  if (url.pathname === "/api/spread") return spreadResponse(deps);
   const provincePage = /^\/api\/tinh\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
   if (provincePage) return provincePageResponse(provincePage[1], deps);
   return json({ error: "not_found" }, 404);
+}
+
+async function spreadResponse(deps: ApiDeps): Promise<Response> {
+  const now = deps.now ?? new Date();
+  if (!deps.objects) return json(spreadApiBody(null));
+  const file = await readSpreadCache(deps.objects, now);
+  return json(spreadApiBody(file));
 }
 
 async function provincePageResponse(slug: string, deps: ApiDeps): Promise<Response> {

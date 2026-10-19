@@ -13,6 +13,8 @@ export const r2Keys = {
   fwiGrid: (day: string): string => `fwi/grids/${day}.json`,
   fwiForecast: (issued: string, valid: string): string => `fwi/forecast/${issued}/${valid}.json`,
   weatherNoon: (day: string): string => `weather/noon/${day}.json`,
+  /** One object. The spread cron rewrites it. GET /api/spread reads it and does not fetch. */
+  spreadLatest: (): string => "weather/spread/latest.json",
   stac: (eventId: string): string => `imagery/stac/${eventId}.json`,
   /**
    * Not written by this pipeline. Later self-hosted Copernicus DEM GLO-30,

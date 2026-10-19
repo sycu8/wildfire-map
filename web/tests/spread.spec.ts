@@ -1,0 +1,73 @@
+import { expect, test, type Page } from "@playwright/test";
+import { copy } from "../src/i18n.ts";
+
+test.beforeEach(async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem("firetrace-tour", "1"));
+});
+
+async function ready(page: Page): Promise<void> {
+  await page.goto("/?demo=1");
+  const map = page.locator("#map");
+  await expect(map).toHaveAttribute("data-engine", "three", { timeout: 20_000 });
+  await expect(map).toHaveAttribute("data-relief", "ready", { timeout: 20_000 });
+  await expect(page.getByTestId("spread-overlay")).toBeVisible();
+  await expect(page.getByTestId("spread-label")).toContainText(copy.vi.spreadEstimate);
+}
+
+test("spread layer toggles on the desktop map and follows play and scrub", async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await ready(page);
+  await expect(page.getByTestId("layer-spread")).toBeChecked();
+
+  await page.getByTestId("playhead").fill("20");
+  const early = await page.getByTestId("spread-overlay").innerHTML();
+  await page.getByTestId("play").click();
+  await expect.poll(async () => page.getByTestId("playhead").inputValue()).not.toBe("20");
+  await expect.poll(async () => page.getByTestId("spread-overlay").innerHTML()).not.toBe(early);
+  await page.getByTestId("play").click();
+  await expect(page.getByTestId("play")).toHaveText(copy.vi.play);
+
+  await page.getByTestId("playhead").fill("100");
+  await expect(page.getByTestId("spread-overlay")).toBeVisible();
+  const full = await page.getByTestId("spread-overlay").locator("path").count();
+  expect(full).toBeGreaterThan(0);
+
+  await page.getByTestId("flat").click();
+  await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "false");
+  await expect(page.getByTestId("spread-overlay")).toBeVisible();
+  await page.getByTestId("flat").click();
+  await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("spread-overlay")).toBeVisible();
+
+  await page.getByTestId("province-list").getByRole("button", { name: "Nghệ An" }).click();
+  await expect(page.getByTestId("spread-badge")).toContainText(copy.vi.spreadEstimate);
+  await expect(page.getByTestId("spread-metrics")).toContainText(copy.vi.spreadIndex);
+  await page.getByTestId("layers").getByTestId("info-spread").click();
+  await expect(page.getByTestId("popover-body")).toContainText("ước tính từ mô hình");
+  await page.getByTestId("popover-close").click();
+
+  await page.getByTestId("layer-spread").uncheck();
+  await expect(page.getByTestId("spread-overlay")).toBeHidden();
+  await page.getByTestId("layer-spread").check();
+  await expect(page.getByTestId("spread-overlay")).toBeVisible();
+});
+
+test("spread layer toggles on a phone and a narrow android width", async ({ page }) => {
+  test.setTimeout(60_000);
+  for (const size of [
+    { width: 390, height: 844 },
+    { width: 412, height: 915 },
+  ]) {
+    await page.setViewportSize(size);
+    await ready(page);
+    const layer = page.getByTestId("layer-spread");
+    await layer.scrollIntoViewIfNeeded();
+    await expect(layer).toBeChecked();
+    await expect(page.getByTestId("spread-overlay")).toBeVisible();
+    await layer.uncheck();
+    await expect(page.getByTestId("spread-overlay")).toBeHidden();
+    await layer.check();
+    await expect(page.getByTestId("spread-overlay")).toBeVisible();
+  }
+});

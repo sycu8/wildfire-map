@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CRON_FIRMS, CRON_FWI } from "../src/config.ts";
+import { CRON_FIRMS, CRON_FWI, CRON_SPREAD } from "../src/config.ts";
 import { fixturePath, readFixture } from "./helpers.ts";
 
 describe("wrangler config", () => {
@@ -9,6 +9,7 @@ describe("wrangler config", () => {
     const text = readFixture("wrangler.jsonc");
     expect(text).toContain(`"${CRON_FIRMS}"`);
     expect(text).toContain(`"${CRON_FWI}"`);
+    expect(text).toContain(`"${CRON_SPREAD}"`);
     expect(text).toContain('"binding": "DB"');
     expect(text).toContain('"database_name": "vn_wildfire"');
     expect(text).toContain('"database_id": "347ebc72-fd60-4ae8-b782-5ba604f5d4d3"');
