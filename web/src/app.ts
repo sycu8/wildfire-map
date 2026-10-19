@@ -69,6 +69,7 @@ const INFO = {
   spreadSourceLive: { body: "infoSpreadSourceLive", label: "infoSpreadSourceLabel" },
   spreadIndex: { body: "infoIndex", label: "infoIndexLabel" },
   trend: { body: "infoTrend", label: "infoTrendLabel" },
+  verified: { body: "infoVerified", label: "infoVerifiedLabel" },
 } as const;
 
 type InfoId = keyof typeof INFO;
@@ -281,6 +282,7 @@ export function start(root: HTMLElement): void {
               </p>
               <p class="totals">
                 <span data-i18n="total"></span> <strong data-testid="total"></strong>
+                ${infoButton("verified", true)}
                 <span data-testid="total-trend" hidden></span>
                 <span data-testid="total-heat" hidden></span>
                 ${infoButton("trend", true)}
@@ -1302,7 +1304,7 @@ export function start(root: HTMLElement): void {
 
   function renderNews(detail: FireDetail | null): void {
     const title = document.createElement("p");
-    title.textContent = text("fireNews");
+    title.append(document.createTextNode(`${text("fireNews")} `), infoElement("verified"));
     if (!detail?.news.length) {
       const empty = document.createElement("p");
       empty.dataset.testid = "fire-news-empty";
@@ -1317,8 +1319,11 @@ export function start(root: HTMLElement): void {
       link.href = item.url;
       link.target = "_blank";
       link.rel = "noopener noreferrer";
-      link.textContent = item.sourceName ? `${item.sourceName}: ${item.summary}` : item.summary;
-      li.append(link);
+      link.textContent = item.summary;
+      const meta = document.createElement("span");
+      const when = item.publishedAt ? relativeText(item.publishedAt, lang) : null;
+      meta.textContent = [item.sourceName, when].filter(Boolean).join(" · ");
+      li.append(link, meta);
       list.append(li);
     }
     ui.fireNews.replaceChildren(title, list);

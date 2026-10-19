@@ -47,6 +47,11 @@ export interface Detection {
    * Null means the row passed the filter.
    */
   filter_reason?: string | null;
+  /**
+   * True when the urban mask found built-up land within the buffer.
+   * The firms cron sets this before insert. The SQL batches set the column.
+   */
+  near_built_up?: boolean;
 }
 
 export interface BBox {

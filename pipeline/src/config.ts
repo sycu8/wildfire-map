@@ -60,6 +60,33 @@ export const CRON_FWI = "0 18 * * *";
  */
 export const CRON_SPREAD = "30 */6 * * *";
 
+/**
+ * 02:00, 08:00, 14:00, and 20:00 ICT. One hour off 01:00, 04:00, and 07:00 ICT,
+ * and off the FIRMS hours and the spread run at minute 30.
+ */
+export const CRON_NEWS = "0 1,7,13,19 * * *";
+
+/**
+ * WorldCover class 50 within this many metres drops a forest point.
+ * VIIRS pixels are 375 m, so 400 m is one pixel: the hotspot footprint can
+ * touch built-up land. 300 m leaves town-edge pixels on the map. 500 m starts
+ * to take forest that is a full pixel away from the houses.
+ */
+export const URBAN_BUFFER_M = 400;
+
+/** A news match at or above this score is public. Province plus a weak date is not enough. */
+export const NEWS_MATCH_THRESHOLD = 0.75;
+
+/** Article date against the cluster's first and last detection, inclusive. */
+export const NEWS_DATE_WINDOW_DAYS = 3;
+
+/**
+ * A named town is close to a cluster inside this radius.
+ * Commune centers sit a few kilometres from a fire on their edge.
+ * 25 km stays inside one district. It does not cover a whole province.
+ */
+export const NEWS_PLACE_RADIUS_KM = 25;
+
 export const LOCAL_UTC_OFFSET_HOURS = 7;
 
 /** 0.25° cell centers. Plan estimate was ~600 land cells; see weather/grid.ts. */

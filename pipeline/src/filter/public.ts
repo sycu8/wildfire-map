@@ -54,6 +54,7 @@ export const FILTER_REASONS = [
   "not_forest",
   "persistent",
   "duplicate",
+  "urban",
 ] as const;
 
 export type FilterReason = (typeof FILTER_REASONS)[number];
@@ -113,6 +114,11 @@ export interface ClassifiedInput {
    */
   landcover_class?: number | null;
   type?: number | null;
+  /**
+   * True when ESA WorldCover class 50, or an OpenStreetMap town polygon,
+   * sits within the urban buffer. Undefined means the mask was not run.
+   */
+  near_built_up?: boolean;
 }
 
 export interface PublicPoint extends ClassifiedInput {
@@ -146,6 +152,7 @@ export function emptySummary(truncated = false): FilterSummary {
     not_forest: 0,
     persistent: 0,
     duplicate: 0,
+    urban: 0,
     kept: 0,
     public: 0,
   };
@@ -304,6 +311,7 @@ export function dropReason(
   if (row.landcover_class === FILTER_RULES.croplandClass) return "cropland";
   if (row.landcover_class === FILTER_RULES.builtUpClass) return "built_up";
   if (!isForestClass(row.landcover_class)) return "not_forest";
+  if (row.near_built_up) return "urban";
   if (persistent.has(row.id)) return "persistent";
   return null;
 }
@@ -404,6 +412,7 @@ export function detectionToClassified(row: Detection): ClassifiedInput {
     province_code: row.province ?? null,
     landcover_class: row.landcover_class,
     type: row.type,
+    near_built_up: row.near_built_up === true,
   };
 }
 

@@ -25,6 +25,7 @@ export class D1FireStore implements FireStore {
     const names = await this.detectionColumns();
     const withFilter = names.has("filter_reason") && names.has("label");
     const withLandcover = names.has("landcover_class");
+    const withUrban = names.has("near_built_up");
     const assigned = withFilter ? classifyDetections(rows.map(detectionToClassified)) : null;
     const reason = new Map(assigned?.dropped.map((item) => [item.id, item.reason]) ?? []);
     const label = new Map(assigned?.publicPoints.map((point) => [point.id, point.label]) ?? []);
@@ -52,6 +53,7 @@ export class D1FireStore implements FireStore {
     if (withLandcover) columns.push("landcover_class");
     columns.push("ingested_at");
     if (withFilter) columns.push("filter_reason", "label");
+    if (withUrban) columns.push("near_built_up");
     const sql = `INSERT OR IGNORE INTO detections (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`;
     let inserted = 0;
     for (const chunk of chunks(rows, 50)) {
@@ -80,6 +82,7 @@ export class D1FireStore implements FireStore {
         if (withLandcover) binds.push(storedLandcover(row.landcover_class));
         binds.push(ingestedAt);
         if (withFilter) binds.push(reason.get(row.id) ?? null, label.get(row.id) ?? null);
+        if (withUrban) binds.push(row.near_built_up == null ? null : row.near_built_up ? 1 : 0);
         return this.db.prepare(sql).bind(...binds);
       });
       const results = (await this.db.batch(statements)) as { meta?: { changes?: number } }[];
@@ -658,8 +661,12 @@ export class D1FireStore implements FireStore {
     for (const row of inputs) {
       if (!writeIds.has(row.id)) continue;
       const prev = current.get(row.id);
-      const nextReason = reason.get(row.id) ?? null;
-      const nextLabel = label.get(row.id) ?? null;
+      let nextReason = reason.get(row.id) ?? null;
+      let nextLabel = label.get(row.id) ?? null;
+      if (prev?.filter_reason === "urban") {
+        nextReason = "urban";
+        nextLabel = null;
+      }
       if ((prev?.filter_reason ?? null) === nextReason && (prev?.label ?? null) === nextLabel) continue;
       writes.push({ id: row.id, filter_reason: nextReason, label: nextLabel });
     }
@@ -690,9 +697,10 @@ export class D1FireStore implements FireStore {
     const landcover = names.has("landcover_class") ? "landcover_class" : "NULL";
     const type = names.has("type") ? "type" : "NULL";
     const province = names.has("province") ? "province" : "NULL";
+    const urban = names.has("near_built_up") ? "near_built_up" : "NULL";
     return `SELECT id, lat, lon, frp, confidence, satellite, instrument, acq_datetime_utc,
               ${province} AS province_code, ${landcover} AS landcover_class, ${type} AS type,
-              filter_reason, label
+              filter_reason, label, ${urban} AS near_built_up
        FROM detections`;
   }
 
@@ -955,6 +963,7 @@ interface FilterRow {
   type: number | null;
   filter_reason?: string | null;
   label?: string | null;
+  near_built_up?: number | null;
 }
 
 function filterRowToInput(row: FilterRow, landcoverKnown = true) {
@@ -977,6 +986,7 @@ function filterRowToInput(row: FilterRow, landcoverKnown = true) {
     brightness_2: null,
     province: row.province_code == null ? null : String(row.province_code),
     landcover_class: landcoverKnown ? (row.landcover_class == null ? null : Number(row.landcover_class)) : undefined,
+    near_built_up: Number(row.near_built_up) === 1,
   });
 }
 
