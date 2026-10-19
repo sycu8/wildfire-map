@@ -30,7 +30,10 @@ export type MapHeatBin = {
 
 export type MapLabel = {
   code: string;
+  /** Short name. The scene uses this on a phone until the label is opened. */
   text: string;
+  /** Full official name. Hover and a tap show this when `text` is the short form. */
+  title?: string;
   lon: number;
   lat: number;
 };
@@ -57,6 +60,8 @@ export type MapViewState = {
   lang: "vi" | "en";
   /** 0..1, the timeline playhead. The scene draws fires it is given. */
   playhead: number;
+  /** Active window. Binned heat uses the gap radius. Raw discs keep their own size. */
+  preset?: "24h" | "7d" | "30d" | "1y" | "5y";
   /** Burn ring from `GET /api/fire/:id` when that route exists. */
   scar: { code: string; ring: [number, number][] } | null;
 };

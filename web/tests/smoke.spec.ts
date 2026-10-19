@@ -226,12 +226,61 @@ test("mobile map keeps most of the screen in both languages", async ({ page }) =
     await page.goto("/");
     await expect(page.getByRole("button", { name: "Đà Nẵng" })).toBeVisible();
     expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
+    expect(await documentFits(page)).toBe(true);
+    for (const id of ["lang-vi", "lang-en", "about-link", "help"]) {
+      expect(await headerControlFits(page, id)).toBe(true);
+    }
+    await expect(page.getByTestId("lang-vi")).toHaveText("VI");
+    await expect(page.getByTestId("lang-en")).toHaveText("EN");
+    await expect(page.getByTestId("about-link")).toHaveText(copy.vi.aboutLink);
+    expect(await wordmarkFits(page)).toBe(true);
+    expect(await boxesOverlap(page, "fire-tour", "playhead-label")).toBe(false);
     await page.getByTestId("lang-en").click();
     await expect(page.getByRole("button", { name: "Da Nang" })).toBeVisible();
     expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
+    expect(await documentFits(page)).toBe(true);
+    for (const id of ["lang-vi", "lang-en", "about-link", "help"]) {
+      expect(await headerControlFits(page, id)).toBe(true);
+    }
+    await expect(page.getByTestId("about-link")).toHaveText(copy.en.aboutLink);
+    expect(await wordmarkFits(page)).toBe(true);
+    expect(await boxesOverlap(page, "fire-tour", "playhead-label")).toBe(false);
     await page.getByTestId("lang-vi").click();
   }
 });
+
+async function wordmarkFits(page: Page): Promise<boolean> {
+  return page.locator(".wordmark").evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    return rect.width >= 70 && rect.left >= -0.5 && rect.right <= window.innerWidth + 0.5 && rect.bottom <= window.innerHeight + 0.5;
+  });
+}
+
+async function boxesOverlap(page: Page, a: string, b: string): Promise<boolean> {
+  const first = await page.getByTestId(a).boundingBox();
+  const second = await page.getByTestId(b).boundingBox();
+  if (!first || !second || first.width < 1 || second.width < 1) return false;
+  return first.x < second.x + second.width - 1 && first.x + first.width > second.x + 1 && first.y < second.y + second.height - 1 && first.y + first.height > second.y + 1;
+}
+
+async function documentFits(page: Page): Promise<boolean> {
+  return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1);
+}
+
+async function headerControlFits(page: Page, testId: string): Promise<boolean> {
+  return page.getByTestId(testId).evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    const fullyInside =
+      rect.width >= 44 &&
+      rect.height >= 44 &&
+      rect.left >= -0.5 &&
+      rect.top >= -0.5 &&
+      rect.right <= window.innerWidth + 0.5 &&
+      rect.bottom <= window.innerHeight + 0.5 &&
+      element.scrollWidth <= element.clientWidth + 1;
+    return fullyInside;
+  });
+}
 
 function box(code: string, nameVi: string, nameEn: string, lat: number, lon: number, size: number) {
   return place(code, nameVi, nameEn, null, "province", lat, lon, size);
