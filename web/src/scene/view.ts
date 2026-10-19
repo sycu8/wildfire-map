@@ -6,6 +6,19 @@ import { emptyDem, loadDem, sampleDem, suppressSeaSpecks, type DemGrid } from ".
 import { fireDiscRadius, rawDiscRadii, separatedHeatRadius } from "./heat.ts";
 import { hotspotLabel, provinceAt, provinceFirePills, provinceLabel } from "./labels.ts";
 import { clusterSpots, growRing, type FireEvent, type Spot } from "./events.ts";
+import { FireBloom, GLOW_LAYER, OCCLUDER_LAYER, beamMaterial, haloMaterial, pickQuality, poolMaterial, type SceneQuality } from "./glow.ts";
+import {
+  LOOK,
+  TERRAIN_FRAG,
+  TERRAIN_VERT,
+  createLookUniforms,
+  createSeaMaterial,
+  createSky,
+  heatTexture,
+  reliefTexture,
+  type LookUniforms,
+} from "./look.ts";
+import { bakeRelief, rankWeights, splatHeat } from "./relief.ts";
 import {
   DEM_EAST,
   DEM_NORTH,
@@ -22,69 +35,6 @@ import {
 
 /** Metres are tiny next to a country-sized map, so ridges are stretched to read. */
 const EXAG = 16;
-
-const TERRAIN_VERT = `
-attribute float elev;
-attribute float rim;
-varying float vElev;
-varying float vRim;
-varying vec3 vNormalMix;
-varying vec2 vUv;
-uniform float uFlatten;
-void main() {
-  vElev = elev;
-  vRim = rim;
-  vUv = uv;
-  vec3 lifted = mix(vec3(0.0, 1.0, 0.0), normalize(normal), clamp(uFlatten, 0.0, 1.0));
-  vNormalMix = normalize(lifted);
-  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-}
-`;
-
-const TERRAIN_FRAG = `
-precision highp float;
-uniform sampler2D uMap;
-uniform float uImagery;
-uniform float uArtistic;
-uniform float uContours;
-uniform float uTopo;
-varying float vElev;
-varying float vRim;
-varying vec3 vNormalMix;
-varying vec2 vUv;
-float band(float step) {
-  float coord = vElev / step;
-  float w = max(fwidth(coord), 0.002);
-  float f = abs(fract(coord) - 0.5);
-  float aa = w * 1.35;
-  float line = 1.0 - smoothstep(aa * 0.35, aa * 1.15, f);
-  float keep = 1.0 - smoothstep(0.22, 0.55, w);
-  return line * keep;
-}
-void main() {
-  vec3 img = texture2D(uMap, vUv).rgb;
-  float lum = dot(img, vec3(0.30, 0.52, 0.18));
-  vec3 paper = vec3(0.965, 0.955, 0.930);
-  vec3 art = mix(paper, vec3(lum * 0.55 + 0.28, lum * 0.58 + 0.30, lum * 0.50 + 0.28), 0.34);
-  vec3 hypo = mix(vec3(0.89, 0.92, 0.86), vec3(0.62, 0.50, 0.38), clamp(vElev / 2600.0, 0.0, 1.0));
-  float topo = max(uArtistic, uTopo);
-  vec3 base = mix(hypo, mix(img, art, topo), uImagery * (1.0 - topo * 0.85));
-  float shade = mix(0.42, 1.18, clamp(dot(normalize(vNormalMix), normalize(vec3(-0.55, 0.62, 0.48))), 0.0, 1.0));
-  shade = mix(shade, 1.02, topo);
-  base *= shade;
-  vec3 sea = mix(vec3(0.11, 0.29, 0.40), vec3(0.83, 0.89, 0.91), topo);
-  float wet = 1.0 - smoothstep(0.0, 6.0, vElev);
-  base = mix(base, sea, wet * mix(0.72, 0.96, topo));
-  float onLand = smoothstep(8.0, 22.0, vElev);
-  float fine = band(120.0) * 0.55;
-  float coarse = band(480.0) * 0.85;
-  float lines = mix(coarse * 0.22, max(fine, coarse), topo) * onLand;
-  vec3 ink = mix(vec3(0.96, 0.97, 0.95), vec3(0.28, 0.22, 0.16), topo);
-  base = mix(base, ink, lines * uContours * mix(0.28, 0.4, topo));
-  base = mix(sea, base, smoothstep(0.0, 0.35, vRim));
-  gl_FragColor = vec4(base, 1.0);
-}
-`;
 
 const RIBBON_VERT = `
 attribute float along;
@@ -123,7 +73,8 @@ export type SceneOptions = {
 
 type Cam = { lon: number; lat: number; zoom: number; pitch: number; bearing: number };
 
-type Flight = { from: Cam; to: Cam; start: number; duration: number };
+/** `arc` lifts the camera mid-flight by that many zoom levels, so a long hop reads as travel. */
+type Flight = { from: Cam; to: Cam; start: number; duration: number; arc?: number; intro?: boolean };
 
 type Patch = { key: string; mesh: THREE.Mesh };
 
@@ -159,6 +110,23 @@ export class FireScene {
   private patches = new Map<string, Patch>();
   private columnMesh: THREE.InstancedMesh | null = null;
   private heatMesh: THREE.InstancedMesh | null = null;
+  private haloMesh: THREE.InstancedMesh | null = null;
+  /** Kept across rebuilds: disposing the last user of a program deletes it, and every selection would recompile. */
+  private readonly markMaterials = { beam: beamMaterial(), halo: haloMaterial(), pool: poolMaterial() };
+  /** Island outlines are rebuilt on most moving frames; the materials stay so the program is not recompiled each time. */
+  private readonly ribbonMaterials = { light: ribbonMaterial(0xf7fbff), dark: ribbonMaterial(0x1c1917) };
+  private glowing = false;
+  private readonly look: LookUniforms = createLookUniforms();
+  private readonly sky = createSky();
+  private readonly quality: SceneQuality;
+  private readonly software: boolean;
+  private bloom: FireBloom | null = null;
+  private degradeStep = 0;
+  private frameTimes: number[] = [];
+  private lastTick = 0;
+  private introDone = false;
+  private heatData: Uint8Array | null = null;
+  private markRank: number[] = [];
   private heatSpots: ColumnSpot[] = [];
   private heatRadius = 0;
   private discRadii: number[] = [];
@@ -212,6 +180,8 @@ export class FireScene {
       this.readyResolve = resolve;
     });
     const software = softwareRenderer();
+    this.software = software;
+    this.quality = pickQuality(options.detail, software);
     this.atlasZ = atlasZoom(options.imageryMaxZoom, options.detail);
     this.stride = options.detail === "low" ? 3 : software ? 2 : 1;
     this.maxPatches = options.detail === "low" ? 4 : 12;
@@ -222,14 +192,17 @@ export class FireScene {
       powerPreference: "high-performance",
     });
     this.renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, options.detail === "low" ? 1 : 1.5));
+    this.renderer.setPixelRatio(this.quality.pixelRatio);
     this.renderer.setClearColor(displayColor(0x1c4a66), 1);
     this.camera = new THREE.PerspectiveCamera(38, 1, 40, 8_000_000);
+    if (this.quality.bloom) this.bloom = new FireBloom(this.renderer, this.quality.bloomScale, this.quality.bloomPasses);
+    container.dataset.quality = this.quality.tier;
     this.container.appendChild(this.renderer.domElement);
     this.pills = document.createElement("div");
     this.pills.className = "pills";
     this.container.appendChild(this.pills);
-    this.scene.add(this.terrain, this.fireRoot);
+    this.sky.visible = false;
+    this.scene.add(this.sky, this.terrain, this.fireRoot);
     this.flatten = 1;
     this.terrain.scale.y = 1;
     this.resize();
@@ -281,9 +254,11 @@ export class FireScene {
     } else if (flatChanged) {
       this.flattenFrom = this.flatten;
       this.flattenStart = performance.now();
+      // Interrupting the fly-in (or any flight) still lands where that flight was going.
+      const goal = this.flight?.to ?? this.cam;
       this.flight = {
         from: { ...this.cam },
-        to: { ...this.cam, pitch: state.flat ? 0 : 58, bearing: this.options.reducedMotion ? 0 : this.cam.bearing },
+        to: { ...goal, pitch: state.flat ? 0 : 58, bearing: this.options.reducedMotion ? 0 : goal.bearing },
         start: performance.now(),
         duration: this.options.reducedMotion ? 0 : 1100,
       };
@@ -305,11 +280,14 @@ export class FireScene {
       pitch: this.view?.flat ? 0 : 58,
       bearing: this.options.reducedMotion ? 0 : -18,
     };
+    this.introDone = true;
+    const hop = Math.hypot((next.lon - this.cam.lon) * Math.cos((next.lat * Math.PI) / 180), next.lat - this.cam.lat);
     this.flight = {
       from: { ...this.cam },
       to: next,
       start: performance.now(),
-      duration: this.options.reducedMotion ? 0 : 1700,
+      duration: this.options.reducedMotion ? 0 : 1500 + Math.min(900, hop * 140),
+      arc: Math.min(1.3, hop / 3.5),
     };
     if (this.options.reducedMotion) this.stepFlight(performance.now());
     this.warmTiles(next);
@@ -320,6 +298,7 @@ export class FireScene {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(width, height, false);
+    this.bloom?.setSize(this.renderer.domElement.width, this.renderer.domElement.height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.requestDraw();
@@ -334,6 +313,10 @@ export class FireScene {
     window.removeEventListener("pointerup", this.onPointerUp);
     window.removeEventListener("resize", this.onResize);
     this.pills.remove();
+    this.bloom?.dispose();
+    for (const material of [...Object.values(this.markMaterials), ...Object.values(this.ribbonMaterials)]) material.dispose();
+    this.look.uRelief.value.dispose();
+    this.look.uHeat.value.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.scene.traverse((obj) => {
@@ -353,14 +336,44 @@ export class FireScene {
       console.warn(error);
     }
     if (this.disposed) return;
+    // Tiles first: the bake below is synchronous, and the atlas only resolves after buildBase has run.
+    const atlas = this.loadAtlas();
+    this.bakeRelief();
     this.buildBase();
     this.container.dataset.relief = "ready";
     this.syncColumns();
     this.syncOverlays();
     this.syncProvinceLines();
     this.readyResolve();
+    if (!tourIsOpen()) this.playIntro();
     this.requestDraw();
-    void this.loadAtlas();
+    await atlas;
+  }
+
+  private bakeRelief(): void {
+    if (this.grid.width < 8) return;
+    const bake = bakeRelief(this.grid, this.quality.reliefScale);
+    this.look.uRelief.value.dispose();
+    this.look.uRelief.value = reliefTexture(bake.data, bake.width, bake.height);
+    this.look.uBounds.value.set(this.grid.west, this.grid.east, this.grid.south, this.grid.north);
+    this.look.uHasRelief.value = 1;
+  }
+
+  /**
+   * Fly in from a low, wide angle to the raised overview. Only on first paint of the raised
+   * satellite view, never after the user or the app has moved the camera.
+   */
+  playIntro(): void {
+    if (this.introDone) return;
+    this.introDone = true;
+    const view = this.view;
+    if (this.options.reducedMotion || !view || view.flat || view.mode === "artistic" || this.flight || this.drag) return;
+    const to = { ...this.cam };
+    const from: Cam = { lon: to.lon + 0.9, lat: to.lat - 3.1, zoom: to.zoom - 0.75, pitch: 22, bearing: to.bearing - 38 };
+    this.cam = { ...from };
+    this.applyCam(this.cam);
+    this.flight = { from, to, start: performance.now(), duration: 2800, intro: true };
+    this.requestDraw();
   }
 
   private buildBase(): void {
@@ -414,15 +427,15 @@ export class FireScene {
     geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(geometry, this.terrainMaterial(null));
     mesh.frustumCulled = false;
+    mesh.layers.enable(OCCLUDER_LAYER);
     this.base = mesh;
     this.terrain.add(mesh);
-    const sea = new THREE.Mesh(
-      new THREE.PlaneGeometry(8_000_000, 8_000_000),
-      new THREE.MeshBasicMaterial({ color: displayColor(0x1c4a66) }),
-    );
-    sea.rotation.x = -Math.PI / 2;
+    const sea = new THREE.Mesh(seaFrame(grid), createSeaMaterial(this.look));
     sea.position.y = -30;
     sea.frustumCulled = false;
+    // 30 m under the coast is far below depth precision at country scale; draw it first instead.
+    sea.renderOrder = -50;
+    (sea.material as THREE.Material).depthWrite = false;
     this.sea = sea;
     this.scene.add(sea);
   }
@@ -430,6 +443,7 @@ export class FireScene {
   private terrainMaterial(map: THREE.Texture | null): THREE.ShaderMaterial {
     const material = new THREE.ShaderMaterial({
       uniforms: {
+        ...this.look,
         uMap: { value: map ?? WHITE },
         uImagery: { value: map ? 1 : 0 },
         uArtistic: { value: this.view?.mode === "artistic" ? 1 : 0 },
@@ -459,7 +473,8 @@ export class FireScene {
     const canvas = document.createElement("canvas");
     canvas.width = width;
     canvas.height = height;
-    const ctx = canvas.getContext("2d");
+    // CPU-backed: uploading a GPU canvas this size to WebGL forces a pixel readback that can stall a frame for 300+ ms.
+    const ctx = canvas.getContext("2d", { willReadFrequently: true });
     if (!ctx) {
       this.container.dataset.imagery = "ready";
       return;
@@ -480,8 +495,11 @@ export class FireScene {
       }
     }
     await Promise.all(jobs);
+    await this.betweenMoves();
     if (this.disposed || !this.base) return;
     const texture = new THREE.CanvasTexture(canvas);
+    // atlasUv puts v = 0 at the northern edge, the canvas's top row. The patches' ImageBitmaps are not flipped either.
+    texture.flipY = false;
     texture.colorSpace = THREE.NoColorSpace;
     texture.needsUpdate = true;
     const material = this.base.material as THREE.ShaderMaterial;
@@ -490,6 +508,15 @@ export class FireScene {
     material.uniforms.uImagery.value = this.view?.layers.imagery === false ? 0 : 1;
     this.container.dataset.imagery = "ready";
     this.requestDraw();
+  }
+
+  /**
+   * The atlas upload can hold the GPU for a few hundred ms on weak devices. Keep it out of
+   * camera moves, except the fly-in, which should not play over bare terrain.
+   */
+  private async betweenMoves(): Promise<void> {
+    const moving = () => (this.flight && !this.flight.intro) || Math.abs(this.flatten - this.flattenGoal) > 0.001;
+    while (!this.disposed && moving()) await new Promise((resolve) => setTimeout(resolve, 100));
   }
 
   private styleTerrain(): void {
@@ -505,10 +532,15 @@ export class FireScene {
       else if (material.userData.photo) material.uniforms.uImagery.value = 1;
     }
     const pale = Boolean(this.view?.flat || this.view?.mode === "artistic" || this.flatten < 0.2);
-    const seaColor = displayColor(pale ? 0xd4e3e8 : 0x1c4a66);
-    this.renderer.setClearColor(seaColor, 1);
+    this.renderer.setClearColor(displayColor(pale ? LOOK.seaPale : LOOK.haze), 1);
     const seaMaterial = this.sea?.material;
-    if (seaMaterial instanceof THREE.MeshBasicMaterial) seaMaterial.color.copy(seaColor);
+    if (seaMaterial instanceof THREE.ShaderMaterial) seaMaterial.uniforms.uPale.value = pale ? 1 : 0;
+    this.sky.visible = !pale;
+    const raised = pale ? 0 : Math.min(1, Math.max(0, this.flatten));
+    const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
+    this.look.uFog.value.set(distance * 1.1, distance * 4.8);
+    this.look.uFogMax.value = 0.6 * raised;
+    this.look.uHeatGlow.value = this.glowing ? 0.55 * raised : 0;
   }
 
   private syncColumns(): void {
@@ -534,21 +566,50 @@ export class FireScene {
     this.columnMesh = null;
     this.disposeInstances(this.heatMesh);
     this.heatMesh = null;
+    this.disposeInstances(this.haloMesh);
+    this.haloMesh = null;
+    const glowing = this.glowMode();
+    this.glowing = glowing && spots.length > 0;
+    this.markRank = rankWeights(spots.map((spot) => columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count }) ?? 0));
+    this.splatGround(glowing ? spots : []);
     if (!spots.length) return;
-    const geometry = new THREE.CylinderGeometry(1, 1, 1, this.options.detail === "low" ? 12 : 16);
-    const material = new THREE.MeshBasicMaterial({
-      color: displayColor(0xffffff),
-      transparent: true,
-      opacity: 0.82,
-      depthWrite: false,
-      blending: THREE.NormalBlending,
-    });
-    material.toneMapped = false;
-    material.onBeforeCompile = columns ? columnRim : discRim;
+    const segments = this.options.detail === "low" ? 12 : 16;
+    let geometry: THREE.BufferGeometry;
+    let material: THREE.Material;
+    if (columns) {
+      geometry = new THREE.CylinderGeometry(0.42, 1, 1, segments, 1, true);
+      material = this.markMaterials.beam;
+    } else if (glowing) {
+      geometry = new THREE.CylinderGeometry(1, 1, 1, segments);
+      material = this.markMaterials.pool;
+    } else {
+      geometry = new THREE.CylinderGeometry(1, 1, 1, segments);
+      const disc = new THREE.MeshBasicMaterial({
+        color: displayColor(0xffffff),
+        transparent: true,
+        opacity: 0.82,
+        depthWrite: false,
+        blending: THREE.NormalBlending,
+      });
+      disc.toneMapped = false;
+      disc.onBeforeCompile = discRim;
+      material = disc;
+    }
     const mesh = new THREE.InstancedMesh(geometry, material, spots.length);
     mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     mesh.frustumCulled = false;
     this.fireRoot.add(mesh);
+    if (glowing) {
+      mesh.layers.enable(GLOW_LAYER);
+      mesh.renderOrder = 6;
+      const halo = new THREE.InstancedMesh(new THREE.PlaneGeometry(2, 2), this.markMaterials.halo, spots.length);
+      halo.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+      halo.frustumCulled = false;
+      halo.layers.enable(GLOW_LAYER);
+      halo.renderOrder = 7;
+      this.haloMesh = halo;
+      this.fireRoot.add(halo);
+    }
     if (columns) {
       this.columnMesh = mesh;
       this.placeColumns();
@@ -556,6 +617,58 @@ export class FireScene {
       this.heatMesh = mesh;
       this.placeHeat();
     }
+  }
+
+  /** Raised satellite view: emissive marks, halos, ground light, and bloom. Flat and artistic keep plain discs. */
+  private glowMode(): boolean {
+    const state = this.view;
+    return Boolean(state && !state.flat && state.mode !== "artistic");
+  }
+
+  /** Bake the light each fire throws on the ground. Only when the fires change, never per frame. */
+  private splatGround(spots: ColumnSpot[]): void {
+    const size = this.quality.heatSize;
+    const grid = this.grid;
+    const splats = spots.map((spot, index) => {
+      const rank = this.markRank[index] ?? 0.5;
+      return { lon: spot.lon, lat: spot.lat, weight: 0.18 + 0.5 * rank, radiusM: 4_000 + 4_500 * rank };
+    });
+    const data = splats.length ? splatHeat(splats, grid, size, size) : new Uint8Array(size * size);
+    const current = this.look.uHeat.value;
+    if (this.heatData && this.heatData.length === data.length && current instanceof THREE.DataTexture) {
+      this.heatData.set(data);
+      current.needsUpdate = true;
+      return;
+    }
+    current.dispose();
+    this.heatData = data;
+    this.look.uHeat.value = heatTexture(data, size, size);
+  }
+
+  /** Ground metres under one CSS pixel at the camera target. */
+  private metresPerPixel(): number {
+    const distance = 1_520_000 * 2 ** (5 - this.cam.zoom);
+    const fov = (this.camera.fov * Math.PI) / 180;
+    return (2 * distance * Math.tan(fov / 2)) / Math.max(1, this.container.clientHeight || 560);
+  }
+
+  private placeHalo(index: number, lon: number, lat: number, lift: number, size: number, color: THREE.Color): void {
+    const halo = this.haloMesh;
+    if (!halo) return;
+    const dummy = this.discDummy;
+    const p = project(lon, lat, lift);
+    dummy.position.set(p.x, p.y, p.z);
+    dummy.scale.setScalar(size);
+    dummy.updateMatrix();
+    halo.setMatrixAt(index, dummy.matrix);
+    halo.setColorAt(index, color);
+  }
+
+  private finishHalos(): void {
+    const halo = this.haloMesh;
+    if (!halo) return;
+    halo.instanceMatrix.needsUpdate = true;
+    if (halo.instanceColor) halo.instanceColor.needsUpdate = true;
   }
 
   /** Same gate as MapLibre: raised satellite terrain, and at most 1200 spots or bins. */
@@ -568,32 +681,35 @@ export class FireScene {
   private disposeInstances(mesh: THREE.InstancedMesh | null): void {
     mesh?.removeFromParent();
     mesh?.geometry.dispose();
-    (mesh?.material as THREE.Material | undefined)?.dispose();
+    const material = mesh?.material as THREE.Material | undefined;
+    if (material && !Object.values(this.markMaterials).includes(material as THREE.ShaderMaterial)) material.dispose();
   }
 
   private placeColumns(): void {
     const mesh = this.columnMesh;
     if (!mesh) return;
-    const maxFrp = Math.max(1, ...this.columnSpots.map((spot) => spot.frp ?? 1));
     const dummy = this.discDummy;
     const color = this.discColor;
+    const mpp = this.metresPerPixel();
     this.columnSpots.forEach((spot, index) => {
       const metres = sampleDem(this.grid, spot.lon, spot.lat);
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count });
       const height = columnHeightMeters(intensity);
       const radius = Math.min(3_200, 900 + height * 0.05);
-      const shown = height;
-      const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + shown * 0.5);
+      const ground = metres * EXAG * this.flatten;
+      const p = project(spot.lon, spot.lat, ground + height * 0.5);
       dummy.position.set(p.x, p.y, p.z);
-      dummy.scale.set(radius, shown, radius);
+      dummy.scale.set(radius, height, radius);
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
-      const heat = intensity ?? 0;
-      writeDisplay(color, heat / maxFrp > 0.66 ? 0xffd35a : heat / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12);
+      const rank = this.markRank[index] ?? 0.5;
+      writeDisplay(color, heatHex(rank));
       mesh.setColorAt(index, color);
+      this.placeHalo(index, spot.lon, spot.lat, ground + radius * 0.6, Math.max(radius * 2.2, (3.5 + 4.5 * rank) * mpp), color);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.finishHalos();
   }
 
   /** Heat discs. Used whenever MapLibre would draw the heatmap instead of columns. */
@@ -602,6 +718,8 @@ export class FireScene {
     if (!mesh) return;
     const dummy = this.discDummy;
     const color = this.discColor;
+    const glowing = this.haloMesh != null;
+    const mpp = this.metresPerPixel();
     const maxFrp = Math.max(1, ...this.heatSpots.map((spot) => spot.frp ?? 1));
     this.heatSpots.forEach((spot, index) => {
       const metres = sampleDem(this.grid, spot.lon, spot.lat);
@@ -612,18 +730,28 @@ export class FireScene {
         dummy.scale.set(0, 0, 0);
         dummy.updateMatrix();
         mesh.setMatrixAt(index, dummy.matrix);
+        if (glowing) this.placeHalo(index, 0, 0, 0, 0, color);
         return;
       }
-      const p = project(spot.lon, spot.lat, metres * EXAG * this.flatten + 60);
+      // The terrain never flattens below 1.2% (tick), and at country scale depth cannot separate 60 m from a ridge.
+      const ground = metres * EXAG * Math.max(0.012, this.flatten);
+      const p = project(spot.lon, spot.lat, ground + 60);
       dummy.position.set(p.x, p.y, p.z);
       dummy.scale.set(radius, 80, radius);
       dummy.updateMatrix();
       mesh.setMatrixAt(index, dummy.matrix);
-      writeDisplay(color, intensity / maxFrp > 0.66 ? 0xffd35a : intensity / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12);
+      if (glowing) {
+        const rank = this.markRank[index] ?? 0.5;
+        writeDisplay(color, heatHex(rank));
+        this.placeHalo(index, spot.lon, spot.lat, ground + 200, Math.max(radius * 0.4, (2.5 + 3.5 * rank) * mpp), color);
+      } else {
+        writeDisplay(color, intensity / maxFrp > 0.66 ? 0xffd35a : intensity / maxFrp > 0.33 ? 0xff7a1a : 0xe24a12);
+      }
       mesh.setColorAt(index, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    this.finishHalos();
   }
 
   private syncOverlays(): void {
@@ -762,6 +890,7 @@ export class FireScene {
       child.removeFromParent();
       const mesh = child as THREE.Mesh;
       mesh.geometry?.dispose();
+      if (child.userData.ribbon === 1) continue;
       const material = mesh.material;
       if (Array.isArray(material)) material.forEach((item) => item.dispose());
       else material?.dispose();
@@ -818,11 +947,7 @@ export class FireScene {
     for (const child of [...this.terrain.children]) {
       if (child.userData.ribbon !== 1) continue;
       child.removeFromParent();
-      const mesh = child as THREE.Mesh;
-      mesh.geometry?.dispose();
-      const material = mesh.material;
-      if (Array.isArray(material)) material.forEach((item) => item.dispose());
-      else material?.dispose();
+      (child as THREE.Mesh).geometry?.dispose();
     }
     this.ribbonZoom = this.cam.zoom;
     if (!this.islandRings.length) return;
@@ -837,14 +962,7 @@ export class FireScene {
       });
       const geometry = ribbonGeometry(points, half);
       if (!geometry) continue;
-      const material = new THREE.MeshBasicMaterial({
-        color: displayColor(satellite ? 0xf7fbff : 0x1c1917),
-        transparent: true,
-        opacity: 0.95,
-        depthWrite: false,
-        side: THREE.DoubleSide,
-      });
-      const mesh = new THREE.Mesh(geometry, material);
+      const mesh = new THREE.Mesh(geometry, satellite ? this.ribbonMaterials.light : this.ribbonMaterials.dark);
       mesh.userData.kind = "provinces";
       mesh.userData.ribbon = 1;
       mesh.renderOrder = 5;
@@ -969,7 +1087,9 @@ export class FireScene {
     geometry.computeVertexNormals();
     const mesh = new THREE.Mesh(geometry, this.terrainMaterial(null));
     mesh.frustumCulled = false;
-    mesh.renderOrder = 1;
+    mesh.layers.enable(OCCLUDER_LAYER);
+    // Before the base mesh: the offset still wins the depth test, and the base is not shaded underneath.
+    mesh.renderOrder = -1;
     mesh.visible = false;
     const material = mesh.material as THREE.ShaderMaterial;
     material.polygonOffset = true;
@@ -1271,22 +1391,78 @@ export class FireScene {
     if (moving || Math.abs(this.cam.zoom - this.ribbonZoom) > 0.04) this.drawIslandRibbons();
     this.syncLabels();
     this.syncPatches(now);
-    this.renderer.render(this.scene, this.camera);
+    this.paint();
+    this.sampleFrame(now, moving);
     this.frames += 1;
     this.container.dataset.frames = String(this.frames);
+    // A slow GPU can leave long gaps between frames mid-flight; this says whether more are coming.
+    this.container.dataset.moving = moving ? "1" : "0";
     this.markFrame(this.northLat());
     if (moving) this.requestDraw();
   };
+
+  private paint(): void {
+    if (this.sky.visible) {
+      this.sky.position.copy(this.camera.position);
+      this.sky.scale.setScalar(this.camera.far * 0.5);
+    }
+    this.renderer.render(this.scene, this.camera);
+    const strength = this.glowing ? Math.min(1, Math.max(0, this.flatten)) : 0;
+    if (this.bloom && strength > 0.05) this.bloom.render(this.scene, this.camera, 0.6 * strength);
+  }
+
+  /**
+   * Time the frames of each flight on real GPUs. A flight that ran under 45 fps steps the
+   * quality down once: device pixel ratio first, then a smaller bloom, then no bloom.
+   * Software GL is already on the low tier and is not stepped further.
+   */
+  private sampleFrame(now: number, moving: boolean): void {
+    const last = this.lastTick;
+    this.lastTick = moving ? now : 0;
+    if (moving) {
+      if (last > 0) this.frameTimes.push(now - last);
+      return;
+    }
+    const samples = this.frameTimes;
+    this.frameTimes = [];
+    if (this.software || samples.length < 24) return;
+    samples.sort((a, b) => a - b);
+    const median = samples[Math.floor(samples.length / 2)] ?? 0;
+    if (median > 1000 / 45) this.degrade();
+  }
+
+  private degrade(): void {
+    this.degradeStep += 1;
+    const ratio = this.renderer.getPixelRatio();
+    if (this.degradeStep === 1 && ratio > 1) {
+      this.renderer.setPixelRatio(1);
+    } else if (this.degradeStep <= 2 && this.bloom) {
+      this.degradeStep = 2;
+      this.bloom.configure(0.2, 2);
+    } else if (this.degradeStep <= 3 && this.bloom) {
+      this.degradeStep = 3;
+      this.bloom.dispose();
+      this.bloom = null;
+    } else if (ratio > 0.75) {
+      this.degradeStep = 4;
+      this.renderer.setPixelRatio(0.75);
+    } else {
+      return;
+    }
+    this.container.dataset.quality = `${this.quality.tier}-${this.degradeStep}`;
+    this.resize();
+  }
 
   private stepFlight(now: number): boolean {
     const flight = this.flight;
     if (!flight) return false;
     const t = flight.duration <= 0 ? 1 : Math.min(1, (now - flight.start) / flight.duration);
     const e = easeInOutCubic(t);
+    const lift = (flight.arc ?? 0) * Math.sin(Math.PI * e);
     this.cam = {
       lon: flight.from.lon + (flight.to.lon - flight.from.lon) * e,
       lat: flight.from.lat + (flight.to.lat - flight.from.lat) * e,
-      zoom: flight.from.zoom + (flight.to.zoom - flight.from.zoom) * e,
+      zoom: flight.from.zoom + (flight.to.zoom - flight.from.zoom) * e - lift,
       pitch: flight.from.pitch + (flight.to.pitch - flight.from.pitch) * e,
       bearing: flight.from.bearing + (flight.to.bearing - flight.from.bearing) * e,
     };
@@ -1635,7 +1811,9 @@ function softwareRenderer(): boolean {
   try {
     const canvas = document.createElement("canvas");
     const gl = canvas.getContext("webgl");
-    const renderer = String(gl?.getParameter(gl.RENDERER) ?? "");
+    // Chrome reports RENDERER as "WebKit WebGL"; only the debug extension names SwiftShader.
+    const debug = gl?.getExtension("WEBGL_debug_renderer_info");
+    const renderer = String((debug && gl?.getParameter(debug.UNMASKED_RENDERER_WEBGL)) || (gl?.getParameter(gl.RENDERER) ?? ""));
     gl?.getExtension("WEBGL_lose_context")?.loseContext();
     return /swiftshader|llvmpipe|software/i.test(renderer);
   } catch {
@@ -1643,21 +1821,56 @@ function softwareRenderer(): boolean {
   }
 }
 
-/** Saturated column core, thin darker edge, normal-blended like the discs. */
-function columnRim(shader: { vertexShader: string; fragmentShader: string }): void {
-  shader.vertexShader = shader.vertexShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vColumnNormal;")
-    .replace("#include <defaultnormal_vertex>", "#include <defaultnormal_vertex>\n\tvColumnNormal = normalize(transformedNormal);");
-  shader.fragmentShader = shader.fragmentShader
-    .replace("#include <common>", "#include <common>\nvarying vec3 vColumnNormal;")
-    .replace(
-      "#include <color_fragment>",
-      `#include <color_fragment>
-	float facing = abs(normalize(vColumnNormal).z);
-	float rim = smoothstep(0.55, 0.12, facing);
-	diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(0.32, 0.10, 0.04), rim);
-	diffuseColor.a *= mix(1.0, 0.75, rim);`,
-    );
+/**
+ * Open water and far ground around the elevation grid, 4000 km out. The terrain mesh already
+ * draws the sea inside the grid, so the frame leaves a hole there instead of shading every pixel twice.
+ * The hole is inset a little: the coarse mesh strides stop up to one cell short of the east and south edges.
+ */
+function seaFrame(grid: DemGrid): THREE.BufferGeometry {
+  const inset = 0.2;
+  const reach = 4_000_000;
+  const nw = project(grid.west + inset, grid.north - inset);
+  const se = project(grid.east - inset, grid.south + inset);
+  const xs = [-reach, nw.x, se.x, reach];
+  const zs = [-reach, nw.z, se.z, reach];
+  const positions: number[] = [];
+  for (const z of zs) for (const x of xs) positions.push(x, 0, z);
+  const index: number[] = [];
+  for (let r = 0; r < 3; r += 1) {
+    for (let c = 0; c < 3; c += 1) {
+      if (r === 1 && c === 1) continue;
+      const a = r * 4 + c;
+      const b = a + 4;
+      index.push(a, b, b + 1, a, b + 1, a + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute("position", new THREE.Float32BufferAttribute(positions, 3));
+  geometry.setIndex(index);
+  return geometry;
+}
+
+function ribbonMaterial(hex: number): THREE.MeshBasicMaterial {
+  return new THREE.MeshBasicMaterial({
+    color: displayColor(hex),
+    transparent: true,
+    opacity: 0.95,
+    depthWrite: false,
+    side: THREE.DoubleSide,
+  });
+}
+
+/** Brand heat steps for the raised marks: amber for the hottest, ember for the quietest. */
+function heatHex(rank: number): number {
+  if (rank > 0.86) return 0xfec44f;
+  if (rank > 0.5) return 0xfe9929;
+  return 0xd95f0e;
+}
+
+/** The first-visit tour sits on top of the map. The fly-in waits until it is closed. */
+function tourIsOpen(): boolean {
+  const tour = document.querySelector("[data-testid='tour']");
+  return tour instanceof HTMLElement && !tour.hidden;
 }
 
 /** Saturated middle, darker rim, so overlapping discs do not bloom into one slab. */
