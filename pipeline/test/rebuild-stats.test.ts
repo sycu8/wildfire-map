@@ -11,6 +11,7 @@ import { detection, fixturePath } from "./helpers.ts";
 function openDb(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
   db.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
+  db.exec(readFileSync(fixturePath("migrations/0002_landcover.sql"), "utf8"));
   db.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
   db.exec(readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8"));
   db.exec(readFileSync(fixturePath("migrations/0010_public_daily_stats.sql"), "utf8"));
@@ -38,8 +39,8 @@ function insertDetection(
   db.prepare(
     `INSERT INTO detections (
       id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4,
-      frp, confidence, daynight, source, ingested_at, province
-    ) VALUES (?, 'N', 'VIIRS', ?, ?, ?, 0, 0, ?, 'n', 'D', 'VIIRS_SNPP_NRT', '2026-10-16T00:00:00Z', ?)`,
+      frp, confidence, daynight, source, ingested_at, province, landcover_class
+    ) VALUES (?, 'N', 'VIIRS', ?, ?, ?, 0, 0, ?, 'n', 'D', 'VIIRS_SNPP_NRT', '2026-10-16T00:00:00Z', ?, 10)`,
   ).run(id, when, lat, lon, frp, province);
 }
 
@@ -106,7 +107,6 @@ describe("Vietnam daily-stats rebuild", () => {
       .prepare("SELECT province, day, detection_count, sum_frp FROM province_daily_stats ORDER BY day, province")
       .all();
     expect(provinces).toEqual([
-      { province: "48", day: "2026-10-16", detection_count: 1, sum_frp: 4 },
       { province: "48", day: "2026-10-17", detection_count: 1, sum_frp: 7 },
       { province: "hoang-sa", day: "2026-10-18", detection_count: 1, sum_frp: 3 },
     ]);
@@ -160,14 +160,23 @@ describe("Vietnam daily-stats rebuild", () => {
     insertDetection(db, "crop", "2026-10-16T03:00:00Z", 9, "48", 16.03, 108.03);
     db.prepare("UPDATE detections SET filter_reason = '' WHERE id = 'blank'").run();
     db.prepare("UPDATE detections SET filter_reason = 'cropland' WHERE id = 'crop'").run();
+    db.prepare(
+      `INSERT INTO detections (
+        id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4,
+        frp, confidence, daynight, source, ingested_at, province, landcover_class, filter_reason
+      ) VALUES ('bare', 'N', 'VIIRS', '2026-10-16T04:00:00Z', 16.04, 108.04, 0, 0, 11, 'n', 'D', 'VIIRS_SNPP_NRT', '2026-10-16T00:00:00Z', '48', NULL, NULL)`,
+    ).run();
+    db.prepare("INSERT INTO event_detections (event_id, detection_id) VALUES ('e','bare')").run();
     db.exec(`INSERT INTO event_detections (event_id, detection_id) VALUES ('e','pub'),('e','blank'),('e','crop')`);
     db.exec(rebuildDailyStatsSql("2026-10-16", "2026-10-17"));
     const row = db
       .prepare("SELECT public_detection_count AS n, public_sum_frp AS sum, public_max_frp AS max FROM event_daily_stats")
       .get();
     expect(row).toEqual({ n: 2, sum: 10, max: 6 });
+    const province = db.prepare("SELECT detection_count AS n, sum_frp AS frp FROM province_daily_stats").get();
+    expect(province).toEqual({ n: 2, frp: 10 });
     const members = [
-      detection({ id: "pub", acq_datetime_utc: "2026-10-16T01:00:00Z", lat: 16, lon: 108, frp: 4, province: "48", filter_reason: null }),
+      detection({ id: "pub", acq_datetime_utc: "2026-10-16T01:00:00Z", lat: 16, lon: 108, frp: 4, province: "48", filter_reason: null, landcover_class: 10 }),
       detection({
         id: "blank",
         acq_datetime_utc: "2026-10-16T02:00:00Z",
@@ -176,6 +185,17 @@ describe("Vietnam daily-stats rebuild", () => {
         frp: 6,
         province: "48",
         filter_reason: "",
+        landcover_class: 95,
+      }),
+      detection({
+        id: "bare",
+        acq_datetime_utc: "2026-10-16T04:00:00Z",
+        lat: 16.04,
+        lon: 108.04,
+        frp: 11,
+        province: "48",
+        filter_reason: null,
+        landcover_class: null,
       }),
       detection({
         id: "crop",

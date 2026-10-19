@@ -28,6 +28,10 @@
     "OPEN_METEO_ENABLED": "false",
     "FIRMS_INCLUDE_NOAA": "true"
   },
+  // Each deploy gets a new version id. The API cache key includes it.
+  "version_metadata": {
+    "binding": "CF_VERSION_METADATA"
+  },
   // Public site. No Cloudflare Access in front of this hostname.
   "routes": [{ "pattern": "firetrace.orangecloud.vn", "custom_domain": true }, { "pattern": "chayrung.orangecloud.vn", "custom_domain": true }],
   // Frontend build from web/. Binding is WEB because R2 already uses ASSETS.

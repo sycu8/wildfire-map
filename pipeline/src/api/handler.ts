@@ -3,8 +3,8 @@ import { provinceCollection } from "../boundaries/bundled.ts";
 import { PROVINCE_SCOPE_YEARS } from "../config.ts";
 import { chooseImagery, gibsAttribution, parseStoredImagery } from "../filter/imagery.ts";
 import {
-  LABEL_TEXT,
   LANDCOVER_TEXT,
+  publicLabel,
   displayCoordinate,
   formatUtcPlus7,
   localDay,
@@ -317,7 +317,7 @@ export async function firePayload(fire: StoredFire, deps: ApiDeps): Promise<Reco
     fire.landcover_class == null
       ? { vi: "chưa rõ", en: "unknown" }
       : LANDCOVER_TEXT[fire.landcover_class] ?? null;
-  const label = LABEL_TEXT[fire.label];
+  const label = publicLabel(fire.label);
   const day = localDay(fire.acq_datetime_utc);
   const weather = deps.weatherFetch ? await fetchPower(fire.lat, fire.lon, day, deps.weatherFetch, deps.cache) : null;
   let stored = parseStoredImagery(fire.stac_json);
@@ -347,7 +347,7 @@ export async function firePayload(fire: StoredFire, deps: ApiDeps): Promise<Reco
     landcover_class: fire.landcover_class,
     forest_type_vi: cover?.vi ?? null,
     forest_type_en: cover?.en ?? null,
-    label: fire.label,
+    label: label.label,
     label_vi: label.vi,
     label_en: label.en,
     forest_susceptibility: susceptibilityFor(fire.province_code, fire.landcover_class),

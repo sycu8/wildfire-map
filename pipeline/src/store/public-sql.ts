@@ -3,10 +3,10 @@
  * A null province is outside Vietnam. Hoàng Sa and Trường Sa stay.
  * Rows are not deleted.
  *
- * `vietnamScopeWhere` is the geography check. `publicWhere` composes it.
- * #13 adds `AND ${alias}.filter_reason IS NULL` in `publicWhere` only.
- * The column is not on `detections` until that migration, so this file
- * does not name it yet.
+ * `vietnamScopeWhere` is the geography check. `publicWhere` stays that
+ * check so SQL written before migration 0009 still runs. `storedPublicReason`
+ * is the forest predicate (#13, ESA WorldCover). Call it only when
+ * `detections.filter_reason` exists.
  */
 
 /** Province is inside Vietnam, including Hoàng Sa and Trường Sa. */
@@ -26,4 +26,16 @@ export function publicWhere(alias = "d"): string {
 /** Same predicate as `publicWhere`. Call sites and #13 share this name. */
 export function publicDetectionWhere(alias = "d"): string {
   return publicWhere(alias);
+}
+
+/**
+ * A stored row the forest filter kept. Empty is the same as null.
+ * A non-empty `filter_reason` is cropland, built-up, not forest, persistent,
+ * or another drop. Public reads also require landcover_class 10 or 95 when
+ * that column exists, so Sơn La cropland and a null class stay hidden even
+ * when this fill has not stored a reason yet.
+ */
+export function storedPublicReason(alias = ""): string {
+  const column = alias ? `${alias}.filter_reason` : "filter_reason";
+  return `(${column} IS NULL OR ${column} = '')`;
 }
