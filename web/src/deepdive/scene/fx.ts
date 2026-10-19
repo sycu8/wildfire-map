@@ -239,7 +239,9 @@ export function fireFx(
   smokePos.setUsage(THREE.DynamicDrawUsage);
   smokeStrength.setUsage(THREE.DynamicDrawUsage);
   const shapes = new Float32Array(smokeCount * 3);
-  for (let i = 0; i < smokeCount; i += 1) shapes.set([0.75 + random() * 0.5, 320 + random() * 360 + intensity * 160, random()], i * 3);
+  // Fewer puffs on weak tiers grow larger so they still read as one plume.
+  const puff = Math.min(1.5, Math.max(0.85, Math.sqrt(90 / Math.max(smokeCount, 1))));
+  for (let i = 0; i < smokeCount; i += 1) shapes.set([0.75 + random() * 0.5, (320 + random() * 360 + intensity * 160) * puff, random()], i * 3);
   smokeGeometry.setAttribute("iPos", smokePos);
   smokeGeometry.setAttribute("iShape", new THREE.InstancedBufferAttribute(shapes, 3));
   smokeGeometry.setAttribute("iStrength", smokeStrength);
