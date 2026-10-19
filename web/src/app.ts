@@ -311,6 +311,7 @@ export function start(root: HTMLElement): void {
                 </div>
                 <p class="notice" data-testid="fire-note" hidden></p>
                 <dl data-testid="fire-fields"></dl>
+                <p class="fire-dive"><a class="chip" data-testid="fire-deep-dive" data-i18n="fireDeepDive" hidden></a></p>
                 <details class="tech" data-testid="fire-tech">
                   <summary data-i18n="techDetails"></summary>
                   <div data-testid="fire-tech-body"></div>
@@ -398,6 +399,7 @@ export function start(root: HTMLElement): void {
     fireLabel: must<HTMLElement>("[data-testid='fire-label']"),
     fireNote: must<HTMLElement>("[data-testid='fire-note']"),
     fireFields: must<HTMLElement>("[data-testid='fire-fields']"),
+    fireDeepDive: must<HTMLAnchorElement>("[data-testid='fire-deep-dive']"),
     fireTech: must<HTMLElement>("[data-testid='fire-tech-body']"),
     firePhotos: must<HTMLElement>("[data-testid='fire-photos']"),
     fireNews: must<HTMLElement>("[data-testid='fire-news']"),
@@ -1228,6 +1230,9 @@ export function start(root: HTMLElement): void {
     fields.push(fireField("weather", "fireWeather", weatherLine(detail), "weather"));
     fields.push(fireField("area", "fireArea", detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), "area"));
     ui.fireFields.replaceChildren(...fields);
+    ui.fireDeepDive.hidden = !detail?.verifiedFireId;
+    if (detail?.verifiedFireId) ui.fireDeepDive.href = `/fire/${detail.verifiedFireId}`;
+    else ui.fireDeepDive.removeAttribute("href");
     const techRows: { key: CopyKey; value: string; testId: string }[] = [
       { key: "techFrp", value: rawNumber(detail?.frp ?? fire.frp) ?? text("noData"), testId: "fire-heat" },
       { key: "techConfidence", value: blank(detail?.confidence || fire.confidence), testId: "fire-confidence-raw" },

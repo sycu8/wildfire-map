@@ -61,6 +61,8 @@ export type FireDetail = {
   news: FireNews[];
   gibsAttribution: string | null;
   powerAttribution: string | null;
+  /** Set when the detection belongs to a news-verified fire with a deep-dive page. */
+  verifiedFireId: string | null;
 };
 
 export type Geometry = {
@@ -274,6 +276,7 @@ export function parseFireDetail(body: unknown): FireDetail | null {
     news,
     gibsAttribution: typeof attribution.gibs === "string" ? attribution.gibs : null,
     powerAttribution: typeof attribution.power === "string" ? attribution.power : null,
+    verifiedFireId: typeof row.verified_fire_id === "string" && /^[A-Za-z0-9_-]{1,96}$/.test(row.verified_fire_id) ? row.verified_fire_id : null,
   };
 }
 
