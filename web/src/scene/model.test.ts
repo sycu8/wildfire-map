@@ -4,7 +4,7 @@ import test from "node:test";
 import { parseFireScar } from "../parse.ts";
 import { decodeDem, sampleDem, suppressSeaSpecks } from "./dem.ts";
 import { fireDiscRadius, overviewDiscPixels, rawDiscRadii, separatedHeatRadius, shownDiscRadius } from "./heat.ts";
-import { hotspotLabel, provinceAt, provinceFirePills } from "./labels.ts";
+import { hotspotLabel, islandLabel, provinceAt, provinceFirePills } from "./labels.ts";
 import { STATIC_MAP_NOTE } from "../map/static-adapter.ts";
 import { clusterSpots, convexHull, timeSeries } from "./events.ts";
 import { easeInOutCubic, terrariumHeight, tileXY } from "./geo.ts";
@@ -210,6 +210,18 @@ test("pills merge to one per province and keep the busiest", () => {
   assert.equal(pills[0]?.count, 520);
   assert.equal(pills[0]?.lon, 108.1);
   assert.equal(hotspotLabel({ name: "Đắk Lắk", count: pills[0]?.count ?? 0, lang: "vi" }), "Đắk Lắk · 520 điểm cháy");
+});
+
+test("island labels use the official full name and a short form", () => {
+  assert.deepEqual(islandLabel("hoang-sa", "Hoàng Sa", "vi"), {
+    short: "Hoàng Sa",
+    full: "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+  });
+  assert.deepEqual(islandLabel("truong-sa", "Trường Sa", "en"), {
+    short: "Truong Sa",
+    full: "Truong Sa Special Zone (Khanh Hoa)",
+  });
+  assert.equal(islandLabel("48", "Đà Nẵng", "vi"), null);
 });
 
 test("a cell just outside a border follows the outline, not the centroid", () => {

@@ -9,6 +9,7 @@ import { drawSeries } from "./scene/charts.ts";
 import { loadDem, sampleDem, type DemGrid } from "./scene/dem.ts";
 import { timeSeries, type Spot } from "./scene/events.ts";
 import { tileUrl, tileXY } from "./scene/geo.ts";
+import { islandLabel } from "./scene/labels.ts";
 import {
   centroid,
   filterByCursor,
@@ -970,11 +971,14 @@ export function start(root: HTMLElement): void {
       },
       labels: islands.map((province) => {
         const [lon, lat] = centroid(province.geometry);
+        const named = islandLabel(province.code, province.nameVi, lang);
+        const short = named?.short ?? (lang === "vi" ? province.nameVi : province.nameEn);
         return {
           code: province.code,
           lon,
           lat,
-          text: lang === "vi" ? province.nameVi : province.nameEn,
+          text: short,
+          title: named?.full ?? short,
         };
       }),
     };

@@ -170,7 +170,11 @@ export class FireScene {
   private sea: THREE.Mesh | null = null;
   private columnSpots: ColumnSpot[] = [];
   private readonly images = new Map<string, Promise<ImageBitmap | null>>();
-  private inset: HTMLElement | null = null;
+  private readonly openIslandLabels = new Set<string>();
+  private readonly panNdc = new THREE.Vector2();
+  private readonly panRay = new THREE.Raycaster();
+  private drag: { x: number; y: number; lon: number; lat: number; glon: number; glat: number } | null = null;
+  private dragged = false;
   private grid: DemGrid = emptyDem();
   private view: MapViewState | null = null;
   private cam: Cam = { lon: 107.6, lat: 15.8, zoom: 4.62, pitch: 58, bearing: -16 };
@@ -192,6 +196,11 @@ export class FireScene {
   private readonly maxPatches: number;
   private readonly onClick: (event: MouseEvent) => void;
   private readonly onResize = () => this.resize();
+  private readonly onPointerDown = (event: PointerEvent) => this.beginPan(event);
+  private readonly onPointerMove = (event: PointerEvent) => this.movePan(event);
+  private readonly onPointerUp = () => {
+    this.drag = null;
+  };
   private readyResolve = () => {};
   private readonly readyPromise: Promise<void>;
 
@@ -220,10 +229,6 @@ export class FireScene {
     this.pills = document.createElement("div");
     this.pills.className = "pills";
     this.container.appendChild(this.pills);
-    this.inset = document.createElement("div");
-    this.inset.className = "island-inset";
-    this.inset.dataset.testid = "island-inset";
-    this.container.appendChild(this.inset);
     this.scene.add(this.terrain, this.fireRoot);
     this.flatten = 1;
     this.terrain.scale.y = 1;
@@ -232,6 +237,9 @@ export class FireScene {
     this.markFrame(23.5);
     this.onClick = (event) => this.pick(event);
     this.container.addEventListener("click", this.onClick);
+    this.container.addEventListener("pointerdown", this.onPointerDown);
+    window.addEventListener("pointermove", this.onPointerMove);
+    window.addEventListener("pointerup", this.onPointerUp);
     window.addEventListener("resize", this.onResize);
     void this.boot();
     this.requestDraw();
@@ -282,7 +290,6 @@ export class FireScene {
     this.syncOverlays();
     this.syncProvinceLines();
     this.styleTerrain();
-    this.paintInset();
     this.requestDraw();
   }
 
@@ -319,9 +326,11 @@ export class FireScene {
     this.disposed = true;
     cancelAnimationFrame(this.raf);
     this.container.removeEventListener("click", this.onClick);
+    this.container.removeEventListener("pointerdown", this.onPointerDown);
+    window.removeEventListener("pointermove", this.onPointerMove);
+    window.removeEventListener("pointerup", this.onPointerUp);
     window.removeEventListener("resize", this.onResize);
     this.pills.remove();
-    this.inset?.remove();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.scene.traverse((obj) => {
@@ -991,20 +1000,33 @@ export class FireScene {
       this.pills.replaceChildren();
       return;
     }
-    const items: { key: string; lon: number; lat: number; text: string; code: string; fire: boolean }[] = [];
+    const items: { key: string; lon: number; lat: number; text: string; title: string; code: string; fire: boolean }[] = [];
+    const narrow = window.innerWidth <= 760;
     for (const label of this.view?.labels ?? []) {
-      items.push({ key: label.code, lon: label.lon, lat: label.lat, text: label.text, code: label.code, fire: false });
+      const full = label.title || label.text;
+      const open = !narrow || this.openIslandLabels.has(label.code);
+      items.push({
+        key: label.code,
+        lon: label.lon,
+        lat: label.lat,
+        text: open ? full : label.text,
+        title: full,
+        code: label.code,
+        fire: false,
+      });
     }
     const lang = this.view?.lang ?? "vi";
     const limit = window.innerWidth <= 760 ? 3 : 6;
     const counted = this.events.flatMap((event) => event.spots);
     for (const pill of provinceFirePills(counted, limit)) {
       const name = provinceLabel(this.view?.provinces, pill.code, lang);
+      const text = hotspotLabel({ name, count: pill.count, lang });
       items.push({
         key: `f-${pill.code}`,
         lon: pill.lon,
         lat: pill.lat,
-        text: hotspotLabel({ name, count: pill.count, lang }),
+        text,
+        title: text,
         code: pill.code,
         fire: true,
       });
@@ -1024,6 +1046,8 @@ export class FireScene {
         this.pills.append(node);
       }
       node.textContent = item.text;
+      node.title = item.title;
+      node.dataset.full = item.title;
       node.dataset.province = item.code;
       node.dataset.lon = String(item.lon);
       node.dataset.lat = String(item.lat);
@@ -1053,6 +1077,10 @@ export class FireScene {
   }
 
   private pick(event: MouseEvent): void {
+    if (this.dragged) {
+      this.dragged = false;
+      return;
+    }
     const target = event.target;
     if (!(target instanceof Element)) return;
     const pill = target.closest(".pill");
@@ -1061,7 +1089,11 @@ export class FireScene {
       const lat = Number(pill.dataset.lat);
       if (pill.dataset.fire === "1" && Number.isFinite(lon)) {
         this.selectFire({ lon, lat, provinceCode: pill.dataset.province });
-      } else this.selectProvince(pill.dataset.province);
+      } else {
+        this.openIslandLabels.add(pill.dataset.province);
+        if (pill.dataset.full) pill.textContent = pill.dataset.full;
+        this.selectProvince(pill.dataset.province);
+      }
       return;
     }
     if (target.closest("button, input, a, .dock, .compare")) return;
@@ -1098,70 +1130,53 @@ export class FireScene {
     return null;
   }
 
-  private paintInset(): void {
-    const box = this.inset;
-    if (!box) return;
-    const labels = this.view?.labels ?? [];
-    const rings = (this.view?.provinces.features ?? []).flatMap((feature) =>
-      outerRings(feature.geometry).filter((ring) => ring.every((pair) => (pair?.[0] ?? 0) > 110)),
-    );
-    if (!labels.length && !rings.length) {
-      box.hidden = true;
-      return;
-    }
-    box.hidden = false;
-    let canvas = box.querySelector("canvas");
-    if (!(canvas instanceof HTMLCanvasElement)) {
-      canvas = document.createElement("canvas");
-      canvas.width = 280;
-      canvas.height = 188;
-      box.replaceChildren(canvas);
-    }
-    const ctx = canvas.getContext("2d");
-    if (!ctx) return;
-    ctx.fillStyle = "#12384c";
-    ctx.fillRect(0, 0, canvas.width, canvas.height);
-    let minX = 180;
-    let maxX = -180;
-    let minY = 90;
-    let maxY = -90;
-    const points = rings.flat().concat(labels.map((label) => [label.lon, label.lat]));
-    for (const pair of points) {
-      if (!pair) continue;
-      minX = Math.min(minX, pair[0] ?? minX);
-      maxX = Math.max(maxX, pair[0] ?? maxX);
-      minY = Math.min(minY, pair[1] ?? minY);
-      maxY = Math.max(maxY, pair[1] ?? maxY);
-    }
-    if (minX > maxX) return;
-    const pad = 14;
-    const scale = Math.min(
-      (canvas.width - pad * 2) / Math.max(0.4, maxX - minX),
-      (canvas.height - pad * 2) / Math.max(0.4, maxY - minY),
-    );
-    const place = (lon: number, lat: number) => ({
-      x: pad + (lon - minX) * scale,
-      y: pad + (maxY - lat) * scale,
-    });
-    ctx.strokeStyle = "#f7fbff";
-    ctx.lineWidth = 3;
-    ctx.lineJoin = "round";
-    for (const ring of rings) {
-      ctx.beginPath();
-      ring.forEach((pair, index) => {
-        if (!pair) return;
-        const point = place(pair[0] ?? 0, pair[1] ?? 0);
-        if (index === 0) ctx.moveTo(point.x, point.y);
-        else ctx.lineTo(point.x, point.y);
-      });
-      ctx.stroke();
-    }
-    ctx.fillStyle = "#f7fbff";
-    ctx.font = "600 22px sans-serif";
-    for (const label of labels) {
-      const point = place(label.lon, label.lat);
-      ctx.fillText(label.text, point.x + 6, point.y + 4);
-    }
+  private beginPan(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    const target = event.target;
+    if (target instanceof Element && target.closest("button, input, a, .compare, .dock, .panel")) return;
+    const ground = this.pointerGround(event.clientX, event.clientY);
+    if (!ground) return;
+    this.drag = { x: event.clientX, y: event.clientY, lon: this.cam.lon, lat: this.cam.lat, glon: ground.lon, glat: ground.lat };
+    this.dragged = false;
+  }
+
+  private movePan(event: PointerEvent): void {
+    const drag = this.drag;
+    if (!drag) return;
+    if (!this.dragged && Math.hypot(event.clientX - drag.x, event.clientY - drag.y) < 6) return;
+    this.dragged = true;
+    this.flight = null;
+    this.cam.lon = drag.lon;
+    this.cam.lat = drag.lat;
+    this.applyCam(this.cam);
+    const under = this.pointerGround(event.clientX, event.clientY);
+    if (!under) return;
+    const next = this.clampOverview(drag.lon + (drag.glon - under.lon), drag.lat + (drag.glat - under.lat));
+    this.cam.lon = next.lon;
+    this.cam.lat = next.lat;
+    this.applyCam(this.cam);
+    this.requestDraw();
+  }
+
+  /** Keep a dragged view over Vietnam, including both archipelagos. */
+  private clampOverview(lon: number, lat: number): { lon: number; lat: number } {
+    return {
+      lon: Math.min(DEM_EAST - 1, Math.max(DEM_WEST + 1, lon)),
+      lat: Math.min(DEM_NORTH - 1.2, Math.max(DEM_SOUTH + 1.2, lat)),
+    };
+  }
+
+  private pointerGround(clientX: number, clientY: number): { lon: number; lat: number } | null {
+    const rect = this.renderer.domElement.getBoundingClientRect();
+    if (rect.width < 1 || rect.height < 1) return null;
+    this.panNdc.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.panRay.setFromCamera(this.panNdc, this.camera);
+    const dir = this.panRay.ray.direction;
+    if (dir.y > -0.02) return null;
+    const origin = this.panRay.ray.origin;
+    const t = -origin.y / dir.y;
+    if (t <= 0) return null;
+    return unproject(origin.x + dir.x * t, origin.z + dir.z * t);
   }
 
   private warmTiles(cam: Cam): void {
@@ -1371,7 +1386,7 @@ function toSpots(state: MapViewState): Spot[] {
   return fires.filter((spot) => Number.isFinite(spot.lon) && Number.isFinite(spot.lat));
 }
 
-const PILL_BLOCKERS = [".dock", ".compare", ".island-inset", ".map-credit", ".panel", ".topbar", ".firms-row", ".disclaimer", ".legend"];
+const PILL_BLOCKERS = [".dock", ".compare", ".map-credit", ".panel", ".topbar", ".firms-row", ".disclaimer", ".legend"];
 
 function pillBlockers(container: HTMLElement): DOMRect[] {
   const map = container.getBoundingClientRect();

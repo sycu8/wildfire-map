@@ -1,3 +1,4 @@
+import { copy, type Lang } from "../i18n.ts";
 import type { MapViewState } from "../map/adapter.ts";
 import { pointInRing } from "./geo.ts";
 
@@ -51,6 +52,18 @@ export function provinceLabel(collection: MapViewState["provinces"] | undefined,
   const feature = collection?.features.find((item) => item.properties.code === code);
   if (!feature) return "";
   return lang === "vi" ? feature.properties.name_vi : feature.properties.name_en;
+}
+
+/** Official island name. The short form is the map label on a phone. */
+export function islandLabel(code: string, nameVi: string, lang: Lang): { short: string; full: string } | null {
+  const key = code.trim().toLowerCase();
+  const name = nameVi.trim();
+  const kind = key === "hoang-sa" || key === "hs" || /hoàng sa/i.test(name) ? "hoang" : key === "truong-sa" || key === "ts" || /trường sa/i.test(name) ? "truong" : null;
+  if (!kind) return null;
+  const phrases = copy[lang];
+  return kind === "hoang"
+    ? { short: phrases.islandHoangShort, full: phrases.islandHoangFull }
+    : { short: phrases.islandTruongShort, full: phrases.islandTruongFull };
 }
 
 /** A fire pill names the province and a detection count. It never prints an FRP sum. */

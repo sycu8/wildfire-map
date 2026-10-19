@@ -30,7 +30,10 @@ export type MapHeatBin = {
 
 export type MapLabel = {
   code: string;
+  /** Short name. The scene uses this on a phone until the label is opened. */
   text: string;
+  /** Full official name. Hover and a tap show this when `text` is the short form. */
+  title?: string;
   lon: number;
   lat: number;
 };

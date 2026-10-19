@@ -246,22 +246,6 @@ h1 {
   border-top-color: #1c1917;
 }
 
-.island-inset {
-  position: absolute;
-  z-index: 4;
-  left: 8px;
-  top: 60px;
-  width: 148px;
-  padding: 0;
-  border-radius: 10px;
-  overflow: hidden;
-  border: 1px solid rgba(247, 251, 255, 0.7);
-  pointer-events: none;
-  background: #12384c;
-}
-
-.island-inset canvas { display: block; width: 100%; height: auto; }
-
 .pill.selected { background: #9a3412; }
 .pill.selected::after { border-top-color: #9a3412; }
 

@@ -76,7 +76,9 @@ class StaticAdapter implements WildfireMapAdapter {
     for (const label of this.view?.labels ?? []) {
       const button = document.createElement("button");
       button.type = "button";
-      button.textContent = label.text;
+      const full = label.title || label.text;
+      button.textContent = full;
+      button.title = full;
       button.addEventListener("click", () => this.handler(label.code));
       list.append(button);
     }
