@@ -94,8 +94,7 @@ export function forecastCreditKey(source: string | null): CopyKey {
   return "forecastCreditOther";
 }
 
-export function cellRing(lon: number, lat: number): [number, number][] {
-  const half = 0.125;
+export function cellRing(lon: number, lat: number, half = 0.125): [number, number][] {
   return [
     [lon - half, lat - half],
     [lon + half, lat - half],

@@ -15,7 +15,9 @@ import { POWER_ATTRIBUTION, fetchPower } from "../filter/power.ts";
 import { SON_LA_HISTORY, SON_LA_PROVINCE, susceptibilityFor } from "../filter/sonla.ts";
 import { r2Keys } from "../export/keys.ts";
 import type { FirePoint, FireRead, ProvinceCount, StoredFire } from "../store/read.ts";
+import { buildAhpBody } from "./ahp.ts";
 import { buildFwiBody } from "./fwi.ts";
+import { buildRiskBody } from "./risk.ts";
 import { dataSources } from "./meta.ts";
 import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
 import { unitByCode, unitBySlug } from "../province/units.ts";
@@ -69,6 +71,8 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/stats") return statsResponse(url, deps);
   if (url.pathname === "/api/meta") return metaResponse(deps);
   if (url.pathname === "/api/fwi") return fwiResponse(url, deps);
+  if (url.pathname === "/api/risk") return riskResponse(url, deps);
+  if (url.pathname === "/api/ahp") return ahpResponse(url);
   if (url.pathname === "/api/filter-summary") return summaryResponse(url, deps);
   if (url.pathname === "/api/notices") return noticesResponse(url, deps);
   if (url.pathname === "/api/spread") return spreadResponse(deps);
@@ -310,6 +314,17 @@ async function fwiResponse(url: URL, deps: ApiDeps): Promise<Response> {
   return json(result.body, result.status);
 }
 
+async function riskResponse(url: URL, deps: ApiDeps): Promise<Response> {
+  const result = await buildRiskBody(url, { now: deps.now, objects: deps.objects });
+  return json(result.body, result.status);
+}
+
+function ahpResponse(url: URL): Response {
+  if (url.searchParams.get("debug") !== "1") return json({ error: "not_found" }, 404);
+  const result = buildAhpBody();
+  return json(result.body, result.status);
+}
+
 async function metaResponse(deps: ApiDeps): Promise<Response> {
   const sources = dataSources();
   const loaded = await readOrRetry(() => Promise.all([deps.api.lastRuns(), deps.api.freshness()]));
@@ -442,7 +457,8 @@ export function cacheSeconds(pathname: string): number {
   if (pathname.startsWith("/api/tinh/")) return 60;
   if (pathname === "/api/provinces") return 3600;
   if (pathname === "/api/meta") return 120;
-  if (pathname === "/api/fwi") return 600;
+  if (pathname === "/api/fwi" || pathname === "/api/risk") return 600;
+  if (pathname === "/api/ahp") return 0;
   if (pathname === "/api/filter-summary") return 300;
   if (pathname.startsWith("/api/fire/")) return 300;
   if (/^\/api\/verified-fires\/[^/]+\/scene$/.test(pathname)) return 604_800;

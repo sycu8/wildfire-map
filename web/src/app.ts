@@ -10,6 +10,7 @@ import {
   parseFwi,
   type FwiPayload,
 } from "./forecast.ts";
+import { parseRisk, RISK_BAND_COLOR, type RiskBand, type RiskPayload } from "./risk.ts";
 import { THACH_DOI, copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { pageSlug } from "./slug.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
@@ -71,6 +72,7 @@ const INFO = {
   imagery: { body: "infoImagery", label: "infoImageryLabel" },
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
   fwi: { body: "infoFwi", label: "infoFwiLabel" },
+  risk: { body: "infoRisk", label: "infoRiskLabel" },
   layers: { body: "infoLayers", label: "infoLayersLabel" },
   compare: { body: "infoCompare", label: "infoCompareLabel" },
   call114: { body: "infoCall114", label: "infoCall114Label" },
@@ -93,6 +95,7 @@ const TOUR_STEPS: { target: string; title: CopyKey; body: CopyKey }[] = [
   { target: "[data-tour='list']", title: "tourListTitle", body: "tourListBody" },
   { target: "[data-tour='info']", title: "tourInfoTitle", body: "tourInfoBody" },
   { target: "[data-tour='forecast']", title: "tourForecastTitle", body: "tourForecastBody" },
+  { target: "[data-tour='risk']", title: "tourRiskTitle", body: "tourRiskBody" },
 ];
 
 function layerBox(id: keyof LayerFlags, key: CopyKey): string {
@@ -169,6 +172,9 @@ export function start(root: HTMLElement): void {
   let forecast: FwiPayload | null = null;
   let forecastPhase: "loading" | "missing" | "error" | "ready" = "loading";
   let forecastRequest = 0;
+  let riskOn = false;
+  let riskDay: string | null = null;
+  let risk: RiskPayload | null = null;
 
   root.innerHTML = `
     <a class="skip" data-testid="skip" href="#map" data-i18n="skip"></a>
@@ -368,6 +374,19 @@ export function start(root: HTMLElement): void {
               <p class="status" data-testid="forecast-status"></p>
               <p class="forecast-credit" data-testid="forecast-credit" hidden></p>
             </section>
+            <section class="forecast" data-testid="risk" data-tour="risk">
+              <h2>
+                <span data-i18n="riskTitle"></span>
+                ${infoButton("risk", true)}
+              </h2>
+              <p class="notice" data-testid="risk-disclaimer" data-i18n="riskDisclaimer"></p>
+              <div class="forecast-actions">
+                <button type="button" class="chip" data-testid="risk-toggle"></button>
+              </div>
+              <div class="forecast-days" data-testid="risk-days"></div>
+              <ul class="fwi-legend" data-testid="risk-legend"></ul>
+              <p class="status" data-testid="risk-status"></p>
+            </section>
             <fieldset class="layers" data-testid="layers">
               <legend><span data-i18n="layers"></span>${infoButton("layers", true)}</legend>
               ${layerBox("imagery", "layerImagery")}
@@ -476,6 +495,10 @@ export function start(root: HTMLElement): void {
     forecastLegend: must<HTMLElement>("[data-testid='fwi-legend']"),
     forecastStatus: must<HTMLElement>("[data-testid='forecast-status']"),
     forecastCredit: must<HTMLElement>("[data-testid='forecast-credit']"),
+    riskToggle: must<HTMLButtonElement>("[data-testid='risk-toggle']"),
+    riskDays: must<HTMLElement>("[data-testid='risk-days']"),
+    riskLegend: must<HTMLElement>("[data-testid='risk-legend']"),
+    riskStatus: must<HTMLElement>("[data-testid='risk-status']"),
   };
 
   applyStatic();
@@ -613,6 +636,7 @@ export function start(root: HTMLElement): void {
 
   void reload();
   void loadForecast();
+  void loadRisk();
   void loadDem()
     .then((grid) => {
       demGrid = grid;
@@ -687,6 +711,19 @@ export function start(root: HTMLElement): void {
       forecastPhase = "error";
     }
     if (!forecastDay) forecastDay = forecast?.days.find((day) => day.available)?.day ?? forecast?.days[0]?.day ?? null;
+    render();
+    pushMap();
+  }
+
+  async function loadRisk(): Promise<void> {
+    try {
+      const response = await fetch("/api/risk");
+      if (!response.ok) risk = null;
+      else risk = parseRisk(await response.json());
+    } catch {
+      risk = null;
+    }
+    if (!riskDay) riskDay = risk?.days.find((day) => day.available)?.day ?? risk?.days[0]?.day ?? null;
     render();
     pushMap();
   }
@@ -971,6 +1008,7 @@ export function start(root: HTMLElement): void {
     syncSpread(fires);
     renderSources();
     renderForecast();
+    renderRisk();
     syncInfo();
     if (tourOpen) paintTour(false);
 
@@ -1038,6 +1076,49 @@ export function start(root: HTMLElement): void {
     }
     ui.forecastCredit.hidden = !ready;
     ui.forecastCredit.textContent = ready ? text(forecastCreditKey(selectedDay?.source ?? null)) : "";
+  }
+
+  function riskCells(): { lon: number; lat: number; band: RiskBand }[] | null {
+    if (!riskOn || !risk) return null;
+    const day = risk.days.find((item) => item.day === riskDay) ?? risk.days.find((item) => item.available);
+    if (!day?.available) return null;
+    return day.cells.map((cell) => ({ lon: cell.lon, lat: cell.lat, band: cell.band }));
+  }
+
+  function renderRisk(): void {
+    const days = risk?.days ?? [];
+    const selectedDay = days.find((day) => day.day === riskDay) ?? days.find((day) => day.available) ?? null;
+    const ready = days.some((day) => day.available);
+    ui.riskToggle.disabled = !ready;
+    ui.riskToggle.setAttribute("aria-pressed", String(riskOn && ready));
+    ui.riskToggle.textContent = riskOn ? text("riskHide") : text("riskShow");
+    ui.riskDays.replaceChildren(
+      ...days.map((day) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "chip";
+        button.dataset.riskDay = day.day;
+        button.disabled = !day.available;
+        button.setAttribute("aria-pressed", String(riskOn && day.day === selectedDay?.day));
+        button.textContent = formatForecastDay(day.day, lang);
+        return button;
+      }),
+    );
+    const labels = risk?.levels ?? [];
+    ui.riskLegend.replaceChildren(
+      ...([1, 2, 3, 4, 5] as const).map((band) => {
+        const item = document.createElement("li");
+        const swatch = document.createElement("span");
+        swatch.className = "fwi-swatch";
+        swatch.style.background = RISK_BAND_COLOR[band];
+        const label = document.createElement("span");
+        const named = labels.find((level) => level.band === band);
+        label.textContent = named ? (lang === "vi" ? named.label_vi : named.label_en) : String(band);
+        item.append(swatch, label);
+        return item;
+      }),
+    );
+    ui.riskStatus.textContent = !risk || risk.status !== "ok" || !ready ? text("riskMissing") : "";
   }
 
 
@@ -1845,6 +1926,7 @@ export function start(root: HTMLElement): void {
         };
       }),
       forecast: forecastCells(),
+      risk: riskCells(),
     };
     adapter?.setViewState(view);
   }
@@ -1952,6 +2034,16 @@ export function start(root: HTMLElement): void {
     } else if (button.dataset.forecastDay) {
       forecastDay = button.dataset.forecastDay;
       forecastOn = true;
+      render();
+      pushMap();
+    } else if (button.dataset.testid === "risk-toggle") {
+      if (button.disabled) return;
+      riskOn = !riskOn;
+      render();
+      pushMap();
+    } else if (button.dataset.riskDay) {
+      riskDay = button.dataset.riskDay;
+      riskOn = true;
       render();
       pushMap();
     }
@@ -2237,7 +2329,15 @@ function renderAbout(root: HTMLElement): void {
     const contact = document.createElement("p");
     contact.dataset.testid = "about-contact";
     contact.textContent = text.aboutContact;
-    page.append(bar, title, disclaimer, what, sources, update, contact);
+    const method = document.createElement("h2");
+    method.textContent = text.aboutMethodTitle;
+    const citation = document.createElement("p");
+    citation.dataset.testid = "about-citation";
+    citation.textContent = text.aboutMethodCite;
+    const result = document.createElement("p");
+    result.dataset.testid = "about-result";
+    result.textContent = text.aboutMethodResult;
+    page.append(bar, title, disclaimer, what, sources, update, contact, method, citation, result);
     root.append(page);
     for (const button of page.querySelectorAll<HTMLButtonElement>("[data-lang]")) {
       button.addEventListener("click", () => {

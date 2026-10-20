@@ -66,6 +66,12 @@ export type MapForecastCell = {
   level: "low" | "moderate" | "high" | "very_high" | "extreme";
 };
 
+export type MapRiskCell = {
+  lon: number;
+  lat: number;
+  band: 1 | 2 | 3 | 4 | 5;
+};
+
 export type MapViewState = {
   mode: MapMode;
   flat: boolean;
@@ -76,6 +82,8 @@ export type MapViewState = {
   labels: MapLabel[];
   /** Null hides the fire-danger grid. */
   forecast: MapForecastCell[] | null;
+  /** Null hides the experimental chance grid. */
+  risk: MapRiskCell[] | null;
   layers: LayerFlags;
   lang: "vi" | "en";
   /** 0..1, the timeline playhead. The scene draws fires it is given. */

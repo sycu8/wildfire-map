@@ -77,7 +77,12 @@ export async function handleRequest(request: Request, deps: HttpDeps): Promise<R
     request,
     seconds > 0 ? (deps.cache ?? null) : null,
     () => routeApi(url, deps),
-    (status) => (status === 200 && seconds > 0 ? `public, max-age=${seconds}` : "no-store"),
+    (status) => {
+      if (url.pathname === "/api/ahp") {
+        return status === 200 && url.searchParams.get("debug") === "1" ? "public, max-age=0" : "no-store";
+      }
+      return status === 200 && seconds > 0 ? `public, max-age=${seconds}` : "no-store";
+    },
     deps.cacheVersion ?? null,
   );
   return withCors(response, cors);
