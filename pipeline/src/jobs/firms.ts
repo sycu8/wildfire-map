@@ -73,6 +73,7 @@ export async function runFirmsIncremental(args: {
       base.duplicates += parsed.duplicates;
       base.rejected += parsed.rejected.length;
       if (parsed.rejected.length > 0) {
+        base.sourcesFailed.push(source);
         log("warn", "firms_rejected_rows", { source, count: parsed.rejected.length });
       }
     } catch (error) {
@@ -81,7 +82,7 @@ export async function runFirmsIncremental(args: {
       log("error", "firms_source_failed", { source, message });
     }
   }
-  if (sources.length > 0 && base.sourcesFailed.length === sources.length) {
+  if (sources.length > 0 && base.sourcesFailed.length === sources.length && fresh.length === 0) {
     throw new Error("all FIRMS sources failed");
   }
 

@@ -110,7 +110,17 @@ export class MemoryFireStore implements FireStore {
     this.imagery.set(imagery.event_id, imagery);
   }
 
-  async getFwiStates(): Promise<FwiCellState[]> {
+  async getFwiStates(beforeDay?: string): Promise<FwiCellState[]> {
+    if (beforeDay) {
+      const candidates = [
+        ...[...this.fwiDaily.values()].map((state) => ({ state, priority: state.kind === "era5" ? 0 : 1 })),
+        ...[...this.fwiState.values()].map((state) => ({ state, priority: 2 })),
+      ].filter(({ state }) => state.day < beforeDay)
+        .sort((a, b) => b.state.day.localeCompare(a.state.day) || a.priority - b.priority);
+      const selected = new Map<string, FwiCellState>();
+      for (const { state } of candidates) if (!selected.has(state.cell_id)) selected.set(state.cell_id, state);
+      return [...selected.values()];
+    }
     return [...this.fwiState.values()];
   }
 

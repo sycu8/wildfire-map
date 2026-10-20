@@ -1,6 +1,6 @@
 import { LOCAL_UTC_OFFSET_HOURS, OPEN_METEO_ATTRIBUTION } from "../config.ts";
 import type { NoonWeather } from "../types.ts";
-import { cellContaining } from "./grid.ts";
+import { cellContaining, gridCellById } from "./grid.ts";
 
 /**
  * Weather source for one noon grid.
@@ -122,6 +122,7 @@ interface PreparedSample {
   rh: number | null;
   wind: number | null;
   precip: number | null;
+  accumStart: number | null;
 }
 
 function finite(value: number | null | undefined): value is number {
@@ -163,19 +164,26 @@ function prepareSamples(samples: readonly OpenDataSample[]): PreparedSample[] {
     .filter((row) => Number.isFinite(row.time))
     .sort((a, b) => a.time - b.time);
   let previousAccum: number | null = null;
+  let previousAccumTime: number | null = null;
   const prepared: PreparedSample[] = [];
   for (const row of sorted) {
     let precip: number | null = finite(row.sample.precip_mm) ? row.sample.precip_mm : null;
+    let accumStart: number | null = null;
     if (finite(row.sample.precip_accum_mm)) {
-      if (precip == null && previousAccum != null) precip = Math.max(0, row.sample.precip_accum_mm - previousAccum);
+      if (precip == null && previousAccum != null && row.sample.precip_accum_mm >= previousAccum) {
+        precip = row.sample.precip_accum_mm - previousAccum;
+        accumStart = previousAccumTime;
+      }
       previousAccum = row.sample.precip_accum_mm;
-    }
+      previousAccumTime = row.time;
+    } else previousAccum = null;
     prepared.push({
       time: row.time,
       temp: temperatureC(row.sample),
       rh: humidity(row.sample),
       wind: windKmh(row.sample),
-      precip,
+      precip: precip != null && precip >= 0 ? precip : null,
+      accumStart,
     });
   }
   return prepared;
@@ -245,26 +253,26 @@ function instantAtNoon(samples: readonly PreparedSample[], noon: number): { temp
 /**
  * Hourly (ERA5): 24 hour-ending totals in (noon−24h, noon].
  * That is 13:00 ICT yesterday through 12:00 ICT today.
- * 3-hourly (IFS/AIFS open data has no 05:00 UTC step): eight steps from
- * 09:00 UTC yesterday through 06:00 UTC today. That is 13:00 ICT yesterday
- * through 13:00 ICT today, one hour later than the hourly window, because
- * the open-data steps are 3 hours apart.
+ * 3-hourly: integrate overlap with the same noon-to-noon window, assuming
+ * uniform rain within each three-hour interval. This is an approximation
+ * of the boundary hours, not a shift of the entire window to 06:00 UTC.
  */
 function precipEndingAtNoon(samples: readonly PreparedSample[], noon: number, hourly: boolean): number | null {
-  const start = noon - (hourly ? 24 : 20) * 3_600_000;
-  const end = noon + (hourly ? 0 : 1) * 3_600_000;
-  const picked = samples.filter((sample) => (hourly ? sample.time > start : sample.time >= start) && sample.time <= end);
-  const expected = hourly ? 24 : 8;
-  if (picked.length < expected) return null;
+  const step = (hourly ? 1 : 3) * 3_600_000;
+  const start = noon - 24 * 3_600_000;
+  const picked = samples.filter((sample) => sample.time > start && sample.time - step < noon);
   let total = 0;
-  let count = 0;
+  let coveredUntil = start;
   for (const sample of picked) {
-    if (sample.precip == null) return null;
-    total += sample.precip;
-    count += 1;
+    const from = Math.max(start, sample.time - step);
+    const to = Math.min(noon, sample.time);
+    // Counts alone cannot detect duplicate timestamps masking missing hours.
+    if (from !== coveredUntil || sample.precip == null
+      || (sample.accumStart != null && sample.accumStart !== sample.time - step)) return null;
+    total += sample.precip * (to - from) / step;
+    coveredUntil = to;
   }
-  if (count < expected) return null;
-  return total;
+  return coveredUntil === noon ? total : null;
 }
 
 /**
@@ -285,6 +293,7 @@ export function noonSeriesFromOpenData(cell: OpenDataCell): NoonWeather[] {
     const noon = localNoonUtc(date);
     const instant = instantAtNoon(samples, noon);
     if (!instant) continue;
+    if (instant.rh < 0 || instant.rh > 100 || instant.wind < 0) continue;
     const precip = precipEndingAtNoon(samples, noon, hourly);
     if (precip == null) continue;
     out.push({
@@ -314,9 +323,21 @@ export function noonGridFile(date: string, source: WeatherSource, cells: readonl
 export function parseNoonGridFile(body: unknown): NoonGridFile | null {
   if (!body || typeof body !== "object") return null;
   const record = body as Partial<NoonGridFile>;
-  if (typeof record.date !== "string" || !Array.isArray(record.cells)) return null;
+  if (typeof record.date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(record.date) || !Array.isArray(record.cells)) return null;
+  const dateMs = Date.parse(`${record.date}T00:00:00Z`);
+  if (!Number.isFinite(dateMs) || new Date(dateMs).toISOString().slice(0, 10) !== record.date) return null;
+  if (record.timezone !== "Asia/Ho_Chi_Minh") return null;
   const source = record.source;
   if (source !== "ecmwf_ifs" && source !== "ecmwf_aifs" && source !== "era5" && source !== "open_meteo") return null;
+  const seen = new Set<string>();
+  for (const cell of record.cells) {
+    if (!cell || typeof cell !== "object" || typeof cell.cell_id !== "string") return null;
+    const grid = gridCellById(cell.cell_id);
+    if (!grid || cell.lat !== grid.lat || cell.lon !== grid.lon || cell.date !== record.date || seen.has(cell.cell_id)) return null;
+    if (![cell.temp_c, cell.rh_pct, cell.wind_kmh, cell.precip_mm].every(Number.isFinite)
+      || cell.rh_pct < 0 || cell.rh_pct > 100 || cell.wind_kmh < 0 || cell.precip_mm < 0) return null;
+    seen.add(cell.cell_id);
+  }
   return {
     date: record.date,
     timezone: "Asia/Ho_Chi_Minh",

@@ -9,6 +9,16 @@ export interface PipelineRunInsert {
   detail: string | null;
 }
 
+/** A partial ingest must not advance the last fully successful refresh. */
+export function pipelineRunOutcome(result: unknown): { status: string; detail: string | null } {
+  if (!result || typeof result !== "object") return { status: "ok", detail: null };
+  const row = result as { skipped?: boolean; reason?: string; sourcesFailed?: string[]; skipped_gap?: number };
+  if (row.skipped) return { status: "skipped", detail: row.reason ?? null };
+  if (row.sourcesFailed?.length) return { status: "partial", detail: `incomplete FIRMS sources: ${row.sourcesFailed.join(", ")}` };
+  if (row.skipped_gap) return { status: "partial", detail: `FWI cells skipped: ${row.skipped_gap}` };
+  return { status: "ok", detail: row.reason ?? null };
+}
+
 interface RunStatement {
   bind(...values: unknown[]): { run(): Promise<unknown> };
 }
