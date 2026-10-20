@@ -20,9 +20,11 @@ The static-assets binding is `WEB` because the R2 bucket already uses `ASSETS`. 
 
 | Cron | UTC | Work |
 | --- | --- | --- |
-| `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1`, for the NRT sources |
+| `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=2`, for the NRT sources |
 | `0 18 * * *` | 18:00 UTC | FWI from ECMWF/ERA5 noon objects. Open-Meteo only when the flag is true |
 | `30 */6 * * *` | every 6 hours at :30 | NOAA GFS temperature, humidity, and wind for cells near active fires. One R2 object. |
+
+`POST /api/admin/regroup?day=YYYY-MM-DD` regroups one UTC day plus the 36 hours before it. It is not a cron. The Worker secret `REGROUP_TOKEN` is required; an unset secret answers 404. Each call reads only that window, so an 8-day backfill does not load every detection that shares an event. Run 2026-10-13 through 2026-10-18 in order. A second call for the same day is safe. This repository does not call the route.
 
 The spread cron uses the existing `ASSETS` R2 binding. It does not add a bucket, a KV namespace, a queue, or a secret. `GET /api/spread` reads `weather/spread/latest.json` from that bucket and does not call NOMADS. The cron itself runs one public detection read, the same `queryFires` path as the map, for the last 48 hours (limit 400) and, when the cache is stale, at most 12 NOMADS requests.
 

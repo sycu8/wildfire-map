@@ -1,8 +1,11 @@
+import { communeAt, type CommuneLabel } from "../admin/commune-polygons.ts";
+import { NEWS_MATCH_THRESHOLD } from "../config.ts";
 import {
   FILTER_RULES,
   classifyDetections,
   detectionToClassified,
   forestSql,
+  isFilterReason,
   persistentIdsFromMarked,
   persistentSpotMonths,
   withinCorroboration,
@@ -26,7 +29,29 @@ export class D1FireStore implements FireStore {
     const withFilter = names.has("filter_reason") && names.has("label");
     const withLandcover = names.has("landcover_class");
     const withUrban = names.has("near_built_up");
-    const assigned = withFilter ? classifyDetections(rows.map(detectionToClassified)) : null;
+    const withCommune =
+      names.has("commune_vi") &&
+      names.has("commune_en") &&
+      names.has("commune_kind") &&
+      names.has("district_vi") &&
+      names.has("district_en") &&
+      names.has("district_kind");
+    const placeById = new Map<string, CommuneLabel | null>();
+    if (withCommune) {
+      for (const row of rows) placeById.set(row.id, communeAt(row.lat, row.lon));
+    }
+    const assigned = withFilter
+      ? classifyDetections(
+          rows.map((row) => {
+            const input = detectionToClassified(row);
+            if (!withCommune) return input;
+            const place = placeById.get(row.id) ?? null;
+            input.commune_kind = place?.kind ?? null;
+            input.district_kind = place?.district?.kind ?? null;
+            return input;
+          }),
+        )
+      : null;
     const reason = new Map(assigned?.dropped.map((item) => [item.id, item.reason]) ?? []);
     const label = new Map(assigned?.publicPoints.map((point) => [point.id, point.label]) ?? []);
     const columns = [
@@ -54,6 +79,7 @@ export class D1FireStore implements FireStore {
     columns.push("ingested_at");
     if (withFilter) columns.push("filter_reason", "label");
     if (withUrban) columns.push("near_built_up");
+    if (withCommune) columns.push("commune_vi", "commune_en", "commune_kind", "district_vi", "district_en", "district_kind");
     const sql = `INSERT OR IGNORE INTO detections (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`;
     let inserted = 0;
     for (const chunk of chunks(rows, 50)) {
@@ -83,6 +109,17 @@ export class D1FireStore implements FireStore {
         binds.push(ingestedAt);
         if (withFilter) binds.push(reason.get(row.id) ?? null, label.get(row.id) ?? null);
         if (withUrban) binds.push(row.near_built_up == null ? null : row.near_built_up ? 1 : 0);
+        if (withCommune) {
+          const place = placeById.get(row.id) ?? null;
+          binds.push(
+            place?.vi ?? null,
+            place?.en ?? null,
+            place?.kind ?? null,
+            place?.district?.vi ?? null,
+            place?.district?.en ?? null,
+            place?.district?.kind ?? null,
+          );
+        }
         return this.db.prepare(sql).bind(...binds);
       });
       const results = (await this.db.batch(statements)) as { meta?: { changes?: number } }[];
@@ -134,9 +171,11 @@ export class D1FireStore implements FireStore {
       }
     }
     const marked = persistentSpotMonths(cellDays);
+    const commune = names.has("commune_kind") ? "commune_kind" : "NULL";
+    const district = names.has("district_kind") ? "district_kind" : "NULL";
     const rowSql = `SELECT id, lat, lon, frp, confidence, satellite, instrument, acq_datetime_utc,
               ${province} AS province_code, ${landcover} AS landcover_class, ${type} AS type,
-              filter_reason, label
+              filter_reason, label, ${commune} AS commune_kind, ${district} AS district_kind
        FROM detections
        WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2`;
     let updated = 0;
@@ -187,7 +226,8 @@ export class D1FireStore implements FireStore {
     const writeIds = new Set(
       loaded.filter((row) => inHalfOpen(row.acq_datetime_utc, page, pageEnd)).map((row) => String(row.id)),
     );
-    return this.planFilterWrites(loaded, marked, writeIds, names.has("landcover_class"));
+    const verified = await this.verifiedDetectionIds([...writeIds], names.has("commune_kind"));
+    return this.planFilterWrites(loaded, marked, writeIds, names.has("landcover_class"), names.has("commune_kind"), verified);
   }
 
   /**
@@ -294,6 +334,48 @@ export class D1FireStore implements FireStore {
       detections.push(rowToDetection(row));
     }
     return { detections, eventIdByDetection };
+  }
+
+  async loadDetectionsBetween(startIso: string, endIso: string): Promise<ClusterLoad> {
+    const names = await this.detectionColumns();
+    const query = `${this.detectionSelect(names)}
+      WHERE d.acq_datetime_utc >= ?1 AND d.acq_datetime_utc < ?2`;
+    const response = await this.db.prepare(query).bind(startIso, endIso).all<DetectionRow>();
+    return clusterLoadFrom(response.results ?? []);
+  }
+
+  async loadEventMembersBefore(eventIds: readonly string[], beforeIso: string): Promise<Map<string, Detection[]>> {
+    const grouped = new Map<string, Detection[]>();
+    if (eventIds.length === 0) return grouped;
+    const names = await this.detectionColumns();
+    const select = this.detectionSelect(names);
+    for (const chunk of chunks(eventIds, 40)) {
+      const placeholders = chunk.map(() => "?").join(", ");
+      const response = await this.db
+        .prepare(`${select} WHERE d.acq_datetime_utc < ?1 AND ed.event_id IN (${placeholders})`)
+        .bind(beforeIso, ...chunk)
+        .all<DetectionRow>();
+      for (const row of response.results ?? []) {
+        if (!row.event_id) continue;
+        const list = grouped.get(row.event_id);
+        const detection = rowToDetection(row);
+        if (list) list.push(detection);
+        else grouped.set(row.event_id, [detection]);
+      }
+    }
+    return grouped;
+  }
+
+  private detectionSelect(names: Set<string>): string {
+    const extras: string[] = [];
+    if (names.has("province")) extras.push("d.province AS province");
+    if (names.has("filter_reason")) extras.push("d.filter_reason AS filter_reason");
+    const extraSql = extras.length > 0 ? `, ${extras.join(", ")}` : "";
+    return `SELECT d.id, d.satellite, d.instrument, d.acq_datetime_utc, d.lat, d.lon,
+        d.frp, d.confidence, d.brightness, d.daynight, d.source, d.type, d.scan, d.track,
+        d.version, d.brightness_2, d.landcover_class${extraSql}, ed.event_id AS event_id
+      FROM detections d
+      LEFT JOIN event_detections ed ON ed.detection_id = d.id`;
   }
 
   async replaceEvents(args: ReplaceEventsArgs): Promise<void> {
@@ -672,9 +754,11 @@ export class D1FireStore implements FireStore {
     marked: ReadonlySet<string>,
     writeIds: ReadonlySet<string>,
     landcoverKnown: boolean,
+    adminKnown = false,
+    verified: ReadonlySet<string> = new Set(),
   ): FilterWrite[] {
     if (loaded.length === 0 || writeIds.size === 0) return [];
-    const inputs = loaded.map((row) => filterRowToInput(row, landcoverKnown));
+    const inputs = loaded.map((row) => filterRowToInput(row, landcoverKnown, adminKnown, verified.has(String(row.id))));
     const persistent = persistentIdsFromMarked(inputs, marked);
     const { dropped, publicPoints } = classifyDetections(inputs, false, undefined, persistent);
     const reason = new Map(dropped.map((item) => [item.id, item.reason]));
@@ -686,13 +770,12 @@ export class D1FireStore implements FireStore {
       const prev = current.get(row.id);
       let nextReason = reason.get(row.id) ?? null;
       let nextLabel = label.get(row.id) ?? null;
-      if (
-        prev?.filter_reason === "urban" ||
-        prev?.filter_reason === "industrial" ||
-        prev?.filter_reason === "static" ||
-        prev?.filter_reason === "urban_unit"
-      ) {
-        nextReason = prev.filter_reason;
+      const forestNews =
+        verified.has(row.id) && (Number(prev?.landcover_class) === 10 || Number(prev?.landcover_class) === 95);
+      const preserved = prev?.filter_reason ?? null;
+      const keepMask = preserved === "urban" || preserved === "industrial" || preserved === "static";
+      if ((keepMask || preserved === "urban_unit") && !(preserved === "urban_unit" && forestNews) && isFilterReason(preserved)) {
+        nextReason = preserved;
         nextLabel = null;
       }
       if ((prev?.filter_reason ?? null) === nextReason && (prev?.label ?? null) === nextLabel) continue;
@@ -716,9 +799,42 @@ export class D1FireStore implements FireStore {
     writeIds: ReadonlySet<string>,
     landcoverKnown: boolean,
   ): Promise<number> {
-    const writes = this.planFilterWrites(loaded, marked, writeIds, landcoverKnown);
+    const names = await this.detectionColumns();
+    const adminKnown = names.has("commune_kind");
+    const verified = await this.verifiedDetectionIds([...writeIds], adminKnown);
+    const writes = this.planFilterWrites(loaded, marked, writeIds, landcoverKnown, adminKnown, verified);
     await this.applyFilterWrites(writes);
     return writes.length;
+  }
+
+  /** Detections whose event already has an http(s) news match at or above the threshold. */
+  private async verifiedDetectionIds(ids: readonly string[], enabled: boolean): Promise<Set<string>> {
+    const verified = new Set<string>();
+    if (!enabled || ids.length === 0) return verified;
+    const table = await this.db
+      .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'news_matches'")
+      .all<{ ok: number }>();
+    if ((table.results ?? []).length === 0) return verified;
+    for (const chunk of chunks(ids, 40)) {
+      const placeholders = chunk.map((_, index) => `?${index + 1}`).join(", ");
+      const response = await this.db
+        .prepare(
+          `SELECT DISTINCT ed.detection_id AS detection_id
+           FROM event_detections ed
+           INNER JOIN news_matches n ON n.event_id = ed.event_id
+           WHERE ed.detection_id IN (${placeholders})
+             AND ed.detection_id IS NOT NULL
+             AND n.match_score >= ${NEWS_MATCH_THRESHOLD}
+             AND (
+               lower(substr(n.url, 1, 8)) = 'https://'
+               OR lower(substr(n.url, 1, 7)) = 'http://'
+             )`,
+        )
+        .bind(...chunk)
+        .all<{ detection_id: string }>();
+      for (const row of response.results ?? []) verified.add(String(row.detection_id));
+    }
+    return verified;
   }
 
   private filterSelect(names: Set<string>): string {
@@ -726,9 +842,12 @@ export class D1FireStore implements FireStore {
     const type = names.has("type") ? "type" : "NULL";
     const province = names.has("province") ? "province" : "NULL";
     const urban = names.has("near_built_up") ? "near_built_up" : "NULL";
+    const commune = names.has("commune_kind") ? "commune_kind" : "NULL";
+    const district = names.has("district_kind") ? "district_kind" : "NULL";
     return `SELECT id, lat, lon, frp, confidence, satellite, instrument, acq_datetime_utc,
               ${province} AS province_code, ${landcover} AS landcover_class, ${type} AS type,
-              filter_reason, label, ${urban} AS near_built_up
+              filter_reason, label, ${urban} AS near_built_up,
+              ${commune} AS commune_kind, ${district} AS district_kind
        FROM detections`;
   }
 
@@ -992,10 +1111,12 @@ interface FilterRow {
   filter_reason?: string | null;
   label?: string | null;
   near_built_up?: number | null;
+  commune_kind?: string | null;
+  district_kind?: string | null;
 }
 
-function filterRowToInput(row: FilterRow, landcoverKnown = true) {
-  return detectionToClassified({
+function filterRowToInput(row: FilterRow, landcoverKnown = true, adminKnown = false, newsVerified = false) {
+  const input = detectionToClassified({
     id: String(row.id),
     satellite: String(row.satellite ?? ""),
     instrument: String(row.instrument ?? ""),
@@ -1016,6 +1137,25 @@ function filterRowToInput(row: FilterRow, landcoverKnown = true) {
     landcover_class: landcoverKnown ? (row.landcover_class == null ? null : Number(row.landcover_class)) : undefined,
     near_built_up: Number(row.near_built_up) === 1,
   });
+  if (adminKnown) {
+    input.commune_kind = row.commune_kind ?? null;
+    input.district_kind = row.district_kind ?? null;
+    input.news_verified = newsVerified;
+  }
+  return input;
+}
+
+function clusterLoadFrom(rows: readonly DetectionRow[]): ClusterLoad {
+  const detections: Detection[] = [];
+  const seen = new Set<string>();
+  const eventIdByDetection = new Map<string, string>();
+  for (const row of rows) {
+    if (row.event_id && !eventIdByDetection.has(row.id)) eventIdByDetection.set(row.id, row.event_id);
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    detections.push(rowToDetection(row));
+  }
+  return { detections, eventIdByDetection };
 }
 
 function cellKey(lat: number, lon: number): string {
