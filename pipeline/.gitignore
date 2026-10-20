@@ -2,6 +2,7 @@ node_modules/
 out/
 data/*
 !data/ground-truth/
+!data/news-crawl/
 .dev.vars
 .wrangler/
 dist/

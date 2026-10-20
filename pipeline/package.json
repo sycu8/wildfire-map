@@ -23,6 +23,7 @@
     "urban:apply": "tsx scripts/apply-urban.ts",
     "industrial:mask": "tsx scripts/industrial-mask.ts",
     "content": "tsx scripts/bundle-articles.ts",
+    "news:backfill": "tsx scripts/news-backfill.ts",
     "classify-sample": "tsx scripts/classify-sample.ts",
     "fill-filter": "tsx scripts/fill-filter.ts",
     "migrate:guarded": "tsx scripts/apply-guarded-migration.ts",

@@ -179,7 +179,9 @@ cp out/provinces/provinces_with_fires.json boundaries/provinces_with_fires.json
 | `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=2` (re-reads yesterday; inserts dedupe). Labels at most 400 new rows, then returns. |
 | `0 18 * * *` | 18:00 UTC = 01:00 ICT | FWI forecast from noon grids already in R2. Open-Meteo only when `OPEN_METEO_ENABLED` is true |
 | `30 */6 * * *` | every 6 hours at :30 | NOAA GFS wind, humidity, and temperature for cells near verified fires. Writes `weather/spread/latest.json` on the existing R2 bucket. |
-| `0 1,7,13,19 * * *` | 01:00, 07:00, 13:00, 19:00 UTC = 08:00, 14:00, 20:00, 02:00 ICT | Mainstream RSS (`cháy rừng`, `cháy đồi`). Stores `news_matches`. Offset from 01:00, 04:00, and 07:00 ICT and from the other crons. |
+| `0 1,7,13,19 * * *` | 01:00, 07:00, 13:00, 19:00 UTC = 08:00, 14:00, 20:00, 02:00 ICT | Forest-fire news crawl (`cháy rừng`, `cháy thực bì`, `cháy đồi`). RSS plus each site's own search. Stores `news_matches` and, when no detection matches, `ground_truth_incidents`. Offset from 01:00, 04:00, and 07:00 ICT and from the other crons. Not a GitHub Action. |
+
+The news cron reads VnExpress, Tuổi Trẻ, Thanh Niên, VTV, VietnamPlus, Nhân Dân, Báo Chính phủ, Dân trí, Báo Quảng Ninh, and Báo Gia Lai. Tuổi Trẻ and Thanh Niên disallow `/tim-kiem.htm`, so those two are RSS only. Dân trí search is the site's own `/tim-kiem/` page. Kiểm lâm (`kiemlam.org.vn`, `kiemlam.gov.vn`) did not complete TLS, and the ministry origins `mae.gov.vn` / `mard.gov.vn` refused or timed out, so government copy is read from Báo Chính phủ. Each host is checked against `robots.txt` and waited on for at least 1.5 s. Egress hosts add `dantri.com.vn`, `baoquangninh.vn`, and `baogialai.com.vn` to the previous list. Overpass is used only by the offline mask script.
 
 New detections are named at insert from the commune polygons in `src/admin/commune-polygons.json` (OpenStreetMap `admin_level=6`, Geofabrik Vietnam 2026-10-18T20:25:06Z sequence 4943, ODbL 1.0, © OpenStreetMap contributors). The file is about 3.5 MB and gzips to under 1 MB, so the Worker labels `commune_*` and `district_*` and sets `filter_reason` to `urban_unit` before the row is stored. Each island has its own box in a 0.1° grid, so a multi-island unit is not ring-tested in full. Rows already stored are not labelled again. One cron labels at most 400 new rows and returns within 8 minutes, writing `pipeline_runs` as `partial` when rows are deferred. A `running` firms row older than 16 minutes is expired by the next tick; a younger one makes that tick return `skipped` / `overlap` without fetching. A phường, or an old thành phố, thị xã, or thị trấn, is `urban_unit` unless the pixel is WorldCover 10 or 95 and the cluster already has an http(s) news match of at least 0.75. Xã and đặc khu are not urban units. Migration `0012` must already be applied; this does not add one.
 
@@ -195,8 +197,6 @@ done
 ```
 
 `wrangler dev` without `--remote` uses the local D1 and does not touch production. `--remote` uses the live database. Do not run that loop until the Worker you are calling is the one that should be regrouped.
-
-The news cron reads VnExpress, Tuổi Trẻ, Thanh Niên, VTV, VietnamPlus, Nhân Dân, and Báo Chính phủ. Egress hosts: `vnexpress.net`, `tuoitre.vn`, `thanhnien.vn`, `vtv.vn`, `vietnamplus.vn`, `nhandan.vn`, `baochinhphu.vn`, and the existing WorldCover host `esa-worldcover.s3.eu-central-1.amazonaws.com`. Overpass is used only by the offline mask script.
 
 Tech Assistant applies the urban mask after migration 0011, and does not run it from a pull request:
 
@@ -230,18 +230,24 @@ The inserts are `INSERT ... SELECT ... WHERE NOT EXISTS` on `(url, event_id)`, s
 
 `data/ground-truth/fires-v1.json` is 26 documented fires. Recall is a surviving public forest detection inside the row's radius and within 2 days of the fire date. At a 500 m class-50 buffer that is 11/26. At 400 m it is 12/26: the 11 June 2024 Tràm Chim detection is 432 m from class 50 and comes back, along with 6,386 other public forest pixels in that band. OpenStreetMap urban land stays at 500 m. Every kept point is WorldCover 10 or 95, so the non-forest share is 0 before and after. The match score cutoff stays 0.75. A headline such as "Cháy 400 ha rừng" now counts as a forest fire; a province-only article still scores 0.70 and stays off the map. `sql/ground-truth-news/summary.json` lists the 12 accepted article rows.
 
-The news job matches `xã` / `phường` / `thị trấn` and `X commune` against the committed commune list in `src/news/communes.json`. That file is OpenStreetMap centroids for the post-2025 commune names and the older settlement names. It is bundled with the Worker. Only `http` and `https` links are stored, and the read API drops any other scheme. This does not add a migration, so the apply order above stays the same.
+A local 30-day check does not write D1. Pass a cluster export if you have one; without it the script still counts keyword articles and ground-truth incidents:
 
-Commune names are OpenStreetMap `admin_level=6` relations from the Geofabrik Vietnam extract, replication timestamp 2026-10-18T20:25:06Z, sequence 4943. Licence: ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/, https://www.openstreetmap.org/copyright). © OpenStreetMap contributors. A relation named Xã, Phường, or Đặc khu is the post-July 2025 commune, ward, or special zone. The same extract has no huyện or thị xã polygons. `district_vi` is set only when an OSM place node whose official name is Huyện, Thành phố (not one of the 34 provinces), Thị xã, or Thị trấn sits inside that commune. Migration `0012_admin_units.sql` adds the columns. `sql/admin-forest` named the rows already stored and then sets `filter_reason` to `urban_unit` for a phường, or for an old thành phố, thị xã, or thị trấn, unless the pixel is WorldCover 10 or 95 and a `news_matches` row for its event scores at least 0.75. A new detection is named by the firms cron from `src/admin/commune-polygons.json`, the same extract simplified to about 150 m. An existing `urban`, `industrial`, or `static` reason is left as it is. Apply after the news backfill, and do not apply from a pull request. Skip 01:00, 04:00, and 07:00 ICT:
+```bash
+cd pipeline
+npx tsx scripts/news-backfill.ts --clusters /path/to/clusters.json --out data/news-crawl/backfill-30d.json
+```
+
+The news job matches `xã` / `phường` / `thị trấn` / `đặc khu` and `X commune` against the committed commune list in `src/news/communes.json`. That file is OpenStreetMap centroids for the post-2025 commune names and the older settlement names. It is bundled with the Worker. Only `http` and `https` links are stored, and the read API drops any other scheme. A keyword article with a xã or huyện and no detection in the match window is inserted into `ground_truth_incidents` (migration `0014_ground_truth_incidents.sql`), deduped by URL. The same URL is not inserted twice.
+
+Commune names are OpenStreetMap `admin_level=6` relations from the Geofabrik Vietnam extract, replication timestamp 2026-10-18T20:25:06Z, sequence 4943. Licence: ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/, https://www.openstreetmap.org/copyright). © OpenStreetMap contributors. A relation named Xã, Phường, or Đặc khu is the post-July 2025 commune, ward, or special zone. The same extract has no huyện or thị xã polygons. `district_vi` is set only when an OSM place node whose official name is Huyện, Thành phố (not one of the 34 provinces), Thị xã, or Thị trấn sits inside that commune. Migration `0012_admin_units.sql` adds the columns. `0013_event_detections_detection_id.sql` creates `idx_event_detections_detection` if `0001_init.sql` has not already created it. `sql/admin-forest` fills the names and then sets `filter_reason` to `urban_unit` for a phường, or for an old thành phố, thị xã, or thị trấn, unless the pixel is WorldCover 10 or 95 and a `news_matches` row for its event scores at least 0.75. `02_urban_unit.sql` updates only rows whose `filter_reason` is null or empty, and uses `id IN (SELECT ed.detection_id FROM event_detections ed ...)` instead of a per-row subquery. An existing `urban`, `industrial`, or `static` reason is left as it is. A new detection is named by the firms cron from `src/admin/commune-polygons.json`, the same extract simplified to about 150 m. Do not apply from a pull request. `0012` and `01_commune_*.sql` are already applied; do not run them again. Skip 01:00, 04:00, and 07:00 ICT:
 
 ```bash
 cd pipeline
 npx wrangler d1 migrations apply vn_wildfire --remote
-npm run urban:apply -- --dir sql/admin-forest
-npm run urban:apply -- --dir sql/admin-forest --apply
+npx wrangler d1 execute vn_wildfire --remote --file=sql/admin-forest/02_urban_unit.sql
 ```
 
-`01_commune_*.sql` writes the names. `01_commune_0001.sql` and `01_commune_0002.sql` cover the empty-reason export through 2026-10-19 (220,319 rows, 220,104 inside a commune). `01_commune_0003.sql` names the 21 Vietnam detections from 2026-10-20. A row that already had a filter_reason is not in this batch and stays off the public map. `02_urban_unit.sql` is the forest-only urban-unit drop. A later news match clears `urban_unit` when the pixel is still class 10 or 95. It does not clear `urban`. When `commune_vi` is already present, record `0012_admin_units.sql` in `d1_migrations` instead of running the ALTER again. `sql/admin-forest/counts.json` is the live before and after count for 20 October 2026.
+That order is migration `0013` (and `0014` for ground-truth incidents) through `wrangler d1 migrations apply`, then only `02_urban_unit.sql`. `01_commune_*.sql` already wrote the names. `01_commune_0001.sql` and `01_commune_0002.sql` cover the empty-reason export through 2026-10-19 (220,319 rows, 220,104 inside a commune). `01_commune_0003.sql` names the 21 Vietnam detections from 2026-10-20. A row that already had a filter_reason is not in this batch and stays off the public map. A later news match clears `urban_unit` when the pixel is still class 10 or 95. It does not clear `urban`. When `commune_vi` is already present, record `0012_admin_units.sql` in `d1_migrations` instead of running the ALTER again. `sql/admin-forest/counts.json` is the live before and after count for 20 October 2026. The rewritten statement keeps that same drop set.
 
 With `FIRMS_INCLUDE_NOAA` true (the default), the NRT sources are `VIIRS_SNPP_NRT`, `VIIRS_NOAA20_NRT`, `VIIRS_NOAA21_NRT`, and `MODIS_NRT`. Eight runs times four sources is 32 transactions per day. Set the var to `"false"` to pull only S-NPP and MODIS.
 
@@ -427,4 +433,4 @@ The table, the commercial-use column, and the exact UI strings are in [`docs/LIC
 
 ## Out of scope
 
-No Worker deploy, no `wrangler d1 create`, no R2 bucket create, no remote `d1 execute`, no secret put, no merge. No map UI, no DEM or mosaic download, no news scraping, and no PMTiles. District stays null.
+No Worker deploy, no `wrangler d1 create`, no R2 bucket create, no remote `d1 execute`, no secret put, no merge. No map UI, no DEM or mosaic download, and no PMTiles. The forest-fire news crawl is the Worker cron above, not a GitHub Action.
