@@ -3,7 +3,7 @@ import provincesText from "../boundaries/vietnam_provinces_34.geojson";
 import { handleRequest, type ResponseCache } from "./api/http.ts";
 import { installBoundaryText } from "./boundaries/geojson-file.ts";
 import { CRON_FIRMS, CRON_FWI, CRON_NEWS, CRON_SPREAD } from "./config.ts";
-import { firmsIncludeNoaa, openMeteoEnabled } from "./flags.ts";
+import { firmsIncludeNoaa } from "./flags.ts";
 import { runFirmsIncremental } from "./jobs/firms.ts";
 import { regroupResponse, REGROUP_PATH } from "./jobs/regroup.ts";
 import { runFwiForecast } from "./jobs/fwi.ts";
@@ -117,7 +117,7 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
                 now,
                 points: await recentFirePoints(fireRead(env.DB), now),
               })
-            : await runFwiForecast({ store, objects, fetch, now, enabled: openMeteoEnabled(env.OPEN_METEO_ENABLED) });
+            : await runFwiForecast({ store, objects, now });
     const outcome = pipelineRunOutcome(result);
     await record(outcome.status, outcome.detail);
     return result;
@@ -161,7 +161,6 @@ export default {
     return handleRequest(request, {
       api: fireRead(db),
       notices: db && typeof db.prepare === "function" ? new D1NoticeRead(db) : null,
-      openMeteo: env?.OPEN_METEO_ENABLED,
       cache: defaultCache(),
       cacheVersion: cacheVersion(env),
       assets: env?.WEB,

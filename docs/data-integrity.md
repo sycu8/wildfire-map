@@ -71,14 +71,12 @@ humidity, and wind continue to use the existing noon interpolation.
 Stored grids must have a valid date, the expected timezone, unique known grid
 cells at their canonical coordinates, matching per-cell dates, finite numbers,
 humidity within 0–100%, and nonnegative wind and rainfall. A file stored under
-the wrong date fails the job before writes. Open-Meteo arrays must align, and
-batch results retain the requested cell identity rather than snapping the
-provider's potentially shifted weather-grid coordinates.
+the wrong date fails the job before writes. `source` is `ecmwf_ifs`, `ecmwf_aifs`, or `era5`.
 
 Reference contracts:
 
 - [NASA FIRMS area API](https://firms.modaps.eosdis.nasa.gov/api/area)
-- [Open-Meteo hourly precipitation and coordinates](https://open-meteo.com/en/docs/historical-weather-api)
+- [ECMWF open data](https://www.ecmwf.int/en/forecasts/datasets/open-data)
 - [CWFIS local-noon weather observations](https://cwfis.cfs.nrcan.gc.ca/maps/wx?day=14&month=05&type=precip)
 
 ## Verification and rollout

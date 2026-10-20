@@ -201,9 +201,12 @@ export function nearestGfs(spread: SpreadCacheFile | null, at: { lat: number; lo
   };
 }
 
-/** ECMWF noon values already stored for FWI. Open-Meteo rows are never used here. */
-export function nearestEcmwf(noon: NoonGridFile | null | undefined, at: { lat: number; lon: number }): DeepDiveEcmwf | null {
-  if (!noon || noon.source === "open_meteo") return null;
+/** ECMWF or ERA5 noon values already stored for FWI. Any other source is ignored. */
+export function nearestEcmwf(
+  noon: (Omit<NoonGridFile, "source"> & { source: string }) | null | undefined,
+  at: { lat: number; lon: number },
+): DeepDiveEcmwf | null {
+  if (!noon || (noon.source !== "ecmwf_ifs" && noon.source !== "ecmwf_aifs" && noon.source !== "era5")) return null;
   let best: { cell: NoonGridFile["cells"][number]; km: number } | null = null;
   for (const cell of noon.cells) {
     if (!Number.isFinite(cell.lat) || !Number.isFinite(cell.lon)) continue;

@@ -165,112 +165,56 @@ describe("FIRMS incremental job", () => {
 });
 
 describe("FWI forecast job", () => {
-  it("steps seven local noons from startup codes and is safe to repeat", async () => {
+  it("steps seven stored ECMWF noons and is safe to repeat", async () => {
     const issuedAt = new Date("2026-10-17T18:00:00.000Z");
     expect(localDate(issuedAt)).toBe("2026-10-18");
-    const cell = { id: "c16.00_108.00", lat: 16, lon: 108 };
-    const times: string[] = [];
-    const start = Date.parse("2026-10-17T00:00:00Z");
-    for (let i = 0; i < 8 * 24; i++) {
-      const stamp = new Date(start + i * 3_600_000);
-      const local = new Date(stamp.getTime() + 7 * 3_600_000).toISOString().slice(0, 16);
-      times.push(local);
-    }
-    const zeros = times.map(() => 0);
-    const body = {
-      latitude: 16,
-      longitude: 108,
-      hourly: {
-        time: times,
-        temperature_2m: times.map(() => 32),
-        relative_humidity_2m: times.map(() => 55),
-        wind_speed_10m: times.map(() => 12),
-        precipitation: zeros,
-      },
-    };
-    const fetchImpl: typeof fetch = async (input) => {
-      const url = String(input);
-      expect(url.startsWith("https://api.open-meteo.com/v1/forecast?")).toBe(true);
-      return new Response(JSON.stringify(body), { status: 200 });
-    };
-    const store = new MemoryFireStore();
-    const objects = new MemoryObjectStore();
-    const skippedFetch = vi.fn<typeof fetch>();
+    const cell = { cell_id: "c16.00_108.00", lat: 16, lon: 108, date: "2026-10-18", temp_c: 32, rh_pct: 55, wind_kmh: 12, precip_mm: 0 };
+    const place = { id: cell.cell_id, lat: cell.lat, lon: cell.lon };
     const skipped = await runFwiForecast({
       store: new MemoryFireStore(),
       objects: new MemoryObjectStore(),
-      fetch: skippedFetch,
       now: issuedAt,
-      cells: [cell],
+      cells: [place],
     });
     expect(skipped.skipped).toBe(true);
     expect(skipped.reason).toBe("weather_grids_missing");
-    expect(skippedFetch).not.toHaveBeenCalled();
 
-    const result = await runFwiForecast({
-      store,
-      objects,
-      fetch: fetchImpl,
-      now: issuedAt,
-      cells: [cell],
-      enabled: true,
+    const objects = new MemoryObjectStore();
+    await objects.putJson("weather/noon/2026-10-18.json", {
+      date: "2026-10-18",
+      timezone: "Asia/Ho_Chi_Minh",
+      source: "other",
+      cells: [{ ...cell }],
     });
+    await expect(runFwiForecast({
+      store: new MemoryFireStore(),
+      objects,
+      now: issuedAt,
+      cells: [place],
+    })).rejects.toThrow("invalid weather grid");
+
+    for (let i = 0; i < 7; i++) {
+      const date = new Date(Date.parse("2026-10-18T00:00:00Z") + i * 86_400_000).toISOString().slice(0, 10);
+      await objects.putJson(`weather/noon/${date}.json`, noonGridFile(date, "ecmwf_ifs", [{ ...cell, date }]));
+    }
+    const store = new MemoryFireStore();
+    const result = await runFwiForecast({ store, objects, now: issuedAt, cells: [place] });
     expect(result.cron).toBe(CRON_FWI);
+    expect(result.skipped).toBe(false);
     expect(result.days).toBe(7);
     expect(result.spin_up_cells).toBe(1);
     expect(result.skipped_gap).toBe(0);
-    expect(objects.objects.has("fwi/grids/2026-10-18.json")).toBe(true);
-    const grid = JSON.parse(objects.objects.get("fwi/grids/2026-10-18.json") ?? "{}") as { attribution?: string };
-    expect(grid.attribution).toContain("Open-Meteo");
-    expect(grid.attribution).toContain("CC BY 4.0");
-    expect(objects.objects.has("fwi/forecast/2026-10-18/2026-10-24.json")).toBe(true);
-    expect(objects.objects.has("weather/noon/2026-10-18.json")).toBe(true);
-    expect(store.fwiState.has(cell.id)).toBe(false);
-    expect(store.fwiDaily.get(`${cell.id}|2026-10-24|forecast`)?.class).toMatch(/low|moderate|high|very_high|extreme/);
-    const firstDaily = [...store.fwiDaily.values()];
-
-    const again = await runFwiForecast({
-      store,
-      objects,
-      fetch: fetchImpl,
-      now: issuedAt,
-      cells: [cell],
-      enabled: true,
-    });
-    expect(again.days).toBe(7);
-    expect([...store.fwiDaily.values()]).toEqual(firstDaily);
-    expect(store.fwiState.has(cell.id)).toBe(false);
-  });
-
-  it("steps stored ECMWF noon grids and does not call Open-Meteo", async () => {
-    const issuedAt = new Date("2026-10-17T18:00:00.000Z");
-    const cell = { cell_id: "c16.00_108.00", lat: 16, lon: 108, date: "2026-10-18", temp_c: 32, rh_pct: 55, wind_kmh: 12, precip_mm: 0 };
-    const objects = new MemoryObjectStore();
-    for (let i = 0; i < 7; i++) {
-      const date = new Date(Date.parse("2026-10-18T00:00:00Z") + i * 86_400_000).toISOString().slice(0, 10);
-      await objects.putJson(
-        `weather/noon/${date}.json`,
-        noonGridFile(date, "ecmwf_ifs", [{ ...cell, date }]),
-      );
-    }
-    const fetchImpl = vi.fn<typeof fetch>();
-    const store = new MemoryFireStore();
-    const result = await runFwiForecast({
-      store,
-      objects,
-      fetch: fetchImpl,
-      now: issuedAt,
-      cells: [{ id: cell.cell_id, lat: cell.lat, lon: cell.lon }],
-    });
-    expect(fetchImpl).not.toHaveBeenCalled();
-    expect(result.skipped).toBe(false);
-    expect(result.days).toBe(7);
-    const grid = JSON.parse(objects.objects.get("fwi/grids/2026-10-18.json") ?? "{}") as {
-      attribution?: string;
-      source?: string;
-    };
+    const grid = JSON.parse(objects.objects.get("fwi/grids/2026-10-18.json") ?? "{}") as { attribution?: string; source?: string };
     expect(grid.attribution).toBe(ECMWF_IFS_ATTRIBUTION);
     expect(grid.source).toBe("ecmwf_ifs");
-    expect(grid.attribution).not.toContain("Open-Meteo");
+    expect(objects.objects.has("fwi/forecast/2026-10-18/2026-10-24.json")).toBe(true);
+    expect(store.fwiState.has(cell.cell_id)).toBe(false);
+    expect(store.fwiDaily.get(`${cell.cell_id}|2026-10-24|forecast`)?.class).toMatch(/low|moderate|high|very_high|extreme/);
+    const firstDaily = [...store.fwiDaily.values()];
+
+    const again = await runFwiForecast({ store, objects, now: issuedAt, cells: [place] });
+    expect(again.days).toBe(7);
+    expect([...store.fwiDaily.values()]).toEqual(firstDaily);
+    expect(store.fwiState.has(cell.cell_id)).toBe(false);
   });
 });

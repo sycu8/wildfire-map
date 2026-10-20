@@ -14,14 +14,14 @@ This Worker sits on the data-pipeline branch. It does not replace that pipeline'
 
 The static-assets binding is `WEB` because the R2 bucket already uses `ASSETS`. `not_found_handling` stays `single-page-application` for hashed files under `/assets/*`. `run_worker_first` is `/*`, with `!/assets/*` and `!/licenses/*` left on the asset server. That sends `/api`, `/health`, `/tiles/*`, `/data`, `/`, `/about`, `/tinh/*`, `/bai-viet/*`, `/robots.txt`, `/sitemap.xml`, and `/llms.txt` to the Worker first. The Worker writes the HTML for `/`, `/tinh/{slug}`, and `/bai-viet/{slug}`. An unknown page is HTML with status 404, not `index.html` with status 200.
 
-`FIRMS_MAP_KEY` is a Worker secret. It is not in `wrangler.jsonc`. `OPEN_METEO_ENABLED` is `"false"`. The 18:00 UTC cron steps FWI from noon grids already in R2. It calls Open-Meteo only when that flag is true.
+`FIRMS_MAP_KEY` is a Worker secret. It is not in `wrangler.jsonc`. The 18:00 UTC cron steps FWI from ECMWF and ERA5 noon grids already in R2. It does not call a weather API.
 
 ## Crons
 
 | Cron | UTC | Work |
 | --- | --- | --- |
 | `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=2`, for the NRT sources |
-| `0 18 * * *` | 18:00 UTC | FWI from ECMWF/ERA5 noon objects. Open-Meteo only when the flag is true |
+| `0 18 * * *` | 18:00 UTC | FWI from ECMWF/ERA5 noon objects already in R2 |
 | `30 */6 * * *` | every 6 hours at :30 | NOAA GFS temperature, humidity, and wind for cells near active fires. One R2 object. |
 
 `POST /api/admin/regroup?day=YYYY-MM-DD` regroups one UTC day plus the 36 hours before it. It is not a cron. The Worker secret `REGROUP_TOKEN` is required; an unset secret answers 404. Each call reads only that window, so an 8-day backfill does not load every detection that shares an event. Run 2026-10-13 through 2026-10-18 in order. A second call for the same day is safe. This repository does not call the route.

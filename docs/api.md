@@ -13,6 +13,8 @@ Same-origin only. A missing `Origin` sends no `Access-Control-Allow-Origin`. A p
 | Path | `Cache-Control` |
 | --- | --- |
 | `/api/detections`, `/api/fires`, `/api/heat`, `/api/stats` | `public, max-age=300` |
+| `/api/fwi` when a grid is stored | `public, max-age=600` |
+| `/api/fwi` when no grid is stored | `503`, `no-store` |
 | `/api/spread` when `mode` is `cache` | `public, max-age=300` |
 | `/api/spread` when `mode` is `simulation` | `no-store`. Not written to the Workers Cache API |
 | `/api/meta` | `public, max-age=120` |
@@ -183,7 +185,6 @@ The table is `province_notices` in `pipeline/migrations/0007_province_notices.sq
 ```json
 {
   "service": "vn-wildfire",
-  "open_meteo_enabled": false,
   "runs": [
     { "source": "FIRMS", "job": "firms", "started_at": "2026-10-18T00:00:00.000Z", "finished_at": "2026-10-18T00:05:00.000Z", "status": "ok" }
   ],
@@ -206,7 +207,7 @@ The table is `province_notices` in `pipeline/migrations/0007_province_notices.sq
 
 If the read fails, the route retries once and then returns 503 `{ "error": "meta_unavailable" }` with `Cache-Control: no-store` and `Retry-After: 30`. That 503 is not cached.
 
-`sources[].name` is the label the map prints. `attribution` repeats `sources[].attribution`. The province attribution includes the two public boundary URLs. FIRMS and the province boundary source are always present. Open-Meteo is disabled and is not a production source: its line is omitted while `open_meteo_enabled` is false, which is the deployed value. `runs` is the last 10 `pipeline_runs` rows whose `source` has no `/`, newest first, and does not include `detail` or SQL paths.
+`sources[].name` is the label the map prints. `attribution` repeats `sources[].attribution`. The province attribution includes the two public boundary URLs. FIRMS and the province boundary source are always present. `runs` is the last 10 `pipeline_runs` rows whose `source` has no `/`, newest first, and does not include `detail` or SQL paths.
 
 `freshness` is the data the map should use for "Cập nhật lúc …". `latest_detection_utc` is `MAX(detections.acq_datetime_utc)`, the newest fire time actually stored, not the time the row was ingested. `backfill.from` and `backfill.to` are the dates of the oldest and newest stored detections. `backfill.partial` is true when the area catch-up left windows out, and `backfill.missing` lists those windows as `{ "source", "date", "day_range" }`. A complete load has `"partial": false` and `"missing": []`. `backfill` is null when `detections` is empty and there is no coverage row. `crons` is the latest `pipeline_runs` row with status `ok` for each of `firms` and `fwi`. A skipped or failed cron is not in that list.
 
@@ -218,6 +219,24 @@ If the read fails, the route retries once and then returns 503 `{ "error": "meta
   "missing": [{ "source": "VIIRS_NOAA21_NRT", "date": "2026-10-16", "day_range": 3 }]
 }
 ```
+
+## `GET /api/fwi`
+
+Fire-danger forecast for today and the next 6 days in Asia/Ho_Chi_Minh. No query is required. `day=YYYY-MM-DD` returns one day and must be inside that week, or the response is `400` `{ "error": "invalid_day", "param": "day", "horizon": [...] }`.
+
+The Worker reads `fwi/forecast/{issued}/{day}.json` and `fwi/grids/{day}.json` from R2. A grid is used only when `source` is a string that is exactly `ecmwf_ifs`, `ecmwf_aifs`, or `era5` (ECMWF open data or ERA5). A missing `source`, a non-string, or any other string is ignored. When no allowed grid remains, the response is `503` with `Cache-Control: no-store`:
+
+```json
+{
+  "schema": "vn-wildfire-fwi-api-v1",
+  "status": "unavailable",
+  "reason": "weather_grids_missing",
+  "disclaimer": { "vi": "Đây không phải cảnh báo chính thức. …", "en": "This is not an official warning. …" },
+  "days": [{ "day": "2026-10-18", "available": false, "spin_up": false, "source": null, "cells": [] }]
+}
+```
+
+`title` is `{ "vi": "Chỉ số mô hình FWI", "en": "FWI model index" }`. Do not relabel this layer as Vietnam’s official forest-fire forecast (Cấp I–V). `days` has 7 entries unless `day` is set. `cell_cols` is `["lon", "lat", "fwi", "class"]`. `class` is one of `low`, `moderate`, `high`, `very_high`, `extreme`. `levels` carries the bilingual band names (Nhóm 1–5 / Band 1–5), the inclusive upper bounds, and the legend colours. Those names are this map’s own scale. `calibration.extreme_cut` is 27 and `extreme_cut_status` is `calibrated` on a 10-cell VIIRS S-NPP sample joined to NASA POWER noon, 2023-04-02 through 2025-12-31. That cut is not a national ECMWF fit. `spin_up` is true when the grid is still on the Canadian startup codes. `disclaimer` is the "not an official warning" note in both languages. `note` says the bands are not the official forecast.
 
 ## `GET /api/spread`
 

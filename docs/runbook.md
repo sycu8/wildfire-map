@@ -6,7 +6,7 @@ Nothing here creates Cloudflare resources. The database and the bucket already e
 
 The Worker cron `0 */3 * * *` pulls FIRMS NRT when `FIRMS_MAP_KEY` is set. A missing key logs `firms_skipped` and, when `pipeline_runs` exists, writes a row with status `skipped`.
 
-`0 18 * * *` steps FWI from `weather/noon/{day}.json` objects already in R2. Those objects are produced by the pipeline's ECMWF/ERA5 scripts, not by this Worker. If the noon files are missing the cron logs `weather_grids_missing` and does not call Open-Meteo. `OPEN_METEO_ENABLED` stays `false`.
+`0 18 * * *` steps FWI from `weather/noon/{day}.json` objects already in R2. Those objects are produced by the pipeline's ECMWF and ERA5 scripts, not by this Worker. If the noon files are missing the cron logs `weather_grids_missing`.
 
 `GET /api/meta` shows the last 10 runs whose source has no `/`, plus the FIRMS and province attribution strings. `freshness.latest_detection_utc` is the value to print as "Cập nhật lúc …". `freshness.backfill` is the oldest and newest detection dates in D1, and `partial` plus `missing` when a catch-up window failed. `freshness.crons` is the last successful FIRMS and FWI cron. `GET /health` returns `{ "ok": true, "service": "vn-wildfire" }`.
 
@@ -25,7 +25,6 @@ Put satellite bytes at `tiles/sentinel/{z}/{x}/{y}.jpg` and Terrarium DEM bytes 
 - CI on the pull request is green.
 - The data-pipeline branch this Worker is based on is merged first.
 - `web/` contains a frontend whose `npm run build` writes `web/dist`, or the deploy is expected to serve `pipeline/public/coming-soon.html` until that frontend is merged.
-- `OPEN_METEO_ENABLED` is still `false`.
 - `FIRMS_MAP_KEY` is set once as a Worker secret. Deploy does not write it. The value is not in git.
 - The custom domain route is unchanged.
 - A QA pass on the map, as Cuong requires, before merge.

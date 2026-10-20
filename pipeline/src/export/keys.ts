@@ -13,6 +13,11 @@ export const r2Keys = {
   fwiGrid: (day: string): string => `fwi/grids/${day}.json`,
   fwiForecast: (issued: string, valid: string): string => `fwi/forecast/${issued}/${valid}.json`,
   weatherNoon: (day: string): string => `weather/noon/${day}.json`,
+  /**
+   * Keys the offline FWI workflow may copy into the live bucket.
+   * Anything else under out/r2, including SQL, is refused.
+   */
+  isFwiUploadKey: (key: string): boolean => isFwiUploadKey(key),
   /** One object. The spread cron rewrites it. GET /api/spread reads it and does not fetch. */
   spreadLatest: (): string => "weather/spread/latest.json",
   stac: (eventId: string): string => `imagery/stac/${eventId}.json`,
@@ -43,3 +48,14 @@ export const r2Keys = {
 
 /** Detection tiles are written at these zooms. z0–z5 would be country-sized. */
 export const DETECTION_TILE_ZOOMS = [6, 8, 10] as const;
+
+const DAY = String.raw`\d{4}-\d{2}-\d{2}`;
+
+function isFwiUploadKey(key: string): boolean {
+  if (key.includes("..") || key.startsWith("/") || key.includes("\\")) return false;
+  return (
+    new RegExp(`^weather/noon/${DAY}\\.json$`).test(key) ||
+    new RegExp(`^fwi/grids/${DAY}\\.json$`).test(key) ||
+    new RegExp(`^fwi/forecast/${DAY}/${DAY}\\.json$`).test(key)
+  );
+}

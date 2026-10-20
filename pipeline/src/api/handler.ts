@@ -14,8 +14,8 @@ import {
 import { POWER_ATTRIBUTION, fetchPower } from "../filter/power.ts";
 import { SON_LA_HISTORY, SON_LA_PROVINCE, susceptibilityFor } from "../filter/sonla.ts";
 import { r2Keys } from "../export/keys.ts";
-import { openMeteoEnabled } from "../flags.ts";
 import type { FirePoint, FireRead, ProvinceCount, StoredFire } from "../store/read.ts";
+import { buildFwiBody } from "./fwi.ts";
 import { dataSources } from "./meta.ts";
 import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
 import { unitByCode, unitBySlug } from "../province/units.ts";
@@ -50,7 +50,6 @@ export interface ResponseCacheLike {
 export interface ApiDeps extends ProvincePageDeps {
   api: FireRead;
   now?: Date;
-  openMeteo?: string;
   /** R2. Reads use getJson only. GET /api/spread does not call NOMADS. */
   objects?: Pick<ObjectStore, "getJson"> | null;
   weatherFetch?: (url: string, init?: RequestInit) => Promise<Response>;
@@ -69,6 +68,7 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/provinces") return provincesResponse(deps);
   if (url.pathname === "/api/stats") return statsResponse(url, deps);
   if (url.pathname === "/api/meta") return metaResponse(deps);
+  if (url.pathname === "/api/fwi") return fwiResponse(url, deps);
   if (url.pathname === "/api/filter-summary") return summaryResponse(url, deps);
   if (url.pathname === "/api/notices") return noticesResponse(url, deps);
   if (url.pathname === "/api/spread") return spreadResponse(deps);
@@ -305,15 +305,18 @@ function maxFrp(left: number | null, right: number | null): number | null {
   return Math.max(left, right);
 }
 
+async function fwiResponse(url: URL, deps: ApiDeps): Promise<Response> {
+  const result = await buildFwiBody(url, { now: deps.now, objects: deps.objects });
+  return json(result.body, result.status);
+}
+
 async function metaResponse(deps: ApiDeps): Promise<Response> {
-  const enabled = openMeteoEnabled(deps.openMeteo);
-  const sources = dataSources(enabled);
+  const sources = dataSources();
   const loaded = await readOrRetry(() => Promise.all([deps.api.lastRuns(), deps.api.freshness()]));
   if (loaded === "unavailable") return unavailable("meta_unavailable");
   const [runs, freshness] = loaded;
   return json({
     service: "vn-wildfire",
-    open_meteo_enabled: enabled,
     runs: runs
       .filter((run) => !run.source.includes("/"))
       .slice(0, 10)
@@ -439,6 +442,7 @@ export function cacheSeconds(pathname: string): number {
   if (pathname.startsWith("/api/tinh/")) return 60;
   if (pathname === "/api/provinces") return 3600;
   if (pathname === "/api/meta") return 120;
+  if (pathname === "/api/fwi") return 600;
   if (pathname === "/api/filter-summary") return 300;
   if (pathname.startsWith("/api/fire/")) return 300;
   if (/^\/api\/verified-fires\/[^/]+\/scene$/.test(pathname)) return 604_800;

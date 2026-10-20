@@ -2,6 +2,14 @@ import { ApiError, fetchFire, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
+import {
+  FWI_LEVELS,
+  FWI_LEVEL_COLOR,
+  FWI_LEVEL_KEY,
+  forecastCreditKey,
+  parseFwi,
+  type FwiPayload,
+} from "./forecast.ts";
 import { THACH_DOI, copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
 import { pageSlug } from "./slug.ts";
 import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
@@ -62,6 +70,7 @@ const INFO = {
   susceptibility: { body: "infoSusceptibility", label: "infoSusceptibilityLabel" },
   imagery: { body: "infoImagery", label: "infoImageryLabel" },
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
+  fwi: { body: "infoFwi", label: "infoFwiLabel" },
   layers: { body: "infoLayers", label: "infoLayersLabel" },
   compare: { body: "infoCompare", label: "infoCompareLabel" },
   call114: { body: "infoCall114", label: "infoCall114Label" },
@@ -83,6 +92,7 @@ const TOUR_STEPS: { target: string; title: CopyKey; body: CopyKey }[] = [
   { target: "[data-tour='lang']", title: "tourLangTitle", body: "tourLangBody" },
   { target: "[data-tour='list']", title: "tourListTitle", body: "tourListBody" },
   { target: "[data-tour='info']", title: "tourInfoTitle", body: "tourInfoBody" },
+  { target: "[data-tour='forecast']", title: "tourForecastTitle", body: "tourForecastBody" },
 ];
 
 function layerBox(id: keyof LayerFlags, key: CopyKey): string {
@@ -154,6 +164,11 @@ export function start(root: HTMLElement): void {
   let tourOpen = false;
   let tourStep = 0;
   let tourBooted = false;
+  let forecastOn = false;
+  let forecastDay: string | null = null;
+  let forecast: FwiPayload | null = null;
+  let forecastPhase: "loading" | "missing" | "error" | "ready" = "loading";
+  let forecastRequest = 0;
 
   root.innerHTML = `
     <a class="skip" data-testid="skip" href="#map" data-i18n="skip"></a>
@@ -339,6 +354,20 @@ export function start(root: HTMLElement): void {
               <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch pulse confirmed" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
               ${infoButton("frp", true)}
             </div>
+            <section class="forecast" data-testid="forecast" data-tour="forecast">
+              <h2>
+                <span data-i18n="forecastTitle"></span>
+                ${infoButton("fwi", true)}
+              </h2>
+              <p class="notice" data-testid="forecast-disclaimer" data-i18n="forecastDisclaimer"></p>
+              <div class="forecast-actions">
+                <button type="button" class="chip" data-testid="forecast-toggle"></button>
+              </div>
+              <div class="forecast-days" data-testid="forecast-days"></div>
+              <ul class="fwi-legend" data-testid="fwi-legend"></ul>
+              <p class="status" data-testid="forecast-status"></p>
+              <p class="forecast-credit" data-testid="forecast-credit" hidden></p>
+            </section>
             <fieldset class="layers" data-testid="layers">
               <legend><span data-i18n="layers"></span>${infoButton("layers", true)}</legend>
               ${layerBox("imagery", "layerImagery")}
@@ -442,6 +471,11 @@ export function start(root: HTMLElement): void {
     tourBack: must<HTMLButtonElement>("[data-testid='tour-back']"),
     tourNext: must<HTMLButtonElement>("[data-testid='tour-next']"),
     tourRing: must<HTMLElement>("[data-testid='tour-ring']"),
+    forecastToggle: must<HTMLButtonElement>("[data-testid='forecast-toggle']"),
+    forecastDays: must<HTMLElement>("[data-testid='forecast-days']"),
+    forecastLegend: must<HTMLElement>("[data-testid='fwi-legend']"),
+    forecastStatus: must<HTMLElement>("[data-testid='forecast-status']"),
+    forecastCredit: must<HTMLElement>("[data-testid='forecast-credit']"),
   };
 
   applyStatic();
@@ -578,6 +612,7 @@ export function start(root: HTMLElement): void {
   });
 
   void reload();
+  void loadForecast();
   void loadDem()
     .then((grid) => {
       demGrid = grid;
@@ -628,6 +663,30 @@ export function start(root: HTMLElement): void {
       ui.status.dataset.state = "";
       setStatus(null);
     }
+    render();
+    pushMap();
+  }
+
+  async function loadForecast(): Promise<void> {
+    const token = ++forecastRequest;
+    forecastPhase = "loading";
+    try {
+      const response = await fetch("/api/fwi");
+      const parsed = parseFwi(await response.json());
+      if (token !== forecastRequest) return;
+      if (parsed && (response.ok || response.status === 503)) {
+        forecast = parsed;
+        forecastPhase = parsed.status === "ok" ? "ready" : "missing";
+      } else {
+        forecast = null;
+        forecastPhase = "error";
+      }
+    } catch {
+      if (token !== forecastRequest) return;
+      forecast = null;
+      forecastPhase = "error";
+    }
+    if (!forecastDay) forecastDay = forecast?.days.find((day) => day.available)?.day ?? forecast?.days[0]?.day ?? null;
     render();
     pushMap();
   }
@@ -911,6 +970,7 @@ export function start(root: HTMLElement): void {
     renderDetail(fires);
     syncSpread(fires);
     renderSources();
+    renderForecast();
     syncInfo();
     if (tourOpen) paintTour(false);
 
@@ -921,6 +981,65 @@ export function start(root: HTMLElement): void {
       moveFocus = false;
     }
   }
+
+  function forecastCells(): { lon: number; lat: number; level: "low" | "moderate" | "high" | "very_high" | "extreme" }[] | null {
+    if (!forecastOn || !forecast) return null;
+    const day = forecast.days.find((item) => item.day === forecastDay) ?? forecast.days.find((item) => item.available);
+    if (!day?.available) return null;
+    return day.cells.map((cell) => ({ lon: cell.lon, lat: cell.lat, level: cell.level }));
+  }
+
+  function renderForecast(): void {
+    const days = forecast?.days ?? [];
+    const selectedDay = days.find((day) => day.day === forecastDay) ?? days.find((day) => day.available) ?? null;
+    const ready = days.some((day) => day.available);
+    ui.forecastToggle.disabled = !ready;
+    ui.forecastToggle.setAttribute("aria-pressed", String(forecastOn && ready));
+    ui.forecastToggle.textContent = forecastOn ? text("forecastHide") : text("forecastShow");
+    ui.forecastDays.replaceChildren(
+      ...days.map((day) => {
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "chip";
+        button.dataset.forecastDay = day.day;
+        button.disabled = !day.available;
+        button.setAttribute("aria-pressed", String(forecastOn && day.day === selectedDay?.day));
+        button.textContent = formatForecastDay(day.day, lang);
+        return button;
+      }),
+    );
+    ui.forecastLegend.replaceChildren(
+      ...FWI_LEVELS.map((level) => {
+        const item = document.createElement("li");
+        const swatch = document.createElement("span");
+        swatch.className = "fwi-swatch";
+        swatch.style.background = FWI_LEVEL_COLOR[level];
+        const label = document.createElement("span");
+        label.textContent = text(FWI_LEVEL_KEY[level]);
+        item.append(swatch, label);
+        return item;
+      }),
+    );
+    if (forecastPhase === "loading") {
+      ui.forecastStatus.dataset.state = "loading";
+      ui.forecastStatus.textContent = text("forecastLoading");
+    } else if (forecastPhase === "error") {
+      ui.forecastStatus.dataset.state = "error";
+      ui.forecastStatus.textContent = text("forecastError");
+    } else if (forecastPhase === "missing" || !forecast || forecast.status !== "ok" || !ready) {
+      ui.forecastStatus.dataset.state = "missing";
+      ui.forecastStatus.textContent = text("forecastMissing");
+    } else if (selectedDay?.spinUp) {
+      ui.forecastStatus.dataset.state = "spin";
+      ui.forecastStatus.textContent = text("forecastSpin");
+    } else {
+      ui.forecastStatus.dataset.state = "";
+      ui.forecastStatus.textContent = "";
+    }
+    ui.forecastCredit.hidden = !ready;
+    ui.forecastCredit.textContent = ready ? text(forecastCreditKey(selectedDay?.source ?? null)) : "";
+  }
+
 
   function showWhen(node: HTMLElement, iso: string | null): void {
     const full = formatStamp(iso, lang);
@@ -1725,6 +1844,7 @@ export function start(root: HTMLElement): void {
           title: named?.full ?? short,
         };
       }),
+      forecast: forecastCells(),
     };
     adapter?.setViewState(view);
   }
@@ -1824,6 +1944,16 @@ export function start(root: HTMLElement): void {
       render();
       pushMap();
       adapter?.resize();
+    } else if (button.dataset.testid === "forecast-toggle") {
+      if (button.disabled) return;
+      forecastOn = !forecastOn;
+      render();
+      pushMap();
+    } else if (button.dataset.forecastDay) {
+      forecastDay = button.dataset.forecastDay;
+      forecastOn = true;
+      render();
+      pushMap();
     }
   }
 
@@ -2156,4 +2286,15 @@ function formatStamp(iso: string | null, lang: Lang): string {
     timeStyle: "short",
     timeZone: "Asia/Ho_Chi_Minh",
   }).format(date)} ${zone}`;
+}
+
+function formatForecastDay(day: string, lang: Lang): string {
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
+  if (!match) return day;
+  const date = new Date(Date.UTC(Number(match[1]), Number(match[2]) - 1, Number(match[3])));
+  return new Intl.DateTimeFormat(lang === "vi" ? "vi-VN" : "en-GB", {
+    day: "numeric",
+    month: "short",
+    timeZone: "UTC",
+  }).format(date);
 }

@@ -1,13 +1,9 @@
-import { LOCAL_UTC_OFFSET_HOURS, OPEN_METEO_ATTRIBUTION } from "../config.ts";
+import { LOCAL_UTC_OFFSET_HOURS } from "../config.ts";
 import type { NoonWeather } from "../types.ts";
 import { cellContaining, gridCellById } from "./grid.ts";
 
-/**
- * Weather source for one noon grid.
- * `open_meteo` is the optional non-commercial API adapter. The default grids
- * are `ecmwf_ifs` or `ecmwf_aifs` (forecast) and `era5` (history).
- */
-export type WeatherSource = "ecmwf_ifs" | "ecmwf_aifs" | "era5" | "open_meteo";
+/** Noon weather. Forecast is ECMWF IFS or AIFS. History is ERA5. */
+export type WeatherSource = "ecmwf_ifs" | "ecmwf_aifs" | "era5";
 
 export const ECMWF_IFS_ATTRIBUTION =
   "ECMWF IFS forecast, © European Centre for Medium-Range Weather Forecasts (ECMWF), accessed from ECMWF open data (https://data.ecmwf.int/). Licensed under CC BY 4.0.";
@@ -37,8 +33,6 @@ export function attributionForSource(source: WeatherSource): string {
       return ECMWF_AIFS_ATTRIBUTION;
     case "era5":
       return ERA5_ATTRIBUTION;
-    case "open_meteo":
-      return OPEN_METEO_ATTRIBUTION;
   }
 }
 
@@ -328,7 +322,7 @@ export function parseNoonGridFile(body: unknown): NoonGridFile | null {
   if (!Number.isFinite(dateMs) || new Date(dateMs).toISOString().slice(0, 10) !== record.date) return null;
   if (record.timezone !== "Asia/Ho_Chi_Minh") return null;
   const source = record.source;
-  if (source !== "ecmwf_ifs" && source !== "ecmwf_aifs" && source !== "era5" && source !== "open_meteo") return null;
+  if (source !== "ecmwf_ifs" && source !== "ecmwf_aifs" && source !== "era5") return null;
   const seen = new Set<string>();
   for (const cell of record.cells) {
     if (!cell || typeof cell !== "object" || typeof cell.cell_id !== "string") return null;

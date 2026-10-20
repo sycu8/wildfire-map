@@ -18,7 +18,7 @@ async function inputs(objects: MemoryObjectStore, start: string, rain = 0) {
   }
 }
 const run = (store: MemoryFireStore, objects: MemoryObjectStore, date = "2026-10-18") => runFwiForecast({
-  store, objects, fetch: vi.fn<typeof fetch>(), cells: [cell], now: new Date(`${date}T01:00:00Z`),
+  store, objects, cells: [cell], now: new Date(`${date}T01:00:00Z`),
 });
 
 describe("forecast refresh and recovery", () => {

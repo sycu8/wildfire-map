@@ -157,12 +157,6 @@ export const STAC_WINDOW_DAYS = 30;
 /** Cap STAC searches per cron so the invocation stays inside subrequest limits. */
 export const STAC_EVENTS_PER_RUN = 8;
 
-export const OPEN_METEO_FORECAST_URL = "https://api.open-meteo.com/v1/forecast";
-export const OPEN_METEO_ARCHIVE_URL = "https://archive-api.open-meteo.com/v1/archive";
-export const OPEN_METEO_TIMEZONE = "Asia/Ho_Chi_Minh";
-/** Locations per Open-Meteo request. 544 cells → 14 requests. */
-export const OPEN_METEO_BATCH_SIZE = 40;
-
 export const USER_AGENT = "vn-wildfire-pipeline/0.1 (+https://github.com/sycu8/wildfire-map)";
 
 export const FIRMS_AREA_ENDPOINT = "https://firms.modaps.eosdis.nasa.gov/api/area/csv";
@@ -178,10 +172,6 @@ export const SQL_STATEMENTS_PER_FILE = 200;
  */
 export const SQL_MAX_STATEMENT_BYTES = 90_000;
 export const SQL_MAX_FILE_BYTES = 8_000_000;
-
-/** Written on every FWI grid that was computed from Open-Meteo weather. */
-export const OPEN_METEO_ATTRIBUTION =
-  "Weather data by Open-Meteo.com (https://open-meteo.com/), CC BY 4.0";
 
 /** ESA WorldCover 2021 v200, 10 m, EPSG:4326. One pixel is 1/12000 degree. */
 export const WORLDCOVER_PIXEL_DEG = 1 / 12_000;

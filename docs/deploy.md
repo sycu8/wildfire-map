@@ -498,4 +498,4 @@ npx wrangler d1 execute vn_wildfire --remote --command="SELECT COUNT(*) AS misma
 
 Do not run this from a pull request. Do not delete rows from `detections`.
 
-`OPEN_METEO_ENABLED` stays `"false"`. Open-Meteo is disabled and is not a production source. Forecast weather is the pipeline's ECMWF open-data path.
+Forecast weather is the pipeline's ECMWF open-data path, with ERA5 for history. The Worker does not call a weather API.

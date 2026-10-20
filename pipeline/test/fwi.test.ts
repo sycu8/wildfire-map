@@ -98,9 +98,11 @@ describe("FWI classes", () => {
     expect(classifyFwi(6.01)).toBe("high");
     expect(classifyFwi(13)).toBe("high");
     expect(classifyFwi(13.01)).toBe("very_high");
-    expect(classifyFwi(30)).toBe("very_high");
-    expect(classifyFwi(30.01)).toBe("extreme");
-    expect(FWI_LEVEL_LABELS.low.vi).toBe("Thấp");
+    expect(classifyFwi(27)).toBe("very_high");
+    expect(classifyFwi(27.01)).toBe("extreme");
+    expect(FWI_LEVEL_LABELS.low).toEqual({ en: "Band 1", vi: "Nhóm 1" });
+    expect(FWI_LEVEL_LABELS.extreme).toEqual({ en: "Band 5", vi: "Nhóm 5" });
+    expect(Object.values(FWI_LEVEL_LABELS).some((label) => /cấp/i.test(label.vi))).toBe(false);
   });
 });
 

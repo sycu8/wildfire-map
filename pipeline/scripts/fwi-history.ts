@@ -2,15 +2,12 @@ import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildFwiHistory, type HistoryDay } from "../src/backfill.ts";
-import { openMeteoEnabled } from "../src/flags.ts";
 import { parseNoonGridFile } from "../src/weather/opendata.ts";
-import type { NoonWeather } from "../src/types.ts";
 
 /**
  * Steps FWI from noon JSON already on disk. Does not call the network.
- * Default input is ERA5 (or ECMWF) noon files from `npm run fwi-open-data`.
- * A file with source "open_meteo" is skipped unless OPEN_METEO_ENABLED=true,
- * because the hosted Open-Meteo API is non-commercial.
+ * Input is ERA5 or ECMWF noon files from `npm run fwi-open-data`.
+ * A file whose source is not ECMWF IFS, ECMWF AIFS, or ERA5 is skipped.
  */
 
 const { values } = parseArgs({
@@ -32,32 +29,15 @@ if (names.length === 0) {
   );
   process.exitCode = 1;
 } else {
-  const allowOpenMeteo = openMeteoEnabled(process.env.OPEN_METEO_ENABLED);
   const days: HistoryDay[] = [];
   for (const name of names.sort()) {
-    const body = JSON.parse(await readFile(join(values.weather, name), "utf8")) as {
-      date?: string;
-      cells?: NoonWeather[];
-      source?: string;
-    };
+    const body = JSON.parse(await readFile(join(values.weather, name), "utf8"));
     const parsed = parseNoonGridFile(body);
-    const source = parsed?.source ?? (body.source === "open_meteo" ? "open_meteo" : "era5");
-    if (source === "open_meteo" && !allowOpenMeteo) {
-      console.warn(
-        JSON.stringify({
-          level: "warn",
-          event: "open_meteo_skipped",
-          file: name,
-          reason: "OPEN_METEO_ENABLED",
-          hint: "The hosted Open-Meteo API is non-commercial. Leave this file out, or set OPEN_METEO_ENABLED=true for a deployment allowed to use it. Self-hosting is AGPL.",
-        }),
-      );
+    if (!parsed) {
+      console.warn(JSON.stringify({ level: "warn", event: "fwi_history_skipped", file: name, reason: "unsupported_source" }));
       continue;
     }
-    if (!body.date || !Array.isArray(body.cells)) {
-      throw new Error(`${name} must be { date, cells }`);
-    }
-    days.push({ date: body.date, cells: body.cells });
+    days.push({ date: parsed.date, cells: parsed.cells });
   }
   if (days.length === 0) {
     console.warn(JSON.stringify({ level: "warn", event: "fwi_history_no_days" }));

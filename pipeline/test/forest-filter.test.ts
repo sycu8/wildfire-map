@@ -515,7 +515,6 @@ describe("public D1 filter", () => {
 
     const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/forest"), {
       api: read,
-      openMeteo: "false",
       weatherFetch: async () =>
         new Response(
           JSON.stringify({
@@ -590,7 +589,7 @@ describe("public D1 filter", () => {
     expect(JSON.stringify(swidden.historical_record)).not.toMatch(paperCounts);
     expect(JSON.stringify(swidden.forest_susceptibility)).not.toMatch(paperCounts);
     expect(JSON.stringify(swidden.historical_record)).not.toMatch(/"lat"|"lon"/);
-    const metaResponse = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), { api: read, openMeteo: "false" });
+    const metaResponse = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), { api: read });
     expect(metaResponse.status).toBe(200);
     const meta = await metaResponse.json();
     expect(JSON.stringify(meta)).not.toMatch(paperCounts);

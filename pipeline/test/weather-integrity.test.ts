@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { noonGridFile, noonSeriesFromOpenData, parseNoonGridFile, type OpenDataSample } from "../src/weather/opendata.ts";
-import { noonSeriesFromHourly, parseOpenMeteoBody } from "../src/weather/openmeteo.ts";
-import { readFixture } from "./helpers.ts";
 
 function hourly(): OpenDataSample[] {
   return Array.from({ length: 24 }, (_, i) => ({
@@ -55,19 +53,5 @@ describe("weather payload validation", () => {
       ...[{ date: "2026-10-19" }, { lat: 0 }, { rh_pct: 101 }, { wind_kmh: -1 }, { precip_mm: -1 }, { temp_c: null }]
         .map((change) => ({ ...file, cells: [{ ...cell, ...change }] })),
     ]) expect(parseNoonGridFile(bad)).toBeNull();
-  });
-  it("checks hourly array lengths and requires a contiguous 24-hour window", () => {
-    const body = parseOpenMeteoBody(JSON.parse(readFixture("fixtures/openmeteo/hourly-one-cell.json")))[0];
-    expect(noonSeriesFromHourly(body)).toHaveLength(1);
-    body.hourly.time[20] = body.hourly.time[19];
-    expect(noonSeriesFromHourly(body)).toEqual([]);
-    body.hourly.precipitation.pop();
-    expect(() => parseOpenMeteoBody(body)).toThrow("inconsistent precipitation");
-  });
-  it("retains requested grid identity when the weather provider returns shifted coordinates", () => {
-    const body = parseOpenMeteoBody(JSON.parse(readFixture("fixtures/openmeteo/hourly-one-cell.json")))[0];
-    body.latitude = 16.15;
-    const result = noonSeriesFromHourly(body, { id: cell.cell_id, lat: cell.lat, lon: cell.lon });
-    expect(result[0]).toMatchObject({ cell_id: cell.cell_id, lat: 16, lon: 108 });
   });
 });

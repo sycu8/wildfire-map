@@ -1,32 +1,18 @@
 import type { FwiLevel } from "../types.ts";
+import { FWI_CLASS_BOUNDS } from "./levels.ts";
+
+export { FWI_CLASS_BOUNDS } from "./levels.ts";
 
 /**
- * Five display levels for the Vietnam map.
- *
- * The first four cuts follow the ASEAN Fire Danger Rating System breaks
- * published by Met Malaysia for FWI: Low 0–1, Moderate 2–6, High 7–13,
- * and Extreme above 13 (https://www.met.gov.my/en/iklim/fdrs-asean/).
- * ASEAN publishes four classes. The spec asks for five, so the open-ended
- * Extreme class is split, provisionally, into Very high (above 13 through 30)
- * and Extreme (above 30). The 30 cut is NOT an ASEAN threshold and is NOT
- * calibrated on Vietnamese FWI. Replace this table with percentiles of the
- * 2021–2025 Vietnam distribution once that grid exists (plan P1.1).
- *
- * Upper bounds below are inclusive.
+ * Neutral model-band names. These are not Vietnam's official forest-fire
+ * forecast levels (Cấp I–V) and must not be renamed to those levels.
  */
-export const FWI_CLASS_BOUNDS: readonly { level: FwiLevel; maxInclusive: number }[] = [
-  { level: "low", maxInclusive: 1 },
-  { level: "moderate", maxInclusive: 6 },
-  { level: "high", maxInclusive: 13 },
-  { level: "very_high", maxInclusive: 30 },
-];
-
 export const FWI_LEVEL_LABELS: Record<FwiLevel, { en: string; vi: string }> = {
-  low: { en: "Low", vi: "Thấp" },
-  moderate: { en: "Moderate", vi: "Trung bình" },
-  high: { en: "High", vi: "Cao" },
-  very_high: { en: "Very high", vi: "Rất cao" },
-  extreme: { en: "Extreme", vi: "Cực cao" },
+  low: { en: "Band 1", vi: "Nhóm 1" },
+  moderate: { en: "Band 2", vi: "Nhóm 2" },
+  high: { en: "Band 3", vi: "Nhóm 3" },
+  very_high: { en: "Band 4", vi: "Nhóm 4" },
+  extreme: { en: "Band 5", vi: "Nhóm 5" },
 };
 
 export function classifyFwi(fwi: number): FwiLevel {

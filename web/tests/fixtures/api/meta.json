@@ -1,6 +1,5 @@
 {
   "service": "vn-wildfire",
-  "open_meteo_enabled": false,
   "runs": [
     {
       "source": "FIRMS",
