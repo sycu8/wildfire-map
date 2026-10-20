@@ -3,6 +3,7 @@ import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { buildFwiHistory, type HistoryDay } from "../src/backfill.ts";
 import type { NoonWeather } from "../src/types.ts";
+import { VIETNAM_GRID } from "../src/weather/grid.ts";
 import {
   ecmwfOpenDataGribUrl,
   ecmwfOpenDataIndexUrl,
@@ -86,9 +87,14 @@ if (names.length === 0) {
     history.push({ date, cells: slot.cells });
   }
 
+  const coverage = [...byDay.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([date, slot]) => ({ date, cells: slot.cells.length, source: slot.source }));
+  let carriedGaps = 0;
   if (values.fwi && history.length > 0) {
     const kind = history.every((day) => byDay.get(day.date)?.source === "era5") ? "era5" : "forecast";
     const built = buildFwiHistory(history, { kind });
+    carriedGaps = built.carriedGaps;
     for (const file of built.files) {
       if (file.relativePath.startsWith("r2/weather/noon/")) continue;
       const path = join(values.out, file.relativePath);
@@ -103,6 +109,9 @@ if (names.length === 0) {
       event: "fwi_open_data_wrote",
       out: values.out,
       days: byDay.size,
+      grid_cells: VIETNAM_GRID.length,
+      coverage,
+      carried_gaps: carriedGaps,
       ifs_index_example: example,
     }),
   );

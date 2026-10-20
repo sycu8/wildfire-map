@@ -138,8 +138,12 @@ function dewpointC(sample: OpenDataSample): number | null {
   return null;
 }
 
+function clamp(value: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, value));
+}
+
 function humidity(sample: OpenDataSample): number | null {
-  if (finite(sample.rh_pct)) return sample.rh_pct;
+  if (finite(sample.rh_pct)) return clamp(sample.rh_pct, 0, 100);
   const temp = temperatureC(sample);
   const dew = dewpointC(sample);
   if (temp == null || dew == null) return null;
@@ -202,6 +206,15 @@ function mergeByTime(samples: readonly OpenDataSample[]): OpenDataSample[] {
   return [...merged.entries()].sort((a, b) => a[0] - b[0]).map(([, sample]) => sample);
 }
 
+/**
+ * ECMWF packs total precipitation in metres. One unit is 1/65536 m, which is
+ * 0.015625 mm. The 2026-10-20 00z IFS run dips by exactly one unit at 269
+ * Vietnam-grid intervals. A negative increment inside 0.1 mm is that noise
+ * and counts as dry. A larger drop is an accumulation reset and still
+ * invalidates the noon, matching a real restart of the running total.
+ */
+const PRECIP_PACKING_NOISE_MM = 0.1;
+
 function prepareSamples(samples: readonly OpenDataSample[]): PreparedSample[] {
   const sorted = mergeByTime(samples).map((sample) => ({ sample, time: parseOpenDataTime(sample.valid_time) }));
   let previousAccum: number | null = null;
@@ -209,13 +222,24 @@ function prepareSamples(samples: readonly OpenDataSample[]): PreparedSample[] {
   const prepared: PreparedSample[] = [];
   for (const row of sorted) {
     let precip: number | null = finite(row.sample.precip_mm) ? row.sample.precip_mm : null;
+    if (precip != null && precip < 0 && precip >= -PRECIP_PACKING_NOISE_MM) precip = 0;
     let accumStart: number | null = null;
     if (finite(row.sample.precip_accum_mm)) {
-      if (precip == null && previousAccum != null && row.sample.precip_accum_mm >= previousAccum) {
-        precip = row.sample.precip_accum_mm - previousAccum;
-        accumStart = previousAccumTime;
+      if (precip == null && previousAccum != null) {
+        const diff = row.sample.precip_accum_mm - previousAccum;
+        if (diff >= 0) {
+          precip = diff;
+          accumStart = previousAccumTime;
+          previousAccum = row.sample.precip_accum_mm;
+        } else if (diff >= -PRECIP_PACKING_NOISE_MM) {
+          precip = 0;
+          accumStart = previousAccumTime;
+        } else {
+          previousAccum = row.sample.precip_accum_mm;
+        }
+      } else {
+        previousAccum = row.sample.precip_accum_mm;
       }
-      previousAccum = row.sample.precip_accum_mm;
       previousAccumTime = row.time;
     } else previousAccum = null;
     prepared.push({
@@ -334,7 +358,6 @@ export function noonSeriesFromOpenData(cell: OpenDataCell): NoonWeather[] {
     const noon = localNoonUtc(date);
     const instant = instantAtNoon(samples, noon);
     if (!instant) continue;
-    if (instant.rh < 0 || instant.rh > 100 || instant.wind < 0) continue;
     const precip = precipEndingAtNoon(samples, noon, hourly);
     if (precip == null) continue;
     out.push({
@@ -343,8 +366,11 @@ export function noonSeriesFromOpenData(cell: OpenDataCell): NoonWeather[] {
       lon: grid.lon,
       date,
       temp_c: instant.temp,
-      rh_pct: instant.rh,
-      wind_kmh: instant.wind,
+      // Dewpoint can sit a fraction of a degree above temperature. Magnus
+      // already caps that, and an explicit rh_pct above 100 is capped here
+      // too. Wind speed is nonnegative; a negative input is calm.
+      rh_pct: clamp(instant.rh, 0, 100),
+      wind_kmh: Math.max(0, instant.wind),
       precip_mm: precip,
     });
   }

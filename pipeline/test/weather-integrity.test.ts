@@ -23,6 +23,19 @@ describe("noon rainfall integrity", () => {
       .map((row, i) => ({ ...row, precip_mm: undefined, precip_accum_mm: i < 5 ? i : i - 5 }));
     expect(extract(accumulated)).toEqual([]);
   });
+  it("treats one ECMWF packing unit of negative precipitation as dry", () => {
+    const noise = 1000 / 65536;
+    const samples = Array.from({ length: 11 }, (_, i) => ({
+      valid_time: new Date(Date.parse("2026-10-17T00:00:00Z") + i * 3 * 3_600_000).toISOString(),
+      temp_c: 30, rh_pct: 105, wind_kmh: -0.01,
+      precip_accum_mm: i === 4 ? 1 - noise : 1,
+    }));
+    const noon = extract(samples)[0];
+    expect(noon).toBeDefined();
+    expect(noon?.precip_mm).toBeCloseTo(0, 5);
+    expect(noon?.rh_pct).toBe(100);
+    expect(noon?.wind_kmh).toBe(0);
+  });
   it("weights the two boundary intervals of three-hour rain around 05:00 UTC", () => {
     const samples = Array.from({ length: 11 }, (_, i) => ({
       valid_time: new Date(Date.parse("2026-10-17T00:00:00Z") + i * 3 * 3_600_000).toISOString(),

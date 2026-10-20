@@ -10,6 +10,7 @@ import {
   type OpenDataCell,
   type OpenDataSample,
 } from "../src/weather/opendata.ts";
+import { stepCell } from "../src/fwi/series.ts";
 
 function hourly(startIso: string, hours: number, precip: number): OpenDataSample[] {
   const start = Date.parse(startIso);
@@ -115,6 +116,26 @@ describe("ECMWF and ERA5 noon inputs", () => {
     expect(noon?.rh_pct).toBeCloseTo(rh20 * (1 / 3) + rh32 * (2 / 3), 5);
     expect(noon?.wind_kmh).toBeCloseTo(18, 5);
     expect(noon?.precip_mm).toBeCloseTo(4, 5);
+  });
+
+  it("keeps a noon when GRIB precipitation dips by one packing unit", () => {
+    const file = JSON.parse(
+      readFileSync(fileURLToPath(new URL("./fixtures/opendata/ifs-precip-noise.json", import.meta.url)), "utf8"),
+    ) as { source: string; cells: OpenDataCell[] };
+    expect(file.source).toBe("ecmwf_ifs");
+    const cell = file.cells[0];
+    const dip = cell?.samples.filter((sample) => sample.precip_accum_mm != null);
+    const values = (dip ?? []).map((sample) => sample.precip_accum_mm as number);
+    expect(Math.min(...values.map((value, index) => index === 0 ? 0 : value - values[index - 1]!))).toBeCloseTo(-1000 / 65536, 8);
+    const series = noonSeriesFromOpenData(cell!);
+    expect(series.map((day) => day.date)).toEqual(["2026-10-23", "2026-10-24", "2026-10-25"]);
+    const saturated = series.find((day) => day.date === "2026-10-24");
+    expect(saturated?.rh_pct).toBe(100);
+    expect(saturated?.precip_mm).toBeCloseTo(0, 5);
+    const gapped = series.filter((day) => day.date !== "2026-10-24");
+    const stepped = stepCell(null, gapped, "forecast");
+    expect(stepped.rows.map((row) => row.day)).toEqual(["2026-10-23", "2026-10-25"]);
+    expect(stepped.carriedGaps).toBe(1);
   });
 
   it("drops a point that is not on the Vietnam grid", () => {

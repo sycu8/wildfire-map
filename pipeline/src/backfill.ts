@@ -198,7 +198,7 @@ export interface HistoryDay {
 export function buildFwiHistory(
   days: readonly HistoryDay[],
   options: { updatedAt?: string; kind?: "era5" | "forecast" } = {},
-): { files: OutputFile[]; states: FwiCellState[] } {
+): { files: OutputFile[]; states: FwiCellState[]; carriedGaps: number } {
   const updatedAt = options.updatedAt ?? new Date().toISOString();
   const kind = options.kind ?? "era5";
   const ordered = days.slice().sort((a, b) => a.date.localeCompare(b.date));
@@ -213,8 +213,10 @@ export function buildFwiHistory(
   const allRows: FwiDailyRow[] = [];
   const states: FwiCellState[] = [];
   const spinUpByDay = new Map<string, boolean>();
+  let carriedGaps = 0;
   for (const series of byCell.values()) {
     const stepped = stepCell(null, series, kind);
+    carriedGaps += stepped.carriedGaps;
     allRows.push(...stepped.rows);
     states.push(stepped.state);
     stepped.rows.forEach((row, index) => {
@@ -250,7 +252,7 @@ export function buildFwiHistory(
       }),
     );
   }
-  return { files, states };
+  return { files, states, carriedGaps };
 }
 
 function jsonFile(key: string, value: unknown): OutputFile {

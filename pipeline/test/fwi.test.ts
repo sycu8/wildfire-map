@@ -12,6 +12,7 @@ import {
   nextFwi,
 } from "../src/fwi/fwi.ts";
 import { stepCell } from "../src/fwi/series.ts";
+import { buildFwiHistory } from "../src/backfill.ts";
 import type { NoonWeather } from "../src/types.ts";
 
 /**
@@ -107,17 +108,43 @@ describe("FWI classes", () => {
 });
 
 describe("FWI series", () => {
-  it("refuses a calendar gap", () => {
-    const cell = (date: string): NoonWeather => ({
-      cell_id: "c16.00_108.00",
-      lat: 16,
-      lon: 108,
-      date,
-      temp_c: 30,
-      rh_pct: 50,
-      wind_kmh: 10,
-      precip_mm: 0,
-    });
-    expect(() => stepCell(null, [cell("2024-04-01"), cell("2024-04-03")], "era5")).toThrow(/gap/);
+  const cell = (date: string, precip = 0): NoonWeather => ({
+    cell_id: "c16.00_108.00",
+    lat: 16,
+    lon: 108,
+    date,
+    temp_c: 30,
+    rh_pct: 50,
+    wind_kmh: 10,
+    precip_mm: precip,
+  });
+
+  it("carries fuel codes across a missing noon instead of failing the run", () => {
+    const first = stepCell(null, [cell("2026-10-23")], "forecast");
+    const carried = stepCell(null, [cell("2026-10-23"), cell("2026-10-25", 4)], "forecast");
+    const stepped = nextFwi(
+      { ffmc: first.state.ffmc, dmc: first.state.dmc, dc: first.state.dc },
+      { tempC: 30, rhPct: 50, windKmh: 10, precipMm: 4, month: 10, lat: 16 },
+    );
+    expect(carried.carriedGaps).toBe(1);
+    expect(carried.rows.map((row) => row.day)).toEqual(["2026-10-23", "2026-10-25"]);
+    expect(carried.state.ffmc).toBeCloseTo(stepped.ffmc, 8);
+    expect(carried.state.dmc).toBeCloseTo(stepped.dmc, 8);
+    expect(carried.state.dc).toBeCloseTo(stepped.dc, 8);
+    const built = buildFwiHistory(
+      [
+        { date: "2026-10-23", cells: [cell("2026-10-23")] },
+        { date: "2026-10-25", cells: [cell("2026-10-25", 4)] },
+      ],
+      { kind: "forecast" },
+    );
+    expect(built.carriedGaps).toBe(1);
+    expect(built.states).toHaveLength(1);
+  });
+
+  it("still rejects a duplicate day and a state that is more than one day behind", () => {
+    expect(() => stepCell(null, [cell("2026-10-23"), cell("2026-10-23")], "forecast")).toThrow(/duplicate/);
+    const seeded = stepCell(null, [cell("2026-10-23")], "forecast");
+    expect(() => stepCell(seeded.state, [cell("2026-10-25")], "forecast")).toThrow(/state/);
   });
 });
