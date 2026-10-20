@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { daysBetween, fireRecalled, nonForestShare, recallRate } from "../src/groundtruth/evaluate.ts";
 
@@ -15,7 +16,7 @@ interface FireFile {
   }[];
 }
 
-const file = JSON.parse(readFileSync(new URL("../data/ground-truth/fires-v1.json", import.meta.url), "utf8")) as FireFile;
+const file = JSON.parse(readFileSync(fileURLToPath(new URL("../data/ground-truth/fires-v1.json", import.meta.url)), "utf8")) as FireFile;
 
 describe("documented fire dataset", () => {
   it("is versioned and every row has a date, province, and http source", () => {
@@ -58,7 +59,7 @@ describe("documented fire dataset", () => {
 });
 
 describe("news backfill", () => {
-  const sql = readFileSync(new URL("../sql/ground-truth-news/01_news_matches_0001.sql", import.meta.url), "utf8");
+  const sql = readFileSync(fileURLToPath(new URL("../sql/ground-truth-news/01_news_matches_0001.sql", import.meta.url)), "utf8");
 
   it("inserts only https matches the 0.75 gate would show, and skips a row that already exists", () => {
     const inserts = sql.split("INSERT INTO news_matches").slice(1);
