@@ -686,8 +686,8 @@ export class D1FireStore implements FireStore {
       const prev = current.get(row.id);
       let nextReason = reason.get(row.id) ?? null;
       let nextLabel = label.get(row.id) ?? null;
-      if (prev?.filter_reason === "urban") {
-        nextReason = "urban";
+      if (prev?.filter_reason === "urban" || prev?.filter_reason === "industrial" || prev?.filter_reason === "static") {
+        nextReason = prev.filter_reason;
         nextLabel = null;
       }
       if ((prev?.filter_reason ?? null) === nextReason && (prev?.label ?? null) === nextLabel) continue;

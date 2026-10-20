@@ -117,6 +117,36 @@ describe("news match", () => {
     expect(decision.reasons.join(" ")).toContain("past 25 km");
   });
 
+  it("treats cháy and rừng a few words apart as a forest fire", () => {
+    const decision = matchArticle(
+      article({ title: "Cháy 400 ha rừng tràm ở huyện Giang Thành, Kiên Giang" }),
+      [cluster({ eventId: "kg", provinceCode: "91", district: null, lat: 10.39, lon: 104.77 })],
+      [{ name: "Giang Thành", lat: 10.515, lon: 104.633 }],
+    );
+    expect(decision.accepted).toBe(true);
+    expect(decision.reasons.join(" ")).toContain("Giang Thành");
+  });
+
+  it("keeps both places in huyện A và B", () => {
+    const decision = matchArticle(
+      article({ title: "500 người xuyên đêm chữa cháy rừng ở huyện Thanh Chương và Nam Đàn, Nghệ An" }),
+      [cluster({ eventId: "na", provinceCode: "40", district: null, lat: 18.705, lon: 105.465 })],
+      [{ name: "Nam Đàn", lat: 18.729, lon: 105.503 }],
+    );
+    expect(decision.accepted).toBe(true);
+    expect(decision.reasons.join(" ")).toContain("Nam Đàn");
+  });
+
+  it("reads ở plus a known multi-word place", () => {
+    const decision = matchArticle(
+      article({ title: "Cháy rừng tràm ở Phú Quốc, khoảng 2ha rừng bị thiệt hại", description: "Xã Bãi Thơm, Kiên Giang." }),
+      [cluster({ eventId: "pq", provinceCode: "91", district: null, lat: 10.413, lon: 103.995 })],
+      [{ name: "Phú Quốc", lat: 10.216, lon: 103.959 }, { name: "Bai", lat: 15.2, lon: 108.8 }],
+    );
+    expect(decision.accepted).toBe(true);
+    expect(decision.reasons.join(" ")).toContain("Phú Quốc");
+  });
+
   it("ignores a headline that is not a forest fire", () => {
     const decision = matchArticle(article({ title: "Mưa lớn tại Sơn La" }), one);
     expect(decision.accepted).toBe(false);

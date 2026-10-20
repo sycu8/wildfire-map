@@ -191,7 +191,29 @@ npx wrangler d1 migrations apply vn_wildfire --remote
 npm run urban:apply -- --apply
 ```
 
-`npm run urban:apply` without `--apply` only prints the `wrangler d1 execute` commands. The current map (24 hours, 7 days, and 30 days) stays empty until `news_matches` has a row at or above 0.75. One year and five years show every forest detection outside the urban buffer, and a verified match is drawn on top when one exists. The five-year total is counted from detections, because `province_daily_stats` still includes points the urban mask later dropped. This change does not add a migration. Deploy the Worker only. Do not re-apply 0011 or run `urban:apply` from this pull request. The next spread cron then refreshes `weather/spread/latest.json` from verified fires only.
+`npm run urban:apply` without `--apply` only prints the `wrangler d1 execute` commands. The current map (24 hours, 7 days, and 30 days) stays empty until `news_matches` has a row at or above 0.75. One year and five years show every forest detection outside the urban and industrial buffers, and a verified match is drawn on top when one exists. The five-year total is counted from detections. `sql/urban-mask` is the earlier 400 m pass and stays as it was applied. Do not regenerate it.
+
+The industrial and static mask is `sql/industrial-mask`. It does not add a migration: `filter_reason` and `near_built_up` already exist. Apply it after the 400 m mask, in file-name order, and do not deploy from the pull request:
+
+```bash
+cd pipeline
+npm run urban:apply -- --dir sql/industrial-mask
+npm run urban:apply -- --dir sql/industrial-mask --apply
+```
+
+That order is `01_urban_*.sql` (500 m residential, commercial, and retail, plus WorldCover class 50 within 400 m), `02_industrial_*.sql` (1 km KCN/KCX/CCN, factories, and power plants), `03_static_*.sql` (the same 375 m pixel on at least 12 distinct days in 3 years, burn-season share at most half), then `04_rebuild_*.sql` (province daily stats and the coverage marker from 2021-01-01 through 2026-10-21 exclusive). Deploy the Worker after those files so new ingests use the 500 m OpenStreetMap buffer, the 400 m class-50 buffer, the bundled KCN/KCX/CCN and plant polygons, and the static-cell list. Skip the 01:00, 04:00, and 07:00 ICT cron ticks.
+
+Documented fires and the `news_matches` backfill are `data/ground-truth/` and `sql/ground-truth-news/`. Apply the news files after the industrial mask, still without a migration. `news_matches` already exists. Do not pass `--apply` from a pull request:
+
+```bash
+cd pipeline
+npm run urban:apply -- --dir sql/ground-truth-news
+npm run urban:apply -- --dir sql/ground-truth-news --apply
+```
+
+The inserts are `INSERT ... SELECT ... WHERE NOT EXISTS` on `(url, event_id)`, so a second apply does not replace a match the news cron already stored. These articles are 2024 and 2025, so they do not change the 24-hour, 7-day, or 30-day totals for 20 October 2026. One-year and five-year dots are not news-gated. The links show up on a verified cluster and in the deep dive.
+
+`data/ground-truth/fires-v1.json` is 26 documented fires. Recall is a surviving public forest detection inside the row's radius and within 2 days of the fire date. At a 500 m class-50 buffer that is 11/26. At 400 m it is 12/26: the 11 June 2024 Tràm Chim detection is 432 m from class 50 and comes back, along with 6,386 other public forest pixels in that band. OpenStreetMap urban land stays at 500 m. Every kept point is WorldCover 10 or 95, so the non-forest share is 0 before and after. The match score cutoff stays 0.75. A headline such as "Cháy 400 ha rừng" now counts as a forest fire; a province-only article still scores 0.70 and stays off the map. `sql/ground-truth-news/summary.json` lists the 12 accepted article rows.
 
 The news job matches `xã` / `phường` / `thị trấn` and `X commune` against the committed commune list in `src/news/communes.json`. That file is OpenStreetMap centroids for the post-2025 commune names and the older settlement names. It is bundled with the Worker. Only `http` and `https` links are stored, and the read API drops any other scheme. This does not add a migration, so the apply order above stays the same.
 

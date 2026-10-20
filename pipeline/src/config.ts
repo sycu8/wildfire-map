@@ -67,12 +67,38 @@ export const CRON_SPREAD = "30 */6 * * *";
 export const CRON_NEWS = "0 1,7,13,19 * * *";
 
 /**
- * WorldCover class 50 within this many metres drops a forest point.
- * VIIRS pixels are 375 m, so 400 m is one pixel: the hotspot footprint can
- * touch built-up land. 300 m leaves town-edge pixels on the map. 500 m starts
- * to take forest that is a full pixel away from the houses.
+ * OpenStreetMap residential, commercial, and retail land within this many metres
+ * drops a point as urban. 500 m is one VIIRS pixel (375 m) plus the geolocation margin.
+ * WorldCover class 50 uses BUILT_UP_BUFFER_M, not this radius.
  */
-export const URBAN_BUFFER_M = 400;
+export const URBAN_BUFFER_M = 500;
+
+/**
+ * WorldCover class 50 within this many metres drops a point as urban.
+ * The 2026-10-20 ground-truth set loses one documented fire (Tràm Chim, 11 June 2024)
+ * when this radius is 500 m: the only forest detection is 432 m from class 50 and
+ * more than 3 km from any OSM urban polygon. That 400–500 m band is 6,386 public
+ * forest pixels. 400 m keeps that fire and matches the earlier built-up mask.
+ */
+export const BUILT_UP_BUFFER_M = 400;
+
+/**
+ * OpenStreetMap industrial land, factories, power plants, and named
+ * KCN/KCX/CCN polygons. 1 km is the top of the 500 m–1 km industrial range:
+ * a VIIRS pixel beside a plant fence still lands inside it.
+ */
+export const INDUSTRIAL_BUFFER_M = 1000;
+
+/**
+ * Static heat (kilns, mills, power plants) repeats on one VIIRS pixel.
+ * `111320 / 375` matches the SQL cell key. Thresholds are the gap in the
+ * 2021–2026 D1 histogram: public forest cells almost never reach 12 distinct
+ * days across 3 years unless the days are the February–April burn season.
+ */
+export const STATIC_CELL_SCALE = 111_320 / 375;
+export const STATIC_MIN_DAYS = 12;
+export const STATIC_MIN_YEARS = 3;
+export const STATIC_BURN_MAX_SHARE = 0.5;
 
 /** A news match at or above this score is public. Province plus a weak date is not enough. */
 export const NEWS_MATCH_THRESHOLD = 0.75;

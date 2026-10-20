@@ -1,0 +1,37 @@
+{
+  "version": "1",
+  "compiled_on": "2026-10-20",
+  "note": "National and agency totals. These are not single fires and are not used as recall points.",
+  "rows": [
+    {
+      "period": "2025-01 to 2025-04",
+      "fires": 129,
+      "burned_ha": 150,
+      "burned_ha_note": "More than 150 ha. The article says the burned area was nearly double the same period of 2024.",
+      "scope": "national",
+      "publisher": "Cục Lâm nghiệp và Kiểm lâm, quoted by Nhân Dân",
+      "sources": [
+        {
+          "outlet": "Nhân Dân",
+          "url": "https://nhandan.vn/de-phong-nguy-co-chay-rung-gia-tang-dip-cao-diem-nang-nong-post880110.html",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "period": "2025",
+      "fires": null,
+      "burned_ha": 326.4,
+      "burned_ha_note": "326.4 ha burned. Total forest loss, including clearing, was 1,127.6 ha. Both figures are down from 2024 (burned area down 56 percent).",
+      "scope": "national",
+      "publisher": "Ministry of Finance socio-economic report, quoted by VietnamPlus",
+      "sources": [
+        {
+          "outlet": "VietnamPlus",
+          "url": "https://www.vietnamplus.vn/ca-nuoc-thiet-hai-hon-1127-ha-rung-trong-moi-hon-323000-ha-trong-nam-2025-post1087316.vnp",
+          "evidence": "fetched"
+        }
+      ]
+    }
+  ]
+}
