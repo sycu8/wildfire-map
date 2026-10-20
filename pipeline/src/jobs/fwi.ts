@@ -104,6 +104,8 @@ export function gridFile(
  * Daily 7-day FWI from noon grids the offline ECMWF/ERA5 step wrote to R2.
  * The Worker does not decode GRIB and does not call a weather API.
  *
+ * Forecasts are disposable projections, not checkpoints at the horizon.
+ * Each issue restarts from the latest day before that issue.
  * Cells whose stored state is more than one day behind are skipped: filling
  * that gap needs the ERA5 history script, not the forecast model.
  * A cell with no state is stepped from the Canadian startup codes and flagged
@@ -150,7 +152,14 @@ export async function runFwiForecast(args: {
     }
   }
 
-  const states = new Map((await args.store.getFwiStates()).map((state) => [state.cell_id, state]));
+  // Forecasts are disposable projections, not checkpoints at the horizon.
+  // Always restart from the latest day BEFORE this issue, including on retry.
+  const states = new Map((await args.store.getFwiStates(issued)).map((state) => [state.cell_id, state]));
+  const priorGrid = await args.objects.getJson(r2Keys.fwiGrid(addDays(issued, -1)));
+  // Preserve the conservative startup warning until a spun-up historical
+  // grid replaces the seed. A new forecast run is not evidence of spin-up.
+  const priorSpinUp = priorGrid != null && typeof priorGrid === "object"
+    && "spin_up" in priorGrid && priorGrid.spin_up === true;
 
   const daily: FwiDailyRow[] = [];
   const nextStates: FwiCellState[] = [];
@@ -163,19 +172,25 @@ export async function runFwiForecast(args: {
       .filter((day) => day.date >= issued && day.date <= horizonEnd)
       .sort((a, b) => a.date.localeCompare(b.date));
     const state = states.get(cell.id) ?? null;
-    const todo = state ? series.filter((day) => day.date > state.day) : series;
-    if (todo.length === 0) continue;
-    if (state && todo[0].date !== addDays(state.day, 1)) {
+    const todo = series;
+    if (todo.length === 0) {
       skippedGap++;
-      log("warn", "fwi_gap", { cell_id: cell.id, state_day: state.day, next: todo[0].date });
+      continue;
+    }
+    if (todo[0].date !== issued || (state && todo[0].date !== addDays(state.day, 1))) {
+      skippedGap++;
+      log("warn", "fwi_gap", { cell_id: cell.id, state_day: state?.day, next: todo[0].date });
       continue;
     }
     try {
       const kind = fwiKindForSource(sourceByDay.get(todo[0].date) ?? "ecmwf_ifs");
       const stepped = stepCell(state, todo, kind);
-      if (stepped.usedStartup) spinUpCells++;
-      daily.push(...stepped.rows);
-      nextStates.push(stepped.state);
+      if (stepped.usedStartup || priorSpinUp) spinUpCells++;
+      daily.push(...stepped.rows.map((row) => ({
+        ...row,
+        kind: fwiKindForSource(sourceByDay.get(row.day) ?? "ecmwf_ifs"),
+      })));
+      if (state) nextStates.push(state);
       for (const row of stepped.rows) producedDays.add(row.day);
     } catch (error) {
       skippedGap++;
@@ -195,22 +210,7 @@ export async function runFwiForecast(args: {
     const file = gridFile(day, issued, rows, spinUp, attribution, source);
     await args.objects.putJson(r2Keys.fwiGrid(day), file);
     await args.objects.putJson(r2Keys.fwiForecast(issued, day), file);
-    await args.objects.putJson(r2Keys.weatherNoon(day), {
-      date: day,
-      timezone: "Asia/Ho_Chi_Minh",
-      source,
-      attribution,
-      cells: rows.map((row) => ({
-        cell_id: row.cell_id,
-        lat: row.lat,
-        lon: row.lon,
-        date: row.day,
-        temp_c: row.temp_c,
-        rh_pct: row.rh_pct,
-        wind_kmh: row.wind_kmh,
-        precip_mm: row.precip_mm,
-      })),
-    });
+    // Stored ECMWF/ERA5 inputs are source data. The cron does not rewrite them.
   }
 
   log("info", "fwi_forecast_done", {
@@ -227,7 +227,8 @@ export async function runFwiForecast(args: {
     days: producedDays.size,
     skipped_gap: skippedGap,
     spin_up_cells: spinUpCells,
-    skipped: false,
+    skipped: producedDays.size === 0,
+    ...(producedDays.size === 0 ? { reason: "no_usable_weather" } : {}),
   };
 }
 
@@ -236,6 +237,7 @@ async function loadStoredNoon(objects: ObjectStore, issued: string, horizonEnd: 
   for (let day = issued; day <= horizonEnd; day = addDays(day, 1)) {
     const body = await objects.getJson(r2Keys.weatherNoon(day));
     const file = parseNoonGridFile(body);
+    if (body != null && (!file || file.date !== day)) throw new Error(`invalid weather grid for ${day}`);
     if (!file) continue;
     files.push(file);
   }

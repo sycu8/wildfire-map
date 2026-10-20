@@ -1,0 +1,62 @@
+{
+  "as_of": "2026-10-20",
+  "account": "Cloudspace",
+  "database": "vn_wildfire",
+  "predicate": "(filter_reason IS NULL OR filter_reason = '') AND province IS NOT NULL AND landcover_class IN (10, 95) AND (near_built_up IS NULL OR near_built_up = 0)",
+  "windows_inclusive_start_exclusive_end": {
+    "24h": {
+      "start": "2026-10-19",
+      "end": "2026-10-21",
+      "before": 46,
+      "dropped": 1,
+      "news_kept": 0,
+      "after": 45
+    },
+    "7d": {
+      "start": "2026-10-13",
+      "end": "2026-10-21",
+      "before": 226,
+      "dropped": 9,
+      "news_kept": 0,
+      "after": 217
+    },
+    "30d": {
+      "start": "2026-09-20",
+      "end": "2026-10-21",
+      "before": 1534,
+      "dropped": 106,
+      "news_kept": 0,
+      "after": 1428
+    },
+    "1y": {
+      "start": "2025-10-20",
+      "end": "2026-10-21",
+      "before": 17693,
+      "dropped": 737,
+      "news_kept": 0,
+      "after": 16956
+    },
+    "5y": {
+      "start": "2021-10-20",
+      "end": "2026-10-21",
+      "before": 94444,
+      "dropped": 3999,
+      "news_kept": 2,
+      "after": 90445
+    }
+  },
+  "recall_ground_truth_v1": {
+    "fires": 26,
+    "day_window": 2,
+    "before": 12,
+    "after": 12
+  },
+  "boundary": {
+    "source": "OpenStreetMap admin_level=6 via Geofabrik Vietnam",
+    "replication_timestamp": "2026-10-18T20:25:06Z",
+    "sequence": 4943,
+    "license": "ODbL 1.0",
+    "license_url": "https://opendatacommons.org/licenses/odbl/1-0/",
+    "copyright": "https://www.openstreetmap.org/copyright"
+  }
+}

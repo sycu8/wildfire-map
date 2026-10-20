@@ -2,8 +2,9 @@
 <html lang="vi">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f3f0e8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f3f0e8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1c1917" media="(prefers-color-scheme: dark)" />
     <title>FireTrace — Nơi vệ tinh thấy nhiệt</title>
     <meta
       name="description"
@@ -21,19 +22,37 @@
     />
     <meta property="og:url" content="https://firetrace.orangecloud.vn/" />
     <meta property="og:locale" content="vi_VN" />
-    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="FireTrace — Nơi vệ tinh thấy nhiệt" />
     <meta
       name="twitter:description"
       content="Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire."
     />
-    <meta property="og:image" content="https://firetrace.orangecloud.vn/og.png" />
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/site.webmanifest" />
+    <meta property="og:image" content="https://firetrace.orangecloud.vn/og/home.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
       content="Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire"
     />
-    <meta name="twitter:image" content="https://firetrace.orangecloud.vn/og.png" />
-    <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect fill='%23f3f0e8' width='32' height='32' rx='6'/%3E%3Ccircle cx='16' cy='16' r='6' fill='%23c2410c'/%3E%3C/svg%3E" />
+    <meta name="twitter:image" content="https://firetrace.orangecloud.vn/og/home.png" />
+    <link rel="preconnect" href="https://gibs.earthdata.nasa.gov" crossorigin />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "WebApplication",
+        "name": "FireTrace",
+        "applicationCategory": "MapApplication",
+        "operatingSystem": "Web",
+        "inLanguage": ["vi", "en"],
+        "description": "Bản đồ nhiệt vệ tinh tại Việt Nam. Mỗi điểm là chỗ vệ tinh thấy nhiệt, chưa phải cháy đã xác nhận."
+      }
+    </script>
   </head>
   <body>
     <div id="app" data-hydrate="map">

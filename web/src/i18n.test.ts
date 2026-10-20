@@ -3,6 +3,26 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { copy, type CopyKey } from "./i18n.ts";
 
+test("empty map says no news-confirmed forest fire", () => {
+  assert.equal(copy.vi.empty, "Chưa có vụ cháy rừng nào được báo chí xác nhận trong khoảng này.");
+  assert.equal(copy.en.empty, "No forest fire has been confirmed by the news in this period.");
+  assert.equal(
+    copy.vi.infoVerified,
+    "30 ngày chỉ hiện vụ cháy rừng báo chí đã xác nhận. 1 năm và 5 năm hiện mọi điểm nhiệt trong rừng, ngoài vùng nhà cửa. Điểm nhấp nháy là điểm báo chí đã xác nhận.",
+  );
+  assert.equal(
+    copy.en.infoVerified,
+    "The 30-day map shows only a forest fire the news has confirmed. One year and five years show every forest detection outside towns. A pulsing mark is one the news confirmed.",
+  );
+  assert.equal(copy.vi.confirmed, "Đã xác nhận");
+  assert.equal(copy.en.confirmed, "Confirmed");
+});
+
+test("forest cover note is the pending-fill sentence", () => {
+  assert.equal(copy.vi.landcoverPending, "Đang cập nhật lớp phủ rừng");
+  assert.equal(copy.en.landcoverPending, "Updating forest cover");
+});
+
 test("every locale has the same non-empty keys", () => {
   const viKeys = Object.keys(copy.vi).sort();
   const enKeys = Object.keys(copy.en).sort();

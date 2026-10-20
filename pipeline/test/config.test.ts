@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { CRON_FIRMS, CRON_FWI } from "../src/config.ts";
+import { CRON_FIRMS, CRON_FWI, CRON_NEWS, CRON_SPREAD } from "../src/config.ts";
 import { fixturePath, readFixture } from "./helpers.ts";
 
 describe("wrangler config", () => {
@@ -9,6 +9,8 @@ describe("wrangler config", () => {
     const text = readFixture("wrangler.jsonc");
     expect(text).toContain(`"${CRON_FIRMS}"`);
     expect(text).toContain(`"${CRON_FWI}"`);
+    expect(text).toContain(`"${CRON_SPREAD}"`);
+    expect(text).toContain(`"${CRON_NEWS}"`);
     expect(text).toContain('"binding": "DB"');
     expect(text).toContain('"database_name": "vn_wildfire"');
     expect(text).toContain('"database_id": "347ebc72-fd60-4ae8-b782-5ba604f5d4d3"');
@@ -32,6 +34,7 @@ describe("wrangler config", () => {
     expect(text).toContain('"compatibility_date": "2026-10-18"');
     expect(text).not.toContain("OPEN_METEO");
     expect(text).toContain('"FIRMS_INCLUDE_NOAA": "true"');
+    expect(text).toContain('"binding": "CF_VERSION_METADATA"');
     expect(text).not.toMatch(/MAP_KEY"\s*:\s*"[^"]+/);
     expect(text).not.toContain("sk-");
   });
@@ -58,17 +61,32 @@ describe("wrangler config", () => {
     expect(backfill).not.toContain("pull_request:");
     expect(backfill).toContain("github.ref == 'refs/heads/main'");
     expect(backfill).toContain("github.event_name == 'push'");
-    expect(backfill).toContain("group: backfill");
+    expect(backfill).toContain("group: vn-wildfire-remote");
     expect(backfill).toContain("cancel-in-progress: false");
-    expect(backfill).not.toContain("vn-wildfire-remote");
+    expect(backfill).toContain("queue: max");
+    expect(backfill).not.toContain("group: backfill");
+    expect(deploy).toContain("queue: max");
+    expect(deploy).toContain("cancel-in-progress: false");
+    expect(deploy).toContain("git fetch origin main");
+    expect(deploy).toContain("git rev-parse origin/main");
+    expect(deploy).toContain("Skipping deploy: github.sha");
+    expect(backfill).toContain('git fetch --no-tags --depth=1 origin "+refs/heads/main:refs/remotes/origin/main"');
+    expect(backfill).toContain("git rev-parse refs/remotes/origin/main");
+    expect(backfill).toContain("git checkout --detach");
+    expect(backfill).toContain("::notice title=Backfill moved with main::");
+    expect(backfill).toContain("::error::Could not fetch origin/main. The queued backfill did not run.");
+    expect(backfill).toContain("::error::Could not read origin/main. The queued backfill did not run.");
+    expect(backfill).toContain("::error::Could not check out origin/main");
+    expect(backfill).not.toContain("Skipping backfill:");
+    expect(backfill).not.toContain("gh workflow run");
     expect(backfill).toContain("contents: read");
     expect(backfill).toContain("include_noaa:");
     expect(backfill).toContain("type: boolean");
     expect(backfill).toContain("default: false");
     expect(backfill).toContain("npm run backfill:remote -- --remote");
     expect(backfill).toContain("npm run backfill:remote -- --remote --include-noaa");
-    expect(backfill).toContain("!inputs.include_noaa");
-    expect(backfill).toContain("inputs.include_noaa");
+    expect(backfill).toContain("github.event.inputs.include_noaa != 'true'");
+    expect(backfill).toContain("github.event.inputs.include_noaa == 'true'");
     expect(backfill).toContain("NODE_OPTIONS");
     expect(backfill).toContain("--max-old-space-size=6144");
     const loader = readFixture("scripts/load-remote-backfill.ts");

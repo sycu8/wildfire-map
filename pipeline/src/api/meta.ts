@@ -1,5 +1,8 @@
 import { PROVINCE_BOUNDARY_SOURCE } from "../admin/provinces.ts";
 import { DEM_ATTRIBUTION, FIRMS_ATTRIBUTION, SENTINEL_ATTRIBUTION, WORLDCOVER_ATTRIBUTION } from "../config.ts";
+import { gibsAttribution } from "../filter/imagery.ts";
+import { POWER_ATTRIBUTION } from "../filter/power.ts";
+import { THACH_ATTRIBUTION } from "../filter/sonla.ts";
 import { ECMWF_IFS_ATTRIBUTION, ERA5_ATTRIBUTION } from "../weather/opendata.ts";
 
 export interface SourceCredit {
@@ -62,6 +65,27 @@ export function dataSources(): SourceCredit[] {
       title: "ERA5 single levels",
       licence: "CC BY 4.0",
       attribution: ERA5_ATTRIBUTION,
+    },
+    {
+      id: "nasa-gibs",
+      name: "NASA GIBS",
+      title: "NASA GIBS VIIRS true color",
+      licence: "NASA public domain",
+      attribution: gibsAttribution(),
+    },
+    {
+      id: "nasa-power",
+      name: "NASA POWER",
+      title: "NASA POWER daily weather",
+      licence: "NASA public domain",
+      attribution: POWER_ATTRIBUTION,
+    },
+    {
+      id: "thach-2017",
+      name: "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh 2017",
+      title: "Forest-type susceptibility and historical fire record for Sơn La",
+      licence: "Cited facts only. Figures and maps are not copied.",
+      attribution: THACH_ATTRIBUTION,
     },
     {
       id: "fwi",

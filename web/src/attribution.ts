@@ -10,6 +10,10 @@ export const GIBS_ACKNOWLEDGEMENT =
 
 export const ARTISTIC_ATTRIBUTION = "© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap";
 
+/** Required FIRMS acknowledgement. Shown on the about page for the heat detections. */
+export const FIRMS_ACKNOWLEDGEMENT =
+  "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).";
+
 /**
  * Required credit for the AWS Open Data Terrain Tiles (Tilezen/Joerd).
  * Wording follows https://github.com/tilezen/joerd/blob/master/docs/attribution.md

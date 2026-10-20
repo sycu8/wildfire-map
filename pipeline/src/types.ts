@@ -33,8 +33,8 @@ export interface Detection {
   /** VIIRS bright_ti5 or MODIS bright_t31. */
   brightness_2: number | null;
   /**
-   * ESA WorldCover 2021 class at this point. Null until the offline sampler runs.
-   * 40 is cropland.
+   * ESA WorldCover 2021 class at this point. Null until ingest or the fill script samples it.
+   * 40 is cropland. 10 and 95 are the public forest classes.
    */
   landcover_class?: number | null;
   /**
@@ -42,6 +42,16 @@ export interface Detection {
    * Null when the point is outside every province polygon. Set by the backfill import.
    */
   province?: string | null;
+  /**
+   * Stored drop reason. Absent when the column was not loaded.
+   * Null means the row passed the filter.
+   */
+  filter_reason?: string | null;
+  /**
+   * True when the urban mask found built-up land within the buffer.
+   * The firms cron sets this before insert. The SQL batches set the column.
+   */
+  near_built_up?: boolean;
 }
 
 export interface BBox {
@@ -91,6 +101,13 @@ export interface EventDailyStat {
   max_frp: number | null;
   sum_frp: number;
   est_area_ha: number;
+  /**
+   * Members that stay on the public map. Null when filter_reason was not loaded.
+   * A reader must not substitute detection_count for a null here.
+   */
+  public_detection_count?: number | null;
+  public_sum_frp?: number | null;
+  public_max_frp?: number | null;
 }
 
 /** Noon local standard time inputs required by the Canadian FWI system. */

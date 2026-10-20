@@ -1,0 +1,4 @@
+-- Same 375 m pixel on at least 12 distinct days in 3 years, burn-season share at most half.
+-- Idempotent. An existing filter_reason is left as it is. Does not set near_built_up.
+--   npx wrangler d1 execute vn_wildfire --remote --file=<path>
+UPDATE detections SET filter_reason = CASE WHEN filter_reason IS NULL OR filter_reason = '' THEN 'static' ELSE filter_reason END WHERE id IN ('det_Aqua_20211211T062800Z_106611_1066707', 'det_Aqua_20240201T064200Z_106610_1066694', 'det_Aqua_20240519T070100Z_106610_1066693', 'det_Aqua_20250918T073300Z_106613_1066707', 'det_N_20220623T060200Z_106614_1066705', 'det_N_20221101T173900Z_193482_1056652', 'det_N_20230601T180500Z_193491_1056649', 'det_N_20251008T174200Z_193487_1056639', 'det_Terra_20220723T031200Z_106605_1066710', 'det_Terra_20250515T022300Z_106617_1066716', 'det_Terra_20261012T014100Z_106616_1066721');

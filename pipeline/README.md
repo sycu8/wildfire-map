@@ -87,7 +87,7 @@ That is detections, events, membership, and one daily-stat row per event. An eve
 
 A full backfill stages `fire_events`, `event_detections`, and `event_daily_stats`, then swaps those rows into the live tables in one transaction. The swap deletes events that share this load's `updated_at` and are not in the load, so turning `include_noaa` on or off replaces the previous clustering. Events with a different `updated_at` (the cron) stay. It does not delete `event_detail` or `news_links`. Pass `--reset-events` only when every event outside the file should also be removed. A detection insert is `INSERT OR IGNORE` on the primary key and on `UNIQUE (satellite, acq_datetime_utc, lat_e4, lon_e4)`. The first row wins, including its province. The swap updates cluster columns and keeps `forest_fraction`, `dominant_landcover`, and `cropland_burn`. The cron does not recompute province. Replacing an event keeps the stored province when the new cluster row has none.
 
-Remote D1 is loaded by `.github/workflows/backfill.yml` (`npm run backfill:remote -- --remote` from this directory). The job sets `NODE_OPTIONS=--max-old-space-size=6144`. The loader parses each country CSV one line at a time and writes bounded SQL chunks, instead of holding every year in one string. Detection tiles are written one zoom of one year at a time and dropped before the next zoom. A push to `main` that changes the workflow or a backfill script runs that command once with `include_noaa` false. The dispatch input `include_noaa` defaults to false. Set it to load NOAA-20 and NOAA-21 as well (`npm run backfill:remote -- --remote --include-noaa`). That run does not pass `--reset-events`. A NOAA run uses `INSERT OR IGNORE`, so S-NPP and MODIS rows already in D1 stay as they were, and the swap drops events from the other mode. It regenerates these SQL chunks, including the 2026 area-API catch-up, clusters events, and records each chunk in `pipeline_runs`. See `docs/deploy.md`. Do not pass `--remote` from a pull request.
+Remote D1 is loaded by `.github/workflows/backfill.yml` (`npm run backfill:remote -- --remote` from this directory). The job sets `NODE_OPTIONS=--max-old-space-size=6144`. The loader parses each country CSV one line at a time and writes bounded SQL chunks, instead of holding every year in one string. Detection tiles are written one zoom of one year at a time and dropped before the next zoom. A push to `main` that changes the workflow or a backfill script runs that command once with `include_noaa` false. The dispatch input `include_noaa` defaults to false. Set it to load NOAA-20 and NOAA-21 as well (`npm run backfill:remote -- --remote --include-noaa`). That run does not pass `--reset-events`. A NOAA run uses `INSERT OR IGNORE`, so S-NPP and MODIS rows already in D1 stay as they were, and the swap drops events from the other mode. It regenerates these SQL chunks, including the 2026 area-API catch-up, clusters events, and records each chunk in `pipeline_runs`. See `docs/deploy.md`. Pull-request CI does not dispatch that workflow. A queued run checks out the current `main` before it loads, and fails if that checkout cannot be done. Do not pass `--remote` from a pull request.
 
 ## WorldCover
 
@@ -108,6 +108,16 @@ The script uses the same clustering as the backfill, so event ids match. It writ
 - `cropland_burn` — 1 when class 40 is the majority or at least half the samples, so the map can separate field burns
 
 Null means that row was not sampled. The 2021 map is applied to every year. It is a land-cover label, not a burn scar.
+
+Rows already in D1 are filled from the same COGs. `npm run landcover:fill` reads a points file (`id lat_e4 lon_e4 candidate`) and the tiles in `data/worldcover/`, then writes `sql/landcover-fill/*.sql`. Each statement is `UPDATE detections SET landcover_class = <class> WHERE id IN (...)`. It does not connect to remote D1. Tech Assistant applies the files:
+
+```bash
+npm run landcover:apply -- --apply
+```
+
+That runs `npx wrangler d1 execute vn_wildfire --remote --file=...` once per file. Without `--apply` the script only prints those commands. The firms cron samples the same tiles over HTTP before insert, so a new detection stores `landcover_class` on the way in.
+
+Until that fill is on D1, a public read whose window is more than 5% null `landcover_class` returns the other public points (province set, no drop reason) and sets `landcoverPending` to true. The map shows “Đang cập nhật lớp phủ rừng” / “Updating forest cover”. At 5% or below, only classes 10 and 95 are public and the flag is false. A five-year `/api/stats` counts from `detections` while the flag is true, so an empty `province_daily_stats` table does not zero that total. After the fill, the forest rule returns and a covered five-year window reads the daily table again.
 
 ## Provinces
 
@@ -131,7 +141,7 @@ npm run build-provinces
 
 That writes `boundaries/vietnam_provinces_34.geojson` (about 570 KB, 34 features). `npm run backfill` reads it and assigns `province` before writing the bulk SQL. The Worker cron does not load the polygons.
 
-The province layer on the map is the subset with at least one forest or other non-cropland detection: WorldCover class known and not 40.
+The province layer on the map is the subset with at least one WorldCover tree-cover (10) or mangrove (95) detection. Cropland, a null class, and every other class are left out.
 
 ```bash
 npm run provinces-with-fires -- --input data/firms --tiles data/worldcover --out out/provinces
@@ -139,9 +149,18 @@ npm run provinces-with-fires -- --input data/firms --tiles data/worldcover --out
 npm run provinces-with-fires -- --download-worldcover --input data/firms --out out/provinces
 ```
 
-The script writes `provinces_with_fires.json` (code, name_vi, name_en, old_provinces, detection_count, event_count) and `provinces_with_fires.geojson`. The same two files are also written under `out/provinces/r2/` at the R2 keys below. `detection_count` counts qualifying detections in the province. `event_count` counts events assigned to the province that include at least one qualifying detection.
+The script writes `provinces_with_fires.json` (code, name_vi, name_en, old_provinces, detection_count, event_count) and `provinces_with_fires.geojson`. The same two files are also written under `out/provinces/r2/` at the R2 keys below. `detection_count` counts WorldCover class 10 and 95 detections in the province. `event_count` counts events assigned to the province that include at least one such detection.
 
-A run on 2026-10-18 used the public country CSVs only (no `EARTHDATA_TOKEN`, no `FIRMS_MAP_KEY`). The output is committed as `boundaries/provinces_with_fires.json` and `boundaries/provinces_with_fires.geojson`. `vn_wildfire.as_of` is `2025-12-31T00:00:00.000Z`, the newest acquisition date in those CSVs, and `vn_wildfire.counts` is `snapshot`: the counts are that file, not a live read of D1.
+A run on 2026-10-18 used the public country CSVs only (no `EARTHDATA_TOKEN`, no `FIRMS_MAP_KEY`). That output is still committed as `boundaries/provinces_with_fires.json` and `boundaries/provinces_with_fires.geojson`. It counted every known class except 40, so Sơn La `detection_count` is 18040. Those numbers are not the forest-only count. Regenerating them needs the CSVs and WorldCover COGs, which are not in this repository. Do not read them from remote D1. From `pipeline/`:
+
+```bash
+npm run backfill -- --download --no-include-noaa --input data/firms --out out/backfill
+npm run provinces-with-fires -- --download-worldcover --input data/firms --tiles data/worldcover --out out/provinces
+cp out/provinces/provinces_with_fires.geojson boundaries/provinces_with_fires.geojson
+cp out/provinces/provinces_with_fires.json boundaries/provinces_with_fires.json
+```
+
+`vn_wildfire.as_of` on the committed file is `2025-12-31T00:00:00.000Z`, the newest acquisition date in those CSVs, and `vn_wildfire.counts` is `snapshot`: the counts are that file, not a live read of D1.
 
 - Sensors: VIIRS S-NPP and MODIS. NOAA-20 and NOAA-21 country files are not public, and no archive token was set, so they are not in the count.
 - Years: 2021, 2022, 2023, 2024, and 2025. The 2026 country URLs returned HTTP 404 that day.
@@ -153,12 +172,82 @@ A run on 2026-10-18 used the public country CSVs only (no `EARTHDATA_TOKEN`, no 
 
 ## Daily incremental (Worker cron)
 
-`wrangler.jsonc` declares two crons. Nothing is deployed by this repo.
+`wrangler.jsonc` declares four crons. Nothing is deployed by this change.
 
 | Cron | UTC | Job |
 | --- | --- | --- |
-| `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1` |
+| `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=2` (re-reads yesterday; inserts dedupe). Labels at most 400 new rows, then returns. |
 | `0 18 * * *` | 18:00 UTC = 01:00 ICT | FWI forecast from ECMWF and ERA5 noon grids already in R2 |
+| `30 */6 * * *` | every 6 hours at :30 | NOAA GFS wind, humidity, and temperature for cells near verified fires. Writes `weather/spread/latest.json` on the existing R2 bucket. |
+| `0 1,7,13,19 * * *` | 01:00, 07:00, 13:00, 19:00 UTC = 08:00, 14:00, 20:00, 02:00 ICT | Forest-fire news crawl (`cháy rừng`, `cháy thực bì`, `cháy đồi`). RSS plus each site's own search. Stores `news_matches` and, when no detection matches, `ground_truth_incidents`. Offset from 01:00, 04:00, and 07:00 ICT and from the other crons. Not a GitHub Action. |
+
+The news cron reads VnExpress, Tuổi Trẻ, Thanh Niên, VTV, VietnamPlus, Nhân Dân, Báo Chính phủ, Dân trí, Báo Quảng Ninh, and Báo Gia Lai. Tuổi Trẻ and Thanh Niên disallow `/tim-kiem.htm`, so those two are RSS only. Dân trí search is the site's own `/tim-kiem/` page. Kiểm lâm (`kiemlam.org.vn`, `kiemlam.gov.vn`) did not complete TLS, and the ministry origins `mae.gov.vn` / `mard.gov.vn` refused or timed out, so government copy is read from Báo Chính phủ. Each host is checked against `robots.txt` and waited on for at least 1.5 s. Egress hosts add `dantri.com.vn`, `baoquangninh.vn`, and `baogialai.com.vn` to the previous list. Overpass is used only by the offline mask script.
+
+New detections are named at insert from the commune polygons in `src/admin/commune-polygons.json` (OpenStreetMap `admin_level=6`, Geofabrik Vietnam 2026-10-18T20:25:06Z sequence 4943, ODbL 1.0, © OpenStreetMap contributors). The file is about 3.5 MB and gzips to under 1 MB, so the Worker labels `commune_*` and `district_*` and sets `filter_reason` to `urban_unit` before the row is stored. Each island has its own box in a 0.1° grid, so a multi-island unit is not ring-tested in full. Rows already stored are not labelled again. One cron labels at most 400 new rows and returns within 8 minutes, writing `pipeline_runs` as `partial` when rows are deferred. A `running` firms row older than 16 minutes is expired by the next tick; a younger one makes that tick return `skipped` / `overlap` without fetching. A phường, or an old thành phố, thị xã, or thị trấn, is `urban_unit` unless the pixel is WorldCover 10 or 95 and the cluster already has an http(s) news match of at least 0.75. Xã and đặc khu are not urban units. Migration `0012` must already be applied; this does not add one.
+
+Event regrouping for a backfill is one UTC day per request, not a cron. `POST /api/admin/regroup?day=YYYY-MM-DD` with `Authorization: Bearer $REGROUP_TOKEN` reclusters that day plus the 36 hours before it. `REGROUP_TOKEN` is a Worker secret. When the secret is unset the route answers 404. A second call for the same day writes the same events. The read does not pull every detection that shares an event, so an 8-day backfill is eight calls. Run the days in order. This change does not call the route.
+
+```bash
+cd pipeline
+npx wrangler secret put REGROUP_TOKEN
+for day in 2026-10-13 2026-10-14 2026-10-15 2026-10-16 2026-10-17 2026-10-18; do
+  curl -sS -X POST "https://firetrace.orangecloud.vn/api/admin/regroup?day=$day" \
+    -H "Authorization: Bearer $REGROUP_TOKEN"
+done
+```
+
+`wrangler dev` without `--remote` uses the local D1 and does not touch production. `--remote` uses the live database. Do not run that loop until the Worker you are calling is the one that should be regrouped.
+
+Tech Assistant applies the urban mask after migration 0011, and does not run it from a pull request:
+
+```bash
+cd pipeline
+npx wrangler d1 migrations apply vn_wildfire --remote
+npm run urban:apply -- --apply
+```
+
+`npm run urban:apply` without `--apply` only prints the `wrangler d1 execute` commands. The current map (24 hours, 7 days, and 30 days) stays empty until `news_matches` has a row at or above 0.75. One year and five years show every forest detection outside the urban and industrial buffers, and a verified match is drawn on top when one exists. The five-year total is counted from detections. `sql/urban-mask` is the earlier 400 m pass and stays as it was applied. Do not regenerate it.
+
+The industrial and static mask is `sql/industrial-mask`. It does not add a migration: `filter_reason` and `near_built_up` already exist. Apply it after the 400 m mask, in file-name order, and do not deploy from the pull request:
+
+```bash
+cd pipeline
+npm run urban:apply -- --dir sql/industrial-mask
+npm run urban:apply -- --dir sql/industrial-mask --apply
+```
+
+That order is `01_urban_*.sql` (500 m residential, commercial, and retail, plus WorldCover class 50 within 400 m), `02_industrial_*.sql` (1 km KCN/KCX/CCN, factories, and power plants), `03_static_*.sql` (the same 375 m pixel on at least 12 distinct days in 3 years, burn-season share at most half), then `04_rebuild_*.sql` (province daily stats and the coverage marker from 2021-01-01 through 2026-10-21 exclusive). Deploy the Worker after those files so new ingests use the 500 m OpenStreetMap buffer, the 400 m class-50 buffer, the bundled KCN/KCX/CCN and plant polygons, and the static-cell list. Skip the 01:00, 04:00, and 07:00 ICT cron ticks.
+
+Documented fires and the `news_matches` backfill are `data/ground-truth/` and `sql/ground-truth-news/`. Apply the news files after the industrial mask, still without a migration. `news_matches` already exists. Do not pass `--apply` from a pull request:
+
+```bash
+cd pipeline
+npm run urban:apply -- --dir sql/ground-truth-news
+npm run urban:apply -- --dir sql/ground-truth-news --apply
+```
+
+The inserts are `INSERT ... SELECT ... WHERE NOT EXISTS` on `(url, event_id)`, so a second apply does not replace a match the news cron already stored. These articles are 2024 and 2025, so they do not change the 24-hour, 7-day, or 30-day totals for 20 October 2026. One-year and five-year dots are not news-gated. The links show up on a verified cluster and in the deep dive.
+
+`data/ground-truth/fires-v1.json` is 26 documented fires. Recall is a surviving public forest detection inside the row's radius and within 2 days of the fire date. At a 500 m class-50 buffer that is 11/26. At 400 m it is 12/26: the 11 June 2024 Tràm Chim detection is 432 m from class 50 and comes back, along with 6,386 other public forest pixels in that band. OpenStreetMap urban land stays at 500 m. Every kept point is WorldCover 10 or 95, so the non-forest share is 0 before and after. The match score cutoff stays 0.75. A headline such as "Cháy 400 ha rừng" now counts as a forest fire; a province-only article still scores 0.70 and stays off the map. `sql/ground-truth-news/summary.json` lists the 12 accepted article rows.
+
+A local 30-day check does not write D1. Pass a cluster export if you have one; without it the script still counts keyword articles and ground-truth incidents:
+
+```bash
+cd pipeline
+npx tsx scripts/news-backfill.ts --clusters /path/to/clusters.json --out data/news-crawl/backfill-30d.json
+```
+
+The news job matches `xã` / `phường` / `thị trấn` / `đặc khu` and `X commune` against the committed commune list in `src/news/communes.json`. That file is OpenStreetMap centroids for the post-2025 commune names and the older settlement names. It is bundled with the Worker. Only `http` and `https` links are stored, and the read API drops any other scheme. A keyword article with a xã or huyện and no detection in the match window is inserted into `ground_truth_incidents` (migration `0014_ground_truth_incidents.sql`), deduped by URL. The same URL is not inserted twice.
+
+Commune names are OpenStreetMap `admin_level=6` relations from the Geofabrik Vietnam extract, replication timestamp 2026-10-18T20:25:06Z, sequence 4943. Licence: ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/, https://www.openstreetmap.org/copyright). © OpenStreetMap contributors. A relation named Xã, Phường, or Đặc khu is the post-July 2025 commune, ward, or special zone. The same extract has no huyện or thị xã polygons. `district_vi` is set only when an OSM place node whose official name is Huyện, Thành phố (not one of the 34 provinces), Thị xã, or Thị trấn sits inside that commune. Migration `0012_admin_units.sql` adds the columns. `0013_event_detections_detection_id.sql` creates `idx_event_detections_detection` if `0001_init.sql` has not already created it. `sql/admin-forest` fills the names and then sets `filter_reason` to `urban_unit` for a phường, or for an old thành phố, thị xã, or thị trấn, unless the pixel is WorldCover 10 or 95 and a `news_matches` row for its event scores at least 0.75. `02_urban_unit.sql` updates only rows whose `filter_reason` is null or empty, and uses `id IN (SELECT ed.detection_id FROM event_detections ed ...)` instead of a per-row subquery. An existing `urban`, `industrial`, or `static` reason is left as it is. A new detection is named by the firms cron from `src/admin/commune-polygons.json`, the same extract simplified to about 150 m. Do not apply from a pull request. `0012` and `01_commune_*.sql` are already applied; do not run them again. Skip 01:00, 04:00, and 07:00 ICT:
+
+```bash
+cd pipeline
+npx wrangler d1 migrations apply vn_wildfire --remote
+npx wrangler d1 execute vn_wildfire --remote --file=sql/admin-forest/02_urban_unit.sql
+```
+
+That order is migration `0013` (and `0014` for ground-truth incidents) through `wrangler d1 migrations apply`, then only `02_urban_unit.sql`. `01_commune_*.sql` already wrote the names. `01_commune_0001.sql` and `01_commune_0002.sql` cover the empty-reason export through 2026-10-19 (220,319 rows, 220,104 inside a commune). `01_commune_0003.sql` names the 21 Vietnam detections from 2026-10-20. A row that already had a filter_reason is not in this batch and stays off the public map. A later news match clears `urban_unit` when the pixel is still class 10 or 95. It does not clear `urban`. When `commune_vi` is already present, record `0012_admin_units.sql` in `d1_migrations` instead of running the ALTER again. `sql/admin-forest/counts.json` is the live before and after count for 20 October 2026. The rewritten statement keeps that same drop set.
 
 With `FIRMS_INCLUDE_NOAA` true (the default), the NRT sources are `VIIRS_SNPP_NRT`, `VIIRS_NOAA20_NRT`, `VIIRS_NOAA21_NRT`, and `MODIS_NRT`. Eight runs times four sources is 32 transactions per day. Set the var to `"false"` to pull only S-NPP and MODIS.
 
@@ -246,7 +335,7 @@ Binding `DB`, database name `vn_wildfire`, `database_id` `347ebc72-fd60-4ae8-b78
 
 `migrations/0003_province.sql` adds `detections.province` (the Decision 19 code) and indexes on `detections.province` and `fire_events.province`. `fire_events.province` already exists in `0001`.
 
-`migrations/0004_pipeline_runs.sql` records one row per FIRMS or FWI cron invocation for `GET /api/meta`. It does not store the map key.
+`migrations/0004_pipeline_runs.sql` records one row per FIRMS, FWI, or spread cron invocation. `GET /api/meta` lists recent rows. It does not store the map key.
 
 ## R2 layout
 
@@ -256,14 +345,15 @@ Binding `ASSETS`, bucket name `vn-wildfire-assets`. The bucket is not created he
 | --- | --- | --- |
 | `fires/manifest.json` | Generation time, cluster parameters, counts. | Yes |
 | `fires/geojson/years/{yyyy}.geojson` | Event centroids for that year. | Yes |
-| `fires/geojson/provinces.geojson` | Boundaries of provinces with at least one non-cropland detection. | By `provinces-with-fires`, not the cron |
+| `fires/geojson/provinces.geojson` | Boundaries of provinces with at least one WorldCover class 10 or 95 detection. | By `provinces-with-fires`, not the cron |
 | `fires/provinces_with_fires.json` | Qualifying provinces: code, names, old_provinces, detection_count, event_count. | By `provinces-with-fires`, not the cron |
 | `fires/geojson/events/{event_id}.geojson` | Event bbox plus member detections. | Yes |
 | `fires/tiles/{yyyy}/{z}/{x}/{y}.json` | Compact points at z = 6, 8, 10. Backfill only. | Yes |
 | `fires/deltas/{yyyy-mm-dd}.json` | Detections inserted by one cron run. | Yes |
 | `fwi/grids/{day}.json` | Full-grid FWI for one ICT day, with the ECMWF or ERA5 attribution. | Cron, when noon grids are already in R2. Also `fwi-open-data` |
 | `fwi/forecast/{issued}/{valid}.json` | Forecast grid for one valid day. | Same |
-| `weather/noon/{day}.json` | Noon inputs. `source` is `ecmwf_ifs`, `ecmwf_aifs`, or `era5`. | Offline open-data step, then the cron |
+| `weather/noon/{day}.json` | Noon inputs. `source` is `ecmwf_ifs`, `ecmwf_aifs`, or `era5`. | Offline open-data step |
+| `weather/spread/latest.json` | NOAA GFS temperature, humidity, and wind for up to 12 cells near active fires. `GET /api/spread` reads only this object. | Spread cron, when the previous copy has expired |
 | `imagery/stac/{event_id}.json` | Before/after Sentinel-2 lookup. | Yes |
 
 Terrain and imagery basemap tiles are **not** downloaded by this pipeline. They are to be self-hosted on R2 later:
@@ -330,4 +420,4 @@ The table, the commercial-use column, and the exact UI strings are in [`docs/LIC
 
 ## Out of scope
 
-No Worker deploy, no `wrangler d1 create`, no R2 bucket create, no remote `d1 execute`, no secret put, no merge. No map UI, no DEM or mosaic download, no news scraping, and no PMTiles. District stays null.
+No Worker deploy, no `wrangler d1 create`, no R2 bucket create, no remote `d1 execute`, no secret put, no merge. No map UI, no DEM or mosaic download, and no PMTiles. The forest-fire news crawl is the Worker cron above, not a GitHub Action.

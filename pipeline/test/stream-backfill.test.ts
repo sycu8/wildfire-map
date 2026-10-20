@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { provinceIndexFromGeoJson } from "../src/admin/provinces.ts";
 import { buildBackfill, snapshotAsOf } from "../src/backfill.ts";
 import { REMOTE_BACKFILL_INGESTED_AT } from "../src/backfill/remote.ts";
 import { streamBackfill } from "../src/backfill/stream.ts";
@@ -18,7 +19,7 @@ const NAMES = [
 ];
 
 function applySql(db: DatabaseSync, files: { path: string; contents: string }[]): void {
-  for (const name of ["0001_init.sql", "0003_province.sql"]) {
+  for (const name of ["0001_init.sql", "0003_province.sql", "0009_filter_reason.sql", "0010_public_daily_stats.sql"]) {
     db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
   }
   for (const file of files) db.exec(file.contents);
@@ -174,6 +175,56 @@ describe("streamed backfill", () => {
         )
         .get() as { n: number };
       expect(crossing.n).toBe(13);
+    } finally {
+      rmSync(outDir, { recursive: true, force: true });
+    }
+  });
+
+  it("clips an area-search fallback to Vietnam and leaves a country CSV unclipped", () => {
+    const header = "latitude,longitude,bright_ti4,scan,track,acq_date,acq_time,satellite,instrument,confidence,version,bright_ti5,frp,daynight,type";
+    const row = (lat: number, lon: number, date: string) =>
+      `${lat.toFixed(4)},${lon.toFixed(4)},300,0.4,0.4,${date},1200,N,VIIRS,n,2.0,290,4,D,0`;
+    const provinces = provinceIndexFromGeoJson(JSON.parse(readFixture("boundaries/vietnam_provinces_34.geojson")));
+    const area = [
+      header,
+      row(21.028, 105.854, "2026-06-01"),
+      row(16.8352, 112.3086, "2026-06-01"),
+      row(17.97, 102.63, "2026-06-01"),
+      row(10, 113, "2026-06-01"),
+    ].join("\n");
+    const country = [header, row(17.97, 102.63, "2024-06-01")].join("\n");
+    const outDir = mkdtempSync(join(tmpdir(), "vn-stream-clip-"));
+    const areaPath = join(outDir, "viirs-snpp_2026_Vietnam.csv");
+    const countryPath = join(outDir, "viirs-snpp_2024_Vietnam.csv");
+    writeFileSync(areaPath, area);
+    writeFileSync(countryPath, country);
+    try {
+      const clipped = streamBackfill({
+        files: [{ name: "viirs-snpp_2026_Vietnam.csv", path: areaPath }],
+        outDir,
+        ingestedAt: REMOTE_BACKFILL_INGESTED_AT,
+        includeNoaa: false,
+        provinces,
+      });
+      expect(clipped.summary.files[0]).toMatchObject({ kept: 2, droppedOutsideVietnam: 2 });
+      const stored = new DatabaseSync(":memory:");
+      stored.exec(readFileSync(fixturePath("migrations/0001_init.sql"), "utf8"));
+      stored.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
+      stored.exec(readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8"));
+      stored.exec(readFileSync(join(outDir, "sql/detections_0001.sql"), "utf8"));
+      expect(stored.prepare("SELECT lat, lon, province FROM detections ORDER BY lat").all()).toEqual([
+        { lat: 16.8352, lon: 112.3086, province: "hoang-sa" },
+        { lat: 21.028, lon: 105.854, province: "01" },
+      ]);
+
+      const kept = streamBackfill({
+        files: [{ name: "viirs-snpp_2024_Vietnam.csv", path: countryPath }],
+        outDir,
+        ingestedAt: REMOTE_BACKFILL_INGESTED_AT,
+        includeNoaa: false,
+        provinces,
+      });
+      expect(kept.summary.files[0]).toMatchObject({ kept: 1, droppedOutsideVietnam: 0 });
     } finally {
       rmSync(outDir, { recursive: true, force: true });
     }

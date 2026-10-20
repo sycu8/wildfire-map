@@ -1,0 +1,20 @@
+{
+  "buffer_m": 400,
+  "justification": "400 m is one VIIRS pixel (375 m). A hotspot can touch class 50 without the pixel center landing on it. 300 m leaves that town edge on the map. 500 m starts to take forest a full pixel away from the houses.",
+  "search_step_m": 20,
+  "candidates": 247647,
+  "public_forest": 140406,
+  "within_300m_worldcover": 19953,
+  "within_400m_worldcover": 26956,
+  "within_500m_worldcover": 33892,
+  "within_osm": 2108,
+  "public_dropped": 27244,
+  "osm_places": 188437,
+  "unsampled": 10,
+  "missing_tiles": [],
+  "sql_files": [
+    "urban_0001.sql"
+  ],
+  "statements": 19,
+  "seconds": 174
+}

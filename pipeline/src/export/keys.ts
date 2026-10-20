@@ -3,7 +3,7 @@
 export const r2Keys = {
   manifest: (): string => "fires/manifest.json",
   yearEvents: (year: number): string => `fires/geojson/years/${year}.geojson`,
-  /** Filtered province boundaries: units with at least one non-cropland detection. */
+  /** Filtered province boundaries: units with at least one WorldCover class 10 or 95 detection. */
   provinces: (): string => "fires/geojson/provinces.geojson",
   provinceFireCounts: (): string => "fires/provinces_with_fires.json",
   event: (eventId: string): string => `fires/geojson/events/${eventId}.geojson`,
@@ -18,6 +18,8 @@ export const r2Keys = {
    * Anything else under out/r2, including SQL, is refused.
    */
   isFwiUploadKey: (key: string): boolean => isFwiUploadKey(key),
+  /** One object. The spread cron rewrites it. GET /api/spread reads it and does not fetch. */
+  spreadLatest: (): string => "weather/spread/latest.json",
   stac: (eventId: string): string => `imagery/stac/${eventId}.json`,
   /**
    * Not written by this pipeline. Later self-hosted Copernicus DEM GLO-30,

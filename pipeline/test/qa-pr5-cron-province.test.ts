@@ -13,6 +13,10 @@ class CronRead implements FireRead {
     return [];
   }
 
+  async queryProvinceFires(): Promise<never[]> {
+    return [];
+  }
+
   async countFires(): Promise<number> {
     return this.rows.length;
   }
@@ -93,8 +97,7 @@ describe("WM5-CRON-PROV-01 cron province", () => {
       expect(detections.every((row) => row.lat === 16 || Math.abs(row.lat - 16) < 0.3)).toBe(true);
       expect(detections.every((row) => row.lon === 108)).toBe(true);
       expect(detections.every((row) => row.province === "48")).toBe(true);
-      expect(store.provincesAtInsert).toHaveLength(12);
-      expect(store.provincesAtInsert.every((province) => province === "48")).toBe(true);
+      expect(store.provincesAtInsert).toEqual(["48", "48", "48"]);
       expect([...store.events.values()].every((event) => event.province === "48")).toBe(true);
 
       const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/stats?from=2024-03-01&to=2024-03-01"), {

@@ -124,6 +124,51 @@ function caseMultiUpdates(
   });
 }
 
+/**
+ * One class per statement: `UPDATE detections SET landcover_class = N WHERE id IN (...)`.
+ * Setting the same class again is a no-op, so the files are safe to apply twice.
+ * Ids with no sample are omitted and stay NULL.
+ */
+export function landcoverClassUpdates(rows: readonly { id: string; landcover_class: number }[]): string[] {
+  const byClass = new Map<number, string[]>();
+  for (const row of rows) {
+    if (!Number.isInteger(row.landcover_class) || row.landcover_class <= 0) continue;
+    const list = byClass.get(row.landcover_class);
+    if (list) list.push(row.id);
+    else byClass.set(row.landcover_class, [row.id]);
+  }
+  const statements: string[] = [];
+  for (const klass of [...byClass.keys()].sort((a, b) => a - b)) {
+    const ids = byClass.get(klass) ?? [];
+    ids.sort();
+    statements.push(...idInUpdates(klass, ids));
+  }
+  return statements;
+}
+
+function idInUpdates(klass: number, ids: readonly string[]): string[] {
+  const statements: string[] = [];
+  let index = 0;
+  while (index < ids.length) {
+    let count = Math.min(1_500, ids.length - index);
+    let sql = renderIdIn(klass, ids.slice(index, index + count));
+    while (count > 1 && utf8Size(sql) > SQL_MAX_STATEMENT_BYTES) {
+      count = Math.max(1, Math.floor(count * 0.8));
+      sql = renderIdIn(klass, ids.slice(index, index + count));
+    }
+    if (utf8Size(sql) > SQL_MAX_STATEMENT_BYTES) {
+      throw new Error(`WorldCover SQL statement exceeds ${SQL_MAX_STATEMENT_BYTES} bytes`);
+    }
+    statements.push(sql);
+    index += count;
+  }
+  return statements;
+}
+
+function renderIdIn(klass: number, ids: readonly string[]): string {
+  return `UPDATE detections SET landcover_class = ${sqlValue(klass)} WHERE id IN (${ids.map((id) => sqlValue(id)).join(", ")});`;
+}
+
 function packRows<T>(rows: readonly T[], render: (slice: readonly T[]) => string): string[] {
   const statements: string[] = [];
   let index = 0;

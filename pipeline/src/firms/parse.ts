@@ -49,7 +49,9 @@ export type ParsedFirmsLine =
 /** One data line. The caller applies the vegetation filter and dedup. */
 export function parseFirmsDataLine(line: string, header: FirmsHeader, source: string, lineNumber: number): ParsedFirmsLine {
   if (line.trim().length === 0) return { kind: "empty" };
-  const parsed = parseRow((name) => firmsCell(header, splitCsvLine(line), name), source, lineNumber);
+  const cells = splitCsvLine(line);
+  if (cells.length !== header.names.length) return { kind: "reject", reason: "wrong column count" };
+  const parsed = parseRow((name) => firmsCell(header, cells, name), source, lineNumber);
   if (!parsed.ok) return { kind: "reject", reason: parsed.reason };
   return { kind: "ok", detection: parsed.detection };
 }
@@ -104,14 +106,20 @@ function parseRow(
   source: string,
   _line: number,
 ): { ok: true; detection: Detection } | { ok: false; reason: string } {
-  const lat = Number(get("latitude"));
-  const lon = Number(get("longitude"));
+  const lat = get("latitude") === "" ? Number.NaN : Number(get("latitude"));
+  const lon = get("longitude") === "" ? Number.NaN : Number(get("longitude"));
   if (!Number.isFinite(lat) || lat < -90 || lat > 90) return { ok: false, reason: "bad latitude" };
   if (!Number.isFinite(lon) || lon < -180 || lon > 180) return { ok: false, reason: "bad longitude" };
 
   const date = get("acq_date");
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return { ok: false, reason: "bad acq_date" };
-  const time = get("acq_time").padStart(4, "0");
+  const dateMs = Date.parse(`${date}T00:00:00Z`);
+  if (!Number.isFinite(dateMs) || new Date(dateMs).toISOString().slice(0, 10) !== date) {
+    return { ok: false, reason: "bad acq_date" };
+  }
+  const rawTime = get("acq_time");
+  if (!/^\d{1,4}$/.test(rawTime)) return { ok: false, reason: "bad acq_time" };
+  const time = rawTime.padStart(4, "0");
   if (!/^\d{4}$/.test(time)) return { ok: false, reason: "bad acq_time" };
   const hours = Number(time.slice(0, 2));
   const minutes = Number(time.slice(2));

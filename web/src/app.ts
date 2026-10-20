@@ -1,5 +1,6 @@
-import { loadBundle, type Bundle } from "./api.ts";
-import { ARTISTIC_ATTRIBUTION, TERRAIN_ATTRIBUTION } from "./attribution.ts";
+import { ApiError, fetchFire, loadBundle, type Bundle } from "./api.ts";
+import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
+import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
 import {
   FWI_LEVELS,
@@ -9,16 +10,43 @@ import {
   parseFwi,
   type FwiPayload,
 } from "./forecast.ts";
-import { copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
-import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
+import { THACH_DOI, copy, formatSource, loadLang, saveLang, sourceShown, type CopyKey, type Lang } from "./i18n.ts";
+import { pageSlug } from "./slug.ts";
+import { activeFirePanel, applyForestFilter, type FirePanel } from "./integrations.ts";
+import { loadSpreadFeed, type SpreadFeed } from "./spread/feed.ts";
+import { spreadFronts } from "./spread/animate.ts";
+import { mapLabel } from "./spread/format.ts";
+import { renderSpreadPanel } from "./spread/panel.ts";
+import { publishSpread } from "./spread/state.ts";
+import type { LayerFlags, MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
+import { createWildfireMap, webgl2Available } from "./map/engine.ts";
+import { LANDSCAPE_PHONE_MEDIA, PHONE_MEDIA } from "./phone.ts";
+import { drawSeries } from "./scene/charts.ts";
+import { loadDem, sampleDem, type DemGrid } from "./scene/dem.ts";
+import { timeSeries, type Spot } from "./scene/events.ts";
+import { tileUrl, tileXY } from "./scene/geo.ts";
+import { islandLabel } from "./scene/labels.ts";
+import {
+  HEAT_LEVELS,
+  heatLevel,
+  rawNumber,
+  relativeText,
+  sureLevel,
+  trendOfTimes,
+  type HeatLevel,
+  type SureLevel,
+  type Trend,
+} from "./plain.ts";
+import { communeLabel, plainAdmin } from "./place.ts";
 import {
   centroid,
   filterByCursor,
   isIsland,
-  plainConfidence,
   plainSatellite,
+  mapWindow,
   rangeMillis,
   splitProvinces,
+  type FireDetail,
   type FirePoint,
   type Preset,
   type ProvinceFeature,
@@ -34,8 +62,24 @@ const INFO = {
   islands: { body: "infoIslands", label: "infoIslandsLabel" },
   fresh: { body: "infoFresh", label: "infoFreshLabel" },
   confidence: { body: "infoConfidence", label: "infoConfidenceLabel" },
+  label: { body: "infoLabel", label: "infoLabelLabel" },
+  fireLabel: { body: "infoLabel", label: "infoLabelLabel" },
+  cover: { body: "infoCover", label: "infoCoverLabel" },
+  weather: { body: "infoWeather", label: "infoWeatherLabel" },
+  area: { body: "infoArea", label: "infoAreaLabel" },
+  susceptibility: { body: "infoSusceptibility", label: "infoSusceptibilityLabel" },
+  imagery: { body: "infoImagery", label: "infoImageryLabel" },
   timeline: { body: "infoTimeline", label: "infoTimelineLabel" },
   fwi: { body: "infoFwi", label: "infoFwiLabel" },
+  layers: { body: "infoLayers", label: "infoLayersLabel" },
+  compare: { body: "infoCompare", label: "infoCompareLabel" },
+  call114: { body: "infoCall114", label: "infoCall114Label" },
+  spread: { body: "infoSpread", label: "infoSpreadLabel" },
+  spreadSourceDemo: { body: "infoSpreadSourceDemo", label: "infoSpreadSourceLabel" },
+  spreadSourceLive: { body: "infoSpreadSourceLive", label: "infoSpreadSourceLabel" },
+  spreadIndex: { body: "infoIndex", label: "infoIndexLabel" },
+  trend: { body: "infoTrend", label: "infoTrendLabel" },
+  verified: { body: "infoVerified", label: "infoVerifiedLabel" },
 } as const;
 
 type InfoId = keyof typeof INFO;
@@ -51,6 +95,10 @@ const TOUR_STEPS: { target: string; title: CopyKey; body: CopyKey }[] = [
   { target: "[data-tour='forecast']", title: "tourForecastTitle", body: "tourForecastBody" },
 ];
 
+function layerBox(id: keyof LayerFlags, key: CopyKey): string {
+  return `<label class="layer"><input type="checkbox" data-layer="${id}" data-testid="layer-${id}" checked /><span data-i18n="${key}"></span></label>`;
+}
+
 function infoButton(id: InfoId, testId: boolean): string {
   const spec = INFO[id];
   const test = testId ? ` data-testid="info-${id}"` : "";
@@ -58,16 +106,55 @@ function infoButton(id: InfoId, testId: boolean): string {
   return `<button type="button" class="info" data-info="${id}" data-i18n-aria="${spec.label}" aria-expanded="false" aria-haspopup="dialog"${test}${tour}><span aria-hidden="true">ⓘ</span></button>`;
 }
 
+function isAboutPath(): boolean {
+  const path = location.pathname.replace(/\/+$/, "") || "/";
+  return path === "/about";
+}
+
 export function start(root: HTMLElement): void {
+  if (isAboutPath()) {
+    renderAbout(root);
+    return;
+  }
   let lang = loadLang();
   let mode: "satellite" | "artistic" = "satellite";
   let preset: Preset = "7d";
   let cursor = 1;
-  let flat = reliefTiles() == null;
+  let flat = false;
+  let playing = false;
+  let playTimer = 0;
+  let paradeTimer = 0;
+  let paradeStep = 0;
+  let demGrid: DemGrid | null = null;
+  let panel: FirePanel | null = null;
+  let panelMounted = false;
+  const layers: LayerFlags = {
+    imagery: true,
+    burn: true,
+    progression: true,
+    front: true,
+    contours: true,
+    labels: true,
+    hotspots: true,
+    provinces: true,
+    spread: true,
+  };
+  let horizonHours: 6 | 12 | 24 = 12;
+  let spreadFeed: SpreadFeed = { live: false, attribution: null, run: null, cells: [] };
   let selected: string | null = null;
+  let openFire: FirePoint | null = null;
+  let fireDetail: FireDetail | null = null;
+  let fireNote: "local" | "loading" | "missing" | "ready" = "local";
+  let fireToken = 0;
   let collapsed = false;
+  const phoneQuery = window.matchMedia(PHONE_MEDIA);
+  type SheetState = "peek" | "half" | "full";
+  let sheetState: SheetState = phoneQuery.matches ? "peek" : "half";
+  let sheetDragged = false;
+  let dockOpen = !phoneQuery.matches;
   let bundle: Bundle | null = null;
   let request = 0;
+  let live: AbortController | null = null;
   let adapter: WildfireMapAdapter | null = null;
   let queuedFly: { center: [number, number]; zoom: number } | null = null;
   let moveFocus = false;
@@ -88,14 +175,13 @@ export function start(root: HTMLElement): void {
     <main class="shell">
       <header class="topbar">
         <div class="brand">
-          <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
-            <rect width="32" height="32" rx="8" fill="#1c1917"/>
-            <circle cx="16" cy="16" r="5" fill="#c2410c"/>
-          </svg>
-          <div>
-            <h1>FireTrace</h1>
-            <p class="subtitle" data-i18n="subtitle"></p>
-          </div>
+          <h1>
+            <picture>
+              <source srcset="/brand/wordmark-dark.svg" media="(prefers-color-scheme: dark)" />
+              <img class="wordmark" src="/brand/wordmark-light.svg" alt="FireTrace" width="147" height="32" />
+            </picture>
+          </h1>
+          <p class="subtitle" data-i18n="subtitle"></p>
         </div>
         <div class="controls">
           <div class="group" role="group" data-tour="mode" data-i18n-aria="modeLabel">
@@ -111,33 +197,99 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-preset="7d" data-i18n="d7"></button>
             <button type="button" class="chip" data-preset="30d" data-i18n="d30"></button>
             <button type="button" class="chip" data-preset="1y" data-i18n="y1"></button>
+            <button type="button" class="chip" data-preset="5y" data-testid="preset-5y" data-i18n="y5"></button>
             ${infoButton("window", true)}
           </div>
-          <div class="lang" role="group" data-tour="lang" data-i18n-aria="langLabel">
-            <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
-            <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
-          </div>
-          <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
           <p class="demo-banner" data-testid="demo-banner" hidden>
             <span class="demo-long" data-i18n="demoLong"></span>
             <span class="demo-short" data-i18n="demoShort"></span>
           </p>
         </div>
+        <div class="header-end">
+          <div class="lang" role="group" data-tour="lang" data-i18n-aria="langLabel">
+            <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
+            <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
+          </div>
+          <a class="chip" href="/about" data-testid="about-link" data-i18n="aboutLink"></a>
+          <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
+        </div>
       </header>
+      <p class="stats-fallback" data-testid="stats-fallback" hidden></p>
       <div class="firms-row">
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
-        ${infoButton("detection", true)}
-        ${infoButton("confidence", true)}
+        <div class="firms-tools">
+          ${infoButton("detection", true)}
+          ${infoButton("confidence", true)}
+          ${infoButton("label", true)}
+        </div>
       </div>
+      <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
-        <div id="map" tabindex="-1"></div>
+        <div id="map" tabindex="-1">
+          <div class="map-tools">
+            <button type="button" class="chip view-toggle phone-only" data-testid="view-toggle" data-i18n="view2d" data-i18n-aria="viewFlatLabel"></button>
+          </div>
+          <section class="compare compare-collapsed" data-testid="compare">
+            <button type="button" class="chip compare-chip" data-testid="compare-toggle" data-i18n="compareChip"></button>
+            <div class="compare-body">
+              <div class="compare-head">
+                <span class="compare-title" data-i18n="compareTitle"></span>
+                <span class="compare-tools">
+                  ${infoButton("compare", true)}
+                  <button type="button" class="compare-close" data-testid="compare-close" data-i18n="close"></button>
+                </span>
+              </div>
+              <div class="compare-frame">
+                <img data-testid="compare-before" alt="" />
+                <img data-testid="compare-after" alt="" />
+              </div>
+              <label class="compare-slider">
+                <span data-i18n="compareBefore"></span>
+                <input data-testid="compare-slider" type="range" min="0" max="100" value="55" />
+                <span data-i18n="compareAfter"></span>
+              </label>
+            </div>
+          </section>
+          <section class="dock${dockOpen ? "" : " collapsed"}" data-testid="timeline-dock" data-tour="scene-time">
+            <button type="button" class="dock-handle" data-testid="dock-handle" data-i18n-aria="dockHandleOpen" aria-expanded="false">
+              <span class="grip" aria-hidden="true"></span>
+            </button>
+            <div class="dock-bar">
+              <button type="button" class="chip play-button" data-testid="play" data-i18n="play"></button>
+              <button type="button" class="chip" data-testid="fire-tour" data-i18n="fireTour"></button>
+              <span data-testid="playhead-label"></span>
+              ${infoButton("timeline", true)}
+              <button type="button" class="chip" data-testid="dock-toggle" data-i18n="dockToggle"></button>
+            </div>
+            <div class="dock-charts">
+              <figure>
+                <figcaption data-i18n="chartHotspots"></figcaption>
+                <svg data-testid="chart-hotspots" role="img"></svg>
+              </figure>
+              <figure>
+                <figcaption data-i18n="chartFrp"></figcaption>
+                <svg data-testid="chart-frp" role="img"></svg>
+              </figure>
+              <figure>
+                <figcaption data-i18n="chartElev"></figcaption>
+                <svg data-testid="chart-elev" role="img"></svg>
+              </figure>
+            </div>
+            <input data-testid="playhead" type="range" min="0" max="100" value="100" aria-labelledby="cursor-name" />
+          </section>
+        </div>
         <div class="map-credit" data-testid="credit">
           <button type="button" class="credit-toggle" data-testid="credit-toggle" data-i18n-aria="creditLabel" aria-expanded="false">©</button>
           <p class="credit-body" data-testid="credit-body" hidden></p>
         </div>
-        <aside class="panel" data-testid="sheet">
-          <button type="button" class="sheet-toggle" data-testid="sheet-toggle"></button>
+        <aside class="panel" data-testid="sheet" data-sheet="peek">
+          <button type="button" class="sheet-toggle" data-testid="sheet-toggle" data-i18n-aria="sheetDrag">
+            <span class="grip" aria-hidden="true"></span>
+            <span data-testid="sheet-label" data-i18n="sheetPeek"></span>
+          </button>
           <div class="panel-body">
+            ${callCardHtml()}
+            <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi" data-i18n="checklistLink"></a></p>
             <div class="summary">
               <p class="fresh">
                 <span data-i18n="updated"></span>
@@ -146,33 +298,60 @@ export function start(root: HTMLElement): void {
               </p>
               <p class="totals">
                 <span data-i18n="total"></span> <strong data-testid="total"></strong>
-                <span data-testid="total-heat" hidden> · <span data-i18n="heat"></span> <strong data-testid="total-frp"></strong></span>
+                ${infoButton("verified", true)}
+                <span data-testid="total-trend" hidden></span>
+                <span data-testid="total-heat" hidden></span>
+                ${infoButton("trend", true)}
               </p>
+              <p class="notice landcover-note" data-testid="landcover-note" hidden></p>
+              <p class="empty" data-testid="empty" hidden></p>
             </div>
             <p class="notice" data-testid="truncation" hidden></p>
             <p class="status" data-testid="status" role="status"></p>
-            <p class="empty" data-testid="empty" hidden></p>
             <section class="detail" data-testid="detail" hidden>
               <div class="detail-head">
                 <h2 id="detail-title" tabindex="-1"></h2>
-                ${infoButton("confidence", false)}
                 <button type="button" class="chip" data-testid="detail-close" data-i18n="close"></button>
               </div>
               <p data-testid="detail-metrics"></p>
+              <div data-testid="fire-panel" hidden></div>
+              <div data-testid="weather-panel"></div>
+              <p class="notice" data-testid="historical-note" hidden></p>
+              <p><a class="text-link" data-testid="province-page" hidden></a></p>
               <ul data-testid="detail-fires"></ul>
+              <section class="fire-card" data-testid="fire-card" hidden>
+                <div class="detail-head">
+                  <div class="fire-title">
+                    <h3 data-testid="fire-label"></h3>
+                    ${infoButton("fireLabel", false)}
+                  </div>
+                  <button type="button" class="chip" data-testid="fire-close" data-i18n="fireClose"></button>
+                </div>
+                <p class="notice" data-testid="fire-note" hidden></p>
+                <dl data-testid="fire-fields"></dl>
+                <p class="fire-dive"><a class="chip" data-testid="fire-deep-dive" data-i18n="fireDeepDive" hidden></a></p>
+                <details class="tech" data-testid="fire-tech">
+                  <summary data-i18n="techDetails"></summary>
+                  <div data-testid="fire-tech-body"></div>
+                </details>
+                <div class="fire-photos" data-testid="fire-photos"></div>
+                <div data-testid="fire-news"></div>
+                <p class="fire-credit" data-testid="fire-credit"></p>
+              </section>
             </section>
             <div class="slider" data-tour="timeline">
               <div class="slider-label" id="cursor-name">
                 <span data-i18n="until"></span>
-                ${infoButton("timeline", true)}
               </div>
               <input id="cursor" data-testid="cursor" type="range" min="0" max="100" value="100" aria-labelledby="cursor-name" />
               <span data-testid="cursor-label"></span>
               <p class="notice" data-testid="cursor-note" hidden></p>
             </div>
-            <div class="legend">
-              <span class="swatch pulse" data-testid="glow"></span>
-              <span data-i18n="heat"></span>
+            <div class="legend" data-testid="legend">
+              <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
+              <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
+              <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>
+              <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch pulse confirmed" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
               ${infoButton("frp", true)}
             </div>
             <section class="forecast" data-testid="forecast" data-tour="forecast">
@@ -189,6 +368,19 @@ export function start(root: HTMLElement): void {
               <p class="status" data-testid="forecast-status"></p>
               <p class="forecast-credit" data-testid="forecast-credit" hidden></p>
             </section>
+            <fieldset class="layers" data-testid="layers">
+              <legend><span data-i18n="layers"></span>${infoButton("layers", true)}</legend>
+              ${layerBox("imagery", "layerImagery")}
+              ${layerBox("burn", "layerBurn")}
+              ${layerBox("progression", "layerPath")}
+              ${layerBox("front", "layerFront")}
+              ${layerBox("contours", "layerContours")}
+              ${layerBox("labels", "layerLabels")}
+              ${layerBox("hotspots", "layerHotspots")}
+              ${layerBox("provinces", "layerProvinces")}
+              ${layerBox("spread", "layerSpread")}
+              ${infoButton("spread", true)}
+            </fieldset>
             <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
             <div data-testid="province-list"></div>
             <section class="island-pair" data-testid="island-pair">
@@ -224,15 +416,28 @@ export function start(root: HTMLElement): void {
     banner: must<HTMLElement>("[data-testid='demo-banner']"),
     status: must<HTMLElement>("[data-testid='status']"),
     empty: must<HTMLElement>("[data-testid='empty']"),
+    legendVerified: must<HTMLElement>("[data-testid='legend-verified']"),
     notice: must<HTMLElement>("[data-testid='truncation']"),
     updated: must<HTMLTimeElement>("[data-testid='updated']"),
     total: must<HTMLElement>("[data-testid='total']"),
     totalHeat: must<HTMLElement>("[data-testid='total-heat']"),
-    totalFrp: must<HTMLElement>("[data-testid='total-frp']"),
+    totalTrend: must<HTMLElement>("[data-testid='total-trend']"),
+    landcoverNote: must<HTMLElement>("[data-testid='landcover-note']"),
     detail: must<HTMLElement>("[data-testid='detail']"),
     detailTitle: must<HTMLElement>("#detail-title"),
     detailMetrics: must<HTMLElement>("[data-testid='detail-metrics']"),
+    historical: must<HTMLElement>("[data-testid='historical-note']"),
+    detailPage: must<HTMLAnchorElement>("[data-testid='province-page']"),
     detailFires: must<HTMLElement>("[data-testid='detail-fires']"),
+    fireCard: must<HTMLElement>("[data-testid='fire-card']"),
+    fireLabel: must<HTMLElement>("[data-testid='fire-label']"),
+    fireNote: must<HTMLElement>("[data-testid='fire-note']"),
+    fireFields: must<HTMLElement>("[data-testid='fire-fields']"),
+    fireDeepDive: must<HTMLAnchorElement>("[data-testid='fire-deep-dive']"),
+    fireTech: must<HTMLElement>("[data-testid='fire-tech-body']"),
+    firePhotos: must<HTMLElement>("[data-testid='fire-photos']"),
+    fireNews: must<HTMLElement>("[data-testid='fire-news']"),
+    fireCredit: must<HTMLElement>("[data-testid='fire-credit']"),
     list: must<HTMLElement>("[data-testid='province-list']"),
     islands: must<HTMLElement>("[data-testid='island-buttons']"),
     sources: must<HTMLElement>("[data-testid='sources']"),
@@ -243,6 +448,18 @@ export function start(root: HTMLElement): void {
     cursor: must<HTMLInputElement>("[data-testid='cursor']"),
     cursorLabel: must<HTMLElement>("[data-testid='cursor-label']"),
     cursorNote: must<HTMLElement>("[data-testid='cursor-note']"),
+    statsFallback: must<HTMLElement>("[data-testid='stats-fallback']"),
+    playhead: must<HTMLInputElement>("[data-testid='playhead']"),
+    playheadLabel: must<HTMLElement>("[data-testid='playhead-label']"),
+    play: must<HTMLButtonElement>("[data-testid='play']"),
+    compareSlider: must<HTMLInputElement>("[data-testid='compare-slider']"),
+    compareBefore: must<HTMLImageElement>("[data-testid='compare-before']"),
+    compareAfter: must<HTMLImageElement>("[data-testid='compare-after']"),
+    chartHotspots: must<SVGSVGElement>("[data-testid='chart-hotspots']"),
+    chartFrp: must<SVGSVGElement>("[data-testid='chart-frp']"),
+    chartElev: must<SVGSVGElement>("[data-testid='chart-elev']"),
+    firePanel: must<HTMLElement>("[data-testid='fire-panel']"),
+    weatherPanel: must<HTMLElement>("[data-testid='weather-panel']"),
     map: must<HTMLElement>("#map"),
     popover: must<HTMLElement>("[data-testid='popover']"),
     popoverBody: must<HTMLElement>("[data-testid='popover-body']"),
@@ -264,7 +481,7 @@ export function start(root: HTMLElement): void {
   applyStatic();
   root.addEventListener("click", onClick);
   ui.cursor.addEventListener("input", () => {
-    if (bundle?.truncated) {
+    if (bundle?.truncated && preset !== "5y") {
       cursor = 1;
       ui.cursor.value = "100";
       return;
@@ -272,18 +489,70 @@ export function start(root: HTMLElement): void {
     cursor = Number(ui.cursor.value) / 100;
     render();
     pushMap();
+    queueYearWindow();
   });
+  ui.playhead.addEventListener("input", () => {
+    if (bundle?.truncated) {
+      cursor = 1;
+      ui.playhead.value = "100";
+      return;
+    }
+    cursor = Number(ui.playhead.value) / 100;
+    ui.cursor.value = ui.playhead.value;
+    render();
+    pushMap();
+  });
+  ui.compareSlider.addEventListener("input", () => paintCompare());
+  root.addEventListener("change", (event) => {
+    const input = event.target;
+    if (!(input instanceof HTMLInputElement) || !input.dataset.layer) return;
+    const key = input.dataset.layer as keyof LayerFlags;
+    if (!(key in layers)) return;
+    layers[key] = input.checked;
+    render();
+    pushMap();
+  });
+  ui.sheetToggle.addEventListener("pointerdown", onSheetPointerDown);
+  ui.sheetToggle.addEventListener("pointermove", onSheetPointerMove);
+  ui.sheetToggle.addEventListener("pointerup", onSheetPointerUp);
+  ui.sheetToggle.addEventListener("pointercancel", onSheetPointerUp);
+  for (const node of [ui.updated, ui.cursorLabel, ui.playheadLabel]) {
+    node.classList.add("when");
+    node.addEventListener("click", () => toggleWhen(node));
+  }
+
   ui.sheetToggle.addEventListener("click", () => {
-    collapsed = !collapsed;
-    ui.sheet.classList.toggle("collapsed", collapsed);
-    adapter?.resize();
+    if (sheetDragged) {
+      sheetDragged = false;
+      return;
+    }
+    if (!phoneQuery.matches) {
+      collapsed = !collapsed;
+      ui.sheet.classList.toggle("collapsed", collapsed);
+      adapter?.resize();
+      render();
+      return;
+    }
+    const order: SheetState[] = ["peek", "half", "full"];
+    const index = order.indexOf(sheetState);
+    setSheet(order[(index + 1) % order.length]);
     render();
   });
   document.addEventListener("keydown", onKeydown);
   document.addEventListener("click", onDocumentClick);
+  const landscapeQuery = window.matchMedia(LANDSCAPE_PHONE_MEDIA);
+  landscapeQuery.addEventListener("change", () => {
+    if (!landscapeQuery.matches) return;
+    dockOpen = false;
+    setSheet("peek");
+    render();
+  });
   window.addEventListener("resize", () => {
+    if (!phoneQuery.matches) ui.sheet.style.height = "";
+    applySheetOffset();
     if (tourOpen) placeTour(false);
     if (infoKey) placePopover();
+    adapter?.resize();
   });
   document.addEventListener(
     "scroll",
@@ -299,10 +568,9 @@ export function start(root: HTMLElement): void {
   requestAnimationFrame(() => {
     bootTour();
     void (async () => {
-      const module = await import("./map/maplibre-deck-adapter.ts");
       const satellite = satelliteView();
       const relief = reliefTiles();
-      adapter = module.createMapAdapter({
+      const mounted = await createWildfireMap({
         satelliteTiles: satellite.tiles,
         satelliteAttribution: satellite.attribution,
         satelliteMaxZoom: satellite.maxZoom,
@@ -310,13 +578,31 @@ export function start(root: HTMLElement): void {
         terrainTiles: relief?.tiles ?? null,
         terrainMaxZoom: relief?.maxZoom ?? 6,
       });
+      adapter = mounted.adapter;
       adapter.mount(ui.map);
+      render();
       adapter.onSelectProvince((code) => {
+        if (selected !== code) clearFire();
         selected = code;
         moveFocus = true;
+        revealSelection();
         const province = selectedProvince();
         if (province) fly(province);
         render();
+        pushMap();
+      });
+      adapter.onSelectFire?.((fire) => {
+        if (fire.provinceCode) selected = fire.provinceCode;
+        moveFocus = true;
+        revealSelection();
+        flyPoint(fire.lon, fire.lat, 9.6);
+        const match =
+          (bundle?.fires ?? []).find((item) => fire.id && item.id === fire.id) ??
+          (bundle?.fires ?? []).find(
+            (item) => item.lon === fire.lon && item.lat === fire.lat && item.provinceCode === fire.provinceCode,
+          );
+        if (match) chooseFire(match);
+        else render();
         pushMap();
       });
       if (queuedFly) adapter.flyTo(queuedFly);
@@ -327,9 +613,25 @@ export function start(root: HTMLElement): void {
 
   void reload();
   void loadForecast();
+  void loadDem()
+    .then((grid) => {
+      demGrid = grid;
+      render();
+    })
+    .catch(() => undefined);
 
   function text(key: CopyKey): string {
     return copy[lang][key];
+  }
+
+  function setStatus(key: "loading" | "updating" | "error" | "errorRange" | null): void {
+    if (key == null) {
+      delete ui.status.dataset.key;
+      ui.status.textContent = "";
+      return;
+    }
+    ui.status.dataset.key = key;
+    ui.status.textContent = text(key);
   }
 
   function applyStatic(): void {
@@ -350,27 +652,16 @@ export function start(root: HTMLElement): void {
     ui.sheet.setAttribute("aria-label", text("panelLabel"));
   }
 
-  async function reload(): Promise<void> {
-    const token = ++request;
-    ui.status.dataset.state = "loading";
-    ui.status.textContent = text("loading");
-    try {
-      const next = await loadBundle(preset, isDemoMode());
-      if (token !== request) return;
-      bundle = next;
-      ui.banner.hidden = !next.demo;
+  function applyBundle(next: Bundle, token: number): void {
+    if (token !== request) return;
+    bundle = next;
+    ui.banner.hidden = !next.demo;
+    if (!next.demo && (!next.statsLive || !next.metaLive)) {
+      ui.status.dataset.state = "updating";
+      setStatus("updating");
+    } else {
       ui.status.dataset.state = "";
-      ui.status.textContent = "";
-      if (next.truncated) {
-        cursor = 1;
-        ui.cursor.value = "100";
-      }
-    } catch {
-      if (token !== request) return;
-      bundle = null;
-      ui.banner.hidden = true;
-      ui.status.dataset.state = "error";
-      ui.status.textContent = text("error");
+      setStatus(null);
     }
     render();
     pushMap();
@@ -400,6 +691,56 @@ export function start(root: HTMLElement): void {
     pushMap();
   }
 
+  async function reload(): Promise<void> {
+    live?.abort();
+    const controller = new AbortController();
+    live = controller;
+    const token = ++request;
+    ui.status.dataset.state = "loading";
+    setStatus("loading");
+    try {
+      const next = await loadBundle(
+        preset,
+        isDemoMode(),
+        cursor,
+        (updated) => applyBundle(updated, token),
+        controller.signal,
+      );
+      if (token !== request) return;
+      if (next.truncated && preset !== "5y") {
+        cursor = 1;
+        ui.cursor.value = "100";
+      }
+      applyBundle(next, token);
+      void loadSpreadFeed(controller.signal).then((feed) => {
+        if (token !== request) return;
+        spreadFeed = feed;
+        render();
+        pushMap();
+      });
+    } catch (error) {
+      if (token !== request || controller.signal.aborted) return;
+      bundle = null;
+      ui.banner.hidden = true;
+      ui.status.dataset.state = "error";
+      setStatus(error instanceof ApiError && error.status === 400 ? "errorRange" : "error");
+      render();
+      pushMap();
+    }
+  }
+
+  let windowTimer = 0;
+
+  function queueYearWindow(): void {
+    if (preset !== "5y" || isDemoMode()) return;
+    window.clearTimeout(windowTimer);
+    windowTimer = window.setTimeout(() => {
+      const next = mapWindow(preset, cursor);
+      if (bundle && next.from === bundle.from && next.to === bundle.to) return;
+      void reload();
+    }, 250);
+  }
+
   function cursorRange(): { fromMs: number; toMs: number } {
     const range = rangeMillis(preset);
     const latest = Date.parse(bundle?.meta.latestDetection ?? "");
@@ -410,7 +751,7 @@ export function start(root: HTMLElement): void {
   function visibleFires(): FirePoint[] {
     if (!bundle) return [];
     const range = cursorRange();
-    return filterByCursor(bundle.fires, range.fromMs, range.toMs, cursor);
+    return applyForestFilter(filterByCursor(bundle.fires, range.fromMs, range.toMs, cursor));
   }
 
   function sumFrp(values: (number | null)[]): number | null {
@@ -419,19 +760,33 @@ export function start(root: HTMLElement): void {
     return known.reduce((sum, value) => sum + value, 0);
   }
 
+  function peakFrp(values: (number | null)[]): number | null {
+    let peak: number | null = null;
+    for (const value of values) {
+      if (value == null || !Number.isFinite(value)) continue;
+      if (peak == null || value > peak) peak = value;
+    }
+    return peak;
+  }
+
   function creditLine(): string {
-    if (mode !== "satellite") return ARTISTIC_ATTRIBUTION;
     const view = satelliteView();
-    if (view.kind !== "gibs") return view.attribution;
-    return `${text("gibsLead")} ${view.attribution}`;
+    const imagery = view.kind === "gibs" ? `${text("gibsLead")} ${view.attribution}` : view.attribution;
+    if (mode === "satellite") return imagery;
+    return `${text("artisticLead")} ${imagery}`;
+  }
+
+  /** The baked SRTM grid is drawn whenever real relief is on, even where Copernicus patches refine it. */
+  function bakedGridShown(relief: ReturnType<typeof reliefTiles>): boolean {
+    return isAwsTerrain(relief) || showsCopernicusDem(relief);
   }
 
   function mapCredit(): string {
     const base = creditLine();
-    if (mode === "satellite" && !flat && isAwsTerrain(reliefTiles())) {
-      return `${base} ${text("terrainLead")} ${TERRAIN_ATTRIBUTION}`;
-    }
-    return base;
+    const terrain =
+      mode === "satellite" && !flat && bakedGridShown(reliefTiles()) ? ` ${text("terrainLead")} ${TERRAIN_ATTRIBUTION}` : "";
+    const spread = layers.spread !== false ? ` ${text("spreadCredit")}` : "";
+    return `${base}${terrain}${spread}`;
   }
 
   function reliefLine(): string | null {
@@ -440,21 +795,20 @@ export function start(root: HTMLElement): void {
     if (relief.synthetic) return text("reliefDemo");
     if (flat) return text("terrainFlat");
     if (mode !== "satellite") return null;
-    if (isAwsTerrain(relief)) return `${text("terrainLead")} ${TERRAIN_ATTRIBUTION}`;
+    if (bakedGridShown(relief)) return `${text("terrainLead")} ${TERRAIN_ATTRIBUTION}`;
     return text("reliefLive");
   }
 
-  function metrics(code: string, fires: FirePoint[]): { count: number; frp: number | null } {
-    if (bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999)) {
-      const row = bundle.stats.provinces.find((item) => item.code === code);
-      if (row) {
-        if (row.frp != null) return { count: row.count, frp: row.frp };
-        const rows = fires.filter((fire) => fire.provinceCode === code);
-        return { count: row.count, frp: sumFrp(rows.map((fire) => fire.frp)) };
-      }
-    }
+  function metrics(code: string, fires: FirePoint[]): { count: number | null; frp: number | null } {
+    const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
     const rows = fires.filter((fire) => fire.provinceCode === code);
-    return { count: rows.length, frp: sumFrp(rows.map((fire) => fire.frp)) };
+    const peak = peakFrp(rows.map((fire) => fire.frp));
+    if (bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999)) {
+      const row = bundle.stats.provinces.find((item) => item.code === code);
+      if (row) return { count: row.count, frp: row.frpMax ?? peak };
+    }
+    if (statsDown && rows.length === 0) return { count: null, frp: null };
+    return { count: rows.length, frp: peak };
   }
 
   function selectedProvince(): ProvinceFeature | null {
@@ -468,10 +822,12 @@ export function start(root: HTMLElement): void {
       document.activeElement instanceof HTMLElement ? (document.activeElement.dataset.code ?? null) : null;
     const fires = visibleFires();
     const { main, islands } = splitProvinces(bundle?.provinces ?? []);
-    const ranked = [...main].sort((a, b) => metrics(b.code, fires).count - metrics(a.code, fires).count);
-    const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count);
+    const ranked = [...main].sort(
+      (a, b) => (metrics(b.code, fires).count ?? 0) - (metrics(a.code, fires).count ?? 0),
+    );
+    const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count ?? 0);
     const max = Math.max(1, ...counts);
-    const wholeWindow = Boolean(bundle && !bundle.demo && (bundle.truncated || cursor >= 0.999));
+    const wholeWindow = Boolean(bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999));
     const totalCount = wholeWindow && bundle ? bundle.stats.totalCount : fires.length;
     const totalFrp =
       wholeWindow && bundle && bundle.stats.totalFrp != null
@@ -482,8 +838,7 @@ export function start(root: HTMLElement): void {
     const drawingHeat = Boolean(bundle?.truncated && bundle.heat?.length);
     const drawingColumns = Boolean(
       drawingHeat &&
-        bundle &&
-        bundle.heat &&
+        bundle?.heat &&
         bundle.heat.length <= FIRE_COLUMN_CAP &&
         !flat &&
         mode === "satellite" &&
@@ -491,6 +846,10 @@ export function start(root: HTMLElement): void {
     );
 
     applyStatic();
+    const statusKey = ui.status.dataset.key;
+    if (statusKey === "loading" || statusKey === "updating" || statusKey === "error" || statusKey === "errorRange") {
+      ui.status.textContent = text(statusKey);
+    }
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
       button.setAttribute("aria-pressed", String(button.dataset.mode === mode));
     }
@@ -500,32 +859,62 @@ export function start(root: HTMLElement): void {
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-lang]")) {
       button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
     }
-    const relief = reliefTiles();
+    const canRelief = adapter ? adapter.hasRelief() : webgl2Available();
     const flatButton = root.querySelector<HTMLButtonElement>("[data-testid='flat']");
+    const raised = canRelief && !flat;
     if (flatButton) {
-      const raised = Boolean(relief) && !flat && mode === "satellite";
-      flatButton.disabled = !relief;
-      flatButton.title = relief ? "" : text("reliefOff");
+      flatButton.disabled = !canRelief;
+      flatButton.title = canRelief ? "" : text("reliefOff");
       flatButton.setAttribute("aria-pressed", String(raised));
       flatButton.textContent = raised ? text("flatAction") : text("reliefAction");
       flatButton.setAttribute("aria-label", raised ? text("reliefPressed") : text("flatPressed"));
+    }
+    const viewToggle = root.querySelector<HTMLButtonElement>("[data-testid='view-toggle']");
+    if (viewToggle) {
+      viewToggle.disabled = !canRelief;
+      viewToggle.setAttribute("aria-pressed", String(raised));
+      viewToggle.textContent = text(raised ? "view3d" : "view2d");
+      viewToggle.setAttribute("aria-label", raised ? text("viewReliefLabel") : text("viewFlatLabel"));
     }
 
     ui.creditBody.textContent = mapCredit();
     ui.creditBody.hidden = !creditOpen;
     ui.creditToggle.setAttribute("aria-expanded", String(creditOpen));
     const updatedAt = bundle?.meta.latestDetection ?? null;
-    ui.updated.textContent = formatStamp(updatedAt, lang);
+    showWhen(ui.updated, updatedAt);
     ui.updated.dateTime = updatedAt ?? "";
-    ui.total.textContent = String(totalCount);
-    ui.totalHeat.hidden = !hasHeat(totalFrp);
-    ui.totalFrp.textContent = hasHeat(totalFrp) ? String(Math.round(totalFrp)) : "";
+    const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
+    ui.total.textContent = statsDown && totalCount === 0 ? "—" : String(totalCount);
+    const level = heatLevel(totalFrp);
+    ui.totalHeat.hidden = level == null;
+    ui.totalHeat.replaceChildren(level ? levelChip(level) : "");
+    const trend = bundle && !bundle.truncated ? trendOfTimes(fires.map((fire) => fire.time)) : null;
+    ui.totalTrend.hidden = trend == null;
+    ui.totalTrend.replaceChildren(trend ? trendIcon(trend) : "");
+    const coverPending = Boolean(bundle?.landcoverPending && !bundle.demo);
+    ui.landcoverNote.hidden = !coverPending;
+    ui.landcoverNote.textContent = coverPending ? text("landcoverPending") : "";
     ui.empty.textContent = text("empty");
-    ui.empty.hidden = !(bundle && ui.status.dataset.state === "" && totalCount === 0);
-    const scrub = !bundle?.truncated;
+    const currentMap = preset === "24h" || preset === "7d" || preset === "30d";
+    ui.empty.hidden = !(currentMap && bundle && ui.status.dataset.state === "" && totalCount === 0);
+    ui.legendVerified.hidden = currentMap;
+    const scrub = preset === "5y" || !bundle?.truncated;
     ui.cursor.disabled = !scrub;
-    ui.cursorNote.hidden = scrub;
-    ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
+    ui.playhead.disabled = !scrub;
+    ui.play.disabled = !scrub;
+    if (preset === "5y" && bundle) {
+      ui.cursorNote.hidden = false;
+      ui.cursorNote.textContent = text("yearSlice").replaceAll("{year}", bundle.from.slice(0, 4));
+    } else {
+      ui.cursorNote.hidden = scrub;
+      ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
+    }
+    ui.play.textContent = playing ? text("pause") : text("play");
+    const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
+    if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
+    const countedBySpot = preset === "5y" && bundle?.stats.totalsFrom === "detections";
+    ui.statsFallback.hidden = !countedBySpot;
+    ui.statsFallback.textContent = countedBySpot ? text("fallbackTotals") : "";
     if (drawingColumns) {
       ui.notice.hidden = false;
       ui.notice.textContent = text("showingColumns").replaceAll("{total}", String(fullCount));
@@ -541,19 +930,45 @@ export function start(root: HTMLElement): void {
       ui.notice.hidden = true;
       ui.notice.textContent = "";
     }
-    ui.sheetToggle.textContent = collapsed ? text("sheetOpen") : text("sheetClose");
-    ui.sheetToggle.setAttribute("aria-expanded", String(!collapsed));
+    const sheetLabel = root.querySelector<HTMLElement>("[data-testid='sheet-label']");
+    if (sheetLabel) {
+      const sheetKey = sheetState === "half" ? "sheetHalf" : sheetState === "full" ? "sheetFull" : "sheetPeek";
+      sheetLabel.textContent = text(sheetKey);
+    }
+    ui.sheet.dataset.sheet = sheetState;
+    ui.sheetToggle.setAttribute("aria-expanded", String(sheetState !== "peek"));
+    applySheetOffset();
+    const dock = root.querySelector<HTMLElement>("[data-testid='timeline-dock']");
+    dock?.classList.toggle("collapsed", !dockOpen);
+    const dockButton = root.querySelector<HTMLButtonElement>("[data-testid='dock-toggle']");
+    if (dockButton) {
+      dockButton.textContent = dockOpen ? text("dockHide") : text("dockToggle");
+      dockButton.setAttribute("aria-expanded", String(dockOpen));
+    }
+    const dockHandle = root.querySelector<HTMLButtonElement>("[data-testid='dock-handle']");
+    if (dockHandle) {
+      dockHandle.setAttribute("aria-expanded", String(dockOpen));
+      dockHandle.setAttribute("aria-label", dockOpen ? text("dockHandle") : text("dockHandleOpen"));
+    }
 
     const range = cursorRange();
     const cut = new Date(range.fromMs + (range.toMs - range.fromMs) * cursor).toISOString();
-    ui.cursorLabel.textContent = formatStamp(cut, lang);
-    ui.cursor.setAttribute("aria-valuetext", ui.cursorLabel.textContent);
+    showWhen(ui.cursorLabel, cut);
+    showWhen(ui.playheadLabel, cut);
+    const fullCut = formatStamp(cut, lang);
+    ui.cursor.setAttribute("aria-valuetext", fullCut);
+    ui.playhead.value = String(Math.round(cursor * 100));
+    ui.playhead.setAttribute("aria-valuetext", fullCut);
+    paintCharts();
+    paintCompare();
+    syncPanel(fires);
 
     ui.list.replaceChildren(...ranked.map((province) => row(province, fires, max)));
     ui.islands.replaceChildren(...islands.map((province) => row(province, fires, max)));
     const islandPair = root.querySelector<HTMLElement>("[data-testid='island-pair']");
     if (islandPair) islandPair.hidden = islands.length === 0;
     renderDetail(fires);
+    syncSpread(fires);
     renderSources();
     renderForecast();
     syncInfo();
@@ -625,13 +1040,96 @@ export function start(root: HTMLElement): void {
     ui.forecastCredit.textContent = ready ? text(forecastCreditKey(selectedDay?.source ?? null)) : "";
   }
 
-  function pointsLabel(count: number): string {
-    return count === 1 ? text("point") : text("points");
+
+  function showWhen(node: HTMLElement, iso: string | null): void {
+    const full = formatStamp(iso, lang);
+    const short = iso ? relativeText(iso, lang) ?? full : full;
+    node.title = full;
+    node.dataset.short = short;
+    node.dataset.fullText = full;
+    node.textContent = node.dataset.full === "1" ? full : short;
   }
 
-  function heatText(frp: number | null): string {
-    if (!hasHeat(frp)) return "";
-    return `${Math.round(frp)} ${text("heat")}`;
+  function toggleWhen(node: HTMLElement): void {
+    if (!node.dataset.fullText) return;
+    node.dataset.full = node.dataset.full === "1" ? "0" : "1";
+    node.textContent = node.dataset.full === "1" ? node.dataset.fullText ?? "" : node.dataset.short ?? "";
+  }
+
+  function levelKey(level: HeatLevel): CopyKey {
+    if (level === "low") return "levelLow";
+    if (level === "medium") return "levelMid";
+    return "levelHigh";
+  }
+
+  function sureKey(level: SureLevel): CopyKey {
+    if (level === "low") return "sureLow";
+    if (level === "fair") return "sureFair";
+    return "sureHigh";
+  }
+
+  function levelChip(level: HeatLevel): HTMLSpanElement {
+    const chip = document.createElement("span");
+    chip.className = `level-chip level-${level}`;
+    const dot = document.createElement("span");
+    dot.className = "swatch";
+    dot.style.background = HEAT_LEVELS[level].color;
+    const label = document.createElement("span");
+    label.textContent = text(levelKey(level));
+    chip.append(dot, label);
+    return chip;
+  }
+
+  function trendIcon(trend: Trend): HTMLSpanElement {
+    const span = document.createElement("span");
+    span.className = `trend trend-${trend}`;
+    const label = text(trend === "up" ? "trendUp" : trend === "down" ? "trendDown" : "trendFlat");
+    span.title = label;
+    span.setAttribute("aria-label", label);
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("viewBox", "0 0 20 20");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+    path.setAttribute("fill", "currentColor");
+    path.setAttribute(
+      "d",
+      trend === "up" ? "M10 3l6 7h-4v7H8v-7H4z" : trend === "down" ? "M10 17l-6-7h4V3h4v7h4z" : "M3 9h14v2H3z",
+    );
+    svg.append(path);
+    span.append(svg);
+    return span;
+  }
+
+  function provinceTrend(code: string, fires: FirePoint[]): Trend | null {
+    if (!bundle || bundle.truncated) return null;
+    return trendOfTimes(fires.filter((fire) => fire.provinceCode === code).map((fire) => fire.time));
+  }
+
+  function fireField(key: string, label: CopyKey, value: string, info?: InfoId, title?: string): HTMLDivElement {
+    const row = document.createElement("div");
+    row.className = "fire-field";
+    const term = document.createElement("dt");
+    term.className = "fire-k";
+    const name = document.createElement("span");
+    name.textContent = text(label);
+    term.append(name);
+    if (info) term.append(infoElement(info));
+    const cell = document.createElement("dd");
+    cell.dataset.testid = `fire-${key}`;
+    cell.textContent = value;
+    if (title) {
+      cell.title = title;
+      cell.classList.add("when");
+      cell.dataset.short = value;
+      cell.dataset.fullText = title;
+      cell.addEventListener("click", () => toggleWhen(cell));
+    }
+    row.append(term, cell);
+    return row;
+  }
+
+  function pointsLabel(count: number): string {
+    return count === 1 ? text("point") : text("points");
   }
 
   function row(province: ProvinceFeature, fires: FirePoint[], max: number): HTMLButtonElement {
@@ -646,18 +1144,53 @@ export function start(root: HTMLElement): void {
     name.textContent = lang === "vi" ? province.nameVi : province.nameEn;
     const meta = document.createElement("span");
     meta.className = "chart-meta";
-    const heat = heatText(value.frp);
-    meta.textContent = heat
-      ? `${value.count} ${pointsLabel(value.count)} · ${heat}`
-      : `${value.count} ${pointsLabel(value.count)}`;
+    if (value.count == null) {
+      meta.textContent = "—";
+    } else {
+      meta.append(document.createTextNode(`${value.count} ${pointsLabel(value.count)}`));
+      const level = heatLevel(value.frp);
+      if (level) meta.append(levelChip(level));
+      const trend = provinceTrend(province.code, fires);
+      if (trend) meta.append(trendIcon(trend));
+    }
     const track = document.createElement("span");
     track.className = "bar-track";
     const bar = document.createElement("span");
-    bar.style.width = `${Math.round((value.count / max) * 100)}%`;
+    bar.style.width = value.count == null ? "0%" : `${Math.round((value.count / max) * 100)}%`;
     track.append(bar);
     button.append(name, meta, track);
     button.addEventListener("click", () => choose(province));
     return button;
+  }
+
+  function syncSpread(fires: FirePoint[]): void {
+    const range = cursorRange();
+    const next = {
+      enabled: layers.spread !== false,
+      lang,
+      horizonHours,
+      cursor,
+      fromMs: range.fromMs,
+      toMs: range.toMs,
+      selected,
+      cells: spreadFeed.cells,
+      live: spreadFeed.live,
+      run: spreadFeed.run,
+      label: "",
+      fires: fires
+        .filter((fire) => Number.isFinite(Date.parse(fire.time)))
+        .map((fire) => ({
+          lon: fire.lon,
+          lat: fire.lat,
+          time: Date.parse(fire.time),
+          frp: fire.frp,
+          provinceCode: fire.provinceCode,
+        })),
+    };
+    const front = spreadFronts(next)[0];
+    next.label = front ? mapLabel(front.simulated, text("spreadDemo"), text("spreadEstimate")) : "";
+    publishSpread(next);
+    renderSpreadPanel(ui.weatherPanel, copy[lang]);
   }
 
   function renderDetail(fires: FirePoint[]): void {
@@ -666,15 +1199,29 @@ export function start(root: HTMLElement): void {
     if (!province) {
       ui.detailTitle.textContent = "";
       ui.detailMetrics.textContent = "";
+      ui.detailPage.hidden = true;
+      ui.detailPage.removeAttribute("href");
       ui.detailFires.replaceChildren();
+      ui.fireCard.hidden = true;
+      renderHistorical(null);
       return;
     }
     const value = metrics(province.code, fires);
     ui.detailTitle.textContent = lang === "vi" ? province.nameVi : province.nameEn;
-    const heat = heatText(value.frp);
-    ui.detailMetrics.textContent = heat
-      ? `${value.count} ${pointsLabel(value.count)} · ${heat}`
-      : `${value.count} ${pointsLabel(value.count)}`;
+    ui.detailPage.hidden = false;
+    ui.detailPage.href = `/tinh/${pageSlug(province)}`;
+    ui.detailPage.textContent = isIsland(province) ? text("zonePage") : text("provincePage");
+    ui.detailMetrics.replaceChildren();
+    if (value.count == null) {
+      ui.detailMetrics.textContent = "—";
+    } else {
+      ui.detailMetrics.append(document.createTextNode(`${value.count} ${pointsLabel(value.count)}`));
+      const level = heatLevel(value.frp);
+      if (level) ui.detailMetrics.append(levelChip(level));
+      const trend = provinceTrend(province.code, fires);
+      if (trend) ui.detailMetrics.append(trendIcon(trend));
+    }
+    renderHistorical(province.code);
     const recent = fires
       .filter((fire) => fire.provinceCode === province.code)
       .slice()
@@ -683,13 +1230,289 @@ export function start(root: HTMLElement): void {
     ui.detailFires.replaceChildren(
       ...recent.map((fire) => {
         const item = document.createElement("li");
-        const heatPart = fire.frp != null && hasHeat(fire.frp) ? `${text("heat")} ${fire.frp.toFixed(1)} · ` : "";
-        const satellite = plainSatellite(fire.satellite);
-        const certainty = plainConfidence(fire.confidence, lang);
-        item.textContent = `${formatStamp(fire.time, lang)} · ${heatPart}${text("sat")} ${satellite} · ${text("confidence")} ${certainty}`;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "fire-link";
+        button.dataset.testid = "fire-link";
+        const when = document.createElement("span");
+        when.className = "when";
+        const full = formatStamp(fire.time, lang);
+        when.textContent = relativeText(fire.time, lang) ?? full;
+        when.title = full;
+        button.append(when);
+        const level = heatLevel(fire.frp);
+        if (level) button.append(levelChip(level));
+        const sure = sureLevel(fire.confidence);
+        if (sure) {
+          const certainty = document.createElement("span");
+          certainty.className = "sure";
+          certainty.textContent = text(sureKey(sure));
+          button.append(certainty);
+        }
+        button.addEventListener("click", () => chooseFire(fire));
+        item.append(button);
         return item;
       }),
     );
+    renderFire(fires);
+  }
+
+  function renderHistorical(code: string | null): void {
+    if (code !== "14") {
+      ui.historical.hidden = true;
+      ui.historical.replaceChildren();
+      return;
+    }
+    ui.historical.hidden = false;
+    const title = document.createElement("strong");
+    title.textContent = text("fireHistory");
+    const link = document.createElement("a");
+    link.href = THACH_DOI;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = THACH_DOI;
+    ui.historical.replaceChildren(title, document.createTextNode(` ${text("fireHistoryBody")} `), link);
+  }
+
+  function clearFire(): void {
+    openFire = null;
+    fireDetail = null;
+    fireNote = "local";
+    fireToken += 1;
+  }
+
+  function chooseFire(fire: FirePoint): void {
+    openFire = fire;
+    fireDetail = null;
+    collapsed = false;
+    ui.sheet.classList.remove("collapsed");
+    const id = fire.id?.trim();
+    if (id && bundle && !bundle.demo) {
+      fireNote = "loading";
+      const token = ++fireToken;
+      void fetchFire(id).then((detail) => {
+        if (token !== fireToken) return;
+        fireDetail = detail;
+        fireNote = detail ? "ready" : "missing";
+        render();
+        adapter?.resize();
+      });
+    } else {
+      fireNote = "local";
+      fireToken += 1;
+    }
+    render();
+    adapter?.resize();
+  }
+
+  function blank(value: string | null | undefined): string {
+    return value && value.trim() ? value : text("noData");
+  }
+
+  function renderFire(fires: FirePoint[]): void {
+    const fire = openFire && fires.some((item) => sameFire(item, openFire as FirePoint)) ? openFire : null;
+    if (!fire) {
+      if (openFire) clearFire();
+      ui.fireCard.hidden = true;
+      ui.sheet.classList.remove("fire-open");
+      return;
+    }
+    ui.fireCard.hidden = false;
+    ui.sheet.classList.add("fire-open");
+    const detail = fireDetail && fire.id && fireDetail.id === fire.id ? fireDetail : null;
+    const fromApi = lang === "vi" ? detail?.labelVi : detail?.labelEn;
+    const label = fire.label === "agricultural_burning" ? "" : fromApi || localLabel(fire.label, lang);
+    ui.fireLabel.textContent = label || text("noData");
+    ui.fireNote.hidden = fireNote !== "loading" && fireNote !== "missing";
+    ui.fireNote.textContent = fireNote === "loading" ? text("loading") : fireNote === "missing" ? text("fireMissing") : "";
+    const province = selectedProvince();
+    const commune = communeLabel(lang, detail?.communeVi, detail?.communeEn);
+    const oldUnit = lang === "vi" ? plainAdmin(detail?.districtVi) : detail?.districtEn;
+    const legacyDistrict = oldUnit ? null : detail?.district;
+    const provinceName = lang === "vi" ? detail?.provinceNameVi || province?.nameVi : detail?.provinceNameEn || province?.nameEn;
+    const place = [commune, oldUnit || legacyDistrict, provinceName].filter((part) => part && part.trim()).join(", ");
+    const lat = detail && Number.isFinite(detail.displayLat) ? detail.displayLat : round4(fire.lat);
+    const lon = detail && Number.isFinite(detail.displayLon) ? detail.displayLon : round4(fire.lon);
+    const seenAt = detail?.timeUtc7 || fire.time;
+    const fullWhen = formatStamp(seenAt, lang);
+    const shortWhen = relativeText(seenAt, lang) ?? fullWhen;
+    const sure = sureLevel(detail?.confidence || fire.confidence);
+    const level = heatLevel(detail?.frp ?? fire.frp);
+    const fields: HTMLDivElement[] = [
+      fireField("time", "fireTime", shortWhen, undefined, fullWhen),
+      fireField("place", "firePlace", blank(place)),
+    ];
+    if (sure) fields.push(fireField("confidence", "fireConfidence", text(sureKey(sure)), "confidence"));
+    if (level) {
+      const heat = fireField("heat-level", "fireHeat", "", "frp");
+      heat.querySelector("dd")?.replaceChildren(levelChip(level));
+      fields.push(heat);
+    }
+    fields.push(fireField("forest", "fireForest", blank(lang === "vi" ? detail?.forestVi : detail?.forestEn), "cover"));
+    if (fire.provinceCode === "14" || detail?.susceptibility) {
+      fields.push(fireField("susceptibility", "fireSusceptibility", susceptibilityLine(detail), "susceptibility"));
+    }
+    fields.push(fireField("weather", "fireWeather", weatherLine(detail), "weather"));
+    fields.push(fireField("area", "fireArea", detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), "area"));
+    ui.fireFields.replaceChildren(...fields);
+    ui.fireDeepDive.hidden = !detail?.verifiedFireId;
+    if (detail?.verifiedFireId) ui.fireDeepDive.href = `/fire/${detail.verifiedFireId}`;
+    else ui.fireDeepDive.removeAttribute("href");
+    const techRows: { key: CopyKey; value: string; testId: string }[] = [
+      { key: "techFrp", value: rawNumber(detail?.frp ?? fire.frp) ?? text("noData"), testId: "fire-heat" },
+      { key: "techConfidence", value: blank(detail?.confidence || fire.confidence), testId: "fire-confidence-raw" },
+      { key: "techSensor", value: blank(detail?.sensor || plainSatellite(fire.satellite)), testId: "fire-sensor" },
+      {
+        key: "techCoords",
+        value: Number.isFinite(lat) && Number.isFinite(lon) ? `${lat}, ${lon}` : text("noData"),
+        testId: "fire-coords",
+      },
+      { key: "techUtc", value: blank(detail?.timeUtc || fire.time), testId: "fire-time-utc" },
+      { key: "techLocal", value: blank(detail?.timeUtc7), testId: "fire-time-local" },
+    ];
+    ui.fireTech.replaceChildren(
+      ...techRows.map((row) => {
+        const line = document.createElement("p");
+        line.className = "tech-row";
+        const name = document.createElement("span");
+        name.textContent = text(row.key);
+        const value = document.createElement("span");
+        value.dataset.testid = row.testId;
+        value.textContent = row.value;
+        line.append(name, value);
+        return line;
+      }),
+    );
+    ui.firePhotos.replaceChildren(photoFigure(detail?.before ?? null, "fireBefore"), photoFigure(detail?.after ?? null, "fireAfter"));
+    renderNews(detail);
+    const credits = [detail?.gibsAttribution, detail?.powerAttribution || detail?.weather?.attribution].filter(
+      (line): line is string => Boolean(line),
+    );
+    ui.fireCredit.textContent = [...new Set(credits)].join(" ");
+  }
+
+  function susceptibilityLine(detail: FireDetail | null): string {
+    const type = lang === "vi" ? detail?.susceptibility?.typeVi : detail?.susceptibility?.typeEn;
+    return type || text("noData");
+  }
+
+  function weatherLine(detail: FireDetail | null): string {
+    const weather = detail?.weather;
+    if (!weather) return text("noData");
+    const parts: string[] = [];
+    if (weather.tempC != null) parts.push(`${weather.tempC}°C`);
+    if (weather.rhPct != null) parts.push(`${text("fireHum")} ${weather.rhPct}%`);
+    if (weather.windMs != null) parts.push(`${text("fireWind")} ${weather.windMs} m/s`);
+    if (weather.precipMm != null) parts.push(`${text("fireRain")} ${weather.precipMm} mm`);
+    return parts.length ? parts.join(" · ") : text("noData");
+  }
+
+  function photoFigure(photo: FireDetail["before"], label: "fireBefore" | "fireAfter"): HTMLElement {
+    const figure = document.createElement("figure");
+    const caption = document.createElement("figcaption");
+    caption.append(infoElement("imagery"), document.createTextNode(` ${text(label)}`));
+    if (!photo) {
+      const empty = document.createElement("p");
+      empty.textContent = text("noData");
+      figure.append(empty, caption);
+      return figure;
+    }
+    const link = document.createElement("a");
+    link.href = photo.url;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    const image = document.createElement("img");
+    image.src = photo.thumbnailUrl;
+    image.alt = `${text(label)} ${photo.date}`;
+    link.append(image);
+    caption.append(document.createTextNode(` · ${photo.date} · ${photo.source === "sentinel-2" ? "Sentinel-2" : "NASA GIBS"}`));
+    figure.append(link, caption);
+    return figure;
+  }
+
+  function renderNews(detail: FireDetail | null): void {
+    const title = document.createElement("p");
+    title.append(document.createTextNode(`${text("fireNews")} `), infoElement("verified"));
+    if (!detail?.news.length) {
+      const empty = document.createElement("p");
+      empty.dataset.testid = "fire-news-empty";
+      empty.textContent = text("noData");
+      ui.fireNews.replaceChildren(title, empty);
+      return;
+    }
+    const list = document.createElement("ul");
+    for (const item of detail.news) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = item.url;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      link.textContent = item.summary;
+      const meta = document.createElement("span");
+      const when = item.publishedAt ? relativeText(item.publishedAt, lang) : null;
+      const bits = [item.sourceName, when].filter(Boolean);
+      meta.textContent = bits.join(" · ");
+      if (bits.length) li.append(link, document.createTextNode(" · "), meta);
+      else li.append(link);
+      list.append(li);
+    }
+    ui.fireNews.replaceChildren(title, list);
+  }
+
+  function infoElement(id: InfoId): HTMLButtonElement {
+    const spec = INFO[id];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "info";
+    button.dataset.info = id;
+    button.setAttribute("aria-label", text(spec.label));
+    button.setAttribute("aria-expanded", "false");
+    button.setAttribute("aria-haspopup", "dialog");
+    const mark = document.createElement("span");
+    mark.setAttribute("aria-hidden", "true");
+    mark.textContent = "ⓘ";
+    button.append(mark);
+    return button;
+  }
+
+  function localLabel(label: string | undefined, language: Lang): string {
+    if (label === "likely_fire" || label === "heat") {
+      return language === "vi" ? "điểm nhiệt trong vùng rừng" : "hotspot in forest";
+    }
+    return "";
+  }
+
+  function sameFire(left: FirePoint, right: FirePoint): boolean {
+    if (left.id && right.id) return left.id === right.id;
+    return left.time === right.time && left.lat === right.lat && left.lon === right.lon;
+  }
+
+  function round4(value: number): number {
+    return Math.round(value * 1e4) / 1e4;
+  }
+
+  function sourceListItem(line: { text: string; href?: string }): HTMLLIElement {
+    const item = document.createElement("li");
+    if (!line.href) {
+      item.textContent = line.text;
+      return item;
+    }
+    const index = line.text.indexOf(line.href);
+    const link = document.createElement("a");
+    link.href = line.href;
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    link.textContent = line.href;
+    if (index < 0) {
+      item.textContent = line.text;
+      item.append(document.createTextNode(" "));
+      item.append(link);
+      return item;
+    }
+    item.append(document.createTextNode(line.text.slice(0, index)));
+    item.append(link);
+    item.append(document.createTextNode(line.text.slice(index + line.href.length)));
+    return item;
   }
 
   function renderSources(): void {
@@ -699,46 +1522,282 @@ export function start(root: HTMLElement): void {
       basemap: mode === "satellite" ? satellite.kind : ("artistic" as const),
       relief: showsCopernicusDem(relief) && !flat && mode === "satellite",
     };
+    const terrainNote = reliefLine();
     const basemap =
       mode !== "satellite"
         ? `${text("artisticLead")} ${ARTISTIC_ATTRIBUTION}`
         : satellite.kind === "gibs"
           ? null
           : `${text(satellite.kind === "sentinel" ? "sentinelLead" : "satelliteLead")} ${satellite.attribution}`;
-    const terrainNote = reliefLine();
-    const lines = [
-      ...(mode === "satellite" && satellite.kind === "gibs" ? [creditLine(), text("gibsNote")] : basemap ? [basemap] : []),
-      ...(terrainNote ? [terrainNote] : []),
+    const lines: { text: string; href?: string }[] = [
+      ...(mode === "satellite" && satellite.kind === "gibs" ? [creditLine(), text("gibsNote")] : basemap ? [basemap] : []).map((line) => ({ text: line })),
+      ...(terrainNote ? [{ text: terrainNote }] : []),
       ...(bundle?.meta.sources ?? [])
         .filter((source) => sourceShown(source, usage))
-        .map((source) => formatSource(source, lang)),
+        .map((source) => ({
+          text: formatSource(source, lang),
+          href: source.id === "thach-2017" ? THACH_DOI : undefined,
+        })),
     ];
-    ui.sources.replaceChildren(
-      ...lines.map((line) => {
-        const item = document.createElement("li");
-        item.textContent = line;
-        return item;
-      }),
-    );
+    ui.sources.replaceChildren(...lines.map((line) => sourceListItem(line)));
+  }
+
+  let sheetPointer: { id: number; y: number; height: number; moved: boolean } | null = null;
+
+  function onSheetPointerDown(event: PointerEvent): void {
+    if (!phoneQuery.matches || event.button !== 0) return;
+    sheetPointer = {
+      id: event.pointerId,
+      y: event.clientY,
+      height: ui.sheet.getBoundingClientRect().height,
+      moved: false,
+    };
+    try {
+      ui.sheetToggle.setPointerCapture(event.pointerId);
+    } catch {
+      /* The pointer is already gone. */
+    }
+  }
+
+  function onSheetPointerMove(event: PointerEvent): void {
+    if (!sheetPointer || event.pointerId !== sheetPointer.id) return;
+    const dy = sheetPointer.y - event.clientY;
+    if (Math.abs(dy) > 8) sheetPointer.moved = true;
+    if (!sheetPointer.moved) return;
+    const next = Math.max(64, Math.min(window.innerHeight * 0.92, sheetPointer.height + dy));
+    ui.sheet.classList.add("is-dragging");
+    ui.sheet.style.height = `${Math.round(next)}px`;
+  }
+
+  function onSheetPointerUp(event: PointerEvent): void {
+    if (!sheetPointer || event.pointerId !== sheetPointer.id) return;
+    const moved = sheetPointer.moved;
+    sheetPointer = null;
+    if (!moved) {
+      ui.sheet.classList.remove("is-dragging");
+      return;
+    }
+    sheetDragged = true;
+    const ratio = ui.sheet.getBoundingClientRect().height / window.innerHeight;
+    ui.sheet.classList.remove("is-dragging");
+    ui.sheet.style.height = "";
+    if (ratio > 0.68) setSheet("full");
+    else if (ratio > 0.28) setSheet("half");
+    else setSheet("peek");
+    render();
+  }
+
+  function setSheet(state: SheetState): void {
+    sheetState = state;
+    ui.sheet.style.height = "";
+    ui.sheet.classList.remove("is-dragging");
+    ui.sheet.dataset.sheet = state;
+    applySheetOffset();
+    adapter?.resize();
+  }
+
+  function applySheetOffset(): void {
+    const stage = root.querySelector<HTMLElement>(".stage");
+    if (!stage) return;
+    if (!phoneQuery.matches) {
+      ui.sheet.style.height = "";
+      stage.style.setProperty("--sheet-offset", "0px");
+      return;
+    }
+    if (ui.sheet.classList.contains("is-dragging")) return;
+    if (sheetState !== "peek") {
+      ui.sheet.style.height = "";
+      stage.style.setProperty("--sheet-offset", "76px");
+      return;
+    }
+    const summary = ui.sheet.querySelector<HTMLElement>(".summary");
+    const body = ui.sheet.querySelector<HTMLElement>(".panel-body");
+    const bodyShown = body != null && getComputedStyle(body).display !== "none";
+    const bodyStyle = bodyShown && body ? getComputedStyle(body) : null;
+    const padTop = bodyStyle ? Number.parseFloat(bodyStyle.paddingTop) || 0 : 0;
+    const padBottom = bodyStyle ? Number.parseFloat(bodyStyle.paddingBottom) || 0 : 0;
+    const sheetPad = Number.parseFloat(getComputedStyle(ui.sheet).paddingBottom) || 0;
+    const summaryHeight = bodyShown ? summary?.offsetHeight ?? 0 : 0;
+    const emptyShown = ui.empty != null && !ui.empty.hidden;
+    const height = Math.ceil(ui.sheetToggle.offsetHeight + padTop + summaryHeight + padBottom + sheetPad + (emptyShown ? 10 : 2));
+    ui.sheet.style.height = `${height}px`;
+    stage.style.setProperty("--sheet-offset", `${height}px`);
   }
 
   function choose(province: ProvinceFeature): void {
+    if (selected !== province.code) clearFire();
     selected = province.code;
-    collapsed = false;
-    ui.sheet.classList.remove("collapsed");
+    revealSelection();
     fly(province);
     render();
     pushMap();
   }
 
+  function revealSelection(): void {
+    collapsed = false;
+    ui.sheet.classList.remove("collapsed");
+    if (phoneQuery.matches) setSheet("half");
+  }
+
   function fly(province: ProvinceFeature): void {
     const [lon, lat] = centroid(province.geometry);
-    const target = { center: [lon, lat] as [number, number], zoom: isIsland(province) ? 5.8 : 7.2 };
+    flyPoint(lon, lat, isIsland(province) ? 6.8 : 9.0);
+  }
+
+  function flyPoint(lon: number, lat: number, zoom: number): void {
+    const target = { center: [lon, lat] as [number, number], zoom };
     if (!adapter) {
       queuedFly = target;
       return;
     }
     adapter.flyTo(target);
+  }
+
+  function windowSpots(): Spot[] {
+    if (!bundle) return [];
+    const range = cursorRange();
+    return applyForestFilter(filterByCursor(bundle.fires, range.fromMs, range.toMs, 1)).map((fire) => ({
+      lon: fire.lon,
+      lat: fire.lat,
+      frp: fire.frp,
+      time: Date.parse(fire.time),
+      provinceCode: fire.provinceCode,
+    }));
+  }
+
+  function paintCharts(): void {
+    const range = cursorRange();
+    const sample = (lon: number, lat: number) => (demGrid ? sampleDem(demGrid, lon, lat) : 0);
+    const series = timeSeries(windowSpots(), range.fromMs, range.toMs, sample);
+    drawSeries(ui.chartHotspots, series, "hotspots", cursor, "#9a3412", "rgba(194, 65, 12, 0.18)");
+    drawSeries(ui.chartFrp, series, "frp", cursor, "#c2410c", "");
+    drawSeries(ui.chartElev, series, "elev", cursor, "#44403c", "rgba(68, 64, 60, 0.12)");
+    ui.chartHotspots.setAttribute("aria-label", text("chartHotspots"));
+    ui.chartFrp.setAttribute("aria-label", text("chartFrp"));
+    ui.chartElev.setAttribute("aria-label", text("chartElev"));
+  }
+
+  function paintCompare(): void {
+    const province = selectedProvince();
+    const [lon, lat] = province ? centroid(province.geometry) : [108.0, 14.6];
+    const zoom = 6;
+    const tile = tileXY(lon, lat, zoom);
+    const range = cursorRange();
+    const at = range.fromMs + (range.toMs - range.fromMs) * cursor;
+    const afterDay = imageDay(at);
+    const beforeDay = imageDay(at - 16 * 86_400_000);
+    const view = satelliteView();
+    const before = `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default/${beforeDay}/GoogleMapsCompatible_Level9/${zoom}/${tile.y}/${tile.x}.jpg`;
+    const after =
+      view.kind === "sentinel"
+        ? tileUrl(view.tiles, zoom, tile.x, tile.y)
+        : `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Aqua_CorrectedReflectance_Bands721/default/${afterDay}/GoogleMapsCompatible_Level9/${zoom}/${tile.y}/${tile.x}.jpg`;
+    setPhoto(ui.compareBefore, before, text("compareBefore"));
+    setPhoto(ui.compareAfter, after, text("compareAfter"));
+    const open = Number(ui.compareSlider.value) / 100;
+    ui.compareAfter.style.clipPath = `inset(0 0 0 ${(1 - open) * 100}%)`;
+  }
+
+  function syncPanel(fires: FirePoint[]): void {
+    panel = activeFirePanel();
+    if (!panel) {
+      ui.firePanel.hidden = true;
+      return;
+    }
+    if (!panelMounted) {
+      panel.mount(ui.firePanel);
+      panelMounted = true;
+    }
+    ui.firePanel.hidden = false;
+    panel.update({
+      lang,
+      provinceCode: selected,
+      playhead: cursor,
+      fires: fires.map((fire) => ({
+        lon: fire.lon,
+        lat: fire.lat,
+        frp: fire.frp,
+        time: fire.time,
+        provinceCode: fire.provinceCode,
+      })),
+    });
+  }
+
+  function togglePlay(): void {
+    if (bundle?.truncated) return;
+    playing = !playing;
+    window.clearInterval(playTimer);
+    if (!playing) {
+      render();
+      return;
+    }
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    playTimer = window.setInterval(() => {
+      cursor = cursor >= 0.999 ? 0 : Math.min(1, cursor + (reduce ? 0.2 : 0.03));
+      ui.cursor.value = String(Math.round(cursor * 100));
+      render();
+      pushMap();
+      if (cursor >= 0.999) {
+        playing = false;
+        window.clearInterval(playTimer);
+        render();
+      }
+    }, reduce ? 700 : 120);
+  }
+
+  function toggleParade(): void {
+    if (paradeTimer) {
+      window.clearInterval(paradeTimer);
+      paradeTimer = 0;
+      render();
+      return;
+    }
+    const stops = topStops();
+    if (!stops.length) return;
+    paradeStep = 0;
+    const visit = () => {
+      const stop = stops[paradeStep % stops.length];
+      paradeStep += 1;
+      selected = stop.code;
+      revealSelection();
+      flyPoint(stop.lon, stop.lat, 9.3);
+      render();
+      pushMap();
+      if (paradeStep >= stops.length) {
+        window.clearInterval(paradeTimer);
+        paradeTimer = 0;
+        render();
+      }
+    };
+    visit();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    paradeTimer = window.setInterval(visit, reduce ? 900 : 3200);
+  }
+
+  function topStops(): { code: string; lon: number; lat: number; frp: number }[] {
+    const best = new Map<string, { code: string; lon: number; lat: number; frp: number }>();
+    for (const fire of visibleFires()) {
+      const frp = fire.frp ?? 0;
+      const current = best.get(fire.provinceCode);
+      if (!current || frp > current.frp) best.set(fire.provinceCode, { code: fire.provinceCode, lon: fire.lon, lat: fire.lat, frp });
+    }
+    return [...best.values()].sort((a, b) => b.frp - a.frp).slice(0, 5);
+  }
+
+  function mapFires(fires: FirePoint[], source: Bundle | null): MapViewState["fires"] {
+    const history = preset === "1y" || preset === "5y";
+    const heatOn = Boolean(source?.truncated && source.heat?.length);
+    const confirmed = (source?.verified?.length ? source.verified : fires).filter((fire) => fire.verified);
+    const shown = heatOn ? (history ? confirmed : []) : fires;
+    return shown.map((fire) => ({
+      lon: fire.lon,
+      lat: fire.lat,
+      frp: fire.frp,
+      provinceCode: fire.provinceCode,
+      time: fire.time,
+      verified: fire.verified === true,
+      ...(fire.id ? { id: fire.id } : {}),
+    }));
   }
 
   function pushMap(): void {
@@ -758,14 +1817,12 @@ export function start(root: HTMLElement): void {
               frpMax: bin.frpMax,
             }))
           : null,
-      fires: bundle?.truncated && bundle.heat?.length
-        ? []
-        : fires.map((fire) => ({
-            lon: fire.lon,
-            lat: fire.lat,
-            frp: fire.frp,
-            provinceCode: fire.provinceCode,
-          })),
+      fires: mapFires(fires, bundle),
+      layers,
+      lang,
+      playhead: cursor,
+      preset,
+      scar: null,
       provinces: {
         type: "FeatureCollection",
         features: [...main, ...islands].map((province) => ({
@@ -777,11 +1834,14 @@ export function start(root: HTMLElement): void {
       },
       labels: islands.map((province) => {
         const [lon, lat] = centroid(province.geometry);
+        const named = islandLabel(province.code, province.nameVi, lang);
+        const short = named?.short ?? (lang === "vi" ? province.nameVi : province.nameEn);
         return {
           code: province.code,
           lon,
           lat,
-          text: lang === "vi" ? province.nameVi : province.nameEn,
+          text: short,
+          title: named?.full ?? short,
         };
       }),
       forecast: forecastCells(),
@@ -794,6 +1854,13 @@ export function start(root: HTMLElement): void {
     if (!(target instanceof HTMLElement)) return;
     const button = target.closest("button");
     if (!(button instanceof HTMLButtonElement)) return;
+    const hours = button.dataset.spreadHours;
+    if (hours === "6" || hours === "12" || hours === "24") {
+      horizonHours = Number(hours) as 6 | 12 | 24;
+      render();
+      pushMap();
+      return;
+    }
     const info = button.dataset.info;
     if (info && info in INFO) {
       if (infoKey === info && infoAnchor === button) closeInfo();
@@ -845,21 +1912,38 @@ export function start(root: HTMLElement): void {
       button.dataset.preset === "24h" ||
       button.dataset.preset === "7d" ||
       button.dataset.preset === "30d" ||
-      button.dataset.preset === "1y"
+      button.dataset.preset === "1y" ||
+      button.dataset.preset === "5y"
     ) {
       preset = button.dataset.preset;
       cursor = 1;
       ui.cursor.value = "100";
       void reload();
-    } else if (button.dataset.testid === "flat") {
-      if (!reliefTiles()) return;
+    } else if (button.dataset.testid === "flat" || button.dataset.testid === "view-toggle") {
+      if (button.disabled) return;
       flat = !flat;
       render();
       pushMap();
+    } else if (button.dataset.testid === "play") {
+      togglePlay();
+    } else if (button.dataset.testid === "fire-tour") {
+      toggleParade();
+    } else if (button.dataset.testid === "dock-toggle" || button.dataset.testid === "dock-handle") {
+      dockOpen = !dockOpen;
+      render();
+    } else if (button.dataset.testid === "fire-close") {
+      clearFire();
+      render();
+      adapter?.resize();
+    } else if (button.dataset.testid === "compare-toggle" || button.dataset.testid === "compare-close") {
+      button.closest(".compare")?.classList.toggle("compare-collapsed", button.dataset.testid === "compare-close");
+      window.dispatchEvent(new Event("resize"));
     } else if (button.dataset.testid === "detail-close") {
       selected = null;
+      clearFire();
       render();
       pushMap();
+      adapter?.resize();
     } else if (button.dataset.testid === "forecast-toggle") {
       if (button.disabled) return;
       forecastOn = !forecastOn;
@@ -876,7 +1960,7 @@ export function start(root: HTMLElement): void {
   function onKeydown(event: KeyboardEvent): void {
     if (event.key === "Tab") {
       if (infoKey) trapTab(event, ui.popover);
-      else if (tourOpen) trapTab(event, ui.tour);
+      else if (tourOpen && ui.tour.getAttribute("aria-modal") !== "false") trapTab(event, ui.tour);
       return;
     }
     if (event.key !== "Escape") return;
@@ -892,6 +1976,12 @@ export function start(root: HTMLElement): void {
       creditOpen = false;
       render();
       ui.creditToggle.focus();
+      return;
+    }
+    if (openFire) {
+      clearFire();
+      render();
+      adapter?.resize();
       return;
     }
     if (!selected) return;
@@ -995,8 +2085,9 @@ export function start(root: HTMLElement): void {
     if (!step) return;
     ui.tour.hidden = false;
     ui.tourStep.textContent = `${text("tourStep")} ${tourStep + 1}/${TOUR_STEPS.length}`;
-    ui.tourTitle.textContent = text(step.title);
-    ui.tourBody.textContent = text(step.body);
+    const phoneRelief = phoneQuery.matches && step.title === "tourReliefTitle";
+    ui.tourTitle.textContent = text(phoneRelief ? "tourReliefPhoneTitle" : step.title);
+    ui.tourBody.textContent = text(phoneRelief ? "tourReliefPhoneBody" : step.body);
     ui.tourBack.disabled = tourStep === 0;
     ui.tourNext.textContent = tourStep === TOUR_STEPS.length - 1 ? text("tourDone") : text("tourNext");
     placeTour(focus);
@@ -1004,6 +2095,26 @@ export function start(root: HTMLElement): void {
   }
 
   function placeTour(scroll: boolean): void {
+    const compact = phoneQuery.matches;
+    ui.tour.classList.toggle("tour-compact", compact);
+    ui.tour.setAttribute("aria-modal", compact ? "false" : "true");
+    if (compact) {
+      ui.tourRing.hidden = true;
+      const dock = root.querySelector<HTMLElement>("[data-testid='timeline-dock']");
+      const dockTop = dock ? dock.getBoundingClientRect().top : window.innerHeight - 140;
+      const gap = 8;
+      const bottom = Math.max(12, Math.round(window.innerHeight - dockTop + gap));
+      const room = Math.max(160, Math.round(dockTop - gap - 12));
+      ui.tour.style.top = "auto";
+      ui.tour.style.right = "auto";
+      ui.tour.style.left = "12px";
+      ui.tour.style.bottom = `${bottom}px`;
+      ui.tour.style.maxHeight = `${Math.min(room, Math.round(window.innerHeight * 0.32))}px`;
+      return;
+    }
+    ui.tour.style.bottom = "auto";
+    ui.tour.style.right = "auto";
+    ui.tour.style.maxHeight = "";
     const step = TOUR_STEPS[tourStep];
     const target = step ? root.querySelector<HTMLElement>(step.target) : null;
     if (!target) {
@@ -1040,8 +2151,22 @@ export function start(root: HTMLElement): void {
   }
 }
 
-function hasHeat(frp: number | null): frp is number {
-  return frp != null && Number.isFinite(frp) && frp > 0;
+function imageDay(ms: number): string {
+  const date = new Date(ms);
+  if (!Number.isFinite(date.getTime()) || date.getTime() > Date.now() - 3 * 86_400_000) return "2024-03-15";
+  return date.toISOString().slice(0, 10);
+}
+
+function setPhoto(img: HTMLImageElement, src: string, alt: string): void {
+  img.alt = alt;
+  if (img.dataset.src === src) return;
+  img.dataset.src = src;
+  img.onerror = () => {
+    img.onerror = null;
+    const fallback = src.replace(/default\/\d{4}-\d{2}-\d{2}\//, "default/2024-03-15/");
+    if (fallback !== src) img.src = fallback;
+  };
+  img.src = src;
 }
 
 function tourSeen(): boolean {
@@ -1050,6 +2175,81 @@ function tourSeen(): boolean {
   } catch {
     return true;
   }
+}
+
+function renderAbout(root: HTMLElement): void {
+  let lang = loadLang();
+  const paint = () => {
+    const text = copy[lang];
+    document.documentElement.lang = lang;
+    document.title = text.aboutTitle;
+    root.replaceChildren();
+    const page = document.createElement("main");
+    page.className = "about";
+    page.dataset.testid = "about";
+
+    const bar = document.createElement("div");
+    bar.className = "about-bar";
+    const home = document.createElement("a");
+    home.className = "chip";
+    home.href = "/";
+    home.dataset.testid = "home-link";
+    home.textContent = text.homeLink;
+    const vi = document.createElement("button");
+    vi.type = "button";
+    vi.className = "chip";
+    vi.dataset.lang = "vi";
+    vi.dataset.testid = "lang-vi";
+    vi.textContent = "VI";
+    vi.setAttribute("aria-label", text.langVi);
+    vi.setAttribute("aria-pressed", String(lang === "vi"));
+    const en = document.createElement("button");
+    en.type = "button";
+    en.className = "chip";
+    en.dataset.lang = "en";
+    en.dataset.testid = "lang-en";
+    en.textContent = "EN";
+    en.setAttribute("aria-label", text.langEn);
+    en.setAttribute("aria-pressed", String(lang === "en"));
+    bar.append(home, vi, en);
+
+    const title = document.createElement("h1");
+    title.textContent = text.aboutTitle;
+    const disclaimer = document.createElement("p");
+    disclaimer.dataset.testid = "disclaimer";
+    disclaimer.textContent = text.disclaimer;
+    const what = document.createElement("p");
+    what.textContent = text.aboutWhat;
+    const sources = document.createElement("ul");
+    sources.dataset.testid = "about-sources";
+    for (const line of [
+      text.gibsLead + " " + GIBS_ACKNOWLEDGEMENT,
+      text.gibsNote,
+      FIRMS_ACKNOWLEDGEMENT,
+      `${text.artisticLead} ${ARTISTIC_ATTRIBUTION}`,
+    ]) {
+      const item = document.createElement("li");
+      item.textContent = line;
+      sources.append(item);
+    }
+    const update = document.createElement("p");
+    update.textContent = text.aboutUpdate;
+    const contact = document.createElement("p");
+    contact.dataset.testid = "about-contact";
+    contact.textContent = text.aboutContact;
+    page.append(bar, title, disclaimer, what, sources, update, contact);
+    root.append(page);
+    for (const button of page.querySelectorAll<HTMLButtonElement>("[data-lang]")) {
+      button.addEventListener("click", () => {
+        const next = button.dataset.lang;
+        if (next !== "vi" && next !== "en") return;
+        lang = next;
+        saveLang(lang);
+        paint();
+      });
+    }
+  };
+  paint();
 }
 
 function markTour(): void {

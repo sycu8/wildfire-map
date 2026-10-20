@@ -1,6 +1,20 @@
+import { communeAt, type CommuneLabel } from "../admin/commune-polygons.ts";
+import { NEWS_MATCH_THRESHOLD } from "../config.ts";
+import {
+  FILTER_RULES,
+  classifyDetections,
+  detectionToClassified,
+  forestSql,
+  isFilterReason,
+  persistentIdsFromMarked,
+  persistentSpotMonths,
+  withinCorroboration,
+} from "../filter/public.ts";
 import { latE4, lonE4 } from "../ids.ts";
 import type { BeforeAfterImagery, Detection, FireEvent, FwiCellState, FwiDailyRow } from "../types.ts";
 import { r2Keys } from "../export/keys.ts";
+import { cronLeadDays, cronRefreshDays, extendCoverageEndSql } from "../export/vietnam-stats.ts";
+import { publicWhere, storedPublicReason } from "./public-sql.ts";
 import type { ClusterLoad, FireStore, ReplaceEventsArgs } from "./types.ts";
 
 /**
@@ -9,17 +23,88 @@ import type { ClusterLoad, FireStore, ReplaceEventsArgs } from "./types.ts";
 export class D1FireStore implements FireStore {
   constructor(private readonly db: D1Database) {}
 
+  async detectionIdsSince(sinceIso: string): Promise<Set<string>> {
+    const found = new Set<string>();
+    let after = "";
+    for (;;) {
+      const response = await this.db
+        .prepare(`SELECT id FROM detections WHERE acq_datetime_utc >= ?1 AND id > ?2 ORDER BY id LIMIT 500`)
+        .bind(sinceIso, after)
+        .all<{ id: string }>();
+      const rows = response.results ?? [];
+      if (rows.length === 0) break;
+      for (const row of rows) {
+        const id = String(row.id);
+        found.add(id);
+        after = id;
+      }
+      if (rows.length < 500) break;
+    }
+    return found;
+  }
+
   async upsertDetections(rows: readonly Detection[], ingestedAt: string): Promise<number> {
     if (rows.length === 0) return 0;
-    const sql = `INSERT OR IGNORE INTO detections (
-      id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4,
-      frp, confidence, brightness, daynight, source, type, scan, track, version,
-      brightness_2, province, ingested_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
+    const names = await this.detectionColumns();
+    const withFilter = names.has("filter_reason") && names.has("label");
+    const withLandcover = names.has("landcover_class");
+    const withUrban = names.has("near_built_up");
+    const withCommune =
+      names.has("commune_vi") &&
+      names.has("commune_en") &&
+      names.has("commune_kind") &&
+      names.has("district_vi") &&
+      names.has("district_en") &&
+      names.has("district_kind");
+    const placeById = new Map<string, CommuneLabel | null>();
+    if (withCommune) {
+      for (const row of rows) placeById.set(row.id, communeAt(row.lat, row.lon));
+    }
+    const assigned = withFilter
+      ? classifyDetections(
+          rows.map((row) => {
+            const input = detectionToClassified(row);
+            if (!withCommune) return input;
+            const place = placeById.get(row.id) ?? null;
+            input.commune_kind = place?.kind ?? null;
+            input.district_kind = place?.district?.kind ?? null;
+            return input;
+          }),
+        )
+      : null;
+    const reason = new Map(assigned?.dropped.map((item) => [item.id, item.reason]) ?? []);
+    const label = new Map(assigned?.publicPoints.map((point) => [point.id, point.label]) ?? []);
+    const columns = [
+      "id",
+      "satellite",
+      "instrument",
+      "acq_datetime_utc",
+      "lat",
+      "lon",
+      "lat_e4",
+      "lon_e4",
+      "frp",
+      "confidence",
+      "brightness",
+      "daynight",
+      "source",
+      "type",
+      "scan",
+      "track",
+      "version",
+      "brightness_2",
+      "province",
+    ];
+    if (withLandcover) columns.push("landcover_class");
+    columns.push("ingested_at");
+    if (withFilter) columns.push("filter_reason", "label");
+    if (withUrban) columns.push("near_built_up");
+    if (withCommune) columns.push("commune_vi", "commune_en", "commune_kind", "district_vi", "district_en", "district_kind");
+    const sql = `INSERT OR IGNORE INTO detections (${columns.join(", ")}) VALUES (${columns.map(() => "?").join(", ")})`;
     let inserted = 0;
     for (const chunk of chunks(rows, 50)) {
-      const statements = chunk.map((row) =>
-        this.db.prepare(sql).bind(
+      const statements = chunk.map((row) => {
+        const binds: unknown[] = [
           row.id,
           row.satellite,
           row.instrument,
@@ -39,19 +124,214 @@ export class D1FireStore implements FireStore {
           row.version,
           row.brightness_2,
           row.province ?? null,
-          ingestedAt,
-        ),
-      );
+        ];
+        if (withLandcover) binds.push(storedLandcover(row.landcover_class));
+        binds.push(ingestedAt);
+        if (withFilter) binds.push(reason.get(row.id) ?? null, label.get(row.id) ?? null);
+        if (withUrban) binds.push(row.near_built_up == null ? null : row.near_built_up ? 1 : 0);
+        if (withCommune) {
+          const place = placeById.get(row.id) ?? null;
+          binds.push(
+            place?.vi ?? null,
+            place?.en ?? null,
+            place?.kind ?? null,
+            place?.district?.vi ?? null,
+            place?.district?.en ?? null,
+            place?.district?.kind ?? null,
+          );
+        }
+        return this.db.prepare(sql).bind(...binds);
+      });
       const results = (await this.db.batch(statements)) as { meta?: { changes?: number } }[];
       for (const result of results) inserted += result?.meta?.changes ?? 0;
     }
     return inserted;
   }
 
+  /**
+   * Full-history fill used by scripts/fill-filter.ts. Not the firms cron.
+   * One calendar month is classified at a time. The year-round test uses a
+   * cell-day aggregate over the whole span, so a February page still sees
+   * the other months. A missing filter_reason column is a no-op. A row whose
+   * reason and label are already correct is not written again.
+   */
+  async recomputePublicFilter(sinceIso: string): Promise<number> {
+    const names = await this.detectionColumns();
+    if (!names.has("filter_reason") || !names.has("label")) return 0;
+    const landcover = names.has("landcover_class") ? "landcover_class" : "NULL";
+    const type = names.has("type") ? "type" : "NULL";
+    const province = names.has("province") ? "province" : "NULL";
+    const span = await this.db
+      .prepare(
+        `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS end
+         FROM detections WHERE acq_datetime_utc >= ?1`,
+      )
+      .bind(sinceIso)
+      .all<{ start: string | null; end: string | null }>();
+    const start = span.results?.[0]?.start ?? null;
+    const end = span.results?.[0]?.end ?? null;
+    if (!start || !end) return 0;
+
+    const cellDays: { lat: number; lon: number; day: string }[] = [];
+    for (let year = utcMonthStart(start); year <= end; year = utcNextYear(year)) {
+      const yearEnd = utcNextYear(year);
+      const grouped = await this.db
+        .prepare(
+          `SELECT CAST(ROUND(lat * 100) AS INTEGER) AS latk,
+                  CAST(ROUND(lon * 100) AS INTEGER) AS lonk,
+                  substr(acq_datetime_utc, 1, 10) AS day
+           FROM detections
+           WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2
+           GROUP BY 1, 2, 3`,
+        )
+        .bind(year < sinceIso ? sinceIso : year, yearEnd)
+        .all<{ latk: number; lonk: number; day: string }>();
+      for (const row of grouped.results ?? []) {
+        cellDays.push({ lat: Number(row.latk) / 100, lon: Number(row.lonk) / 100, day: String(row.day) });
+      }
+    }
+    const marked = persistentSpotMonths(cellDays);
+    const commune = names.has("commune_kind") ? "commune_kind" : "NULL";
+    const district = names.has("district_kind") ? "district_kind" : "NULL";
+    const rowSql = `SELECT id, lat, lon, frp, confidence, satellite, instrument, acq_datetime_utc,
+              ${province} AS province_code, ${landcover} AS landcover_class, ${type} AS type,
+              filter_reason, label, ${commune} AS commune_kind, ${district} AS district_kind
+       FROM detections
+       WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2`;
+    let updated = 0;
+    for (let page = utcMonthStart(start); page <= end; page = utcNextMonth(page)) {
+      const pageEnd = utcNextMonth(page);
+      const bridge = new Date(Date.parse(page) - FILTER_RULES.corroborationHours * 3_600_000).toISOString();
+      const lower = bridge < sinceIso ? sinceIso : bridge;
+      const response = await this.db.prepare(rowSql).bind(lower, pageEnd).all<FilterRow>();
+      const loaded = response.results ?? [];
+      const writeIds = new Set(
+        loaded
+          .filter(
+            (row) =>
+              inHalfOpen(row.acq_datetime_utc, page, pageEnd) && Date.parse(row.acq_datetime_utc) >= Date.parse(sinceIso),
+          )
+          .map((row) => String(row.id)),
+      );
+      updated += await this.assignAndWrite(loaded, marked, writeIds, names.has("landcover_class"));
+    }
+    return updated;
+  }
+
+  /**
+   * One calendar month of the full-history fill. Cell-days cover the 12-month
+   * windows that include this month, so the batch can resume without rereading
+   * every year. Rows that already have the right reason and label are skipped.
+   */
+  async recomputePublicFilterMonth(monthStart: string): Promise<number> {
+    const writes = await this.diffPublicFilterMonth(monthStart);
+    await this.applyFilterWrites(writes);
+    return writes.length;
+  }
+
+  /**
+   * Same classification as `recomputePublicFilterMonth`, without writing.
+   * The remote fill script turns the result into SQL batches.
+   */
+  async diffPublicFilterMonth(monthStart: string): Promise<FilterWrite[]> {
+    const names = await this.detectionColumns();
+    if (!names.has("filter_reason") || !names.has("label")) return [];
+    const page = utcMonthStart(monthStart);
+    const pageEnd = utcNextMonth(page);
+    const historyStart = utcAddMonths(page, -(FILTER_RULES.persistentWindowMonths - 1));
+    const historyEnd = utcAddMonths(pageEnd, FILTER_RULES.persistentWindowMonths - 1);
+    const marked = await this.persistentMarks(historyStart, historyEnd);
+    const bridge = new Date(Date.parse(page) - FILTER_RULES.corroborationHours * 3_600_000).toISOString();
+    const loaded = await this.filterRowsBetween(names, bridge, pageEnd);
+    const writeIds = new Set(
+      loaded.filter((row) => inHalfOpen(row.acq_datetime_utc, page, pageEnd)).map((row) => String(row.id)),
+    );
+    const verified = await this.verifiedDetectionIds([...writeIds], names.has("commune_kind"));
+    return this.planFilterWrites(loaded, marked, writeIds, names.has("landcover_class"), names.has("commune_kind"), verified);
+  }
+
+  /**
+   * Firms cron. Classifies rows stored with `ingestedAt`, plus rows in the
+   * current 12-month window whose cell-month gained a detection day, plus the
+   * 24 h neighbours of the new rows so a new pass does not leave two public dots.
+   * No ingested rows means no writes. Does not walk the backfill.
+   */
+  async recomputeIngestedFilter(ingestedAt: string, nowIso: string): Promise<number> {
+    const names = await this.detectionColumns();
+    if (!names.has("filter_reason") || !names.has("label")) return 0;
+    const ingested = await this.filterRowsWhere(names, "ingested_at = ?1", [ingestedAt]);
+    if (ingested.length === 0) return 0;
+
+    const currentMonth = utcMonthStart(nowIso);
+    const windowStart = utcAddMonths(currentMonth, -(FILTER_RULES.persistentWindowMonths - 1));
+    const windowEnd = utcAddMonths(currentMonth, 1);
+    const cells = uniqueCells(ingested);
+    const dayStats = await this.cellDayStats(ingestedAt, windowStart, windowEnd, cells);
+    const changed = new Set<string>();
+    for (const row of ingested) {
+      const parsed = /^(\d{4}-\d{2}-\d{2})/.exec(row.acq_datetime_utc);
+      if (!parsed) continue;
+      if (!inHalfOpen(row.acq_datetime_utc, windowStart, windowEnd)) continue;
+      const key = cellKey(row.lat, row.lon);
+      const stat = dayStats.get(`${key}|${parsed[1]}`);
+      if (!stat || stat.total === stat.fresh) changed.add(key);
+    }
+
+    const marked = await this.persistentMarks(windowStart, windowEnd, cells);
+    const loaded = new Map<string, FilterRow>();
+    for (const row of ingested) loaded.set(String(row.id), row);
+    if (changed.size > 0) {
+      const changedCells = cells.filter((cell) => changed.has(`${cell.latk}:${cell.lonk}`));
+      for (const row of await this.filterRowsInCells(names, windowStart, windowEnd, changedCells)) {
+        loaded.set(String(row.id), row);
+      }
+    }
+    const earliest = ingested.reduce((min, row) => (row.acq_datetime_utc < min ? row.acq_datetime_utc : min), ingested[0].acq_datetime_utc);
+    const latest = ingested.reduce((max, row) => (row.acq_datetime_utc > max ? row.acq_datetime_utc : max), ingested[0].acq_datetime_utc);
+    const hour = FILTER_RULES.corroborationHours * 3_600_000;
+    const bridgeStart = new Date(Date.parse(earliest) - hour).toISOString();
+    const bridgeEnd = new Date(Date.parse(latest) + hour).toISOString();
+    let minLat = Infinity;
+    let maxLat = -Infinity;
+    let minLon = Infinity;
+    let maxLon = -Infinity;
+    for (const row of ingested) {
+      if (row.lat < minLat) minLat = row.lat;
+      if (row.lat > maxLat) maxLat = row.lat;
+      if (row.lon < minLon) minLon = row.lon;
+      if (row.lon > maxLon) maxLon = row.lon;
+    }
+    const pad = 0.02;
+    for (const row of await this.filterRowsWhere(
+      names,
+      "acq_datetime_utc >= ?1 AND acq_datetime_utc <= ?2 AND lat >= ?3 AND lat <= ?4 AND lon >= ?5 AND lon <= ?6",
+      [bridgeStart, bridgeEnd, minLat - pad, maxLat + pad, minLon - pad, maxLon + pad],
+    )) {
+      loaded.set(String(row.id), row);
+    }
+
+    const writeIds = new Set<string>(ingested.map((row) => String(row.id)));
+    for (const row of loaded.values()) {
+      const key = cellKey(row.lat, row.lon);
+      if (changed.has(key) && inHalfOpen(row.acq_datetime_utc, windowStart, windowEnd)) {
+        writeIds.add(String(row.id));
+      }
+    }
+    for (const row of loaded.values()) {
+      if (nearIngested(row, ingested)) writeIds.add(String(row.id));
+    }
+    return this.assignAndWrite([...loaded.values()], marked, writeIds, names.has("landcover_class"));
+  }
+
   async loadClusterInputs(sinceIso: string): Promise<ClusterLoad> {
+    const names = await this.detectionColumns();
+    const extras: string[] = [];
+    if (names.has("province")) extras.push("d.province AS province");
+    if (names.has("filter_reason")) extras.push("d.filter_reason AS filter_reason");
+    const extraSql = extras.length > 0 ? `, ${extras.join(", ")}` : "";
     const query = `SELECT d.id, d.satellite, d.instrument, d.acq_datetime_utc, d.lat, d.lon,
         d.frp, d.confidence, d.brightness, d.daynight, d.source, d.type, d.scan, d.track,
-        d.version, d.brightness_2, d.landcover_class, ed.event_id AS event_id
+        d.version, d.brightness_2, d.landcover_class${extraSql}, ed.event_id AS event_id
       FROM detections d
       LEFT JOIN event_detections ed ON ed.detection_id = d.id
       WHERE d.acq_datetime_utc >= ?1
@@ -74,6 +354,48 @@ export class D1FireStore implements FireStore {
       detections.push(rowToDetection(row));
     }
     return { detections, eventIdByDetection };
+  }
+
+  async loadDetectionsBetween(startIso: string, endIso: string): Promise<ClusterLoad> {
+    const names = await this.detectionColumns();
+    const query = `${this.detectionSelect(names)}
+      WHERE d.acq_datetime_utc >= ?1 AND d.acq_datetime_utc < ?2`;
+    const response = await this.db.prepare(query).bind(startIso, endIso).all<DetectionRow>();
+    return clusterLoadFrom(response.results ?? []);
+  }
+
+  async loadEventMembersBefore(eventIds: readonly string[], beforeIso: string): Promise<Map<string, Detection[]>> {
+    const grouped = new Map<string, Detection[]>();
+    if (eventIds.length === 0) return grouped;
+    const names = await this.detectionColumns();
+    const select = this.detectionSelect(names);
+    for (const chunk of chunks(eventIds, 40)) {
+      const placeholders = chunk.map(() => "?").join(", ");
+      const response = await this.db
+        .prepare(`${select} WHERE d.acq_datetime_utc < ?1 AND ed.event_id IN (${placeholders})`)
+        .bind(beforeIso, ...chunk)
+        .all<DetectionRow>();
+      for (const row of response.results ?? []) {
+        if (!row.event_id) continue;
+        const list = grouped.get(row.event_id);
+        const detection = rowToDetection(row);
+        if (list) list.push(detection);
+        else grouped.set(row.event_id, [detection]);
+      }
+    }
+    return grouped;
+  }
+
+  private detectionSelect(names: Set<string>): string {
+    const extras: string[] = [];
+    if (names.has("province")) extras.push("d.province AS province");
+    if (names.has("filter_reason")) extras.push("d.filter_reason AS filter_reason");
+    const extraSql = extras.length > 0 ? `, ${extras.join(", ")}` : "";
+    return `SELECT d.id, d.satellite, d.instrument, d.acq_datetime_utc, d.lat, d.lon,
+        d.frp, d.confidence, d.brightness, d.daynight, d.source, d.type, d.scan, d.track,
+        d.version, d.brightness_2, d.landcover_class${extraSql}, ed.event_id AS event_id
+      FROM detections d
+      LEFT JOIN event_detections ed ON ed.detection_id = d.id`;
   }
 
   async replaceEvents(args: ReplaceEventsArgs): Promise<void> {
@@ -158,18 +480,95 @@ export class D1FireStore implements FireStore {
           .bind(eventId, eventId),
       );
     }
+    const dailyNames = await this.dailyColumns();
+    const withPublic = dailyNames.has("public_detection_count") && dailyNames.has("public_sum_frp") && dailyNames.has("public_max_frp");
     for (const stat of args.daily) {
-      statements.push(
+      if (withPublic) {
+        statements.push(
+          this.db
+            .prepare(
+              `INSERT OR REPLACE INTO event_daily_stats
+               (event_id, day, detection_count, max_frp, sum_frp, est_area_ha, public_detection_count, public_sum_frp, public_max_frp)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            )
+            .bind(
+              stat.event_id,
+              stat.day,
+              stat.detection_count,
+              stat.max_frp,
+              stat.sum_frp,
+              stat.est_area_ha,
+              stat.public_detection_count ?? 0,
+              stat.public_sum_frp ?? 0,
+              stat.public_max_frp ?? 0,
+            ),
+        );
+      } else {
+        statements.push(
+          this.db
+            .prepare(
+              `INSERT OR REPLACE INTO event_daily_stats
+               (event_id, day, detection_count, max_frp, sum_frp, est_area_ha)
+               VALUES (?, ?, ?, ?, ?, ?)`,
+            )
+            .bind(stat.event_id, stat.day, stat.detection_count, stat.max_frp, stat.sum_frp, stat.est_area_ha),
+        );
+      }
+    }
+    const dayStatements: D1PreparedStatement[] = [];
+    const fireDays = args.daily.map((stat) => stat.day);
+    const markerEnd = await this.coverageEndDay();
+    const nowMs = Date.parse(args.updatedAt);
+    // Past days stay cronRefreshDays. The lead adds empty days through the
+    // Vietnam day three hours ahead so end_day reaches the next cron slot.
+    // One batch: the day rows and end_day commit or roll back together.
+    const refreshedDays = [
+      ...new Set(
+        markerEnd ? [...fireDays, ...cronRefreshDays(markerEnd, nowMs), ...cronLeadDays(markerEnd, nowMs)] : fireDays,
+      ),
+    ].sort();
+    const names = await this.detectionColumns();
+    const forest = names.has("filter_reason") ? ` AND ${storedPublicReason("")}` : "";
+    const cover = names.has("landcover_class") ? ` AND ${forestSql("landcover_class")}` : "";
+    for (const day of refreshedDays) {
+      const next = nextUtcDay(day);
+      dayStatements.push(this.db.prepare("DELETE FROM province_daily_stats WHERE day = ?").bind(day));
+      dayStatements.push(
         this.db
           .prepare(
-            `INSERT OR REPLACE INTO event_daily_stats
-             (event_id, day, detection_count, max_frp, sum_frp, est_area_ha)
-             VALUES (?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO province_daily_stats (province, day, detection_count, max_frp, sum_frp)
+             SELECT province, ?1, COUNT(*), MAX(frp), COALESCE(SUM(frp), 0)
+             FROM detections
+             WHERE ${publicWhere("")}${forest}${cover}
+               AND acq_datetime_utc >= ?2
+               AND acq_datetime_utc < ?3
+             GROUP BY province`,
           )
-          .bind(stat.event_id, stat.day, stat.detection_count, stat.max_frp, stat.sum_frp, stat.est_area_ha),
+          .bind(day, `${day}T00:00:00Z`, `${next}T00:00:00Z`),
       );
     }
+    // Contiguous days, including quiet ones, move end_day. A gap does not.
+    // No marker means the UPDATE matches nothing. One batch so the day rows
+    // and end_day commit or roll back together. start_day is not assigned.
+    const extend = extendCoverageEndSql(refreshedDays);
+    if (extend) dayStatements.push(this.db.prepare(extend));
     await this.runBatch(statements);
+    if (dayStatements.length > 0) await this.db.batch(dayStatements);
+  }
+
+  /** Stored exclusive end, or null when the rebuild has not written the marker. */
+  private async coverageEndDay(): Promise<string | null> {
+    try {
+      const response = await this.db
+        .prepare("SELECT end_day FROM province_daily_coverage WHERE id = 1")
+        .all<{ end_day: string }>();
+      const end = response.results?.[0]?.end_day;
+      return typeof end === "string" && end.length > 0 ? end : null;
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error);
+      if (/no such table/i.test(message)) return null;
+      throw error;
+    }
   }
 
   async listEventsOverlappingYear(year: number): Promise<FireEvent[]> {
@@ -227,7 +626,30 @@ export class D1FireStore implements FireStore {
       .run();
   }
 
-  async getFwiStates(): Promise<FwiCellState[]> {
+  async getFwiStates(beforeDay?: string): Promise<FwiCellState[]> {
+    if (beforeDay) {
+      // Ignore old forecast-horizon checkpoints. Prefer ERA5 when the same
+      // cell/day has both reanalysis and forecast values; retain state-only
+      // history imports as a fallback. This needs no destructive migration.
+      const response = await this.db.prepare(`
+        WITH latest AS (
+          SELECT cell_id, MAX(day) AS day FROM fwi_daily WHERE day < ?1 GROUP BY cell_id
+        ), candidates AS (
+          SELECT cell_id, lat, lon, day, temp_c, rh_pct, wind_kmh, precip_mm,
+                 ffmc, dmc, dc, isi, bui, fwi, class,
+                 CASE kind WHEN 'era5' THEN 0 ELSE 1 END AS priority
+          FROM fwi_daily JOIN latest USING (cell_id, day)
+          UNION ALL
+          SELECT cell_id, lat, lon, day, temp_c, rh_pct, wind_kmh, precip_mm,
+                 ffmc, dmc, dc, isi, bui, fwi, class, 2 AS priority
+          FROM fwi_cell_state WHERE day < ?1
+        ), ranked AS (
+          SELECT *, ROW_NUMBER() OVER (PARTITION BY cell_id ORDER BY day DESC, priority) AS rank
+          FROM candidates
+        ) SELECT * FROM ranked WHERE rank = 1
+      `).bind(beforeDay).all<FwiStateRow>();
+      return (response.results ?? []).map(rowToFwiState);
+    }
     const response = await this.db
       .prepare(
         `SELECT cell_id, lat, lon, day, temp_c, rh_pct, wind_kmh, precip_mm,
@@ -347,10 +769,232 @@ export class D1FireStore implements FireStore {
     return [...found];
   }
 
+  private planFilterWrites(
+    loaded: FilterRow[],
+    marked: ReadonlySet<string>,
+    writeIds: ReadonlySet<string>,
+    landcoverKnown: boolean,
+    adminKnown = false,
+    verified: ReadonlySet<string> = new Set(),
+  ): FilterWrite[] {
+    if (loaded.length === 0 || writeIds.size === 0) return [];
+    const inputs = loaded.map((row) => filterRowToInput(row, landcoverKnown, adminKnown, verified.has(String(row.id))));
+    const persistent = persistentIdsFromMarked(inputs, marked);
+    const { dropped, publicPoints } = classifyDetections(inputs, false, undefined, persistent);
+    const reason = new Map(dropped.map((item) => [item.id, item.reason]));
+    const label = new Map(publicPoints.map((point) => [point.id, point.label]));
+    const current = new Map(loaded.map((row) => [String(row.id), row]));
+    const writes: FilterWrite[] = [];
+    for (const row of inputs) {
+      if (!writeIds.has(row.id)) continue;
+      const prev = current.get(row.id);
+      let nextReason = reason.get(row.id) ?? null;
+      let nextLabel = label.get(row.id) ?? null;
+      const forestNews =
+        verified.has(row.id) && (Number(prev?.landcover_class) === 10 || Number(prev?.landcover_class) === 95);
+      const preserved = prev?.filter_reason ?? null;
+      const keepMask = preserved === "urban" || preserved === "industrial" || preserved === "static";
+      if ((keepMask || preserved === "urban_unit") && !(preserved === "urban_unit" && forestNews) && isFilterReason(preserved)) {
+        nextReason = preserved;
+        nextLabel = null;
+      }
+      if ((prev?.filter_reason ?? null) === nextReason && (prev?.label ?? null) === nextLabel) continue;
+      writes.push({ id: row.id, filter_reason: nextReason, label: nextLabel });
+    }
+    return writes;
+  }
+
+  private async applyFilterWrites(writes: readonly FilterWrite[]): Promise<void> {
+    const updateSql = "UPDATE detections SET filter_reason = ?1, label = ?2 WHERE id = ?3";
+    for (const chunk of chunks(writes, 50)) {
+      await this.db.batch(
+        chunk.map((row) => this.db.prepare(updateSql).bind(row.filter_reason, row.label, row.id)),
+      );
+    }
+  }
+
+  private async assignAndWrite(
+    loaded: FilterRow[],
+    marked: ReadonlySet<string>,
+    writeIds: ReadonlySet<string>,
+    landcoverKnown: boolean,
+  ): Promise<number> {
+    const names = await this.detectionColumns();
+    const adminKnown = names.has("commune_kind");
+    const verified = await this.verifiedDetectionIds([...writeIds], adminKnown);
+    const writes = this.planFilterWrites(loaded, marked, writeIds, landcoverKnown, adminKnown, verified);
+    await this.applyFilterWrites(writes);
+    return writes.length;
+  }
+
+  /** Detections whose event already has an http(s) news match at or above the threshold. */
+  private async verifiedDetectionIds(ids: readonly string[], enabled: boolean): Promise<Set<string>> {
+    const verified = new Set<string>();
+    if (!enabled || ids.length === 0) return verified;
+    const table = await this.db
+      .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'news_matches'")
+      .all<{ ok: number }>();
+    if ((table.results ?? []).length === 0) return verified;
+    for (const chunk of chunks(ids, 40)) {
+      const placeholders = chunk.map((_, index) => `?${index + 1}`).join(", ");
+      const response = await this.db
+        .prepare(
+          `SELECT DISTINCT ed.detection_id AS detection_id
+           FROM event_detections ed
+           INNER JOIN news_matches n ON n.event_id = ed.event_id
+           WHERE ed.detection_id IN (${placeholders})
+             AND ed.detection_id IS NOT NULL
+             AND n.match_score >= ${NEWS_MATCH_THRESHOLD}
+             AND (
+               lower(substr(n.url, 1, 8)) = 'https://'
+               OR lower(substr(n.url, 1, 7)) = 'http://'
+             )`,
+        )
+        .bind(...chunk)
+        .all<{ detection_id: string }>();
+      for (const row of response.results ?? []) verified.add(String(row.detection_id));
+    }
+    return verified;
+  }
+
+  private filterSelect(names: Set<string>): string {
+    const landcover = names.has("landcover_class") ? "landcover_class" : "NULL";
+    const type = names.has("type") ? "type" : "NULL";
+    const province = names.has("province") ? "province" : "NULL";
+    const urban = names.has("near_built_up") ? "near_built_up" : "NULL";
+    const commune = names.has("commune_kind") ? "commune_kind" : "NULL";
+    const district = names.has("district_kind") ? "district_kind" : "NULL";
+    return `SELECT id, lat, lon, frp, confidence, satellite, instrument, acq_datetime_utc,
+              ${province} AS province_code, ${landcover} AS landcover_class, ${type} AS type,
+              filter_reason, label, ${urban} AS near_built_up,
+              ${commune} AS commune_kind, ${district} AS district_kind
+       FROM detections`;
+  }
+
+  private async filterRowsWhere(names: Set<string>, where: string, binds: (string | number)[]): Promise<FilterRow[]> {
+    const response = await this.db.prepare(`${this.filterSelect(names)} WHERE ${where}`).bind(...binds).all<FilterRow>();
+    return response.results ?? [];
+  }
+
+  private async filterRowsBetween(names: Set<string>, start: string, end: string): Promise<FilterRow[]> {
+    return this.filterRowsWhere(names, "acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2", [start, end]);
+  }
+
+  private async filterRowsInCells(
+    names: Set<string>,
+    start: string,
+    end: string,
+    cells: readonly { latk: number; lonk: number }[],
+  ): Promise<FilterRow[]> {
+    const rows: FilterRow[] = [];
+    for (const group of chunks(cells, 30)) {
+      const ors = group.map((_, index) => {
+        const lat = index * 2 + 3;
+        const lon = lat + 1;
+        return `(CAST(ROUND(lat * 100) AS INTEGER) = ?${lat} AND CAST(ROUND(lon * 100) AS INTEGER) = ?${lon})`;
+      });
+      const binds: (string | number)[] = [start, end];
+      for (const cell of group) binds.push(cell.latk, cell.lonk);
+      rows.push(
+        ...(await this.filterRowsWhere(
+          names,
+          `acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND (${ors.join(" OR ")})`,
+          binds,
+        )),
+      );
+    }
+    return rows;
+  }
+
+  private async cellDayStats(
+    ingestedAt: string,
+    start: string,
+    end: string,
+    cells: readonly { latk: number; lonk: number }[],
+  ): Promise<Map<string, { total: number; fresh: number }>> {
+    const stats = new Map<string, { total: number; fresh: number }>();
+    for (const group of chunks(cells, 30)) {
+      const ors = group.map((_, index) => {
+        const lat = index * 2 + 4;
+        const lon = lat + 1;
+        return `(CAST(ROUND(lat * 100) AS INTEGER) = ?${lat} AND CAST(ROUND(lon * 100) AS INTEGER) = ?${lon})`;
+      });
+      const binds: (string | number)[] = [ingestedAt, start, end];
+      for (const cell of group) binds.push(cell.latk, cell.lonk);
+      const response = await this.db
+        .prepare(
+          `SELECT CAST(ROUND(lat * 100) AS INTEGER) AS latk,
+                  CAST(ROUND(lon * 100) AS INTEGER) AS lonk,
+                  substr(acq_datetime_utc, 1, 10) AS day,
+                  COUNT(*) AS total,
+                  SUM(CASE WHEN ingested_at = ?1 THEN 1 ELSE 0 END) AS fresh
+           FROM detections
+           WHERE acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3
+             AND (${ors.join(" OR ")})
+           GROUP BY 1, 2, 3`,
+        )
+        .bind(...binds)
+        .all<{ latk: number; lonk: number; day: string; total: number; fresh: number }>();
+      for (const row of response.results ?? []) {
+        stats.set(`${Number(row.latk)}:${Number(row.lonk)}|${row.day}`, { total: Number(row.total), fresh: Number(row.fresh) });
+      }
+    }
+    return stats;
+  }
+
+  private async persistentMarks(
+    start: string,
+    end: string,
+    cells?: readonly { latk: number; lonk: number }[],
+  ): Promise<Set<string>> {
+    const cellDays: { lat: number; lon: number; day: string }[] = [];
+    const pull = async (extra: string, binds: (string | number)[]) => {
+      const grouped = await this.db
+        .prepare(
+          `SELECT CAST(ROUND(lat * 100) AS INTEGER) AS latk,
+                  CAST(ROUND(lon * 100) AS INTEGER) AS lonk,
+                  substr(acq_datetime_utc, 1, 10) AS day
+           FROM detections
+           WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 ${extra}
+           GROUP BY 1, 2, 3`,
+        )
+        .bind(...binds)
+        .all<{ latk: number; lonk: number; day: string }>();
+      for (const row of grouped.results ?? []) {
+        cellDays.push({ lat: Number(row.latk) / 100, lon: Number(row.lonk) / 100, day: String(row.day) });
+      }
+    };
+    if (!cells) {
+      await pull("", [start, end]);
+    } else {
+      for (const group of chunks(cells, 30)) {
+        const ors = group.map((_, index) => {
+          const lat = index * 2 + 3;
+          const lon = lat + 1;
+          return `(CAST(ROUND(lat * 100) AS INTEGER) = ?${lat} AND CAST(ROUND(lon * 100) AS INTEGER) = ?${lon})`;
+        });
+        const binds: (string | number)[] = [start, end];
+        for (const cell of group) binds.push(cell.latk, cell.lonk);
+        await pull(`AND (${ors.join(" OR ")})`, binds);
+      }
+    }
+    return persistentSpotMonths(cellDays);
+  }
+
   private async runBatch(statements: D1PreparedStatement[]): Promise<void> {
     for (const chunk of chunks(statements, 50)) {
       if (chunk.length > 0) await this.db.batch(chunk);
     }
+  }
+
+  private async detectionColumns(): Promise<Set<string>> {
+    const response = await this.db.prepare("PRAGMA table_info(detections)").all<{ name: string }>();
+    return new Set((response.results ?? []).map((column) => column.name));
+  }
+
+  private async dailyColumns(): Promise<Set<string>> {
+    const response = await this.db.prepare("PRAGMA table_info(event_daily_stats)").all<{ name: string }>();
+    return new Set((response.results ?? []).map((column) => column.name));
   }
 }
 
@@ -372,6 +1016,8 @@ interface DetectionRow {
   version: string | null;
   brightness_2: number | null;
   landcover_class: number | null;
+  province?: string | null;
+  filter_reason?: string | null;
   event_id?: string | null;
 }
 
@@ -416,7 +1062,7 @@ interface FwiStateRow {
 }
 
 function rowToDetection(row: DetectionRow): Detection {
-  return {
+  const detection: Detection = {
     id: row.id,
     satellite: row.satellite,
     instrument: row.instrument,
@@ -435,6 +1081,9 @@ function rowToDetection(row: DetectionRow): Detection {
     brightness_2: row.brightness_2,
     landcover_class: row.landcover_class,
   };
+  if ("province" in row) detection.province = row.province ?? null;
+  if ("filter_reason" in row) detection.filter_reason = row.filter_reason ?? null;
+  return detection;
 }
 
 function rowToEvent(row: EventRow): FireEvent {
@@ -465,6 +1114,152 @@ function rowToEvent(row: EventRow): FireEvent {
 
 function rowToFwiState(row: FwiStateRow): FwiCellState {
   return { ...row };
+}
+
+interface FilterRow {
+  id: string;
+  lat: number;
+  lon: number;
+  frp: number | null;
+  confidence: string;
+  satellite: string;
+  instrument: string | null;
+  acq_datetime_utc: string;
+  province_code: string | null;
+  landcover_class: number | null;
+  type: number | null;
+  filter_reason?: string | null;
+  label?: string | null;
+  near_built_up?: number | null;
+  commune_kind?: string | null;
+  district_kind?: string | null;
+}
+
+function filterRowToInput(row: FilterRow, landcoverKnown = true, adminKnown = false, newsVerified = false) {
+  const input = detectionToClassified({
+    id: String(row.id),
+    satellite: String(row.satellite ?? ""),
+    instrument: String(row.instrument ?? ""),
+    acq_datetime_utc: String(row.acq_datetime_utc),
+    lat: Number(row.lat),
+    lon: Number(row.lon),
+    frp: row.frp == null ? null : Number(row.frp),
+    confidence: String(row.confidence ?? ""),
+    brightness: null,
+    daynight: "D",
+    source: "",
+    type: row.type == null ? null : Number(row.type),
+    scan: null,
+    track: null,
+    version: null,
+    brightness_2: null,
+    province: row.province_code == null ? null : String(row.province_code),
+    landcover_class: landcoverKnown ? (row.landcover_class == null ? null : Number(row.landcover_class)) : undefined,
+    near_built_up: Number(row.near_built_up) === 1,
+  });
+  if (adminKnown) {
+    input.commune_kind = row.commune_kind ?? null;
+    input.district_kind = row.district_kind ?? null;
+    input.news_verified = newsVerified;
+  }
+  return input;
+}
+
+function clusterLoadFrom(rows: readonly DetectionRow[]): ClusterLoad {
+  const detections: Detection[] = [];
+  const seen = new Set<string>();
+  const eventIdByDetection = new Map<string, string>();
+  for (const row of rows) {
+    if (row.event_id && !eventIdByDetection.has(row.id)) eventIdByDetection.set(row.id, row.event_id);
+    if (seen.has(row.id)) continue;
+    seen.add(row.id);
+    detections.push(rowToDetection(row));
+  }
+  return { detections, eventIdByDetection };
+}
+
+function cellKey(lat: number, lon: number): string {
+  return `${Math.round(lat * 100)}:${Math.round(lon * 100)}`;
+}
+
+function uniqueCells(rows: readonly FilterRow[]): { latk: number; lonk: number }[] {
+  const seen = new Set<string>();
+  const cells: { latk: number; lonk: number }[] = [];
+  for (const row of rows) {
+    const latk = Math.round(Number(row.lat) * 100);
+    const lonk = Math.round(Number(row.lon) * 100);
+    const key = `${latk}:${lonk}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    cells.push({ latk, lonk });
+  }
+  return cells;
+}
+
+function nearIngested(row: FilterRow, ingested: readonly FilterRow[]): boolean {
+  const point = filterRowToInput(row);
+  for (const other of ingested) {
+    if (String(other.id) === String(row.id)) continue;
+    if (withinCorroboration(point, filterRowToInput(other))) return true;
+  }
+  return false;
+}
+
+export interface FilterWrite {
+  id: string;
+  filter_reason: string | null;
+  label: string | null;
+}
+
+/** Half-open instant range. `...00Z` and `...00.000Z` are the same instant. */
+function inHalfOpen(iso: string, start: string, end: string): boolean {
+  const time = Date.parse(iso);
+  if (Number.isNaN(time)) return false;
+  return time >= Date.parse(start) && time < Date.parse(end);
+}
+
+function utcMonthStart(iso: string): string {
+  const match = /^(\d{4})-(\d{2})/.exec(iso);
+  if (!match) return iso;
+  return `${match[1]}-${match[2]}-01T00:00:00.000Z`;
+}
+
+function utcNextMonth(monthStart: string): string {
+  const match = /^(\d{4})-(\d{2})/.exec(monthStart);
+  if (!match) return monthStart;
+  let year = Number(match[1]);
+  let month = Number(match[2]) + 1;
+  if (month === 13) {
+    month = 1;
+    year += 1;
+  }
+  return `${year}-${String(month).padStart(2, "0")}-01T00:00:00.000Z`;
+}
+
+function utcAddMonths(monthStart: string, delta: number): string {
+  const match = /^(\d{4})-(\d{2})/.exec(monthStart);
+  if (!match) return monthStart;
+  const index = Number(match[1]) * 12 + (Number(match[2]) - 1) + delta;
+  const year = Math.floor(index / 12);
+  const month = index - year * 12 + 1;
+  return `${year}-${String(month).padStart(2, "0")}-01T00:00:00.000Z`;
+}
+
+function utcNextYear(monthStart: string): string {
+  const match = /^(\d{4})/.exec(monthStart);
+  if (!match) return monthStart;
+  return `${Number(match[1]) + 1}-01-01T00:00:00.000Z`;
+}
+
+function nextUtcDay(day: string): string {
+  const [year, month, date] = day.split("-").map(Number);
+  return new Date(Date.UTC(year, month - 1, date + 1)).toISOString().slice(0, 10);
+}
+
+/** Undefined stays NULL in SQL. A sampled class is stored as that integer. */
+function storedLandcover(value: number | null | undefined): number | null {
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  return null;
 }
 
 function chunks<T>(items: readonly T[], size: number): T[][] {

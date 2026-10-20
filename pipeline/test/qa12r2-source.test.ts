@@ -16,6 +16,9 @@ class EmptyRead implements FireRead {
   async queryFires() {
     return [];
   }
+  async queryProvinceFires() {
+    return [];
+  }
   async countFires() {
     return 0;
   }

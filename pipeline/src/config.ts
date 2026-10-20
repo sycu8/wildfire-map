@@ -32,8 +32,23 @@ export const COORD_DECIMALS = 4;
 
 export const BACKFILL_START_YEAR = 2021;
 
-/** FIRMS area API allows DAY_RANGE 1..5. One UTC day matches the 3-hour cron. */
-export const FIRMS_DAY_RANGE = 1;
+/** FIRMS area API allows DAY_RANGE 1..5. Two UTC days so each run re-reads yesterday. Inserts dedupe. */
+export const FIRMS_DAY_RANGE = 2;
+
+/**
+ * New rows labelled on one firms cron. DAY_RANGE=2 also returns yesterday's
+ * points; those are already stored and are not labelled again. The 2026-10-20
+ * 09:00Z cron hit the 32s CPU limit while labelling the whole window.
+ * Rows past this cap stay in the FIRMS window for the next cron.
+ */
+export const FIRMS_MAX_NEW_ROWS = 400;
+
+/**
+ * Stop a firms cron and return before the platform kills it. A killed isolate
+ * writes no pipeline_runs row and can still be inside the 15 minute wall limit
+ * when the next tick is due. Eight minutes leaves that tick free to start.
+ */
+export const FIRMS_BUDGET_MS = 8 * 60 * 1000;
 
 /** Always pulled. NOAA-20/21 are added when FIRMS_INCLUDE_NOAA is on (the default). */
 export const NRT_SOURCES_CORE = ["VIIRS_SNPP_NRT", "MODIS_NRT"] as const;
@@ -53,6 +68,71 @@ export const CRON_FIRMS = "0 */3 * * *";
 
 /** 18:00 UTC = 01:00 Asia/Ho_Chi_Minh, after the previous local noon. */
 export const CRON_FWI = "0 18 * * *";
+
+/**
+ * Every 6 hours, 30 minutes past, so it does not share an invocation with the
+ * FIRMS cron at minute 0. Reads cells near active fires and writes one R2 object.
+ */
+export const CRON_SPREAD = "30 */6 * * *";
+
+/**
+ * 02:00, 08:00, 14:00, and 20:00 ICT. One hour off 01:00, 04:00, and 07:00 ICT,
+ * and off the FIRMS hours and the spread run at minute 30.
+ */
+export const CRON_NEWS = "0 1,7,13,19 * * *";
+
+/**
+ * OpenStreetMap residential, commercial, and retail land within this many metres
+ * drops a point as urban. 500 m is one VIIRS pixel (375 m) plus the geolocation margin.
+ * WorldCover class 50 uses BUILT_UP_BUFFER_M, not this radius.
+ */
+export const URBAN_BUFFER_M = 500;
+
+/**
+ * WorldCover class 50 within this many metres drops a point as urban.
+ * The 2026-10-20 ground-truth set loses one documented fire (Tràm Chim, 11 June 2024)
+ * when this radius is 500 m: the only forest detection is 432 m from class 50 and
+ * more than 3 km from any OSM urban polygon. That 400–500 m band is 6,386 public
+ * forest pixels. 400 m keeps that fire and matches the earlier built-up mask.
+ */
+export const BUILT_UP_BUFFER_M = 400;
+
+/**
+ * OpenStreetMap industrial land, factories, power plants, and named
+ * KCN/KCX/CCN polygons. 1 km is the top of the 500 m–1 km industrial range:
+ * a VIIRS pixel beside a plant fence still lands inside it.
+ */
+export const INDUSTRIAL_BUFFER_M = 1000;
+
+/**
+ * Static heat (kilns, mills, power plants) repeats on one VIIRS pixel.
+ * `111320 / 375` matches the SQL cell key. Thresholds are the gap in the
+ * 2021–2026 D1 histogram: public forest cells almost never reach 12 distinct
+ * days across 3 years unless the days are the February–April burn season.
+ */
+export const STATIC_CELL_SCALE = 111_320 / 375;
+export const STATIC_MIN_DAYS = 12;
+export const STATIC_MIN_YEARS = 3;
+export const STATIC_BURN_MAX_SHARE = 0.5;
+
+/** A news match at or above this score is public. Province plus a weak date is not enough. */
+export const NEWS_MATCH_THRESHOLD = 0.75;
+
+/**
+ * The current map is 24 hours, 7 days, and 30 days. Those windows span at most
+ * 31 UTC midnights (the 30-day preset includes today). A longer read is history.
+ */
+export const CURRENT_MAP_DAYS = 31;
+
+/** Article date against the cluster's first and last detection, inclusive. */
+export const NEWS_DATE_WINDOW_DAYS = 3;
+
+/**
+ * A named town is close to a cluster inside this radius.
+ * Commune centers sit a few kilometres from a fire on their edge.
+ * 25 km stays inside one district. It does not cover a whole province.
+ */
+export const NEWS_PLACE_RADIUS_KM = 25;
 
 export const LOCAL_UTC_OFFSET_HOURS = 7;
 
@@ -107,8 +187,16 @@ export const PIXEL_SIZE_M = {
   MODIS: 1000,
 } as const;
 
-/** Inclusive date span allowed on the detection, heat, and stats queries. */
+/** Inclusive date span allowed on detection and heat queries. */
 export const API_MAX_RANGE_DAYS = 366;
+
+/**
+ * Inclusive span for `/api/stats`. The map asks for five years ending today,
+ * about 1,800 days. 2,200 is the safety cap, including a fixed start in 2021
+ * that the map no longer requests. A long window reads `province_daily_stats`
+ * only when `province_daily_coverage` covers that window.
+ */
+export const API_MAX_STATS_RANGE_DAYS = 2_200;
 
 export const API_DEFAULT_LIMIT = 5_000;
 

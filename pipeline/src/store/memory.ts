@@ -16,6 +16,14 @@ export class MemoryFireStore implements FireStore {
   readonly fwiState = new Map<string, FwiCellState>();
   inserted = 0;
 
+  async detectionIdsSince(sinceIso: string): Promise<Set<string>> {
+    const ids = new Set<string>();
+    for (const detection of this.detections.values()) {
+      if (detection.acq_datetime_utc >= sinceIso) ids.add(detection.id);
+    }
+    return ids;
+  }
+
   async upsertDetections(rows: readonly Detection[], ingestedAt: string): Promise<number> {
     void ingestedAt;
     let added = 0;
@@ -48,6 +56,32 @@ export class MemoryFireStore implements FireStore {
       }
     }
     return { detections, eventIdByDetection };
+  }
+
+  async loadDetectionsBetween(startIso: string, endIso: string): Promise<ClusterLoad> {
+    const eventIdByDetection = new Map<string, string>();
+    for (const event of this.events.values()) {
+      for (const id of event.detection_ids) eventIdByDetection.set(id, event.id);
+    }
+    const detections = [...this.detections.values()].filter(
+      (detection) => detection.acq_datetime_utc >= startIso && detection.acq_datetime_utc < endIso,
+    );
+    return { detections, eventIdByDetection };
+  }
+
+  async loadEventMembersBefore(eventIds: readonly string[], beforeIso: string): Promise<Map<string, Detection[]>> {
+    const wanted = new Set(eventIds);
+    const grouped = new Map<string, Detection[]>();
+    for (const event of this.events.values()) {
+      if (!wanted.has(event.id)) continue;
+      const members: Detection[] = [];
+      for (const id of event.detection_ids) {
+        const detection = this.detections.get(id);
+        if (detection && detection.acq_datetime_utc < beforeIso) members.push(detection);
+      }
+      if (members.length > 0) grouped.set(event.id, members);
+    }
+    return grouped;
   }
 
   async replaceEvents(args: ReplaceEventsArgs): Promise<void> {
@@ -110,7 +144,17 @@ export class MemoryFireStore implements FireStore {
     this.imagery.set(imagery.event_id, imagery);
   }
 
-  async getFwiStates(): Promise<FwiCellState[]> {
+  async getFwiStates(beforeDay?: string): Promise<FwiCellState[]> {
+    if (beforeDay) {
+      const candidates = [
+        ...[...this.fwiDaily.values()].map((state) => ({ state, priority: state.kind === "era5" ? 0 : 1 })),
+        ...[...this.fwiState.values()].map((state) => ({ state, priority: 2 })),
+      ].filter(({ state }) => state.day < beforeDay)
+        .sort((a, b) => b.state.day.localeCompare(a.state.day) || a.priority - b.priority);
+      const selected = new Map<string, FwiCellState>();
+      for (const { state } of candidates) if (!selected.has(state.cell_id)) selected.set(state.cell_id, state);
+      return [...selected.values()];
+    }
     return [...this.fwiState.values()];
   }
 

@@ -5,6 +5,31 @@ export type MapFire = {
   lat: number;
   frp: number | null;
   provinceCode: string;
+  /** ISO time, when the detection row has one. Heat bins omit it. */
+  time?: string;
+  id?: string;
+  /** Drawn on top of history heat when a news report confirms this point. */
+  verified?: boolean;
+};
+
+export type SelectedFire = {
+  lon: number;
+  lat: number;
+  provinceCode: string;
+  id?: string;
+};
+
+export type LayerFlags = {
+  imagery: boolean;
+  burn: boolean;
+  progression: boolean;
+  front: boolean;
+  contours: boolean;
+  labels: boolean;
+  hotspots: boolean;
+  provinces: boolean;
+  /** Wind-driven spread estimate. Optional so other map work can omit it. */
+  spread?: boolean;
 };
 
 export type MapHeatBin = {
@@ -17,7 +42,10 @@ export type MapHeatBin = {
 
 export type MapLabel = {
   code: string;
+  /** Short name. The scene uses this on a phone until the label is opened. */
   text: string;
+  /** Full official name. Hover and a tap show this when `text` is the short form. */
+  title?: string;
   lon: number;
   lat: number;
 };
@@ -48,6 +76,14 @@ export type MapViewState = {
   labels: MapLabel[];
   /** Null hides the fire-danger grid. */
   forecast: MapForecastCell[] | null;
+  layers: LayerFlags;
+  lang: "vi" | "en";
+  /** 0..1, the timeline playhead. The scene draws fires it is given. */
+  playhead: number;
+  /** Active window. Binned heat uses the gap radius. Raw discs keep their own size. */
+  preset?: "24h" | "7d" | "30d" | "1y" | "5y";
+  /** Burn ring from `GET /api/fire/:id` when that route exists. */
+  scar: { code: string; ring: [number, number][] } | null;
 };
 
 export type CameraTarget = {
@@ -71,7 +107,11 @@ export interface WildfireMapAdapter {
   setViewState(state: MapViewState): void;
   flyTo(target: CameraTarget): void;
   onSelectProvince(handler: (code: string) => void): void;
+  /** A clicked hotspot. The three.js scene may omit `id`; MapLibre includes it when the point has one. */
+  onSelectFire?(handler: (fire: SelectedFire) => void): void;
   whenReady(): Promise<void>;
   /** One-time flyover. A second call does nothing. The app waits until the tour closes. */
   playIntro(): void;
+  /** True when this engine can raise and flatten the land. */
+  hasRelief(): boolean;
 }

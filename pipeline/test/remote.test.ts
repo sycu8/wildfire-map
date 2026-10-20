@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { coverageSql, pendingChunks, progressSql, rowsFromWranglerJson } from "../src/backfill/remote.ts";
+import { coverageSql, ledgerGeneration, legacyLedgerGeneration, pendingChunks, progressSql, rowsFromWranglerJson } from "../src/backfill/remote.ts";
 
 const generation = "abc";
 const chunks = [
@@ -42,6 +42,31 @@ describe("remote backfill resume", () => {
     ]);
     expect(pendingChunks(chunks, "next-generation", noaaDone, "noaa").map((chunk) => chunk.path)).toEqual([
       "sql/events_0001.sql",
+    ]);
+  });
+
+  it("does not re-run chunks a pre-mode core ledger already marked ok", () => {
+    const legacy = legacyLedgerGeneration(chunks);
+    const generationNow = ledgerGeneration("core", chunks);
+    expect(legacy).not.toBe(generationNow);
+    const done = [
+      { source: "sql/detections_0001.sql", detail: `${legacy}:one`, status: "ok" },
+      { source: "sql/events_0001.sql", detail: `${legacy}:two`, status: "ok" },
+    ];
+    expect(pendingChunks(chunks, generationNow, done, "core").map((chunk) => chunk.path)).toEqual([]);
+    // A bare detection hash from the first ledger shape still counts for core.
+    const bare = [{ source: "sql/detections_0001.sql", detail: "one", status: "ok" }];
+    expect(pendingChunks(chunks, generationNow, bare, "core").map((chunk) => chunk.path)).toEqual(["sql/events_0001.sql"]);
+    // NOAA must load its own rows. The older ledger was a core run.
+    expect(pendingChunks(chunks, ledgerGeneration("noaa", chunks), done, "noaa").map((chunk) => chunk.path)).toEqual([
+      "sql/detections_0001.sql",
+      "sql/events_0001.sql",
+    ]);
+    // A new detection changes the chunk list, so staging is applied again. The unchanged detection file stays skipped.
+    const shifted = [...chunks, { path: "sql/detections_0002.sql", sha256: "three" }];
+    expect(pendingChunks(shifted, ledgerGeneration("core", shifted), done, "core").map((chunk) => chunk.path)).toEqual([
+      "sql/events_0001.sql",
+      "sql/detections_0002.sql",
     ]);
   });
 

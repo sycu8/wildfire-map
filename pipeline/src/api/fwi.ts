@@ -64,7 +64,7 @@ export function parseFwiGrid(body: unknown): ParsedFwiGrid | null {
 
 export async function buildFwiBody(
   url: URL,
-  deps: { now?: Date; objects?: ObjectStore | null },
+  deps: { now?: Date; objects?: Pick<ObjectStore, "getJson"> | null },
 ): Promise<{ status: number; body: unknown }> {
   const issued = localDate(deps.now ?? new Date());
   const horizon = Array.from({ length: FWI_FORECAST_DAYS }, (_, index) => addDays(issued, index));
@@ -134,7 +134,7 @@ function maxFor(level: FwiLevel): number | null {
 }
 
 async function loadDays(
-  objects: ObjectStore,
+  objects: Pick<ObjectStore, "getJson">,
   issued: string,
   days: readonly string[],
 ): Promise<Map<string, ParsedFwiGrid>> {

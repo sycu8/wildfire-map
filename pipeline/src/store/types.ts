@@ -22,12 +22,34 @@ export interface ReplaceEventsArgs {
 
 export interface FireStore {
   upsertDetections(rows: readonly Detection[], ingestedAt: string): Promise<number>;
+  /**
+   * Ids acquired at or after `sinceIso`. The firms cron uses this so a
+   * DAY_RANGE=2 re-read does not label rows that are already stored.
+   */
+  detectionIdsSince?(sinceIso: string): Promise<Set<string>>;
+  /**
+   * Full-history filter fill, one month at a time inside the store.
+   * The firms cron does not call this.
+   */
+  recomputePublicFilter?(sinceIso: string): Promise<number>;
+  /** One calendar month of the full-history fill. Safe to run again. */
+  recomputePublicFilterMonth?(monthStart: string): Promise<number>;
+  /**
+   * Classify rows inserted with `ingestedAt`, plus the current 12-month cells
+   * whose detection-day set changed. No matching rows means no writes.
+   */
+  recomputeIngestedFilter?(ingestedAt: string, nowIso: string): Promise<number>;
   loadClusterInputs(sinceIso: string): Promise<ClusterLoad>;
+  /** Detections with acq in [startIso, endIso). Does not pull other days of the same event. */
+  loadDetectionsBetween(startIso: string, endIso: string): Promise<ClusterLoad>;
+  /** Members of these events acquired strictly before `beforeIso`. */
+  loadEventMembersBefore(eventIds: readonly string[], beforeIso: string): Promise<Map<string, Detection[]>>;
   replaceEvents(args: ReplaceEventsArgs): Promise<void>;
   listEventsOverlappingYear(year: number): Promise<FireEvent[]>;
   listEventsMissingImagery(limit: number): Promise<FireEvent[]>;
   saveImagery(imagery: BeforeAfterImagery, updatedAt: string): Promise<void>;
-  getFwiStates(): Promise<FwiCellState[]>;
+  /** With beforeDay, return the latest daily seed strictly before the forecast issue date. */
+  getFwiStates(beforeDay?: string): Promise<FwiCellState[]>;
   saveFwi(daily: readonly FwiDailyRow[], states: readonly FwiCellState[], updatedAt: string): Promise<void>;
 }
 

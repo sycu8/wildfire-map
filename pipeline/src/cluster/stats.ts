@@ -93,6 +93,17 @@ export function dailyStats(event: FireEvent, members: readonly Detection[]): Eve
           if (maxFrp == null || detection.frp > maxFrp) maxFrp = detection.frp;
         }
       }
+      const shown = group.every((row) => "filter_reason" in row) ? group.filter(isPublicDetection) : null;
+      let publicMax: number | null = null;
+      let publicSum = 0;
+      if (shown) {
+        for (const detection of shown) {
+          if (detection.frp != null && Number.isFinite(detection.frp)) {
+            publicSum += detection.frp;
+            if (publicMax == null || detection.frp > publicMax) publicMax = detection.frp;
+          }
+        }
+      }
       return {
         event_id: event.id,
         day,
@@ -100,8 +111,21 @@ export function dailyStats(event: FireEvent, members: readonly Detection[]): Eve
         max_frp: maxFrp,
         sum_frp: sumFrp,
         est_area_ha: estAreaHa(group),
+        public_detection_count: shown ? shown.length : null,
+        public_sum_frp: shown ? publicSum : null,
+        public_max_frp: shown ? (publicMax ?? 0) : null,
       };
     });
+}
+
+function isPublicDetection(detection: Detection): boolean {
+  // Same predicate as the public read and the rebuild SQL: a stored province, no filter reason,
+  // and WorldCover tree cover or mangrove when the class is present.
+  // Undefined means the column was not loaded. Null is not public.
+  if (detection.province == null) return false;
+  if (detection.filter_reason != null && detection.filter_reason !== "") return false;
+  if (detection.landcover_class === undefined) return true;
+  return detection.landcover_class === 10 || detection.landcover_class === 95;
 }
 
 export function defaultEventId(members: readonly Detection[]): string {

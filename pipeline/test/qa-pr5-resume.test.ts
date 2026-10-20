@@ -12,6 +12,7 @@ import {
   type RecordedRun,
   type SqlChunk,
 } from "../src/backfill/remote.ts";
+import { SWAP_ID_SLICES, SWAP_INDEXES, yearRanges } from "../src/export/event-swap.ts";
 import { fixturePath, readFixture } from "./helpers.ts";
 
 const require = createRequire(import.meta.url);
@@ -26,9 +27,12 @@ const FIXTURES = [
 ];
 
 /**
- * One statement per file, three detection rows per statement: the four sample
- * CSVs become 13 SQL files, and events_0001 is only the first staging statement.
+ * One statement per file, three detection rows per statement. The swap is one
+ * SQL file per bounded D1 call (reset, each index, each id or day fold, the
+ * count check, the rename, and the drop), and events_0001 is only the first
+ * staging statement.
  */
+const SWAP_FILES = 1 + SWAP_INDEXES.length + SWAP_ID_SLICES * 2 + 1 + yearRanges().length + 3;
 const CHUNKING = { statementsPerFile: 1, rowsPerStatement: 3, includeNoaa: true } as const;
 const MODE = ledgerMode(true);
 
@@ -79,11 +83,13 @@ describe("WM5-RESUME-02 pretty wrangler JSON", () => {
     ]);
   });
 
-  it("skips all 13 files on an identical re-run", () => {
+  it("skips every file on an identical re-run", () => {
     const built = buildBackfill(inputsOf(false), { ingestedAt: REMOTE_BACKFILL_INGESTED_AT, ...CHUNKING });
     const again = buildBackfill(inputsOf(false), { ingestedAt: REMOTE_BACKFILL_INGESTED_AT, ...CHUNKING });
     const chunks = chunksOf(built.files);
-    expect(chunks).toHaveLength(13);
+    expect(chunks.filter((chunk) => chunk.path.startsWith("sql/events_swap"))).toHaveLength(SWAP_FILES);
+    expect(chunks.filter((chunk) => chunk.path.startsWith("sql/filter_reason_")).length).toBeGreaterThan(0);
+    expect(chunks.filter((chunk) => !chunk.path.startsWith("sql/events_swap") && !chunk.path.startsWith("sql/filter_reason_"))).toHaveLength(12);
     expect(chunksOf(again.files)).toEqual(chunks);
     const generation = generationOf(chunks);
     const done = chunks.map((chunk) => ({
@@ -102,7 +108,7 @@ describe("WM5-RESUME-02 pretty wrangler JSON", () => {
   });
 });
 
-const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql"];
+const MIGRATIONS = ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0005_heat_index.sql", "0009_filter_reason.sql", "0010_public_daily_stats.sql"];
 
 function openDb(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
@@ -168,7 +174,18 @@ describe("WM5-STAGE-SKIP-01 changed-input re-run", () => {
     expect(changedGeneration).not.toBe(baseGeneration);
     const swap = changedChunks.find((chunk) => chunk.path === "sql/events_swap.sql");
     const previousSwap = baseChunks.find((chunk) => chunk.path === "sql/events_swap.sql");
-    expect(swap?.sha256).toBe(previousSwap?.sha256);
+    const expectLine = (files: readonly OutputFile[]): string => {
+      const line = files
+        .find((file) => file.relativePath === "sql/events_swap.sql")
+        ?.contents.split("\n")
+        .find((item) => item.startsWith("-- swap-expect "));
+      if (!line) throw new Error("rename file has no expected counts");
+      return line;
+    };
+    // The rename file embeds staged counts, so a larger input changes its hash.
+    // A new generation still reapplies it either way.
+    if (expectLine(base.files) === expectLine(changed.files)) expect(swap?.sha256).toBe(previousSwap?.sha256);
+    else expect(swap?.sha256).not.toBe(previousSwap?.sha256);
 
     const done = baseChunks.map((chunk) => ({ source: chunk.path, detail: `${MODE}:${baseGeneration}:${chunk.sha256}`, status: "ok" }));
     const pending = pendingChunks(changedChunks, changedGeneration, done, MODE);

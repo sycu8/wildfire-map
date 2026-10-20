@@ -13,7 +13,7 @@ Both pages are the same beige command-center shell (VI by default, EN toggle, di
 | Piece | CesiumJS | MapLibre GL + deck.gl |
 | --- | --- | --- |
 | Vietnam, pitched | Globe, vertical exaggeration 1.4, pitch about 58° | Terrain exaggeration 1.45, pitch 58° |
-| Satellite | EOX Sentinel-2 cloudless 2025 | Same tiles |
+| Satellite | NASA GIBS Blue Marble, January 2004 | Same tiles |
 | Terrain | Self-hosted Terrarium, zoom 0–8, overzoomed above that | Same tiles, `raster-dem` encoding `terrarium` |
 | Fire points | 958 real VIIRS, padded with labelled synthetic points | Same |
 | Burn scar | One translucent polygon, classified on terrain | `PolygonLayer`, same ring |
@@ -59,13 +59,11 @@ The shell collapses the side panel into a bottom sheet under 860 px and hides th
 
 Nothing in the prototypes uses an API key. Each source below is what a public page is actually loading.
 
-### Imagery — EOX Sentinel-2 cloudless 2025 (in use, not commercially cleared)
+### Imagery — NASA GIBS Blue Marble, January 2004
 
-Tiles: `https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2025_3857/default/g/{z}/{y}/{x}.jpg`
+Tiles: `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/BlueMarble_NextGeneration/default/2004-01-01/GoogleMapsCompatible_Level8/{z}/{y}/{x}.jpg`
 
-The WMTS abstract says **CC BY-NC-SA 4.0**. Required credit, shown on both maps: “Sentinel-2 cloudless 2025 by EOX IT Services GmbH (Contains modified Copernicus Sentinel data 2025)”. Commercial use is pointed at <https://cloudless.eox.at>.
-
-That NC-SA term is not acceptable for a commercial `orangecloud.vn` product. The spike shows the mosaic so the engines can be compared. Production should self-host Sentinel-2 (Copernicus, commercial use allowed with the usual attribution) or NASA GIBS, or buy a commercial licence from EOX. Do not keep hotlinking this endpoint on the public site.
+NASA GIBS imagery is open data. Both maps show: “We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).” A non-commercial cloudless mosaic is not used.
 
 ### Imagery — Esri World Imagery (rejected)
 
@@ -130,9 +128,11 @@ Still to build for the FireTrace screen, mostly UI on top of MapLibre:
 
 Out of scope for this spike, and called out in the product spec rather than the engine choice: FWI, the forecast model, accounts, and any drone layer. The spec also forbids exact military or border-installation locations; this sample does not add any.
 
-## Deploy later — do not run this now
+## Not deployable
 
-`wrangler.jsonc` is an assets-only Worker: `assets.directory` is `./dist`, observability logs and traces are on, and there is no Worker script, route, binding, or secret. This prototype lives in `prototypes/engine-spike/` and is not the production Worker. Production CI and deploy run from `pipeline/` and `web/`. They do not deploy `firetrace-engine-spike`. The prototype build needs network access to fetch terrain.
+The Wrangler config was renamed to `wrangler.jsonc.not-deployed` so this folder cannot be deployed by mistake. It is not the production Worker. Production CI and deploy run from `pipeline/` and `web/`. Do not rename the file back and do not deploy it.
+
+`wrangler.jsonc.not-deployed` is an assets-only Worker: `assets.directory` is `./dist`, observability logs and traces are on, and there is no Worker script, route, binding, or secret. This prototype lives in `prototypes/engine-spike/` and is not the production Worker. Production CI and deploy run from `pipeline/` and `web/`. They do not deploy `firetrace-engine-spike`. The prototype build needs network access to fetch terrain.
 
 When Cuong has approved DNS and the Cloudflare config:
 

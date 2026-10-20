@@ -37,9 +37,16 @@ for (const file of seen) {
 }
 console.log(`initial ${total} gzip`);
 const names = [...seen].join(" ");
-if (/maplibre|deck/.test(names)) {
+if (/maplibre|deck|three/.test(names)) {
   console.error("map libraries are in the first-paint import graph");
   process.exit(1);
+}
+for (const file of seen) {
+  const source = await readFile(file, "utf8");
+  if (source.includes('from"three"') || source.includes("from'three'")) {
+    console.error("three is in the first-paint import graph");
+    process.exit(1);
+  }
 }
 if (total > 250 * 1024) {
   console.error(`initial JS ${total} exceeds 250KB gzip`);

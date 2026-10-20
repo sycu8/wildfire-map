@@ -1,9 +1,15 @@
+import { loadProvincePage } from "../province/page.ts";
+import type { NoticeRead } from "../province/notices.ts";
+import { EMPTY_FRESHNESS, type FireRead } from "../store/read.ts";
 import { articleBySlug, bundledArticles, type Article } from "./articles.ts";
+import { CHECKLIST_HTML } from "./checklist-html.ts";
 import { llmsTxt, robotsTxt, sitemapXml } from "./files.ts";
 import {
   aboutDocument,
   articleDocument,
+  articlesIndexDocument,
   extractSpaTags,
+  fireDocument,
   homeDocument,
   notFoundDocument,
   provinceDocument,
@@ -11,6 +17,15 @@ import {
   type SpaTags,
 } from "./html.ts";
 import { provinceBySlug } from "./provinces.ts";
+
+/** Canonical checklist URL. `/lam-gi.html` redirects here. */
+export const CHECKLIST_PATH = "/lam-gi";
+
+export interface SitePageRead {
+  api: FireRead;
+  notices?: NoticeRead | null;
+  now?: Date;
+}
 
 export interface SiteAssets {
   fetch(request: Request): Promise<Response>;
@@ -20,7 +35,9 @@ type PageKind =
   | { kind: "home" }
   | { kind: "about" }
   | { kind: "province"; slug: string }
+  | { kind: "articles" }
   | { kind: "article"; slug: string }
+  | { kind: "fire"; id: string }
   | { kind: "robots" }
   | { kind: "sitemap" }
   | { kind: "llms" };
@@ -29,6 +46,7 @@ export type SiteMatch =
   | { type: "redirect"; pathname: string }
   | { type: "asset" }
   | { type: "not_found" }
+  | { type: "checklist" }
   | { type: "page"; page: PageKind };
 
 function decodePath(pathname: string): string | null {
@@ -40,6 +58,8 @@ function decodePath(pathname: string): string | null {
 }
 
 function pageFor(stripped: string, articles: readonly Article[]): PageKind | null {
+  const fire = /^\/fire\/([A-Za-z0-9_-]{1,96})$/.exec(stripped);
+  if (fire) return { kind: "fire", id: fire[1] };
   const lower = stripped.toLowerCase();
   if (lower === "/") return { kind: "home" };
   if (lower === "/about") return { kind: "about" };
@@ -51,6 +71,7 @@ function pageFor(stripped: string, articles: readonly Article[]): PageKind | nul
     if (!provinceBySlug(province[1])) return null;
     return { kind: "province", slug: province[1] };
   }
+  if (lower === "/bai-viet") return { kind: "articles" };
   const article = /^\/bai-viet\/([^/]+)$/.exec(lower);
   if (article) {
     if (!articleBySlug(article[1], articles)) return null;
@@ -66,6 +87,8 @@ function canonicalPath(page: PageKind): string {
   if (page.kind === "sitemap") return "/sitemap.xml";
   if (page.kind === "llms") return "/llms.txt";
   if (page.kind === "province") return `/tinh/${page.slug}`;
+  if (page.kind === "articles") return "/bai-viet";
+  if (page.kind === "fire") return `/fire/${page.id}`;
   return `/bai-viet/${page.slug}`;
 }
 
@@ -81,6 +104,12 @@ export function matchSitePath(pathname: string, articles: readonly Article[] = b
     return { type: "not_found" };
   }
   const stripped = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
+  if (stripped === "/og.png") return { type: "redirect", pathname: "/og/home.png" };
+  const lower = stripped.toLowerCase();
+  if (lower === CHECKLIST_PATH || lower === `${CHECKLIST_PATH}.html`) {
+    if (pathname === CHECKLIST_PATH) return { type: "checklist" };
+    return { type: "redirect", pathname: CHECKLIST_PATH };
+  }
   const candidate = stripped === "/index.html" ? "/" : stripped;
   const page = pageFor(candidate, articles);
   if (page) {
@@ -128,7 +157,9 @@ function htmlResponse(html: string, status: number, method: string): Response {
 
 async function spaTags(assets: SiteAssets | null, requestUrl: string): Promise<SpaTags> {
   if (!assets) return { styles: "", scripts: "" };
-  const shell = await assets.fetch(new Request(new URL("/index.html", requestUrl)));
+  let shell = await assets.fetch(new Request(new URL("/index.html", requestUrl)));
+  // Local `wrangler dev` answers /index.html with a redirect to /.
+  if (!shell.ok) shell = await assets.fetch(new Request(new URL("/", requestUrl)));
   if (!shell.ok) return { styles: "", scripts: "" };
   return extractSpaTags(await shell.text());
 }
@@ -145,15 +176,59 @@ async function serveAsset(request: Request, assets: SiteAssets | null): Promise<
   return asset;
 }
 
+function checklistResponse(method: string): Response {
+  const headers = new Headers({
+    "content-type": "text/html; charset=utf-8",
+    "Cache-Control": "public, max-age=300",
+    "X-Content-Type-Options": "nosniff",
+  });
+  if (method === "HEAD") return new Response(null, { status: 200, headers });
+  return new Response(CHECKLIST_HTML, { status: 200, headers });
+}
+
+const emptyPageRead: FireRead = {
+  async queryFires() {
+    return [];
+  },
+  async queryProvinceFires() {
+    return [];
+  },
+  async countFires() {
+    return 0;
+  },
+  async heat() {
+    return [];
+  },
+  async counts() {
+    return [];
+  },
+  async lastUpdated() {
+    return null;
+  },
+  async provincesSince() {
+    return [];
+  },
+  async lastRuns() {
+    return [];
+  },
+  async freshness() {
+    return EMPTY_FRESHNESS;
+  },
+};
+
 /**
  * HTML pages, robots.txt, sitemap.xml, llms.txt, and real 404s.
- * `/` sets `data-hydrate="map"` so the SPA mounts the map. About, province,
- * and article pages set `data-hydrate="page"` so that text stays in place.
+ * `/` sets `data-hydrate="map"` so the SPA mounts the map. `/fire/<id>` sets
+ * `data-hydrate="fire"` and the SPA renders the deep dive. About and article
+ * pages set `data-hydrate="page"`. Province pages use the same flag and also
+ * include the province view, which the client hydrates in place.
+ * `/lam-gi` is the checklist. `/lam-gi.html` redirects to it.
  */
 export async function handleSite(
   request: Request,
   assets: SiteAssets | null,
   articles: readonly Article[] = bundledArticles,
+  read: SitePageRead | null = null,
 ): Promise<Response> {
   if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: allowHeaders() });
   if (request.method !== "GET" && request.method !== "HEAD") {
@@ -174,6 +249,7 @@ export async function handleSite(
       headers: { Location: dest.toString(), "Cache-Control": "public, max-age=3600" },
     });
   }
+  if (match.type === "checklist") return checklistResponse(request.method);
   if (match.type === "asset") return serveAsset(request, assets);
   if (match.type === "not_found") return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);
 
@@ -185,10 +261,18 @@ export async function handleSite(
   const tags = await spaTags(assets, request.url);
   if (page.kind === "home") return htmlResponse(renderDocument(homeDocument(tags)), 200, request.method);
   if (page.kind === "about") return htmlResponse(renderDocument(aboutDocument(tags)), 200, request.method);
+  if (page.kind === "articles") return htmlResponse(renderDocument(articlesIndexDocument(articles, tags)), 200, request.method);
+  if (page.kind === "fire") return htmlResponse(renderDocument(fireDocument(page.id, tags)), 200, request.method);
   if (page.kind === "province") {
     const province = provinceBySlug(page.slug);
     if (!province) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);
-    return htmlResponse(renderDocument(provinceDocument(province, tags)), 200, request.method);
+    const data = await loadProvincePage(page.slug, {
+      api: read?.api ?? emptyPageRead,
+      notices: read?.notices,
+      now: read?.now,
+    });
+    if (!data) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);
+    return htmlResponse(renderDocument(provinceDocument(province, data, tags)), 200, request.method);
   }
   const article = articleBySlug(page.slug, articles);
   if (!article) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);

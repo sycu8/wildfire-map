@@ -1,0 +1,460 @@
+{
+ "id": "demo-nghe-an",
+ "demo": true,
+ "generated_at": "2026-10-19T14:04:56.200Z",
+ "province_code": "40",
+ "province_name_vi": "Nghệ An",
+ "province_name_en": "Nghe An",
+ "center": {
+  "lat": 19.08785,
+  "lon": 104.70995
+ },
+ "bbox": [
+  104.6339,
+  19.0155,
+  104.786,
+  19.1602
+ ],
+ "origin": {
+  "lat": 19.08,
+  "lon": 104.7,
+  "time_utc": "2026-10-18T00:04:56Z",
+  "frp": 11.9,
+  "confidence": "h",
+  "satellite": "N20",
+  "time_utc7": "2026-10-18T07:04:56+07:00"
+ },
+ "points": [
+  {
+   "lat": 19.08,
+   "lon": 104.7,
+   "time_utc": "2026-10-18T00:04:56Z",
+   "frp": 11.9,
+   "confidence": "h",
+   "satellite": "N20"
+  },
+  {
+   "lat": 19.0802,
+   "lon": 104.7016,
+   "time_utc": "2026-10-18T02:10:56Z",
+   "frp": 18.5,
+   "confidence": "n",
+   "satellite": "N"
+  },
+  {
+   "lat": 19.0827,
+   "lon": 104.7014,
+   "time_utc": "2026-10-18T04:16:56Z",
+   "frp": 24.8,
+   "confidence": "n",
+   "satellite": "Terra"
+  },
+  {
+   "lat": 19.0816,
+   "lon": 104.7042,
+   "time_utc": "2026-10-18T06:22:56Z",
+   "frp": 25.5,
+   "confidence": "n",
+   "satellite": "N20"
+  },
+  {
+   "lat": 19.0836,
+   "lon": 104.7044,
+   "time_utc": "2026-10-18T08:28:56Z",
+   "frp": 30.7,
+   "confidence": "h",
+   "satellite": "N"
+  },
+  {
+   "lat": 19.0851,
+   "lon": 104.7051,
+   "time_utc": "2026-10-18T10:28:56Z",
+   "frp": 35.1,
+   "confidence": "n",
+   "satellite": "Terra"
+  },
+  {
+   "lat": 19.0835,
+   "lon": 104.7082,
+   "time_utc": "2026-10-18T12:34:56Z",
+   "frp": 33.4,
+   "confidence": "n",
+   "satellite": "N20"
+  },
+  {
+   "lat": 19.0875,
+   "lon": 104.7067,
+   "time_utc": "2026-10-18T14:40:56Z",
+   "frp": 35.7,
+   "confidence": "n",
+   "satellite": "N"
+  },
+  {
+   "lat": 19.0862,
+   "lon": 104.7097,
+   "time_utc": "2026-10-18T16:46:56Z",
+   "frp": 36.9,
+   "confidence": "h",
+   "satellite": "Terra"
+  },
+  {
+   "lat": 19.0869,
+   "lon": 104.711,
+   "time_utc": "2026-10-18T18:52:56Z",
+   "frp": 32,
+   "confidence": "n",
+   "satellite": "N20"
+  },
+  {
+   "lat": 19.0905,
+   "lon": 104.7098,
+   "time_utc": "2026-10-18T20:58:56Z",
+   "frp": 31.2,
+   "confidence": "n",
+   "satellite": "N"
+  },
+  {
+   "lat": 19.0871,
+   "lon": 104.7144,
+   "time_utc": "2026-10-18T23:04:56Z",
+   "frp": 29.6,
+   "confidence": "n",
+   "satellite": "Terra"
+  },
+  {
+   "lat": 19.0915,
+   "lon": 104.7127,
+   "time_utc": "2026-10-19T01:10:56Z",
+   "frp": 22.1,
+   "confidence": "h",
+   "satellite": "N20"
+  },
+  {
+   "lat": 19.0917,
+   "lon": 104.7144,
+   "time_utc": "2026-10-19T03:10:56Z",
+   "frp": 19.3,
+   "confidence": "n",
+   "satellite": "N"
+  },
+  {
+   "lat": 19.0896,
+   "lon": 104.7179,
+   "time_utc": "2026-10-19T05:16:56Z",
+   "frp": 16.1,
+   "confidence": "n",
+   "satellite": "Terra"
+  },
+  {
+   "lat": 19.0957,
+   "lon": 104.7148,
+   "time_utc": "2026-10-19T07:22:56Z",
+   "frp": 11.9,
+   "confidence": "n",
+   "satellite": "N20"
+  },
+  {
+   "lat": 19.0917,
+   "lon": 104.7199,
+   "time_utc": "2026-10-19T09:28:56Z",
+   "frp": 13.6,
+   "confidence": "h",
+   "satellite": "N"
+  },
+  {
+   "lat": 19.0943,
+   "lon": 104.7196,
+   "time_utc": "2026-10-19T11:34:56Z",
+   "frp": 15.3,
+   "confidence": "n",
+   "satellite": "Terra"
+  }
+ ],
+ "articles": [
+  {
+   "url": "https://example.org/firetrace-demo/demo-nghe-an/1",
+   "title": "Cháy rừng ở huyện miền núi Nghệ An (bài minh hoạ)",
+   "source": "Dữ liệu demo",
+   "published_at": "2026-10-18T18:04:56Z"
+  },
+  {
+   "url": "https://example.org/firetrace-demo/demo-nghe-an/2",
+   "title": "Lực lượng kiểm lâm khoanh vùng đám cháy (bài minh hoạ)",
+   "source": "Dữ liệu demo",
+   "published_at": "2026-10-19T08:04:56Z"
+  }
+ ],
+ "severity": {
+  "estimate": true,
+  "state": "active",
+  "active": true,
+  "last_seen_utc": "2026-10-19T11:34:56Z",
+  "hours_since_last": 2.5,
+  "intensity": "high",
+  "frp_max_window": 36.9,
+  "points_window": 12,
+  "points_total": 18
+ },
+ "weather": {
+  "estimate": true,
+  "source": "noaa_gfs",
+  "model": "NOAA GFS 0.25°",
+  "run": "20261019T06Z",
+  "fetched_at": "2026-10-19T14:04:43.313Z",
+  "expires_at": "2026-10-19T20:04:43.313Z",
+  "cell_id": "c19.00_104.75",
+  "cell_lat": 19,
+  "cell_lon": 104.75,
+  "distance_km": 10.9,
+  "temp_c": 22.7,
+  "rh_pct": 92,
+  "wind_kmh": 3.2,
+  "wind_from_deg": 159,
+  "wind_to_deg": 339,
+  "model_index": 15,
+  "attribution": "NOAA GFS 0.25° forecast, U.S. National Weather Service / National Centers for Environmental Prediction. Public domain (U.S. Government work). Accessed from NOMADS (https://nomads.ncep.noaa.gov/)."
+ },
+ "ecmwf": null,
+ "projection": {
+  "estimate": true,
+  "hours": 24,
+  "from": {
+   "lat": 19.0939,
+   "lon": 104.7181
+  },
+  "heading_deg": 339,
+  "head_km": 2.46,
+  "back_km": 0.53,
+  "flank_km": 1.14,
+  "area_ha": 533,
+  "head_rate_kmh": 0.102,
+  "length_to_breadth": 1.31,
+  "ring": [
+   [
+    104.70973,
+    19.11463
+   ],
+   [
+    104.71156,
+    19.11508
+   ],
+   [
+    104.71349,
+    19.11514
+   ],
+   [
+    104.71546,
+    19.11479
+   ],
+   [
+    104.71741,
+    19.11406
+   ],
+   [
+    104.71928,
+    19.11296
+   ],
+   [
+    104.72102,
+    19.11153
+   ],
+   [
+    104.72256,
+    19.10981
+   ],
+   [
+    104.72387,
+    19.10786
+   ],
+   [
+    104.72491,
+    19.10573
+   ],
+   [
+    104.72564,
+    19.10349
+   ],
+   [
+    104.72604,
+    19.1012
+   ],
+   [
+    104.7261,
+    19.09894
+   ],
+   [
+    104.72581,
+    19.09677
+   ],
+   [
+    104.72519,
+    19.09477
+   ],
+   [
+    104.72426,
+    19.09298
+   ],
+   [
+    104.72304,
+    19.09147
+   ],
+   [
+    104.72157,
+    19.09028
+   ],
+   [
+    104.71989,
+    19.08945
+   ],
+   [
+    104.71806,
+    19.089
+   ],
+   [
+    104.71614,
+    19.08895
+   ],
+   [
+    104.71417,
+    19.0893
+   ],
+   [
+    104.71222,
+    19.09003
+   ],
+   [
+    104.71035,
+    19.09113
+   ],
+   [
+    104.70861,
+    19.09256
+   ],
+   [
+    104.70707,
+    19.09427
+   ],
+   [
+    104.70576,
+    19.09623
+   ],
+   [
+    104.70472,
+    19.09836
+   ],
+   [
+    104.70399,
+    19.1006
+   ],
+   [
+    104.70359,
+    19.10289
+   ],
+   [
+    104.70353,
+    19.10515
+   ],
+   [
+    104.70382,
+    19.10731
+   ],
+   [
+    104.70443,
+    19.10932
+   ],
+   [
+    104.70537,
+    19.1111
+   ],
+   [
+    104.70659,
+    19.11261
+   ],
+   [
+    104.70806,
+    19.1138
+   ],
+   [
+    104.70973,
+    19.11463
+   ]
+  ]
+ },
+ "impact": {
+  "status": "ok",
+  "radius_km": 7,
+  "origin_commune": "Xã Châu Khê",
+  "communes": [
+   {
+    "name": "Xã Châu Khê",
+    "distance_km": 0,
+    "contains_origin": true,
+    "in_path": true
+   },
+   {
+    "name": "Xã Tam Quang",
+    "distance_km": 2.4,
+    "contains_origin": false,
+    "in_path": false
+   }
+  ],
+  "settlements": [
+   {
+    "name": "Lạng Khê",
+    "kind": "v",
+    "distance_km": 6.6,
+    "bearing_deg": 21,
+    "in_path": false,
+    "lat": 19.1361,
+    "lon": 104.7223
+   }
+  ],
+  "roads": [
+   {
+    "ref": "QL.7",
+    "name": "Quốc lộ 7",
+    "kind": "T",
+    "distance_km": 6.1,
+    "in_path": false
+   }
+  ],
+  "tiles": [
+   "19_104"
+  ],
+  "attribution": "© OpenStreetMap contributors, ODbL 1.0 (bundled extract of geofabrik.de vietnam-latest)"
+ },
+ "summary_vi": "Ước tính 24 giờ tới: nếu gió giữ như hiện nay, lửa có thể lan khoảng 2,5 km về phía bắc; vùng có nguy cơ khoảng 530 ha, gần Lạng Khê (6,6 km), xã Châu Khê và Quốc lộ 7.",
+ "summary_en": "Estimate for the next 24 hours: if the wind holds, the fire could spread about 2.5 km to the north, putting about 530 ha at risk, near Lạng Khê (6.6 km), Châu Khê commune and road QL.7.",
+ "tech": {
+  "points_total": 18,
+  "first_detection_utc": "2026-10-18T00:04:56Z",
+  "last_detection_utc": "2026-10-19T11:34:56Z",
+  "hours_since_last": 2.5,
+  "frp_max_mw": 36.9,
+  "frp_sum_mw": 443.6,
+  "frp_max_last_24h_mw": 36.9,
+  "points_last_24h": 12,
+  "satellites": "N20, N, Terra",
+  "origin_lat": 19.08,
+  "origin_lon": 104.7,
+  "gfs_run": "20261019T06Z",
+  "gfs_cell": "c19.00_104.75 (19, 104.75)",
+  "gfs_cell_distance_km": 10.9,
+  "gfs_wind_from_deg": 159,
+  "model_index": 15,
+  "ecmwf_noon": null,
+  "spread_model": "elliptical sketch, pipeline/src/weather/spread.ts (not a fire behaviour model)",
+  "spread_head_rate_kmh": 0.102,
+  "spread_length_to_breadth": 1.31,
+  "spread_head_km": 2.46,
+  "spread_area_ha": 533,
+  "osm_radius_km": 7,
+  "osm_tiles": "19_104",
+  "verified_at": "2026-10-19T08:04:56Z"
+ },
+ "attribution": [
+  "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).",
+  "NOAA GFS 0.25° forecast, U.S. National Weather Service / National Centers for Environmental Prediction. Public domain (U.S. Government work). Accessed from NOMADS (https://nomads.ncep.noaa.gov/).",
+  "© OpenStreetMap contributors, ODbL 1.0 (bundled extract of geofabrik.de vietnam-latest)"
+ ]
+}

@@ -3,9 +3,13 @@ import "maplibre-gl/dist/maplibre-gl.css";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
-import { FIRE_COLUMN_CAP, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
 import { cellRing, FWI_LEVEL_FILL, type FwiLevelName } from "../forecast.ts";
-import { columnHeightMeters, columnIntensity, glowRadiusMeters } from "./columns.ts";
+import { frpFill, heatRange, palette } from "../brand/palette.ts";
+import { spreadCollection, spreadFronts } from "../spread/animate.ts";
+import { placeCaption } from "../spread/screen.ts";
+import { spreadSnapshot } from "../spread/state.ts";
+import { SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
+import { columnHeightMeters, columnIntensity, glowRadiusMeters, withinColumnCap } from "./columns.ts";
 import { flattenTerrariumSea } from "./sea-level.ts";
 
 const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
@@ -13,6 +17,7 @@ const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
   [117.5, 23.5],
 ];
 import type { CameraTarget, MapAdapterOptions, MapForecastCell, MapViewState, WildfireMapAdapter } from "./adapter.ts";
+import { PHONE_MEDIA } from "../phone.ts";
 
 type DeckOverlay = { setProps(props: Record<string, unknown>): void };
 type LayerCtor = new (props: Record<string, unknown>) => unknown;
@@ -28,23 +33,34 @@ function tourIsOpen(): boolean {
 }
 
 function padding(): maplibregl.PaddingOptions {
-  const mobile = window.matchMedia("(max-width: 760px)").matches;
+  const mobile = window.matchMedia(PHONE_MEDIA).matches;
   if (!mobile) return { top: 24, right: 16, bottom: 16, left: 12 };
-  return { top: 12, right: 8, bottom: Math.round(window.innerHeight * 0.26), left: 8 };
+  const open = document.querySelector("[data-testid='sheet']")?.classList.contains("fire-open");
+  return { top: 12, right: 8, bottom: Math.round(window.innerHeight * (open ? 0.72 : 0.26)), left: 8 };
 }
 
 function frpColor(frp: number | null): [number, number, number, number] {
-  const value = frp ?? 0;
-  if (value >= 50) return [122, 36, 12, 235];
-  if (value >= 20) return [194, 65, 12, 225];
-  if (value >= 8) return [234, 88, 12, 215];
-  return [251, 146, 60, 205];
+  return frpFill(frp);
+}
+
+/** Off-white drape. The three.js scene is the command-center view; this is only the fallback. */
+function paperStyle(options: MapAdapterOptions): maplibregl.StyleSpecification {
+  const style = satelliteStyle(options);
+  style.layers = [
+    { id: "background", type: "background", paint: { "background-color": "#efeae2" } },
+    {
+      id: "satellite",
+      type: "raster",
+      source: "satellite",
+      paint: { "raster-saturation": -0.85, "raster-opacity": 0.55 },
+    },
+  ];
+  return style;
 }
 
 function satelliteStyle(options: MapAdapterOptions): maplibregl.StyleSpecification {
   return {
     version: 8,
-    glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
     sources: {
       satellite: {
         type: "raster",
@@ -80,8 +96,10 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private Polygon: LayerCtor | null = null;
   private markers = new Map<string, maplibregl.Marker>();
   private handler: (code: string) => void = () => {};
+  private fireHandler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void = () => {};
   private pendingFly: CameraTarget | null = null;
   private listenersBound = false;
+  private spreadMoveBound = false;
   private restyling = false;
   private resolveReady = () => {};
   private ready = new Promise<void>((resolve) => {
@@ -155,7 +173,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     if (!this.map || !this.booted) return;
     this.map?.setMaxZoom(state.mode === "satellite" ? SATELLITE_VIEW_MAX_ZOOM : 14);
     if (previous && previous !== state.mode) {
-      this.useStyle(state.mode === "artistic" ? this.options.artisticStyle : satelliteStyle(this.options));
+      this.useStyle(state.mode === "artistic" ? paperStyle(this.options) : satelliteStyle(this.options));
       return;
     }
     this.syncData();
@@ -171,8 +189,16 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     this.handler = handler;
   }
 
+  onSelectFire(handler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void): void {
+    this.fireHandler = handler;
+  }
+
   whenReady(): Promise<void> {
     return this.ready;
+  }
+
+  hasRelief(): boolean {
+    return Boolean(this.options.terrainTiles);
   }
 
   private useStyle(style: maplibregl.StyleSpecification | string): void {
@@ -286,13 +312,13 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       id: "provinces-fill",
       type: "fill",
       source: "provinces",
-      paint: { "fill-color": "#1c1917", "fill-opacity": 0.05 },
+      paint: { "fill-color": palette.ink, "fill-opacity": 0.05 },
     });
     map.addLayer({
       id: "provinces-line",
       type: "line",
       source: "provinces",
-      paint: { "line-color": "#7c2d12", "line-width": 2, "line-opacity": 0.9 },
+      paint: { "line-color": palette.accentStrong, "line-width": 2, "line-opacity": 0.9 },
     });
   }
 
@@ -313,10 +339,84 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     map.on("zoomend", () => this.syncDeck());
   }
 
+  private syncSpread(): void {
+    const map = this.map;
+    if (!map) return;
+    const show = this.view?.layers.spread !== false;
+    const data = spreadCollection(show ? spreadFronts(spreadSnapshot()) : []);
+    const source = map.getSource("spread");
+    if (!(source && source.type === "geojson")) {
+      map.addSource("spread", { type: "geojson", data: data as never });
+      map.addLayer({
+        id: "spread-fill",
+        type: "fill",
+        source: "spread",
+        paint: { "fill-color": "#9a3412", "fill-opacity": 0.16 },
+      });
+      map.addLayer({
+        id: "spread-line",
+        type: "line",
+        source: "spread",
+        paint: { "line-color": "#9a3412", "line-width": 2 },
+      });
+    } else {
+      (source as maplibregl.GeoJSONSource).setData(data as never);
+    }
+    if (!this.spreadMoveBound) {
+      this.spreadMoveBound = true;
+      map.on("move", () => this.placeSpreadLabel());
+    }
+    this.placeSpreadLabel();
+  }
+
+  /** Same model-estimate words as the 3D overlay, placed on this shape. */
+  private placeSpreadLabel(): void {
+    const map = this.map;
+    if (!map) return;
+    const container = map.getContainer();
+    const snapshot = spreadSnapshot();
+    const front = snapshot.enabled ? spreadFronts(snapshot)[0] : undefined;
+    let label = container.querySelector<HTMLElement>("[data-testid='spread-label']");
+    if (!front || !snapshot.label) {
+      label?.remove();
+      return;
+    }
+    if (!label) {
+      label = document.createElement("p");
+      label.dataset.testid = "spread-label";
+      label.className = "spread-map-label";
+      container.append(label);
+    }
+    label.textContent = snapshot.label;
+    const point = map.project(front.head);
+    const width = container.clientWidth;
+    const height = container.clientHeight;
+    const mapBox = container.getBoundingClientRect();
+    const blockers = [...document.querySelectorAll(".compare, .dock, .topbar, .map-credit, .panel, .pill, button")]
+      .filter((node): node is HTMLElement => node instanceof HTMLElement && node !== label && !node.hidden)
+      .map((node) => {
+        const box = node.getBoundingClientRect();
+        return { x: box.left - mapBox.left, y: box.top - mapBox.top, width: box.width, height: box.height };
+      })
+      .filter((box) => box.width > 2 && box.height > 2 && box.x < width && box.y < height && box.x + box.width > 0 && box.y + box.height > 0);
+    label.style.whiteSpace = "nowrap";
+    label.style.maxWidth = "none";
+    const placed = placeCaption({ width, height }, point, blockers, { width: Math.max(72, label.offsetWidth), height: Math.max(16, label.offsetHeight) });
+    label.style.whiteSpace = "normal";
+    if (!placed) {
+      label.remove();
+      return;
+    }
+    label.style.left = `${Math.round(placed.x)}px`;
+    label.style.top = `${Math.round(placed.y)}px`;
+    label.style.maxWidth = `${Math.round(placed.width)}px`;
+  }
+
   private syncData(): void {
     if (!this.map || !this.view || this.restyling) return;
     try {
       this.addProvinces();
+      this.syncSpread();
       this.paintSelection();
       this.syncLabels();
       this.syncPitch();
@@ -336,8 +436,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     map.setPaintProperty("provinces-fill", "fill-color", [
       "case",
       ["==", ["get", "code"], selected],
-      "#c2410c",
-      "#1c1917",
+      palette.heat[4],
+      palette.ink,
     ]);
     map.setPaintProperty("provinces-fill", "fill-opacity", [
       "case",
@@ -370,8 +470,19 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       }
       marker.setLngLat([label.lon, label.lat]);
       const element = marker.getElement();
-      element.textContent = label.text;
-      element.setAttribute("aria-label", label.text);
+      const full = label.title || label.text;
+      const narrow = window.innerWidth <= 760;
+      if (!element.dataset.bound) {
+        element.dataset.bound = "1";
+        element.addEventListener("click", () => {
+          element.dataset.open = "1";
+          element.textContent = element.dataset.full || element.textContent;
+        });
+      }
+      element.dataset.full = full;
+      element.textContent = narrow && element.dataset.open !== "1" ? label.text : full;
+      element.title = full;
+      element.setAttribute("aria-label", full);
       const selected = view.selected === label.code;
       element.classList.toggle("selected", selected);
       element.classList.toggle("pulse", selected && !reducedMotion());
@@ -523,7 +634,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
           provinceCode: "",
         }))
       : this.view.fires;
-    if (this.raised() && this.Column && fires.length > 0 && fires.length <= FIRE_COLUMN_CAP) {
+    if (this.raised() && this.Column && withinColumnCap(fires.length)) {
       const glow = new this.Scatter({
         id: "fire-glow",
         data: fires,
@@ -568,14 +679,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       radiusPixels: zoom < 6 ? 28 : 18,
       intensity: zoom < 7.5 ? 1 : 0.35,
       threshold: 0.08,
-      colorRange: [
-        [255, 237, 213],
-        [254, 215, 170],
-        [251, 146, 60],
-        [234, 88, 12],
-        [154, 52, 18],
-        [122, 36, 12],
-      ],
+      colorRange: heatRange.map((rgb) => [...rgb]),
     });
     const points = new this.Scatter({
       id: "fires",
@@ -590,8 +694,18 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       radiusMinPixels: zoom < 6 ? 2 : 4,
       radiusMaxPixels: 16,
       lineWidthMinPixels: 1,
-      onClick: (info: { object?: { provinceCode?: string } }) => {
-        const code = info.object?.provinceCode;
+      onClick: (info: { object?: { provinceCode?: string; id?: string; lon?: number; lat?: number } }) => {
+        const object = info.object;
+        if (object?.id && object.lon != null && object.lat != null) {
+          this.fireHandler({
+            id: object.id,
+            lon: object.lon,
+            lat: object.lat,
+            provinceCode: object.provinceCode ?? "",
+          });
+          return;
+        }
+        const code = object?.provinceCode;
         if (code) this.handler(code);
       },
     });

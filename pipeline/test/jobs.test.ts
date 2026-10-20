@@ -4,6 +4,7 @@ import { runFirmsIncremental } from "../src/jobs/firms.ts";
 import { localDate, runFwiForecast } from "../src/jobs/fwi.ts";
 import { ECMWF_IFS_ATTRIBUTION, noonGridFile } from "../src/weather/opendata.ts";
 import { MemoryFireStore, MemoryObjectStore } from "../src/store/memory.ts";
+import type { FireStore } from "../src/store/types.ts";
 import { runScheduled } from "../src/worker.ts";
 import worker from "../src/worker.ts";
 import { readFixture } from "./helpers.ts";
@@ -98,6 +99,69 @@ describe("FIRMS incremental job", () => {
       warnSpy.mockRestore();
     }
   });
+
+  it("skips the filter recompute when nothing new is stored and still clusters if it throws", async () => {
+    const csv = readFixture("fixtures/firms/viirs-snpp_2024_Vietnam.csv");
+    const fetchImpl: typeof fetch = async (input) => {
+      const url = String(input);
+      if (url.includes("firms.modaps.eosdis.nasa.gov")) return new Response(csv, { status: 200 });
+      if (url.includes("earth-search.aws.element84.com")) return new Response("{}", { status: 200 });
+      throw new Error(`unexpected url ${url}`);
+    };
+    const store = new MemoryFireStore();
+    let calls = 0;
+    const counting = store as MemoryFireStore & Pick<FireStore, "recomputeIngestedFilter">;
+    counting.recomputeIngestedFilter = async () => {
+      calls += 1;
+      return 1;
+    };
+    const objects = new MemoryObjectStore();
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const warnSpy = vi.spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      const first = await runFirmsIncremental({
+        store: counting,
+        objects,
+        fetch: fetchImpl,
+        mapKey: "test-map-key",
+        now: new Date("2026-10-18T00:00:00.000Z"),
+      });
+      expect(first.inserted).toBe(3);
+      expect(calls).toBe(1);
+      const second = await runFirmsIncremental({
+        store: counting,
+        objects,
+        fetch: fetchImpl,
+        mapKey: "test-map-key",
+        now: new Date("2026-10-18T03:00:00.000Z"),
+      });
+      expect(second.inserted).toBe(0);
+      expect(calls).toBe(1);
+      expect(second.events).toBeGreaterThan(0);
+
+      counting.recomputeIngestedFilter = async () => {
+        throw new Error("filter down");
+      };
+      const fresh = new MemoryFireStore();
+      const throwing = fresh as MemoryFireStore & Pick<FireStore, "recomputeIngestedFilter">;
+      throwing.recomputeIngestedFilter = async () => {
+        throw new Error("filter down");
+      };
+      const third = await runFirmsIncremental({
+        store: throwing,
+        objects: new MemoryObjectStore(),
+        fetch: fetchImpl,
+        mapKey: "test-map-key",
+        now: new Date("2026-10-18T00:00:00.000Z"),
+      });
+      expect(third.inserted).toBe(3);
+      expect(third.events).toBeGreaterThan(0);
+      expect(errorSpy.mock.calls.some((call) => String(call[0]).includes("firms_filter_recompute_failed"))).toBe(true);
+    } finally {
+      errorSpy.mockRestore();
+      warnSpy.mockRestore();
+    }
+  });
 });
 
 describe("FWI forecast job", () => {
@@ -122,13 +186,12 @@ describe("FWI forecast job", () => {
       source: "other",
       cells: [{ ...cell }],
     });
-    const rejected = await runFwiForecast({
+    await expect(runFwiForecast({
       store: new MemoryFireStore(),
       objects,
       now: issuedAt,
       cells: [place],
-    });
-    expect(rejected.skipped).toBe(true);
+    })).rejects.toThrow("invalid weather grid");
 
     for (let i = 0; i < 7; i++) {
       const date = new Date(Date.parse("2026-10-18T00:00:00Z") + i * 86_400_000).toISOString().slice(0, 10);
@@ -137,6 +200,7 @@ describe("FWI forecast job", () => {
     const store = new MemoryFireStore();
     const result = await runFwiForecast({ store, objects, now: issuedAt, cells: [place] });
     expect(result.cron).toBe(CRON_FWI);
+    expect(result.skipped).toBe(false);
     expect(result.days).toBe(7);
     expect(result.spin_up_cells).toBe(1);
     expect(result.skipped_gap).toBe(0);
@@ -144,10 +208,13 @@ describe("FWI forecast job", () => {
     expect(grid.attribution).toBe(ECMWF_IFS_ATTRIBUTION);
     expect(grid.source).toBe("ecmwf_ifs");
     expect(objects.objects.has("fwi/forecast/2026-10-18/2026-10-24.json")).toBe(true);
-    expect(store.fwiState.get(cell.cell_id)?.day).toBe("2026-10-24");
+    expect(store.fwiState.has(cell.cell_id)).toBe(false);
+    expect(store.fwiDaily.get(`${cell.cell_id}|2026-10-24|forecast`)?.class).toMatch(/low|moderate|high|very_high|extreme/);
+    const firstDaily = [...store.fwiDaily.values()];
 
     const again = await runFwiForecast({ store, objects, now: issuedAt, cells: [place] });
-    expect(again.days).toBe(0);
-    expect(store.fwiState.get(cell.cell_id)?.day).toBe("2026-10-24");
+    expect(again.days).toBe(7);
+    expect([...store.fwiDaily.values()]).toEqual(firstDaily);
+    expect(store.fwiState.has(cell.cell_id)).toBe(false);
   });
 });

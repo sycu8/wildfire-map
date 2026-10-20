@@ -1,11 +1,33 @@
 import { ARCHIPELAGOS, PROVINCE_CATALOG } from "../admin/provinces.ts";
 import { provinceCollection } from "../boundaries/bundled.ts";
 import { PROVINCE_SCOPE_YEARS } from "../config.ts";
-import type { FireRead, ProvinceCount } from "../store/read.ts";
-import type { ObjectStore } from "../store/types.ts";
+import { chooseImagery, gibsAttribution, parseStoredImagery } from "../filter/imagery.ts";
+import {
+  LANDCOVER_TEXT,
+  publicLabel,
+  displayCoordinate,
+  formatUtcPlus7,
+  localDay,
+  provinceNames,
+  sensorLabel,
+} from "../filter/public.ts";
+import { POWER_ATTRIBUTION, fetchPower } from "../filter/power.ts";
+import { SON_LA_HISTORY, SON_LA_PROVINCE, susceptibilityFor } from "../filter/sonla.ts";
+import { r2Keys } from "../export/keys.ts";
+import type { FirePoint, FireRead, ProvinceCount, StoredFire } from "../store/read.ts";
 import { buildFwiBody } from "./fwi.ts";
 import { dataSources } from "./meta.ts";
-import { parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
+import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
+import { unitByCode, unitBySlug } from "../province/units.ts";
+import type { ObjectStore } from "../store/types.ts";
+import { readSpreadCache, spreadApiBody } from "../weather/spread-cache.ts";
+import { parseNoonGridFile } from "../weather/opendata.ts";
+import { buildDeepDive, sceneBox, usablePoints } from "../deepdive/build.ts";
+import type { OsmTiles } from "../deepdive/osm.ts";
+import { sceneGrids, type OpenTiff } from "../deepdive/scene.ts";
+import type { VerifiedFireSource } from "../deepdive/types.ts";
+import { log } from "../log.ts";
+import { parseDateWindow, parseFireQuery, parseHeatQuery, parseStatsQuery, utcDay, windowBounds, yearsBefore } from "./validate.ts";
 
 export const FIRE_COLUMNS = [
   "lat",
@@ -15,13 +37,29 @@ export const FIRE_COLUMNS = [
   "satellite",
   "acq_datetime_utc",
   "province_code",
+  "id",
+  "label",
+  "verified",
 ] as const;
 
-export interface ApiDeps {
+export interface ResponseCacheLike {
+  match(request: Request): Promise<Response | undefined>;
+  put(request: Request, response: Response): Promise<void>;
+}
+
+export interface ApiDeps extends ProvincePageDeps {
   api: FireRead;
   now?: Date;
-  /** R2. The forecast route reads noon-stepped FWI grids from here. */
-  objects?: ObjectStore | null;
+  /** R2. Reads use getJson only. GET /api/spread does not call NOMADS. */
+  objects?: Pick<ObjectStore, "getJson"> | null;
+  weatherFetch?: (url: string, init?: RequestInit) => Promise<Response>;
+  cache?: ResponseCacheLike | null;
+  /** Verified fires for the deep dive: D1 `news_matches` in production, fixtures in demo mode. */
+  verified?: VerifiedFireSource | null;
+  /** Bundled OSM context tiles (web/public/osm/v1). */
+  osm?: OsmTiles | null;
+  /** Range reader for the Copernicus DEM and WorldCover COGs of the 3D scene. */
+  openTiff?: OpenTiff | null;
 }
 
 export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
@@ -31,7 +69,69 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (url.pathname === "/api/stats") return statsResponse(url, deps);
   if (url.pathname === "/api/meta") return metaResponse(deps);
   if (url.pathname === "/api/fwi") return fwiResponse(url, deps);
+  if (url.pathname === "/api/filter-summary") return summaryResponse(url, deps);
+  if (url.pathname === "/api/notices") return noticesResponse(url, deps);
+  if (url.pathname === "/api/spread") return spreadResponse(deps);
+  const verified = /^\/api\/verified-fires\/([A-Za-z0-9_-]{1,96})(\/scene)?$/.exec(url.pathname);
+  if (verified) return verified[2] ? verifiedSceneResponse(verified[1], deps) : verifiedFireResponse(verified[1], deps);
+  const fireId = firePathId(url.pathname);
+  if (fireId) return fireResponse(fireId, deps);
+  const provincePage = /^\/api\/tinh\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
+  if (provincePage) return provincePageResponse(provincePage[1], deps);
   return json({ error: "not_found" }, 404);
+}
+
+async function spreadResponse(deps: ApiDeps): Promise<Response> {
+  const now = deps.now ?? new Date();
+  const body = spreadApiBody(deps.objects ? await readSpreadCache(deps.objects, now) : null);
+  return json(body, 200, { "x-spread-mode": body.mode });
+}
+
+async function verifiedFireResponse(id: string, deps: ApiDeps): Promise<Response> {
+  const fire = deps.verified ? await deps.verified.get(id) : null;
+  if (!fire) return json({ error: "not_found" }, 404);
+  const now = deps.now ?? new Date();
+  const spread = deps.objects ? await readSpreadCache(deps.objects, now).catch(() => null) : null;
+  const noon = deps.objects
+    ? parseNoonGridFile(await deps.objects.getJson(r2Keys.weatherNoon(localDay(now.toISOString()))).catch(() => null))
+    : null;
+  const body = await buildDeepDive(fire, { now, spread, noon, osm: deps.osm ?? null });
+  if (!body) return json({ error: "not_found" }, 404);
+  return json(body);
+}
+
+async function verifiedSceneResponse(id: string, deps: ApiDeps): Promise<Response> {
+  const fire = deps.verified ? await deps.verified.get(id) : null;
+  const points = fire ? usablePoints(fire.points) : [];
+  if (!fire || points.length === 0) return json({ error: "not_found" }, 404);
+  const { bbox } = sceneBox(points);
+  if (!deps.openTiff) return json({ error: "scene_unavailable" }, 503);
+  const grids = await sceneGrids(id, bbox, deps.openTiff, (what, error) =>
+    log("warn", "scene_grid_failed", { id, what, message: error instanceof Error ? error.message : "unknown" }),
+  );
+  // Only 200 and 404 are cached, so a failed read is retried on the next request.
+  if (!grids.dem && !grids.landcover) return json({ error: "scene_unavailable" }, 503);
+  return json(grids);
+}
+
+function firePathId(pathname: string): string | null {
+  if (!pathname.startsWith("/api/fire/")) return null;
+  const id = decodeURIComponent(pathname.slice("/api/fire/".length));
+  if (!id || id.includes("/")) return null;
+  return id;
+}
+
+async function provincePageResponse(slug: string, deps: ApiDeps): Promise<Response> {
+  const page = await loadProvincePage(slug, deps);
+  if (!page) return json({ error: "not_found" }, 404);
+  return json(page);
+}
+
+async function noticesResponse(url: URL, deps: ApiDeps): Promise<Response> {
+  const slug = url.searchParams.get("province") ?? "";
+  if (!unitBySlug(slug)) return json({ error: "invalid_province", param: "province" }, 400);
+  const notices = deps.notices ? await deps.notices.forSlug(slug) : [];
+  return json({ province_slug: slug, notices });
 }
 
 async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
@@ -44,21 +144,19 @@ async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     bbox: parsed.query.bbox,
     limit: parsed.query.limit,
   };
-  const [points, total] = await Promise.all([deps.api.queryFires(query), deps.api.countFires(query)]);
+  const all = await deps.api.queryFires({ ...query, limit: Number.MAX_SAFE_INTEGER });
+  const points = all.slice(0, parsed.query.limit);
+  const highlights = deps.api.verifiedFires
+    ? await deps.api.verifiedFires({ start: bounds.start, end: bounds.end, bbox: parsed.query.bbox })
+    : [];
   return json({
     cols: FIRE_COLUMNS,
-    rows: points.map((point) => [
-      point.lat,
-      point.lon,
-      point.frp,
-      point.confidence,
-      point.satellite,
-      point.acq_datetime_utc,
-      point.province_code,
-    ]),
-    total,
-    truncated: total > points.length,
+    rows: points.map((point) => fireRow(point)),
+    verified: highlights.map((point) => fireRow(point)),
+    total: all.length,
+    truncated: all.length > points.length,
     limit: parsed.query.limit,
+    landcoverPending: await landcoverFlag(deps.api, bounds.start, bounds.end),
   });
 }
 
@@ -80,6 +178,7 @@ async function heatResponse(url: URL, deps: ApiDeps): Promise<Response> {
       ? [parsed.bbox.minLon, parsed.bbox.minLat, parsed.bbox.maxLon, parsed.bbox.maxLat]
       : null,
     bins,
+    landcoverPending: await landcoverFlag(deps.api, bounds.start, bounds.end),
   });
 }
 
@@ -89,15 +188,40 @@ async function provincesResponse(deps: ApiDeps): Promise<Response> {
   return json(provinceCollection(new Set(codes), since));
 }
 
+/** Seconds a client should wait before calling again while D1 is mid-import. */
+const IMPORT_RETRY_AFTER = "30";
+
+function unavailable(error: "stats_unavailable" | "meta_unavailable"): Response {
+  return json({ error }, 503, { "Retry-After": IMPORT_RETRY_AFTER });
+}
+
+async function readOrRetry<T>(read: () => Promise<T>): Promise<T | "unavailable"> {
+  try {
+    return await read();
+  } catch {
+    try {
+      return await read();
+    } catch {
+      return "unavailable";
+    }
+  }
+}
+
 async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
   const parsed = parseStatsQuery(url.searchParams);
   if (!parsed.ok) return json(parsed.error, 400);
   const bounds = windowBounds(parsed.window.from, parsed.window.to);
-  const [counts, lastUpdated, scoped] = await Promise.all([
-    deps.api.counts(bounds.start, bounds.end),
-    deps.api.lastUpdated(),
-    deps.api.provincesSince(`${scopeStart(deps.now ?? new Date())}T00:00:00Z`),
-  ]);
+  const since = `${scopeStart(deps.now ?? new Date())}T00:00:00Z`;
+  const read = () =>
+    Promise.all([
+      deps.api.counts(bounds.start, bounds.end),
+      deps.api.lastUpdated(),
+      deps.api.provincesSince(since),
+      deps.api.totalsFrom ? deps.api.totalsFrom(bounds.start, bounds.end) : Promise.resolve("detections" as const),
+    ]);
+  const loaded = await readOrRetry(read);
+  if (loaded === "unavailable") return unavailable("stats_unavailable");
+  const [counts, lastUpdated, scoped, totalsFrom] = loaded;
   const byCode = new Map<string, ProvinceCount>();
   for (const row of counts) {
     const key = row.province_code == null || row.province_code === "" ? "" : row.province_code;
@@ -137,13 +261,14 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     };
     const islands = ARCHIPELAGOS.filter((island) => island.parent_id === entry.code).map((island) => {
       const islandRow = byCode.get(island.id);
+      const zone = unitByCode(island.id);
       return {
         id: island.id,
         province_code: island.id,
         code: island.id,
-        name: island.name_vi,
-        name_vi: island.name_vi,
-        name_en: island.name_en,
+        name: zone?.full_name_vi ?? island.name_vi,
+        name_vi: zone?.full_name_vi ?? island.name_vi,
+        name_en: zone?.full_name_en ?? island.name_en,
         parent_id: island.parent_id,
         count: islandRow?.count ?? 0,
         frp_sum: islandRow?.frp_sum ?? 0,
@@ -164,8 +289,14 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     unassigned_frp: unassignedFrp,
     unassigned_frp_max: unassignedMax,
     last_updated: lastUpdated,
+    totals_from: totalsFrom,
     provinces,
+    landcoverPending: await landcoverFlag(deps.api, bounds.start, bounds.end),
   });
+}
+
+async function landcoverFlag(api: FireRead, start: string, end: string): Promise<boolean> {
+  return api.landcoverPending ? api.landcoverPending(start, end) : false;
 }
 
 function maxFrp(left: number | null, right: number | null): number | null {
@@ -174,9 +305,16 @@ function maxFrp(left: number | null, right: number | null): number | null {
   return Math.max(left, right);
 }
 
+async function fwiResponse(url: URL, deps: ApiDeps): Promise<Response> {
+  const result = await buildFwiBody(url, { now: deps.now, objects: deps.objects });
+  return json(result.body, result.status);
+}
+
 async function metaResponse(deps: ApiDeps): Promise<Response> {
   const sources = dataSources();
-  const [runs, freshness] = await Promise.all([deps.api.lastRuns(), deps.api.freshness()]);
+  const loaded = await readOrRetry(() => Promise.all([deps.api.lastRuns(), deps.api.freshness()]));
+  if (loaded === "unavailable") return unavailable("meta_unavailable");
+  const [runs, freshness] = loaded;
   return json({
     service: "vn-wildfire",
     runs: runs
@@ -196,13 +334,101 @@ async function metaResponse(deps: ApiDeps): Promise<Response> {
   });
 }
 
-async function fwiResponse(url: URL, deps: ApiDeps): Promise<Response> {
-  const result = await buildFwiBody(url, { now: deps.now, objects: deps.objects });
-  return json(result.body, result.status);
-}
-
 function scopeStart(now: Date): string {
   return yearsBefore(utcDay(now), PROVINCE_SCOPE_YEARS);
+}
+
+function fireRow(point: FirePoint): unknown[] {
+  return [
+    point.lat,
+    point.lon,
+    point.frp,
+    point.confidence,
+    point.satellite,
+    point.acq_datetime_utc,
+    point.province_code,
+    point.id ?? "",
+    point.label ?? "heat",
+    point.verified ? 1 : 0,
+  ];
+}
+
+async function summaryResponse(url: URL, deps: ApiDeps): Promise<Response> {
+  if (!deps.api.filterSummary) return json({ error: "not_found" }, 404);
+  const from = url.searchParams.get("from");
+  const to = url.searchParams.get("to");
+  const hasFrom = from != null && from !== "";
+  const hasTo = to != null && to !== "";
+  if (hasFrom !== hasTo) return json({ error: "invalid_date", param: hasFrom ? "to" : "from" }, 400);
+  if (!hasFrom) return json(await deps.api.filterSummary());
+  const parsed = parseDateWindow(url.searchParams);
+  if (!parsed.ok) return json(parsed.error, 400);
+  const bounds = windowBounds(parsed.window.from, parsed.window.to);
+  return json(await deps.api.filterSummary(bounds.start, bounds.end));
+}
+
+async function fireResponse(id: string, deps: ApiDeps): Promise<Response> {
+  if (!deps.api.getFire) return json({ error: "not_found" }, 404);
+  const fire = await deps.api.getFire(id);
+  if (!fire) return json({ error: "not_found" }, 404);
+  return json(await firePayload(fire, deps));
+}
+
+export async function firePayload(fire: StoredFire, deps: ApiDeps): Promise<Record<string, unknown>> {
+  const names = provinceNames(fire.province_code);
+  const cover =
+    fire.landcover_class == null
+      ? { vi: "chưa rõ", en: "unknown" }
+      : LANDCOVER_TEXT[fire.landcover_class] ?? null;
+  const label = publicLabel(fire.label);
+  const day = localDay(fire.acq_datetime_utc);
+  const weather = deps.weatherFetch ? await fetchPower(fire.lat, fire.lon, day, deps.weatherFetch, deps.cache) : null;
+  let stored = parseStoredImagery(fire.stac_json);
+  if (!stored && fire.event_id && deps.objects) {
+    stored = parseStoredImagery(await deps.objects.getJson(r2Keys.stac(fire.event_id)));
+  }
+  const imagery = chooseImagery(stored, fire.lat, fire.lon, fire.acq_datetime_utc, deps.now ?? new Date());
+  return {
+    id: fire.id,
+    time_utc: fire.acq_datetime_utc,
+    time_utc7: formatUtcPlus7(fire.acq_datetime_utc),
+    timezone: "Asia/Ho_Chi_Minh",
+    satellite: fire.satellite,
+    instrument: fire.instrument,
+    sensor: sensorLabel(fire.satellite, fire.instrument),
+    confidence: fire.confidence,
+    frp: fire.frp,
+    lat: fire.lat,
+    lon: fire.lon,
+    display_lat: displayCoordinate(fire.lat),
+    display_lon: displayCoordinate(fire.lon),
+    coordinate_decimals: 4,
+    province_code: fire.province_code,
+    province_name_vi: names.vi,
+    province_name_en: names.en,
+    district: fire.district,
+    commune_vi: fire.commune_vi,
+    commune_en: fire.commune_en,
+    district_vi: fire.district_vi,
+    district_en: fire.district_en,
+    landcover_class: fire.landcover_class,
+    forest_type_vi: cover?.vi ?? null,
+    forest_type_en: cover?.en ?? null,
+    label: label.label,
+    label_vi: label.vi,
+    label_en: label.en,
+    forest_susceptibility: susceptibilityFor(fire.province_code, fire.landcover_class),
+    historical_record: fire.province_code === SON_LA_PROVINCE ? SON_LA_HISTORY : null,
+    weather,
+    imagery,
+    burned_area_ha: null,
+    news: fire.news,
+    verified_fire_id: deps.verified && fire.id ? await deps.verified.idForDetection(fire.id) : null,
+    attribution: {
+      gibs: gibsAttribution(),
+      power: POWER_ATTRIBUTION,
+    },
+  };
 }
 
 export function json(body: unknown, status = 200, extra?: HeadersInit): Response {
@@ -212,9 +438,14 @@ export function json(body: unknown, status = 200, extra?: HeadersInit): Response
 }
 
 export function cacheSeconds(pathname: string): number {
+  if (pathname === "/api/notices") return 0;
+  if (pathname.startsWith("/api/tinh/")) return 60;
   if (pathname === "/api/provinces") return 3600;
   if (pathname === "/api/meta") return 120;
   if (pathname === "/api/fwi") return 600;
+  if (pathname === "/api/filter-summary") return 300;
+  if (pathname.startsWith("/api/fire/")) return 300;
+  if (/^\/api\/verified-fires\/[^/]+\/scene$/.test(pathname)) return 604_800;
   if (pathname.startsWith("/data/")) return 86_400;
   return 300;
 }

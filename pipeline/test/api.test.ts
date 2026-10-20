@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { provinceCodeAt } from "../src/admin/provinces.ts";
 import { FIRE_COLUMNS } from "../src/api/handler.ts";
 import { handleRequest, type ResponseCache } from "../src/api/http.ts";
-import { parseBBox, parseFireQuery, parseLimit } from "../src/api/validate.ts";
+import { dateSpanDays, parseBBox, parseFireQuery, parseLimit, parseStatsQuery } from "../src/api/validate.ts";
 import { bundledProvinceIndex } from "../src/boundaries/bundled.ts";
 import type { DataFreshness, FirePoint, FireRead, HeatBin, PipelineRunRow, ProvinceCount } from "../src/store/read.ts";
 
@@ -33,6 +33,13 @@ class MemoryRead implements FireRead {
     limit: number;
   }): Promise<FirePoint[]> {
     return this.matched(args).slice(0, args.limit);
+  }
+
+  async queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]> {
+    return this.points
+      .filter((point) => point.province_code === args.province)
+      .filter((point) => point.acq_datetime_utc >= args.start && point.acq_datetime_utc < args.end)
+      .slice(0, args.limit);
   }
 
   async countFires(args: {
@@ -109,12 +116,40 @@ const points: FirePoint[] = [
   },
 ];
 
-function deps(cache?: ResponseCache) {
+function deps(cache?: ResponseCache, api: FireRead = new MemoryRead(points)) {
   return {
-    api: new MemoryRead(points),
+    api,
     now: new Date("2026-10-18T00:00:00.000Z"),
     cache: cache ?? null,
   };
+}
+
+class BusyStats extends MemoryRead {
+  seen = 0;
+
+  constructor(private readonly failures: number) {
+    super([]);
+  }
+
+  override async counts(): Promise<ProvinceCount[]> {
+    this.seen += 1;
+    if (this.seen <= this.failures) throw new Error("d1 busy");
+    return [];
+  }
+}
+
+class BusyMeta extends MemoryRead {
+  seen = 0;
+
+  constructor(private readonly failures: number) {
+    super([]);
+  }
+
+  override async freshness(): Promise<DataFreshness> {
+    this.seen += 1;
+    if (this.seen <= this.failures) throw new Error("d1 busy");
+    return super.freshness();
+  }
 }
 
 describe("fire query validation", () => {
@@ -133,6 +168,79 @@ describe("fire query validation", () => {
     expect(parseLimit("10001")).toMatchObject({ ok: false });
     expect(parseLimit("10000")).toMatchObject({ ok: true, limit: 10000 });
   });
+
+  it("accepts about five years of stats and still rejects that span for detections", async () => {
+    const long = new URLSearchParams("from=2021-01-01&to=2026-10-18");
+    const span = dateSpanDays("2021-01-01", "2026-10-18");
+    expect(span).toBeGreaterThan(366);
+    expect(span).toBeLessThanOrEqual(2200);
+    expect(parseStatsQuery(long).ok).toBe(true);
+    expect(parseFireQuery(long).ok).toBe(false);
+    expect(parseStatsQuery(new URLSearchParams("from=2021-01-01&to=2027-01-11")).ok).toBe(false);
+    const response = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2021-01-01&to=2026-10-18"),
+      deps(),
+    );
+    expect(response.status).toBe(200);
+    expect(response.headers.get("Cache-Control")).toBe("public, max-age=300");
+    const detections = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/detections?from=2021-01-01&to=2026-10-18"),
+      deps(),
+    );
+    expect(detections.status).toBe(400);
+    expect(await detections.json()).toMatchObject({ error: "invalid_range", param: "to" });
+  });
+
+  it("retries a stats read once, then returns 503 without caching empty totals", async () => {
+    const once = new BusyStats(1);
+    const recovered = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      deps(undefined, once),
+    );
+    expect(recovered.status).toBe(200);
+    expect(once.seen).toBe(2);
+    expect(recovered.headers.get("Cache-Control")).toBe("public, max-age=300");
+
+    const down = new BusyStats(10);
+    const failed = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      deps(undefined, down),
+    );
+    expect(failed.status).toBe(503);
+    expect(down.seen).toBe(2);
+    expect(failed.headers.get("Cache-Control")).toBe("no-store");
+    expect(failed.headers.get("Retry-After")).toBe("30");
+    expect(await failed.json()).toEqual({ error: "stats_unavailable" });
+    const cache = new MapCache();
+    const again = await handleRequest(
+      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      deps(cache, down),
+    );
+    expect(again.status).toBe(503);
+    expect(cache.puts).toBe(0);
+    expect(down.seen).toBe(4);
+  });
+
+  it("retries a meta read once, then returns 503 with Retry-After and does not cache it", async () => {
+    const once = new BusyMeta(1);
+    const recovered = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(undefined, once));
+    expect(recovered.status).toBe(200);
+    expect(once.seen).toBe(2);
+    expect(recovered.headers.get("Cache-Control")).toBe("public, max-age=120");
+
+    const down = new BusyMeta(10);
+    const cache = new MapCache();
+    const failed = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(cache, down));
+    expect(failed.status).toBe(503);
+    expect(down.seen).toBe(2);
+    expect(failed.headers.get("Cache-Control")).toBe("no-store");
+    expect(failed.headers.get("Retry-After")).toBe("30");
+    expect(await failed.json()).toEqual({ error: "meta_unavailable" });
+    const again = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(cache, down));
+    expect(again.status).toBe(503);
+    expect(cache.puts).toBe(0);
+    expect(down.seen).toBe(4);
+  });
 });
 
 describe("read API", () => {
@@ -146,7 +254,7 @@ describe("read API", () => {
     expect(first.headers.get("Cache-Control")).toBe("public, max-age=300");
     const body = (await first.json()) as { cols: string[]; rows: unknown[][]; total: number; truncated: boolean; limit: number };
     expect(body.cols).toEqual([...FIRE_COLUMNS]);
-    expect(body.rows).toEqual([[16, 108, 10, "n", "N", "2024-03-01T00:00:00Z", "48"]]);
+    expect(body.rows).toEqual([[16, 108, 10, "n", "N", "2024-03-01T00:00:00Z", "48", "", "heat", 0]]);
     expect(body.total).toBe(1);
     expect(body.truncated).toBe(false);
     expect(body.limit).toBe(5000);
@@ -156,6 +264,24 @@ describe("read API", () => {
     );
     expect(await second.json()).toEqual(body);
     expect(cache.puts).toBe(1);
+  });
+
+  it("stores each deploy version under its own API cache key", async () => {
+    const cache = new MapCache();
+    const url = "https://firetrace.orangecloud.vn/api/fires?from=2024-01-01&to=2024-12-31&bbox=107,15,109,17";
+    const first = await handleRequest(new Request(url), { ...deps(cache), cacheVersion: "build-a" });
+    expect(first.status).toBe(200);
+    const firstBody = await first.json();
+    const second = await handleRequest(new Request(url), { ...deps(cache), cacheVersion: "build-b" });
+    expect(second.status).toBe(200);
+    expect(cache.puts).toBe(2);
+    const again = await handleRequest(new Request(url), { ...deps(cache), cacheVersion: "build-a" });
+    expect(await again.json()).toEqual(firstBody);
+    expect(cache.puts).toBe(2);
+    const keys = cache.urls();
+    expect(keys.some((key) => key.includes("/__cache/build-a/"))).toBe(true);
+    expect(keys.some((key) => key.includes("/__cache/build-b/"))).toBe(true);
+    expect(keys.every((key) => !key.startsWith("https://firetrace.orangecloud.vn/api/"))).toBe(true);
   });
 
   it("returns FIRMS and province attribution and rejects another origin", async () => {
@@ -224,7 +350,7 @@ describe("read API", () => {
     expect(body.provinces).toHaveLength(36);
     expect(body.unassigned).toBe(5);
     expect(body.total).toBe(8);
-    expect(body).toMatchObject({ total_frp: 20.5 });
+    expect(body).toMatchObject({ total_frp: 20.5, unassigned_frp: 5, unassigned_frp_max: 2 });
     expect(body.provinces.find((province) => province.code === "48")).toMatchObject({
       count: 2,
       in_scope: true,
@@ -236,6 +362,7 @@ describe("read API", () => {
     expect(hoangSa).toMatchObject({ id: "hoang-sa", parent_id: "48", count: 1, frp_sum: 3, frp_max: 3 });
     expect(body.provinces.find((province) => province.code === "truong-sa")).toMatchObject({ parent_id: "56", count: 0 });
     expect(body.provinces.find((province) => province.province_code === "01")).toMatchObject({ count: 0, in_scope: false });
+    expect(body).toMatchObject({ totals_from: "detections" });
   });
 
   it("serves the pipeline province GeoJSON with in_scope", async () => {
@@ -257,10 +384,18 @@ describe("read API", () => {
     expect(body.vn_wildfire.licence).toBe("ODbL-1.0");
     expect(body.features).toHaveLength(36);
     const hoangSa = body.features.find((feature) => feature.properties.code === "hoang-sa");
-    expect(hoangSa?.properties).toMatchObject({ id: "hoang-sa", parent_id: "48", kind: "archipelago", name_vi: "Hoàng Sa" });
+    expect(hoangSa?.properties).toMatchObject({
+      id: "hoang-sa",
+      parent_id: "48",
+      kind: "archipelago",
+      name_vi: "Đặc khu Hoàng Sa (TP Đà Nẵng)",
+      name_en: "Hoang Sa Special Zone (Da Nang)",
+    });
     expect(body.features.find((feature) => feature.properties.code === "truong-sa")?.properties).toMatchObject({
       id: "truong-sa",
       parent_id: "56",
+      name_vi: "Đặc khu Trường Sa (tỉnh Khánh Hòa)",
+      name_en: "Truong Sa Special Zone (Khanh Hoa)",
     });
     const daNang = body.features.find((feature) => feature.properties.code === "48");
     expect(daNang?.properties.name_vi).toBe("Đà Nẵng");
@@ -324,6 +459,10 @@ describe("read API", () => {
 class MapCache implements ResponseCache {
   puts = 0;
   private readonly values = new Map<string, Response>();
+
+  urls(): string[] {
+    return [...this.values.keys()];
+  }
 
   async match(request: Request): Promise<Response | undefined> {
     const hit = this.values.get(request.url);

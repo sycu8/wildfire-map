@@ -4,6 +4,7 @@ interface ImportMeta {
 
 declare module "node:fs" {
   export function readFileSync(path: string, encoding: "utf8"): string;
+  export function readFileSync(path: string): Uint8Array;
   export function writeFileSync(path: string, data: string): void;
   export function mkdirSync(path: string, options: { recursive: boolean }): void;
   export function mkdtempSync(prefix: string): string;
@@ -37,6 +38,18 @@ declare module "node:child_process" {
       stdio: ["ignore", "pipe", "pipe"];
     },
   ): string;
+  export function execFile(
+    file: string,
+    args: readonly string[],
+    options: {
+      cwd: string;
+      env: Record<string, string | undefined>;
+      encoding: "utf8";
+      timeout: number;
+      maxBuffer: number;
+    },
+    callback: (error: Error | null, stdout: string, stderr: string) => void,
+  ): void;
 }
 
 declare const process: {
