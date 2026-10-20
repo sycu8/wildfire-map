@@ -472,6 +472,7 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       playhead: 1,
       scar: null,
       forecast: null,
+      risk: null,
     };
     adapter.setViewState(view);
     if (page.center && page.zoom != null) adapter.flyTo({ center: page.center, zoom: page.zoom });

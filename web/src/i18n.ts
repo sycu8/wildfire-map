@@ -45,6 +45,11 @@ export const copy = locales(
     aboutContact:
       "Trang này không có hộp thư riêng. Đây không phải dịch vụ cảnh báo chính thức. Khi có việc khẩn, hãy gọi 114 (cứu hỏa).",
     homeLink: "Về bản đồ",
+    aboutMethodTitle: "Phương pháp",
+    aboutMethodCite:
+      "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn và Phạm Xuân Cảnh, VNU Journal of Science: Earth and Environmental Sciences 33(3), trang 53–66 (2017). https://doi.org/10.25073/2588-1094/vnuees.4088",
+    aboutMethodResult:
+      "Trên 10 ô năm 2025, chỉ số AHP xếp ngày có điểm nhiệt kém hơn chọn ngẫu nhiên (AUC 0.461), còn mô hình logistic đạt AUC 0.825.",
     demoLong: "Dữ liệu minh hoạ",
     demoShort: "Minh hoạ",
     updated: "Cập nhật",
@@ -224,6 +229,16 @@ export const copy = locales(
     fwiExtreme: "Nhóm 5",
     tourForecastTitle: "Chỉ số mô hình FWI",
     tourForecastBody: "Bật lớp này để xem chỉ số mô hình hôm nay và vài ngày tới. Đây không phải dự báo cháy rừng chính thức, và không phải cảnh báo chính thức.",
+    riskTitle: "Xác suất mô hình thử nghiệm",
+    riskShow: "Hiện trên bản đồ",
+    riskHide: "Ẩn trên bản đồ",
+    riskDisclaimer: "Đây không phải cảnh báo chính thức. Nó không thay cho thông báo của chính quyền.",
+    riskMissing: "Chưa có xác suất cho các ngày tới. Số liệu thời tiết buổi trưa chưa vào kho.",
+    infoRiskLabel: "Giải thích xác suất mô hình thử nghiệm",
+    infoRisk:
+      "Đây là xác suất của một mô hình thử nghiệm, không phải dự báo cháy rừng chính thức và không phải Cấp I đến Cấp V. Nó cũng không phải chỉ số mô hình FWI. Mô hình được học trên 10 ô, các năm 2023 và 2024, rồi kiểm tra trên năm 2025: AUC 0.825, độ chính xác 0.281, độ nhạy 0.372. Trong số các lần mô hình báo có cháy, 28% trùng ngày có điểm nhiệt. Nó bắt được 37% số ngày có điểm nhiệt. Thời tiết là NASA POWER lúc giữa trưa. Điểm đất được đưa vào như đặc trưng. Cách tính và kết quả nằm ở trang Giới thiệu. Một nhóm cao không có nghĩa là đang có cháy.",
+    tourRiskTitle: "Xác suất mô hình thử nghiệm",
+    tourRiskBody: "Bật lớp này để xem xác suất mô hình cho hôm nay và vài ngày tới. Đây là thử nghiệm, không phải dự báo chính thức.",
     layers: "Lớp bản đồ",
     layerImagery: "Ảnh",
     layerBurn: "Vùng cháy",
@@ -380,6 +395,11 @@ export const copy = locales(
     aboutContact:
       "This page has no separate inbox. This is not an official warning service. In an emergency, call 114 (fire).",
     homeLink: "Back to the map",
+    aboutMethodTitle: "Methodology",
+    aboutMethodCite:
+      "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, and Phạm Xuân Cảnh, VNU Journal of Science: Earth and Environmental Sciences 33(3), pages 53–66 (2017). https://doi.org/10.25073/2588-1094/vnuees.4088",
+    aboutMethodResult:
+      "On 10 places in 2025, the AHP index ranked days with satellite heat worse than chance (AUC 0.461), while the logistic model reached AUC 0.825.",
     demoLong: "Demo data",
     demoShort: "Demo",
     updated: "Updated",
@@ -559,6 +579,16 @@ export const copy = locales(
     fwiExtreme: "Band 5",
     tourForecastTitle: "FWI model index",
     tourForecastBody: "Turn this layer on to see the model index for today and the next few days. This is not the official forest-fire forecast, and it is not an official warning.",
+    riskTitle: "Experimental model chance",
+    riskShow: "Show on the map",
+    riskHide: "Hide on the map",
+    riskDisclaimer: "This is not an official warning. It does not replace a notice from the authorities.",
+    riskMissing: "The chance for the coming days is not ready. Midday weather is not in the store yet.",
+    infoRiskLabel: "Explain the experimental model chance",
+    infoRisk:
+      "This is an experimental model's chance, not the official forest-fire forecast and not levels I to V. It is also not the FWI model index. The model was fit on 10 places in 2023 and 2024, then checked on 2025: AUC 0.825, precision 0.281, recall 0.372. Of the alarms, 28% landed on a day with satellite heat. It catches 37% of the days that had heat. The weather is NASA POWER at midday. Land scores are included as features. The method and the result are on the About page. A high band does not mean a fire is burning.",
+    tourRiskTitle: "Experimental model chance",
+    tourRiskBody: "Turn this layer on to see the model chance for today and the next few days. This is an experiment, not an official forecast.",
     layers: "Map layers",
     layerImagery: "Image",
     layerBurn: "Burned area",

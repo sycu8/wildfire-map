@@ -15,6 +15,9 @@ Same-origin only. A missing `Origin` sends no `Access-Control-Allow-Origin`. A p
 | `/api/detections`, `/api/fires`, `/api/heat`, `/api/stats` | `public, max-age=300` |
 | `/api/fwi` when a grid is stored | `public, max-age=600` |
 | `/api/fwi` when no grid is stored | `503`, `no-store` |
+| `/api/risk` | `public, max-age=600` |
+| `/api/ahp?debug=1` | `public, max-age=0` |
+| `/api/ahp` without `debug=1` | `404`, `no-store` |
 | `/api/spread` when `mode` is `cache` | `public, max-age=300` |
 | `/api/spread` when `mode` is `simulation` | `no-store`. Not written to the Workers Cache API |
 | `/api/meta` | `public, max-age=120` |
@@ -237,6 +240,16 @@ The Worker reads `fwi/forecast/{issued}/{day}.json` and `fwi/grids/{day}.json` f
 ```
 
 `title` is `{ "vi": "Chỉ số mô hình FWI", "en": "FWI model index" }`. Do not relabel this layer as Vietnam’s official forest-fire forecast (Cấp I–V). `days` has 7 entries unless `day` is set. `cell_cols` is `["lon", "lat", "fwi", "class"]`. `class` is one of `low`, `moderate`, `high`, `very_high`, `extreme`. `levels` carries the bilingual band names (Nhóm 1–5 / Band 1–5), the inclusive upper bounds, and the legend colours. Those names are this map’s own scale. `calibration.extreme_cut` is 27 and `extreme_cut_status` is `calibrated` on a 10-cell VIIRS S-NPP sample joined to NASA POWER noon, 2023-04-02 through 2025-12-31. That cut is not a national ECMWF fit. `spin_up` is true when the grid is still on the Canadian startup codes. `disclaimer` is the "not an official warning" note in both languages. `note` says the bands are not the official forecast.
+
+## `GET /api/risk`
+
+Experimental chance for the same seven Asia/Ho_Chi_Minh days as `/api/fwi`. `title` is `{ "vi": "Xác suất mô hình thử nghiệm", "en": "Experimental model chance" }`. This is not the official forest-fire forecast and not Cấp I–V, and it is not the FWI model index or the AHP index. `experimental` is true. `metrics` is the 2025 holdout (AUC, precision, recall) for the logistic model shipped in the Worker, plus `ahp_auc`, `ahp_precision`, and `ahp_recall` for the static AHP index on the same days. `levels` are five chance bands from the training sample, with numeric names such as `Tới 0.14`. `cell_cols` is `["lon", "lat", "chance", "band"]`. A missing grid is still `200` with `status: unavailable` and `reason: weather_grids_missing`. A stored grid whose `source` is `open_meteo` is ignored. The live score reads the ECMWF or ERA5 noon grid already stored for FWI. Training weather is NASA POWER. The model uses the nine 1–5 AHP scores as features. It does not use the weighted AHP index itself.
+
+## `GET /api/ahp?debug=1`
+
+Debug read of the static AHP grid. Without `debug=1` the response is `404`. This is not a public map layer. The Worker reads a bundled grid. It does not call R2 and it does not call a weather API.
+
+`citation` names Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, and Phạm Xuân Cảnh, VNU Journal of Science: Earth and Environmental Sciences 33(3):53–66 (2017), DOI `10.25073/2588-1094/vnuees.4088`, consistency ratio 0.065, and R² 0.711 against Sơn La district fire counts for 2011–2015. That fit is not national. On the 10-cell 2025 holdout the index alone has AUC 0.461, which is worse than chance, so the map does not draw it. The logistic model on those same days has AUC 0.825. Forest type is an ESA WorldCover stand-in, humidity is NASA POWER's driest month, roads and streams and settlements are OpenStreetMap, and elevation, slope, and aspect are Copernicus DEM. `cell_cols` is `["lon", "lat", "score", "band"]`. The public citation and the one-line result are on `/about`.
 
 ## `GET /api/spread`
 

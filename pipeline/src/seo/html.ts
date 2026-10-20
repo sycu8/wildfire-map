@@ -186,6 +186,9 @@ export function aboutBody(): string {
       <p>Giờ trên bản đồ là lần vệ tinh ghi nhận nhiệt mới nhất, theo giờ Việt Nam (UTC+7). Dữ liệu được làm mới nhiều lần trong ngày. Vệ tinh không gửi số liệu ngay.</p>
       <p data-testid="about-contact">Trang này không có hộp thư riêng. Đây không phải dịch vụ cảnh báo chính thức. Khi có việc khẩn, hãy gọi 114 (cứu hỏa).</p>
       <p>Ranh giới tỉnh là cơ sở dữ liệu phái sinh của OpenStreetMap, giấy phép ODbL 1.0. Tên theo Nghị quyết 202/2025/QH15.</p>
+      <h2>Phương pháp</h2>
+      <p data-testid="about-citation">Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn và Phạm Xuân Cảnh, VNU Journal of Science: Earth and Environmental Sciences 33(3), trang 53–66 (2017). https://doi.org/10.25073/2588-1094/vnuees.4088</p>
+      <p data-testid="about-result">Trên 10 ô năm 2025, chỉ số AHP xếp ngày có điểm nhiệt kém hơn chọn ngẫu nhiên (AUC 0.461), còn mô hình logistic đạt AUC 0.825.</p>
       <section><h2>Câu hỏi thường gặp</h2>
         <section><h3>Điểm nhiệt trên FireTrace có phải đám cháy đã xác nhận không?</h3><p>Điểm nhiệt không phải đám cháy đã xác nhận. Mỗi điểm trên FireTrace là nơi vệ tinh ghi nhận nhiệt.</p></section>
         <section><h3>FireTrace lấy dữ liệu nhiệt từ đâu?</h3><p>FireTrace lấy điểm nhiệt từ NASA FIRMS (MODIS và VIIRS). ${firms}</p></section>
@@ -206,6 +209,9 @@ export function aboutBody(): string {
       <p>The time on the map is the latest heat a satellite recorded, in Vietnam time (UTC+7). The feed is refreshed several times a day. Satellites do not send data instantly.</p>
       <p>This page has no separate inbox. This is not an official warning service. In an emergency, call 114 (fire).</p>
       <p>Province boundaries are a Derivative Database of OpenStreetMap under ODbL 1.0. Names follow Resolution 202/2025/QH15.</p>
+      <h2>Methodology</h2>
+      <p data-testid="about-citation-en">Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, and Phạm Xuân Cảnh, VNU Journal of Science: Earth and Environmental Sciences 33(3), pages 53–66 (2017). https://doi.org/10.25073/2588-1094/vnuees.4088</p>
+      <p data-testid="about-result-en">On 10 places in 2025, the AHP index ranked days with satellite heat worse than chance (AUC 0.461), while the logistic model reached AUC 0.825.</p>
       <section><h2>Common questions</h2>
         <section><h3>Is a hotspot on FireTrace a confirmed fire?</h3><p>A hotspot is not a confirmed fire. Each dot on FireTrace is a place a satellite recorded heat.</p></section>
         <section><h3>Where does FireTrace get its hotspot data?</h3><p>FireTrace gets its hotspots from NASA FIRMS (MODIS and VIIRS). ${firms}</p></section>

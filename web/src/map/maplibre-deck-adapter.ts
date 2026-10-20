@@ -4,6 +4,7 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { cellRing, FWI_LEVEL_FILL, type FwiLevelName } from "../forecast.ts";
+import { RISK_BAND_FILL, type RiskBand } from "../risk.ts";
 import { frpFill, heatRange, palette } from "../brand/palette.ts";
 import { spreadCollection, spreadFronts } from "../spread/animate.ts";
 import { placeCaption } from "../spread/screen.ts";
@@ -16,7 +17,7 @@ const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
   [102, 6.5],
   [117.5, 23.5],
 ];
-import type { CameraTarget, MapAdapterOptions, MapForecastCell, MapViewState, WildfireMapAdapter } from "./adapter.ts";
+import type { CameraTarget, MapAdapterOptions, MapForecastCell, MapRiskCell, MapViewState, WildfireMapAdapter } from "./adapter.ts";
 import { PHONE_MEDIA } from "../phone.ts";
 
 type DeckOverlay = { setProps(props: Record<string, unknown>): void };
@@ -666,8 +667,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
           if (code) this.handler(code);
         },
       });
-      const underColumns = this.forecastLayer();
-      this.overlay.setProps({ layers: underColumns ? [underColumns, glow, columns] : [glow, columns] });
+      const underColumns = [this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null);
+      this.overlay.setProps({ layers: [...underColumns, glow, columns] });
       return;
     }
     const zoom = this.map.getZoom();
@@ -710,7 +711,23 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       },
     });
     const forecast = this.forecastLayer();
-    this.overlay.setProps({ layers: forecast ? [forecast, heatLayer, points] : [heatLayer, points] });
+    const risk = this.riskLayer();
+    const under = [risk, forecast].filter((layer) => layer != null);
+    this.overlay.setProps({ layers: [...under, heatLayer, points] });
+  }
+
+  private riskLayer(): unknown | null {
+    const cells = this.view?.risk;
+    if (!this.Polygon || !cells?.length) return null;
+    return new this.Polygon({
+      id: "risk",
+      data: cells,
+      filled: true,
+      stroked: false,
+      pickable: false,
+      getPolygon: (cell: MapRiskCell) => cellRing(cell.lon, cell.lat, 0.08),
+      getFillColor: (cell: MapRiskCell) => RISK_BAND_FILL[cell.band as RiskBand] ?? RISK_BAND_FILL[1],
+    });
   }
 
   private forecastLayer(): unknown | null {

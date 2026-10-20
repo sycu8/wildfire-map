@@ -17,3 +17,5 @@ web/blob-report/
 !.env.example
 public/terrain/
 devtools/
+pipeline/src/risk/ahp-inputs.json
+__pycache__/

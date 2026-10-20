@@ -521,15 +521,15 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
   await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourModeTitle);
   await expect(page.getByTestId("tour-body")).toHaveText(copy.vi.tourModeBody);
   await expect(page.getByTestId("tour-back")).toBeDisabled();
-  await expect(page.getByTestId("tour-step")).toHaveText("Bước 1/8");
-  for (let step = 1; step < 8; step += 1) {
+  await expect(page.getByTestId("tour-step")).toHaveText("Bước 1/9");
+  for (let step = 1; step < 9; step += 1) {
     await page.getByTestId("tour-next").click();
-    await expect(page.getByTestId("tour-step")).toHaveText(`Bước ${step + 1}/8`);
+    await expect(page.getByTestId("tour-step")).toHaveText(`Bước ${step + 1}/9`);
   }
-  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourForecastTitle);
+  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourRiskTitle);
   await expect(page.getByTestId("tour-next")).toHaveText(copy.vi.tourDone);
   await page.getByTestId("tour-back").click();
-  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourInfoTitle);
+  await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourForecastTitle);
   await page.getByTestId("tour-next").click();
   await page.getByTestId("tour-next").click();
   await expect(tour).toBeHidden();
@@ -858,6 +858,23 @@ test("shows the forest cover note while landcover is pending", async ({ page }) 
   await expect(note).toHaveText(copy.vi.landcoverPending);
   await page.getByTestId("lang-en").click();
   await expect(note).toHaveText(copy.en.landcoverPending);
+});
+
+test("about methodology cites the paper and the holdout result", async ({ page }) => {
+  await page.goto("/about");
+  await expect(page.getByTestId("about")).toBeVisible();
+  await expect(page.getByTestId("about").getByRole("heading", { name: "Phương pháp" })).toHaveText(copy.vi.aboutMethodTitle);
+  await expect(page.getByTestId("about-citation")).toHaveText(copy.vi.aboutMethodCite);
+  await expect(page.getByTestId("about-result")).toHaveText(copy.vi.aboutMethodResult);
+  await page.getByTestId("about-lang").click();
+  const english = page.locator("div[data-lang='en']");
+  await expect(english).toBeVisible();
+  await expect(english.getByRole("heading", { name: "Methodology" })).toHaveText(copy.en.aboutMethodTitle);
+  await expect(page.getByTestId("about-result-en")).toHaveText(copy.en.aboutMethodResult);
+  await mockApi(page);
+  await page.getByTestId("home-link").click();
+  await expect(page.getByTestId("forecast")).toContainText("FWI model index");
+  await expect(page.getByTestId("ahp")).toHaveCount(0);
 });
 
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {

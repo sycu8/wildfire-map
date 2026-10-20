@@ -310,6 +310,11 @@ describe("server-rendered pages", () => {
     expect(about).toContain("Fire Information for Resource Management System (FIRMS)");
     expect(about).toContain("© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap");
     expect(about).toContain("114 (cứu hỏa)");
+    expect(about).toContain("Phương pháp");
+    expect(about).toContain("Methodology");
+    expect(about).toContain("10.25073/2588-1094/vnuees.4088");
+    expect(about).toContain("AUC 0.461");
+    expect(about).toContain("AUC 0.825");
     expect(about).toContain("call 114 (fire)");
     expect(about).not.toContain("114 (cứu hỏa / fire)");
     expect(about).not.toContain("Đây không phải dịch vụ cảnh báo chính thức. This is not an official warning service.");
