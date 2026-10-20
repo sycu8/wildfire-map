@@ -20,7 +20,7 @@ The static-assets binding is `WEB` because the R2 bucket already uses `ASSETS`. 
 
 | Cron | UTC | Work |
 | --- | --- | --- |
-| `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1`, for the NRT sources |
+| `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=2`, for the NRT sources |
 | `0 18 * * *` | 18:00 UTC | FWI from ECMWF/ERA5 noon objects. Open-Meteo only when the flag is true |
 | `30 */6 * * *` | every 6 hours at :30 | NOAA GFS temperature, humidity, and wind for cells near active fires. One R2 object. |
 

@@ -176,7 +176,7 @@ cp out/provinces/provinces_with_fires.json boundaries/provinces_with_fires.json
 
 | Cron | UTC | Job |
 | --- | --- | --- |
-| `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1` |
+| `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=2` (re-reads yesterday; inserts dedupe) |
 | `0 18 * * *` | 18:00 UTC = 01:00 ICT | FWI forecast from noon grids already in R2. Open-Meteo only when `OPEN_METEO_ENABLED` is true |
 | `30 */6 * * *` | every 6 hours at :30 | NOAA GFS wind, humidity, and temperature for cells near verified fires. Writes `weather/spread/latest.json` on the existing R2 bucket. |
 | `0 1,7,13,19 * * *` | 01:00, 07:00, 13:00, 19:00 UTC = 08:00, 14:00, 20:00, 02:00 ICT | Mainstream RSS (`cháy rừng`, `cháy đồi`). Stores `news_matches`. Offset from 01:00, 04:00, and 07:00 ICT and from the other crons. |

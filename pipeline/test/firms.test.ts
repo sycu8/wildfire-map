@@ -31,8 +31,9 @@ describe("FIRMS archive catalog", () => {
   });
 
   it("builds an area URL for the Vietnam bbox without logging the key", () => {
-    const url = firmsAreaUrl("test-map-key", "VIIRS_SNPP_NRT", 1);
-    expect(url).toContain("/test-map-key/VIIRS_SNPP_NRT/102,6.5,117.5,23.5/1");
+    const url = firmsAreaUrl("test-map-key", "VIIRS_SNPP_NRT");
+    expect(url).toContain("/test-map-key/VIIRS_SNPP_NRT/102,6.5,117.5,23.5/2");
+    expect(firmsAreaUrl("test-map-key", "VIIRS_SNPP_NRT", 1)).toContain("/102,6.5,117.5,23.5/1");
     expect(() => firmsAreaUrl("", "MODIS_NRT")).toThrow(/FIRMS_MAP_KEY/);
     expect(firmsAreaUrl("test-map-key", "MODIS_NRT", 9)).toContain("/5");
   });
