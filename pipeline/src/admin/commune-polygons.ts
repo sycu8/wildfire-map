@@ -14,6 +14,10 @@ import rows from "./commune-polygons.json" with { type: "json" };
  * The file is about 3.5 MB and gzips to under 1 MB, inside the Worker script
  * limit, so a new detection is named and filtered before insert. A read-time
  * test would leave commune and urban_unit empty on the stored row.
+ *
+ * Each polygon has its own bounding box in a 0.1° grid. A unit such as Đặc khu
+ * Vân Đồn is hundreds of islands; the ring test runs only on the islands whose
+ * box contains the point, then the smallest containing unit wins.
  */
 
 export type CommuneKind = "xa" | "phuong" | "dac_khu";
@@ -33,15 +37,18 @@ type Row = [string, string, string, string, string, string, Polygon[]];
 const DATA = rows as Row[];
 const CELL = 0.1;
 
-interface Box {
+interface Piece {
+  unit: number;
+  poly: number;
   minLon: number;
   minLat: number;
   maxLon: number;
   maxLat: number;
-  area: number;
 }
 
-const boxes: Box[] = new Array(DATA.length);
+/** Unit bbox area. The smallest containing unit wins, matching the old union-box rule. */
+const unitArea: number[] = new Array(DATA.length);
+const pieces: Piece[] = [];
 const cells = new Map<string, number[]>();
 
 function ringBox(ring: Ring): { minLon: number; minLat: number; maxLon: number; maxLat: number } | null {
@@ -62,34 +69,38 @@ function ringBox(ring: Ring): { minLon: number; minLat: number; maxLon: number; 
   return { minLon, minLat, maxLon, maxLat };
 }
 
-for (let index = 0; index < DATA.length; index += 1) {
+function addToCell(key: string, pieceIndex: number): void {
+  const list = cells.get(key);
+  if (list) list.push(pieceIndex);
+  else cells.set(key, [pieceIndex]);
+}
+
+for (let unit = 0; unit < DATA.length; unit += 1) {
   let minLon = Infinity;
   let minLat = Infinity;
   let maxLon = -Infinity;
   let maxLat = -Infinity;
-  for (const polygon of DATA[index]?.[6] ?? []) {
-    const box = polygon[0] ? ringBox(polygon[0]) : null;
+  const polygons = DATA[unit]?.[6] ?? [];
+  for (let poly = 0; poly < polygons.length; poly += 1) {
+    const outer = polygons[poly]?.[0];
+    const box = outer ? ringBox(outer) : null;
     if (!box) continue;
     if (box.minLon < minLon) minLon = box.minLon;
     if (box.minLat < minLat) minLat = box.minLat;
     if (box.maxLon > maxLon) maxLon = box.maxLon;
     if (box.maxLat > maxLat) maxLat = box.maxLat;
-  }
-  if (!Number.isFinite(minLon)) continue;
-  const area = Math.max(0, maxLon - minLon) * Math.max(0, maxLat - minLat);
-  boxes[index] = { minLon, minLat, maxLon, maxLat, area };
-  const x0 = Math.floor(minLon / CELL);
-  const x1 = Math.floor(maxLon / CELL);
-  const y0 = Math.floor(minLat / CELL);
-  const y1 = Math.floor(maxLat / CELL);
-  for (let x = x0; x <= x1; x += 1) {
-    for (let y = y0; y <= y1; y += 1) {
-      const key = `${x}:${y}`;
-      const list = cells.get(key);
-      if (list) list.push(index);
-      else cells.set(key, [index]);
+    const pieceIndex = pieces.length;
+    pieces.push({ unit, poly, minLon: box.minLon, minLat: box.minLat, maxLon: box.maxLon, maxLat: box.maxLat });
+    const x0 = Math.floor(box.minLon / CELL);
+    const x1 = Math.floor(box.maxLon / CELL);
+    const y0 = Math.floor(box.minLat / CELL);
+    const y1 = Math.floor(box.maxLat / CELL);
+    for (let x = x0; x <= x1; x += 1) {
+      for (let y = y0; y <= y1; y += 1) addToCell(`${x}:${y}`, pieceIndex);
     }
   }
+  if (!Number.isFinite(minLon)) continue;
+  unitArea[unit] = Math.max(0, maxLon - minLon) * Math.max(0, maxLat - minLat);
 }
 
 function ringContains(lon: number, lat: number, ring: Ring): boolean {
@@ -121,23 +132,43 @@ function polygonContains(lon: number, lat: number, polygon: Polygon): boolean {
 const KINDS = new Set(["xa", "phuong", "dac_khu"]);
 const DISTRICT_KINDS = new Set(["huyen", "thanh_pho", "thi_xa", "thi_tran"]);
 
+function piecesAt(lat: number, lon: number): number[] | undefined {
+  return cells.get(`${Math.floor(lon / CELL)}:${Math.floor(lat / CELL)}`);
+}
+
+/** Polygons whose own box contains the point. The ring test does not run on the rest of the unit. */
+export function communeCandidateCount(lat: number, lon: number): number {
+  const list = piecesAt(lat, lon);
+  if (!list) return 0;
+  let count = 0;
+  for (const index of list) {
+    const piece = pieces[index];
+    if (!piece) continue;
+    if (lon < piece.minLon || lon > piece.maxLon || lat < piece.minLat || lat > piece.maxLat) continue;
+    count += 1;
+  }
+  return count;
+}
+
 /** Smallest containing commune, or null when the point is outside every polygon. */
 export function communeAt(lat: number, lon: number): CommuneLabel | null {
-  const list = cells.get(`${Math.floor(lon / CELL)}:${Math.floor(lat / CELL)}`);
+  const list = piecesAt(lat, lon);
   if (!list) return null;
-  let best: { index: number; area: number } | null = null;
+  let bestUnit = -1;
+  let bestArea = Infinity;
   for (const index of list) {
-    const box = boxes[index];
-    const row = DATA[index];
-    if (!box || !row) continue;
-    if (lon < box.minLon || lon > box.maxLon || lat < box.minLat || lat > box.maxLat) continue;
-    if (best && box.area >= best.area) continue;
-    const polygons = row[6];
-    if (!polygons?.some((polygon) => polygonContains(lon, lat, polygon))) continue;
-    best = { index, area: box.area };
+    const piece = pieces[index];
+    if (!piece) continue;
+    const area = unitArea[piece.unit] ?? Infinity;
+    if (area >= bestArea) continue;
+    if (lon < piece.minLon || lon > piece.maxLon || lat < piece.minLat || lat > piece.maxLat) continue;
+    const polygon = DATA[piece.unit]?.[6]?.[piece.poly];
+    if (!polygon || !polygonContains(lon, lat, polygon)) continue;
+    bestUnit = piece.unit;
+    bestArea = area;
   }
-  if (!best) return null;
-  const row = DATA[best.index];
+  if (bestUnit < 0) return null;
+  const row = DATA[bestUnit];
   if (!row) return null;
   const kind = row[2];
   if (!KINDS.has(kind)) return null;

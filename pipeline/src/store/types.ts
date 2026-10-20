@@ -23,6 +23,11 @@ export interface ReplaceEventsArgs {
 export interface FireStore {
   upsertDetections(rows: readonly Detection[], ingestedAt: string): Promise<number>;
   /**
+   * Ids acquired at or after `sinceIso`. The firms cron uses this so a
+   * DAY_RANGE=2 re-read does not label rows that are already stored.
+   */
+  detectionIdsSince?(sinceIso: string): Promise<Set<string>>;
+  /**
    * Full-history filter fill, one month at a time inside the store.
    * The firms cron does not call this.
    */

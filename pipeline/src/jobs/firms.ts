@@ -1,6 +1,6 @@
 import { assignProvinceCodes } from "../admin/provinces.ts";
 import { bundledProvinceIndex } from "../boundaries/bundled.ts";
-import { CRON_FIRMS, FIRMS_DAY_RANGE, STAC_EVENTS_PER_RUN, nrtSources } from "../config.ts";
+import { CRON_FIRMS, FIRMS_BUDGET_MS, FIRMS_DAY_RANGE, FIRMS_MAX_NEW_ROWS, STAC_EVENTS_PER_RUN, nrtSources } from "../config.ts";
 import { clusterDetections } from "../cluster/cluster.ts";
 import { dailyStats } from "../cluster/stats.ts";
 import { eventDetailGeoJson, eventsToGeoJson } from "../export/geojson.ts";
@@ -31,6 +31,10 @@ export interface FirmsJobResult {
   rejected: number;
   events: number;
   imageryLookups: number;
+  /** Rows left for a later cron: already past FIRMS_MAX_NEW_ROWS, or the budget ran out. */
+  deferred: number;
+  /** True when this invocation returned before the platform CPU or wall limit. */
+  budgetHit: boolean;
 }
 
 export async function runFirmsIncremental(args: {
@@ -41,6 +45,10 @@ export async function runFirmsIncremental(args: {
   now?: Date;
   /** Default true: VIIRS S-NPP, NOAA-20, NOAA-21, and MODIS. */
   includeNoaa?: boolean;
+  /** Wall clock for the budget. Tests pass a fake. Production uses Date.now. */
+  clock?: () => number;
+  budgetMs?: number;
+  maxNewRows?: number;
 }): Promise<FirmsJobResult> {
   const now = args.now ?? new Date();
   const sources = nrtSources(args.includeNoaa !== false);
@@ -56,7 +64,14 @@ export async function runFirmsIncremental(args: {
     rejected: 0,
     events: 0,
     imageryLookups: 0,
+    deferred: 0,
+    budgetHit: false,
   };
+  const clock = args.clock ?? Date.now;
+  const startedMs = clock();
+  const budgetMs = args.budgetMs ?? FIRMS_BUDGET_MS;
+  const maxNew = args.maxNewRows ?? FIRMS_MAX_NEW_ROWS;
+  const over = (): boolean => clock() - startedMs >= budgetMs;
   if (!args.mapKey) {
     log("error", "firms_skipped", { reason: "missing_FIRMS_MAP_KEY" });
     return { ...base, skipped: true, reason: "missing_FIRMS_MAP_KEY", sourcesAttempted: 0 };
@@ -64,6 +79,10 @@ export async function runFirmsIncremental(args: {
 
   const fresh: Detection[] = [];
   for (const source of sources) {
+    if (over()) {
+      base.budgetHit = true;
+      break;
+    }
     try {
       const csv = await fetchFirmsAreaCsv(args.fetch, args.mapKey, source, FIRMS_DAY_RANGE);
       const parsed = parseFirmsCsv(csv, source, { vegetationOnly: true });
@@ -82,24 +101,22 @@ export async function runFirmsIncremental(args: {
       log("error", "firms_source_failed", { source, message });
     }
   }
-  if (sources.length > 0 && base.sourcesFailed.length === sources.length && fresh.length === 0) {
+  if (sources.length > 0 && base.sourcesFailed.length === sources.length && fresh.length === 0 && !base.budgetHit) {
     throw new Error("all FIRMS sources failed");
+  }
+  if (base.budgetHit && fresh.length === 0) {
+    log("warn", "firms_budget", { deferred: 0, parsed: 0 });
+    return base;
   }
 
   const ingestedAt = now.toISOString();
-  // INSERT OR IGNORE keeps the first province, so the cron must set it before the row is stored.
-  assignProvinceCodes(fresh, [], bundledProvinceIndex);
-  if (fresh.length > 0) {
-    try {
-      const { labelIngestLandcover } = await import("../worldcover/ingest.ts");
-      const landcover = await labelIngestLandcover(fresh, args.fetch);
-      log("info", "firms_landcover", { labeled: landcover.labeled, missed: landcover.missed });
-    } catch (error) {
-      const message = error instanceof Error ? error.message : "unknown error";
-      log("error", "firms_landcover_failed", { message });
-    }
+  const pending = await labelNewDetections(args, fresh, maxNew, over, base);
+  base.inserted = pending.length > 0 ? await args.store.upsertDetections(pending, ingestedAt) : 0;
+  if (over()) {
+    base.budgetHit = true;
+    log("warn", "firms_budget", { deferred: base.deferred, inserted: base.inserted, parsed: base.parsed });
+    return base;
   }
-  base.inserted = await args.store.upsertDetections(fresh, ingestedAt);
   // Only this run's new rows, plus current-window cells whose month stats changed.
   // A miss here must not skip clustering or the R2 export.
   if (base.inserted > 0 && args.store.recomputeIngestedFilter) {
@@ -150,6 +167,92 @@ export async function runFirmsIncremental(args: {
     imagery: base.imageryLookups,
   });
   return base;
+}
+
+const LABEL_CHUNK = 40;
+
+/** Oldest new ids first, capped, so a short cron still stores rows before they leave DAY_RANGE. */
+export function pendingDetections(
+  rows: readonly Detection[],
+  existing: ReadonlySet<string>,
+  maxNew: number,
+): { pending: Detection[]; deferred: number } {
+  const ordered = rows.slice().sort((a, b) => {
+    const byTime = a.acq_datetime_utc.localeCompare(b.acq_datetime_utc);
+    return byTime !== 0 ? byTime : a.id.localeCompare(b.id);
+  });
+  const pending: Detection[] = [];
+  const seen = new Set<string>();
+  let deferred = 0;
+  for (const row of ordered) {
+    if (existing.has(row.id) || seen.has(row.id)) continue;
+    seen.add(row.id);
+    if (pending.length < maxNew) pending.push(row);
+    else deferred += 1;
+  }
+  return { pending, deferred };
+}
+
+/**
+ * Province, WorldCover, and commune labels run only for ids not already stored.
+ * Commune labelling happens inside upsert. Chunks stop when the budget is spent
+ * so the isolate returns instead of being killed for CPU.
+ */
+async function labelNewDetections(
+  args: { store: FireStore; fetch: typeof fetch },
+  fresh: readonly Detection[],
+  maxNew: number,
+  over: () => boolean,
+  base: FirmsJobResult,
+): Promise<Detection[]> {
+  if (fresh.length === 0) return [];
+  const earliest = fresh.reduce((min, row) => (row.acq_datetime_utc < min ? row.acq_datetime_utc : min), fresh[0].acq_datetime_utc);
+  const since = new Date(Date.parse(earliest) - 3_600_000).toISOString();
+  let existing = new Set<string>();
+  if (args.store.detectionIdsSince) {
+    try {
+      existing = await args.store.detectionIdsSince(since);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "unknown error";
+      log("error", "firms_existing_ids_failed", { message });
+    }
+  }
+  const selected = pendingDetections(fresh, existing, maxNew);
+  let deferred = selected.deferred;
+  if (selected.pending.length === 0 || over()) {
+    if (selected.pending.length > 0) base.budgetHit = true;
+    base.deferred = deferred + selected.pending.length;
+    return [];
+  }
+  assignProvinceCodes(selected.pending, [], bundledProvinceIndex);
+  let labelIngestLandcover: typeof import("../worldcover/ingest.ts").labelIngestLandcover | null = null;
+  try {
+    ({ labelIngestLandcover } = await import("../worldcover/ingest.ts"));
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "unknown error";
+    log("error", "firms_landcover_failed", { message });
+  }
+  const accepted: Detection[] = [];
+  for (let index = 0; index < selected.pending.length; index += LABEL_CHUNK) {
+    if (over()) {
+      base.budgetHit = true;
+      break;
+    }
+    const chunk = selected.pending.slice(index, index + LABEL_CHUNK);
+    if (labelIngestLandcover) {
+      try {
+        const landcover = await labelIngestLandcover(chunk, args.fetch);
+        log("info", "firms_landcover", { labeled: landcover.labeled, missed: landcover.missed });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "unknown error";
+        log("error", "firms_landcover_failed", { message });
+      }
+    }
+    accepted.push(...chunk);
+  }
+  deferred += selected.pending.length - accepted.length;
+  base.deferred = deferred;
+  return accepted;
 }
 
 async function writeFireExports(
