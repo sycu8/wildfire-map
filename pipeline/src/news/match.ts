@@ -83,12 +83,17 @@ export function fold(value: string): string {
 export function hasFireKeyword(text: string): boolean {
   if (FIRE_KEYWORD.test(text)) return true;
   const folded = fold(text);
-  return (
+  if (
     folded.includes("chay rung") ||
     folded.includes("chay doi") ||
     folded.includes("chay tham thuc vat") ||
-    folded.includes("forest fire")
-  );
+    folded.includes("forest fire") ||
+    folded.includes("chay vuon quoc gia")
+  ) {
+    return true;
+  }
+  // "Cháy 400 ha rừng" and "rừng ... bốc cháy" name the same event without the exact phrase.
+  return /chay(?:\s+\S+){0,8}\s+rung|rung(?:\s+\S+){0,8}\s+(?:boc\s+)?chay|lua thieu(?:\s+\S+){0,8}\s+rung|rung(?:\s+\S+){0,8}\s+lua thieu/.test(folded);
 }
 
 /**
@@ -97,9 +102,9 @@ export function hasFireKeyword(text: string): boolean {
  * Province miss, or a date more than 3 days outside the cluster, rejects.
  * A named place scores 1 when an OpenStreetMap town or commune of that name
  * is within 25 km of the cluster. The commune pattern is "xã X", "phường X",
- * "thị trấn X", or "X commune", with diacritics folded. event_detail.district
- * is usually empty, so the coordinate is the closeness test. A named place
- * farther away scores 0.
+ * "thị trấn X", "X commune", or "ở" / "tại" followed by a known multi-word place.
+ * "huyện A và B" keeps both names. event_detail.district is usually empty, so
+ * the coordinate is the closeness test. A named place farther away scores 0.
  * Province-only copy has no place to measure, so place stays 0. One cluster
  * in a merged province is not enough: Lâm Đồng's only cluster in a window
  * can sit more than 100 km from the named town. 0.4 + 0.3 + 0 is 0.70.
@@ -117,7 +122,7 @@ export function matchArticle(
   if (!province) return reject("no province in the article");
   const published = Date.parse(article.publishedAt);
   if (!Number.isFinite(published)) return reject("article has no date", province.code);
-  const tokens = placeTokens(text, province.code);
+  const tokens = [...new Set([...placeTokens(text, province.code), ...placesAfter(fold(text), places)])];
   const placeName = tokens.length ? tokens.join(", ") : province.raw;
   const inProvince = clusters.filter((cluster) => cluster.provinceCode === province.code);
   const dated = inProvince.flatMap((cluster) => {
@@ -200,6 +205,23 @@ function placesByName(places: readonly GazetteerPlace[]): Map<string, GazetteerP
   return index;
 }
 
+/**
+ * "ở Phú Quốc" and "tại Yên Sơn" name a place without xã or huyện.
+ * Only a known multi-word place immediately after the preposition counts,
+ * so "ở rốn ngập Hòa Châu" does not become Hòa Châu.
+ */
+function placesAfter(foldedText: string, places: readonly GazetteerPlace[]): string[] {
+  const index = placesByName(places);
+  const names = [...index.keys()].filter((name) => name.includes(" ")).sort((a, b) => b.length - a.length);
+  const found: string[] = [];
+  for (const match of foldedText.matchAll(/(?:^|\s)(?:o|tai)\s+([a-z0-9 ]{3,48})/g)) {
+    const tail = match[1] ?? "";
+    const hit = names.find((name) => tail === name || tail.startsWith(`${name} `));
+    if (hit && !found.includes(hit)) found.push(hit);
+  }
+  return found;
+}
+
 function locateTowns(tokens: readonly string[], places: readonly GazetteerPlace[]): { name: string; lat: number; lon: number; folded: string }[] {
   const index = placesByName(places);
   const hits: { name: string; lat: number; lon: number; folded: string }[] = [];
@@ -267,16 +289,25 @@ function placeTokens(text: string, provinceCode: string): string[] {
   const tokens: string[] = [];
   const push = (raw: string) => {
     const words = fold(raw).split(" ").filter(Boolean);
-    const kept: string[] = [];
+    let kept: string[] = [];
+    const flush = () => {
+      const token = kept.join(" ");
+      kept = [];
+      if (token.length < 3 || provinceNames.has(token) || tokens.includes(token)) return;
+      tokens.push(token);
+    };
     for (const word of words) {
+      // "huyện Thanh Chương và Nam Đàn" names two places.
+      if (word === "va") {
+        flush();
+        continue;
+      }
       if (kept.length === 4) break;
       // "ở" folds to "o", which is also the first letter of Ô Loan. Keep a leading Ô.
       if (STOP.has(word) && !(word === "o" && kept.length === 0)) break;
       kept.push(word);
     }
-    const token = kept.join(" ");
-    if (token.length < 3 || provinceNames.has(token) || tokens.includes(token)) return;
-    tokens.push(token);
+    flush();
   };
   for (const match of text.matchAll(PLACE_RE)) push(match[1] ?? "");
   const words = fold(text).split(" ").filter(Boolean);

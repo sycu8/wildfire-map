@@ -8,16 +8,18 @@
   "static_cells": 98,
   "points_empty_reason": 220319,
   "public_forest": 113172,
+  "built_up_buffer_m": 400,
   "dropped_rows": {
-    "urban": 43503,
+    "urban": 37117,
     "industrial": 9278,
     "static": 11
   },
   "dropped_public_forest": {
-    "urban": 7131,
+    "urban": 745,
     "industrial": 929,
     "static": 3
   },
+  "class50_400_to_500m_kept_public": 6386,
   "unsampled": 7,
   "missing_tiles": [
     "N06E102"
@@ -26,35 +28,35 @@
   "views": {
     "24h": {
       "before": 40,
-      "after": 28,
-      "dropped_urban": 12,
+      "after": 39,
+      "dropped_urban": 1,
       "dropped_industrial": 0,
       "dropped_static": 0,
       "provinces_before": 11,
-      "provinces_after": 8
+      "provinces_after": 11
     },
     "7d": {
       "before": 226,
-      "after": 176,
-      "dropped_urban": 48,
+      "after": 218,
+      "dropped_urban": 6,
       "dropped_industrial": 2,
       "dropped_static": 0,
       "provinces_before": 25,
-      "provinces_after": 24
+      "provinces_after": 25
     },
     "30d": {
       "before": 1561,
-      "after": 1394,
-      "dropped_urban": 144,
+      "after": 1526,
+      "dropped_urban": 12,
       "dropped_industrial": 23,
       "dropped_static": 0,
       "provinces_before": 27,
-      "provinces_after": 26
+      "provinces_after": 27
     },
     "1y": {
       "before": 17930,
-      "after": 16554,
-      "dropped_urban": 1226,
+      "after": 17685,
+      "dropped_urban": 95,
       "dropped_industrial": 150,
       "dropped_static": 0,
       "provinces_before": 32,
@@ -62,8 +64,8 @@
     },
     "5y": {
       "before": 95841,
-      "after": 88880,
-      "dropped_urban": 6164,
+      "after": 94436,
+      "dropped_urban": 608,
       "dropped_industrial": 794,
       "dropped_static": 3,
       "provinces_before": 33,
@@ -71,8 +73,8 @@
     },
     "5y_map_2026": {
       "before": 16535,
-      "after": 15309,
-      "dropped_urban": 1085,
+      "after": 16303,
+      "dropped_urban": 91,
       "dropped_industrial": 141,
       "dropped_static": 0,
       "provinces_before": 32,
@@ -84,31 +86,31 @@
       "api_before": 0,
       "api_after": 0,
       "forest_before": 40,
-      "forest_after": 28
+      "forest_after": 39
     },
     "7d": {
       "api_before": 0,
       "api_after": 0,
       "forest_before": 226,
-      "forest_after": 176
+      "forest_after": 218
     },
     "30d": {
       "api_before": 0,
       "api_after": 0,
       "forest_before": 1561,
-      "forest_after": 1394
+      "forest_after": 1526
     },
     "1y": {
       "api_before": 17930,
-      "api_after": 16554
+      "api_after": 17685
     },
     "5y": {
       "api_before": 95841,
-      "api_after": 88880
+      "api_after": 94436
     },
     "5y_map_2026": {
       "api_before": 16535,
-      "api_after": 15309
+      "api_after": 16303
     },
     "provinces_1y": {
       "before": 32,
@@ -119,5 +121,5 @@
       "after": 33
     }
   },
-  "note": "24h, 7d, and 30d API totals stay 0 because those windows require a news match. forest_before/after are the forest rows underneath that gate. 1y, 5y, and the 2026 map window are not news-gated, so api_after is the forest count after this SQL."
+  "note": "24h, 7d, and 30d API totals stay 0 because those windows require a news match. forest_before is public forest before this SQL. forest_after and api_after are public forest after the tuned mask: OpenStreetMap urban land at 500 m, WorldCover class 50 at 400 m, industrial at 1 km, and the static cells. The 400–500 m class-50 band stays on the map. 1y, 5y, and the 2026 map window are not news-gated."
 }

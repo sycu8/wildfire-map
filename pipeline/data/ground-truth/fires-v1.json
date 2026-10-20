@@ -1,0 +1,657 @@
+{
+  "version": "1",
+  "compiled_on": "2026-10-20",
+  "coordinate_policy": "Coordinates are OpenStreetMap centroids that fall inside the July 2025 province polygon for the named province. Commune and quarter nodes come from pipeline/src/news/communes.json or the Geofabrik Vietnam extract. Relation centroids are the mean of the OSM admin polygon. No Google, Esri, Bing, Mapbox, GADM, or EOX coordinates are used. A district town is used only when OSM has no commune feature in that province, and that row carries a wider radius.",
+  "window": {
+    "day_window": 2,
+    "note": "Recall uses each row's radius_km and a fire date plus or minus 2 calendar days. District anchors use 25 km because the town can sit well outside the burned commune. Commune, quarter, place, and relation anchors use 15 km."
+  },
+  "fires": [
+    {
+      "id": "gt-20240426-tay-con-linh",
+      "fire_date": "2024-04-26",
+      "commune": "Phương Tiến, Lao Chải, Xín Chải",
+      "district": "Vị Xuyên",
+      "province": "Hà Giang",
+      "province_code": "08",
+      "area_ha": 10,
+      "area_note": "Estimated 10 ha of special-use forest on Tây Côn Lĩnh.",
+      "lat": 22.8019,
+      "lon": 104.8063,
+      "coord_level": "place",
+      "coord_name": "Núi Tây Côn Lĩnh",
+      "coord_note": "The article places the fire on the summit at the boundary of the three communes. OSM has no Phương Tiến or Xín Chải centroid in this province. Lao Chải town is 22.8373, 104.7683.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VnExpress",
+          "url": "https://vnexpress.net/chay-rung-tren-dinh-tay-con-linh-4739512.html",
+          "title": "Cháy rừng trên đỉnh Tây Côn Lĩnh",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20240428-vinh-phu",
+      "fire_date": "2024-04-28",
+      "commune": "Vĩnh Phú",
+      "district": "Giang Thành",
+      "province": "Kiên Giang",
+      "province_code": "91",
+      "area_ha": 400,
+      "area_note": "About 400 ha of production melaleuca, still burning on 29 April. Hamlet T4, about 10 km from the Cambodian border.",
+      "lat": 10.5153,
+      "lon": 104.6333,
+      "coord_level": "district",
+      "coord_name": "Giang Thành",
+      "coord_note": "OSM communes named Vĩnh Phú in this province sit near 9.9 N, outside Giang Thành. The district town is the anchor.",
+      "radius_km": 25,
+      "sources": [
+        {
+          "outlet": "VnExpress",
+          "url": "https://vnexpress.net/chay-400-ha-rung-tram-o-kien-giang-4740257.html",
+          "title": "Cháy 400 ha rừng tràm ở Kiên Giang",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20240430-thanh-khai",
+      "fire_date": "2024-04-30",
+      "commune": "Thanh Khai",
+      "district": "Thanh Chương",
+      "province": "Nghệ An",
+      "province_code": "40",
+      "area_ha": 10,
+      "area_note": "More than 10 ha of pine and acacia at the foot of Núi Đụn, then spread into thị trấn Nam Đàn and xã Nam Thái. The article does not give a final total.",
+      "lat": 18.7016,
+      "lon": 105.4697,
+      "coord_level": "place",
+      "coord_name": "Núi Đụn",
+      "coord_note": "OSM has no xã Thanh Khai or xã Nam Thái node. The article locates the start at Núi Đụn. Nam Đàn town is 18.7293, 105.5025.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VnExpress",
+          "url": "https://vnexpress.net/500-nguoi-xuyen-dem-chua-chay-rung-4740604.html",
+          "title": "500 người xuyên đêm chữa cháy rừng",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20240507-ninh-son",
+      "fire_date": "2024-05-07",
+      "commune": "Ninh Sơn",
+      "district": "Ninh Hòa",
+      "province": "Khánh Hòa",
+      "province_code": "56",
+      "area_ha": 45,
+      "area_note": "30 ha of protection forest and 15 ha of acacia. The same article also counts 45 ha of ratoon sugarcane, 90 ha combined.",
+      "lat": 12.6065,
+      "lon": 109.1256,
+      "coord_level": "commune",
+      "coord_name": "Ninh Sơn",
+      "coord_note": "The Ninh Sơn centroid near Ninh Hòa town. A second Ninh Sơn at 11.7526, 108.7412 is the former Ninh Thuận commune and is not used.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "Thanh Niên",
+          "url": "https://thanhnien.vn/khanh-hoa-90-ha-rung-mia-o-txninh-hoa-bi-lua-thieu-rui-185240509113915011.htm",
+          "title": "Khánh Hòa: 90 ha rừng, mía ở TX.Ninh Hòa bị lửa thiêu rụi",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20240611-tram-chim",
+      "fire_date": "2024-06-11",
+      "commune": "Phú Đức",
+      "district": "Tam Nông",
+      "province": "Đồng Tháp",
+      "province_code": "82",
+      "area_ha": 20.4,
+      "area_note": "20.4 ha in compartment A1, of which 18.2 ha was melaleuca understory and 1.84 ha grassland.",
+      "lat": 10.7335,
+      "lon": 105.5941,
+      "coord_level": "commune",
+      "coord_name": "Tràm Chim",
+      "coord_note": "OSM has no Phú Đức centroid in Đồng Tháp. Tràm Chim commune 10.7335, 105.5941 is the park anchor nearest Tam Nông town.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "Tuổi Trẻ",
+          "url": "https://tuoitre.vn/chay-vuon-quoc-gia-tram-chim-do-co-nguoi-xam-nhap-dung-lua-bat-can-20240611185329298.htm",
+          "title": "Cháy Vườn quốc gia Tràm Chim: Do có người xâm nhập, dùng lửa bất cẩn",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20240928-quan-lan",
+      "fire_date": "2024-09-28",
+      "commune": "Quan Lạn",
+      "district": "Vân Đồn",
+      "province": "Quảng Ninh",
+      "province_code": "22",
+      "area_ha": 2,
+      "area_note": "About 2 ha at thôn Thái Hòa, on the edge of the old Quan Lạn border post.",
+      "lat": 20.8764,
+      "lon": 107.4941,
+      "coord_level": "commune",
+      "coord_name": "Quan Lạn",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VietnamPlus",
+          "url": "https://www.vietnamplus.vn/quang-ninh-10ha-rung-trong-o-xa-dao-minh-chau-chay-trong-dem-post980595.vnp",
+          "title": "Quảng Ninh: 10ha rừng trồng ở xã đảo Minh Châu cháy trong đêm",
+          "evidence": "snippet"
+        }
+      ]
+    },
+    {
+      "id": "gt-20241001-minh-chau",
+      "fire_date": "2024-10-01",
+      "commune": "Minh Châu",
+      "district": "Vân Đồn",
+      "province": "Quảng Ninh",
+      "province_code": "22",
+      "area_ha": 10,
+      "area_note": "About 10 ha of acacia, eucalyptus, and pine at thôn Tiền Hải. Controlled on the morning of 2 October.",
+      "lat": 20.9368,
+      "lon": 107.544,
+      "coord_level": "commune",
+      "coord_name": "Minh Châu",
+      "coord_note": "The Minh Châu centroid in Quảng Ninh. Other Minh Châu centroids are in Nghệ An and Hà Nội and are not used.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VietnamPlus",
+          "url": "https://www.vietnamplus.vn/quang-ninh-10ha-rung-trong-o-xa-dao-minh-chau-chay-trong-dem-post980595.vnp",
+          "title": "Quảng Ninh: 10ha rừng trồng ở xã đảo Minh Châu cháy trong đêm",
+          "evidence": "snippet"
+        }
+      ]
+    },
+    {
+      "id": "gt-20241004-hong-ha",
+      "fire_date": "2024-10-04",
+      "commune": "Hồng Hà",
+      "district": "Hạ Long",
+      "province": "Quảng Ninh",
+      "province_code": "22",
+      "area_ha": null,
+      "area_note": "The article describes a fire from khu 5 to khu 7 and does not give hectares.",
+      "lat": 20.9403,
+      "lon": 107.1199,
+      "coord_level": "quarter",
+      "coord_name": "Hồng Hà",
+      "coord_note": "OSM quarter in Hạ Long. Communes named Hồng Hà in the committed list are in Hà Nội and are not used.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VnExpress",
+          "url": "https://vnexpress.net/chay-rung-o-quang-ninh-va-hai-duong-4800773.html",
+          "title": "Cháy rừng ở Quảng Ninh và Hải Dương",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20241005-an-sinh",
+      "fire_date": "2024-10-05",
+      "commune": "An Sinh",
+      "district": "Kinh Môn",
+      "province": "Hải Dương",
+      "province_code": "31",
+      "area_ha": null,
+      "area_note": "Forest on Núi An Phụ. The ward chairman said the burned area was large and not yet measured.",
+      "lat": 21.0102,
+      "lon": 106.5058,
+      "coord_level": "quarter",
+      "coord_name": "An Sinh",
+      "coord_note": "OSM quarter next to Núi An Phụ (21.0143, 106.4926). A different An Sinh commune at 21.1555, 106.5158 falls in Quảng Ninh and is not used.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VnExpress",
+          "url": "https://vnexpress.net/chay-rung-o-quang-ninh-va-hai-duong-4800773.html",
+          "title": "Cháy rừng ở Quảng Ninh và Hải Dương",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20241009-ngoc-vung",
+      "fire_date": "2024-10-09",
+      "commune": "Ngọc Vừng",
+      "district": "Vân Đồn",
+      "province": "Quảng Ninh",
+      "province_code": "22",
+      "area_ha": 10,
+      "area_note": "About 10 ha at Vụng Nhãn. Controlled on 11 October.",
+      "lat": 20.8122,
+      "lon": 107.3579,
+      "coord_level": "commune",
+      "coord_name": "Ngọc Vừng",
+      "coord_note": "Vụng Nhãn has no separate OSM place, so the commune centroid is the anchor.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VietnamPlus",
+          "url": "https://www.vietnamplus.vn/quang-ninh-chay-rung-o-xa-dao-ngoc-vung-hon-1ha-rung-bi-thieu-rui-post983113.vnp",
+          "title": "Quảng Ninh: Cháy rừng ở xã đảo Ngọc Vừng, hơn 1ha rừng bị thiêu rụi",
+          "evidence": "snippet"
+        }
+      ]
+    },
+    {
+      "id": "gt-20241013-ngoc-vung-binh-minh",
+      "fire_date": "2024-10-13",
+      "commune": "Ngọc Vừng",
+      "district": "Vân Đồn",
+      "province": "Quảng Ninh",
+      "province_code": "22",
+      "area_ha": 1,
+      "area_note": "More than 1 ha of storm-fallen eucalyptus at thôn Bình Minh.",
+      "lat": 20.8122,
+      "lon": 107.3579,
+      "coord_level": "commune",
+      "coord_name": "Ngọc Vừng",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VietnamPlus",
+          "url": "https://www.vietnamplus.vn/quang-ninh-chay-rung-o-xa-dao-ngoc-vung-hon-1ha-rung-bi-thieu-rui-post983113.vnp",
+          "title": "Quảng Ninh: Cháy rừng ở xã đảo Ngọc Vừng, hơn 1ha rừng bị thiêu rụi",
+          "evidence": "snippet"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250111-ganh-dau",
+      "fire_date": "2025-01-11",
+      "commune": "Gành Dầu",
+      "district": "Phú Quốc",
+      "province": "Kiên Giang",
+      "province_code": "91",
+      "area_ha": 0.5,
+      "area_note": "About 5,000 m2 of protection forest, mostly grass and scrub. Reported on the morning of 12 January after a fire the night before.",
+      "lat": 10.3708,
+      "lon": 103.8447,
+      "coord_level": "quarter",
+      "coord_name": "Gành Dầu",
+      "coord_note": "OSM place=quarter. The commune list has no Gành Dầu row.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "Tuổi Trẻ",
+          "url": "https://tuoitre.vn/chay-rung-phong-ho-phu-quoc-thiet-hai-hon-5-000m2-20250112085800691.htm",
+          "title": "Cháy rừng phòng hộ Phú Quốc, thiệt hại hơn 5.000m²",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250321-hoang-khai",
+      "fire_date": "2025-03-21",
+      "commune": "Hoàng Khai",
+      "district": "Yên Sơn",
+      "province": "Tuyên Quang",
+      "province_code": "08",
+      "area_ha": 20,
+      "area_note": "More than 20 ha by 23:00 on 21 March. Nhân Dân later recorded one death.",
+      "lat": 21.762869,
+      "lon": 105.184472,
+      "coord_level": "relation",
+      "coord_name": "Xã Hoàng Khai",
+      "coord_note": "Mean of the OSM admin polygon. The commune list has no Hoàng Khai node.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "Thanh Niên",
+          "url": "https://thanhnien.vn/chay-lon-20-ha-rung-tai-tuyen-quang-hang-tram-nguoi-dap-lua-trong-dem-185250321233637803.htm",
+          "title": "Cháy lớn 20 ha rừng tại Tuyên Quang, hàng trăm người dập lửa trong đêm",
+          "evidence": "fetched"
+        },
+        {
+          "outlet": "VnExpress",
+          "url": "https://vnexpress.net/chay-hon-20-ha-rung-o-tuyen-quang-4864450.html",
+          "title": "Cháy hơn 20 ha rừng ở Tuyên Quang",
+          "evidence": "snippet"
+        },
+        {
+          "outlet": "Nhân Dân",
+          "url": "https://nhandan.vn/de-phong-nguy-co-chay-rung-gia-tang-dip-cao-diem-nang-nong-post880110.html",
+          "title": "Đề phòng nguy cơ cháy rừng gia tăng dịp cao điểm nắng nóng",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250324-bai-thom",
+      "fire_date": "2025-03-24",
+      "commune": "Bãi Thơm",
+      "district": "Phú Quốc",
+      "province": "Kiên Giang",
+      "province_code": "91",
+      "area_ha": 2,
+      "area_note": "About 2 ha of melaleuca, counted by the national park on 25 March.",
+      "lat": 10.412,
+      "lon": 104.0315,
+      "coord_level": "quarter",
+      "coord_name": "Bãi Thơm",
+      "coord_note": "OSM place=quarter. Rạch Tràm Bãi Thơm is 6.7 km west at 10.4179, 103.9703 and is inside the 15 km window.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "Tuổi Trẻ",
+          "url": "https://tuoitre.vn/chay-rung-tram-o-phu-quoc-khoang-2ha-rung-bi-thiet-hai-20250325142331503.htm",
+          "title": "Cháy rừng tràm ở Phú Quốc, khoảng 2ha rừng bị thiệt hại",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250327-chieng-pan",
+      "fire_date": "2025-03-27",
+      "commune": "Chiềng Pằn",
+      "district": "Yên Châu",
+      "province": "Sơn La",
+      "province_code": "14",
+      "area_ha": 4,
+      "area_note": "About 4 ha at bản Boong Xanh, khoảnh 9, tiểu khu 870, on the border with Phiêng Khoài and Yên Sơn.",
+      "lat": 21.0464,
+      "lon": 104.2975,
+      "coord_level": "district",
+      "coord_name": "Yên Châu",
+      "coord_note": "OSM has no Xã Chiềng Pằn polygon. The district town is the anchor. Phiêng Khoài commune is 20.9566, 104.2900.",
+      "radius_km": 25,
+      "sources": [
+        {
+          "outlet": "Nhân Dân",
+          "url": "https://nhandan.vn/son-la-chay-rung-trong-dem-thiet-hai-khoang-4ha-post868409.html",
+          "title": "Sơn La: Cháy rừng trong đêm, thiệt hại khoảng 4ha",
+          "evidence": "fetched"
+        },
+        {
+          "outlet": "VTV",
+          "url": "https://vtv.vn/xa-hoi/huy-dong-hang-tram-nguoi-tham-gia-chua-chay-rung-tai-chieng-pan-20250328215844173.htm",
+          "title": "Huy động hàng trăm người tham gia chữa cháy rừng tại Chiềng Pằn",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250412-binh-lieu",
+      "fire_date": "2025-04-12",
+      "commune": "Bình Liêu",
+      "district": "Bình Liêu",
+      "province": "Quảng Ninh",
+      "province_code": "22",
+      "area_ha": 20,
+      "area_note": "The town chairman gave about 20 ha at tiểu khu 291. The same Nhân Dân article later says the Pắc Liềng point was about 40 ha. Công điện 36/CĐ-TTg gives more than 40 ha for Bình Liêu and Đại Yên together.",
+      "lat": 21.5262,
+      "lon": 107.4006,
+      "coord_level": "commune",
+      "coord_name": "Bình Liêu",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "Nhân Dân",
+          "url": "https://nhandan.vn/da-buoc-dau-khong-che-duoc-chay-rung-o-binh-lieu-post872041.html",
+          "title": "Đã bước đầu khống chế được cháy rừng ở Bình Liêu",
+          "evidence": "fetched"
+        },
+        {
+          "outlet": "Báo Chính phủ",
+          "url": "https://baochinhphu.vn/cong-dien-ve-viec-tap-trung-khac-phuc-hau-qua-do-chay-rung-tren-dia-ban-tinh-quang-ninh-102250413131002147.htm",
+          "title": "Công điện về việc tập trung khắc phục hậu quả do cháy rừng trên địa bàn tỉnh Quảng Ninh",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250412-dai-yen",
+      "fire_date": "2025-04-12",
+      "commune": "Đại Yên",
+      "district": "Hạ Long",
+      "province": "Quảng Ninh",
+      "province_code": "22",
+      "area_ha": null,
+      "area_note": "Named with Bình Liêu in Công điện 36/CĐ-TTg. The dispatch gives a combined preliminary figure above 40 ha and does not split it.",
+      "lat": 20.986349,
+      "lon": 106.908646,
+      "coord_level": "relation",
+      "coord_name": "Phường Đại Yên",
+      "coord_note": "Mean of the OSM admin polygon. The commune list has no Đại Yên node.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "Báo Chính phủ",
+          "url": "https://baochinhphu.vn/cong-dien-ve-viec-tap-trung-khac-phuc-hau-qua-do-chay-rung-tren-dia-ban-tinh-quang-ninh-102250413131002147.htm",
+          "title": "Công điện về việc tập trung khắc phục hậu quả do cháy rừng trên địa bàn tỉnh Quảng Ninh",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250412-son-dong",
+      "fire_date": "2025-04-12",
+      "commune": "An Lạc, Yên Định, Phúc Sơn, Giáo Liêm, Vân Sơn, Hữu Sản",
+      "district": "Sơn Động",
+      "province": "Bắc Giang",
+      "province_code": "24",
+      "area_ha": null,
+      "area_note": "Seven fires on 12-13 April. The article says tens of hectares of plantation and some natural forest and does not split the area.",
+      "lat": 21.3335,
+      "lon": 106.849,
+      "coord_level": "district",
+      "coord_name": "Sơn Động",
+      "coord_note": "One district anchor for seven named communes. An Lạc is 21.3280, 106.9421 and Yên Định is 21.3435, 106.7920.",
+      "radius_km": 25,
+      "sources": [
+        {
+          "outlet": "VnExpress",
+          "url": "https://vnexpress.net/lien-tiep-chay-rung-o-vung-nui-phia-bac-4874582.html",
+          "title": "Liên tiếp cháy rừng ở vùng núi phía Bắc",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250414-na-sam",
+      "fire_date": "2025-04-14",
+      "commune": "Na Sầm",
+      "district": "Văn Lãng",
+      "province": "Lạng Sơn",
+      "province_code": "20",
+      "area_ha": null,
+      "area_note": "Khu 3, thị trấn Na Sầm. Combined with Bắc Hùng the article gives more than 1.3 ha and does not split it.",
+      "lat": 22.0568,
+      "lon": 106.6156,
+      "coord_level": "commune",
+      "coord_name": "Na Sầm",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VnExpress",
+          "url": "https://vnexpress.net/lien-tiep-chay-rung-o-vung-nui-phia-bac-4874582.html",
+          "title": "Liên tiếp cháy rừng ở vùng núi phía Bắc",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250414-bac-hung",
+      "fire_date": "2025-04-14",
+      "commune": "Bắc Hùng",
+      "district": "Văn Lãng",
+      "province": "Lạng Sơn",
+      "province_code": "20",
+      "area_ha": null,
+      "area_note": "Thôn Thanh Hảo. Combined with Na Sầm the article gives more than 1.3 ha and does not split it.",
+      "lat": 22.1041,
+      "lon": 106.5797,
+      "coord_level": "commune",
+      "coord_name": "Bắc Hùng",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VnExpress",
+          "url": "https://vnexpress.net/lien-tiep-chay-rung-o-vung-nui-phia-bac-4874582.html",
+          "title": "Liên tiếp cháy rừng ở vùng núi phía Bắc",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250415-dao-tru",
+      "fire_date": "2025-04-15",
+      "commune": "Đạo Trù",
+      "district": "Tam Đảo",
+      "province": "Vĩnh Phúc",
+      "province_code": "25",
+      "area_ha": 6,
+      "area_note": "About 6 ha of production forest. The article body says 15 May; the photo caption says 15 April and the piece was published on 16 April, so the fire date used here is 15 April.",
+      "lat": 21.5208,
+      "lon": 105.5534,
+      "coord_level": "commune",
+      "coord_name": "Đạo Trù",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VnExpress",
+          "url": "https://vnexpress.net/lien-tiep-chay-rung-o-vung-nui-phia-bac-4874582.html",
+          "title": "Liên tiếp cháy rừng ở vùng núi phía Bắc",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250509-tien-hoi",
+      "fire_date": "2025-05-09",
+      "commune": "Tiên Hội",
+      "district": "Đại Từ",
+      "province": "Thái Nguyên",
+      "province_code": "19",
+      "area_ha": 5,
+      "area_note": "About 5 ha at xóm Phúc Lẩm, khoảnh 3, tiểu khu 143: 3 ha of acacia understory and 2 ha of scrub.",
+      "lat": 21.5815,
+      "lon": 105.5955,
+      "coord_level": "district",
+      "coord_name": "Đại Từ",
+      "coord_note": "OSM has no xã Tiên Hội feature. The district town is the anchor.",
+      "radius_km": 25,
+      "sources": [
+        {
+          "outlet": "VTV",
+          "url": "https://vtv.vn/xa-hoi/hang-hecta-rung-tai-dai-tu-thai-nguyen-bi-ba-hoa-vieng-tham-lien-tiep-20250514141347591.htm",
+          "title": "Hàng hecta rừng tại Đại Từ (Thái Nguyên) bị bà hỏa viếng thăm liên tiếp",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250513-van-phu",
+      "fire_date": "2025-05-13",
+      "commune": "Vạn Phú",
+      "district": "Đại Từ",
+      "province": "Thái Nguyên",
+      "province_code": "19",
+      "area_ha": 2.5,
+      "area_note": "About 2.5 ha at khoảnh 5, tiểu khu 159, of which about 2 ha of acacia was affected. Controlled in the early hours of 14 May.",
+      "lat": 21.551,
+      "lon": 105.6468,
+      "coord_level": "commune",
+      "coord_name": "Vạn Phú",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VTV",
+          "url": "https://vtv.vn/xa-hoi/hang-hecta-rung-tai-dai-tu-thai-nguyen-bi-ba-hoa-vieng-tham-lien-tiep-20250514141347591.htm",
+          "title": "Hàng hecta rừng tại Đại Từ (Thái Nguyên) bị bà hỏa viếng thăm liên tiếp",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250513-minh-phu",
+      "fire_date": "2025-05-13",
+      "commune": "Minh Phú",
+      "district": "Sóc Sơn",
+      "province": "Hà Nội",
+      "province_code": "01",
+      "area_ha": 0.87,
+      "area_note": "About 8,700 m2 of protection forest at thôn Phú Ninh.",
+      "lat": 21.2712,
+      "lon": 105.7785,
+      "coord_level": "commune",
+      "coord_name": "Minh Phú",
+      "coord_note": "The Minh Phú centroid in Hà Nội. A second Minh Phú at 9.9118, 105.1550 is in An Giang and is not used.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "Nhân Dân",
+          "url": "https://nhandan.vn/de-phong-nguy-co-chay-rung-gia-tang-dip-cao-diem-nang-nong-post880110.html",
+          "title": "Đề phòng nguy cơ cháy rừng gia tăng dịp cao điểm nắng nóng",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250707-cam-hong",
+      "fire_date": "2025-07-07",
+      "commune": "Cam Hồng",
+      "district": "Cam Hồng",
+      "province": "Quảng Trị",
+      "province_code": "44",
+      "area_ha": 2,
+      "area_note": "About 2 ha, mostly horsetail casuarina and acacia, at thôn Bắc Hòa. Nhân Dân the same afternoon said the area was not yet measured.",
+      "lat": 17.276,
+      "lon": 106.8007,
+      "coord_level": "commune",
+      "coord_name": "Cam Hồng",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "Tuổi Trẻ",
+          "url": "https://tuoitre.vn/nld/vi-sao-gan-100-nguoi-quang-tri-phai-cap-toc-vao-rung-giua-trua-nang-196250707161020775.htm",
+          "title": "Vì sao gần 100 người Quảng Trị phải cấp tốc vào rừng giữa trưa nắng?",
+          "evidence": "fetched"
+        },
+        {
+          "outlet": "Nhân Dân",
+          "url": "https://nhandan.vn/quang-tri-hang-chuc-nguoi-duoc-huy-dong-dap-lua-ngan-chay-rung-tren-cat-post892206.html",
+          "title": "Quảng Trị: Hàng chục người được huy động dập lửa ngăn cháy rừng trên cát",
+          "evidence": "fetched"
+        }
+      ]
+    },
+    {
+      "id": "gt-20250719-phong-phu",
+      "fire_date": "2025-07-19",
+      "commune": "Phong Phú",
+      "district": "Huế",
+      "province": "Huế",
+      "province_code": "46",
+      "area_ha": 30,
+      "area_note": "Nearly 30 ha of plantation forest under Project 661, formerly xã Phong Thạnh, thị xã Phong Điền.",
+      "lat": 16.6994,
+      "lon": 107.4088,
+      "coord_level": "commune",
+      "coord_name": "Phong Phú",
+      "coord_note": "The Phong Phú centroid in Huế. Other Phong Phú centroids are in Đắk Lắk, Hồ Chí Minh, and Phú Thọ and are not used.",
+      "radius_km": 15,
+      "sources": [
+        {
+          "outlet": "VTV",
+          "url": "https://vtv.vn/chay-rung-du-doi-tai-hue-thieu-rui-gan-30ha-100250719184012508.htm",
+          "title": "Cháy rừng dữ dội tại Huế thiêu rụi gần 30ha",
+          "evidence": "fetched"
+        }
+      ]
+    }
+  ]
+}

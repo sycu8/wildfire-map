@@ -3,7 +3,7 @@
  *
  * OpenStreetMap polygons: landuse residential/industrial/commercial/retail,
  * man_made=works, power=plant, industrial=*, and named KCN/KCX/CCN.
- * WorldCover class 50 within 500 m is urban. Industrial land, works, plants,
+ * WorldCover class 50 within 400 m is urban. Industrial land, works, plants,
  * and named KCN/KCX/CCN within 1 km are industrial. Static cells are the
  * 375 m keys in `--static`. This script does not connect to remote D1.
  *
@@ -18,7 +18,7 @@ import { access, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { createInterface } from "node:readline";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
-import { INDUSTRIAL_BUFFER_M, SQL_MAX_FILE_BYTES, STATIC_CELL_SCALE, URBAN_BUFFER_M } from "../src/config.ts";
+import { BUILT_UP_BUFFER_M, INDUSTRIAL_BUFFER_M, SQL_MAX_FILE_BYTES, STATIC_CELL_SCALE, URBAN_BUFFER_M } from "../src/config.ts";
 import { packSqlFiles } from "../src/export/sql.ts";
 import { staticCell } from "../src/filter/static-heat.ts";
 import { buildMaskIndex, maskHit, type MaskFeature } from "../src/urban/geom.ts";
@@ -95,11 +95,11 @@ for (const [tile, tilePoints] of [...byTile.entries()].sort((a, b) => a[0].local
     seen.add(key);
     unique.push(point);
   }
-  const samples = await sampleClassesAndUrban(image, unique, URBAN_BUFFER_M, 1024, false);
+  const samples = await sampleClassesAndUrban(image, unique, BUILT_UP_BUFFER_M, 1024, false);
   for (const point of tilePoints) {
     const sample = samples.get(coordKey(point.lat, point.lon));
     metresById.set(point.id, sample?.metres ?? null);
-    if (sample?.metres != null && sample.metres <= URBAN_BUFFER_M) worldcover500 += 1;
+    if (sample?.metres != null && sample.metres <= BUILT_UP_BUFFER_M) worldcover500 += 1;
     if (sample?.metres != null && sample.metres <= INDUSTRIAL_BUFFER_M) worldcover1000 += 1;
   }
   console.log(JSON.stringify({ event: "industrial_tile", tile, points: tilePoints.length, unique: unique.length }));
@@ -115,7 +115,7 @@ for (const point of points) {
   else if (hit?.reason === "urban") osmUrban += 1;
   let reason: MaskSqlReason | null = null;
   if (hit?.reason === "industrial") reason = "industrial";
-  else if (hit?.reason === "urban" || (metres != null && metres <= URBAN_BUFFER_M)) reason = "urban";
+  else if (hit?.reason === "urban" || (metres != null && metres <= BUILT_UP_BUFFER_M)) reason = "urban";
   else if (staticCells.has(staticCell(point.lat, point.lon))) reason = "static";
   if (reason) {
     dropped.get(reason)?.push(point.id);
@@ -125,7 +125,7 @@ for (const point of points) {
 
 const banners: Record<MaskSqlReason, string> = {
   urban:
-    "-- Residential, commercial, retail within 500 m, or WorldCover class 50 within 500 m.\n" +
+    "-- Residential, commercial, retail within 500 m, or WorldCover class 50 within 400 m.\n" +
     "-- Idempotent. An existing filter_reason is left as it is.\n" +
     "--   npx wrangler d1 execute vn_wildfire --remote --file=<path>",
   industrial:
@@ -155,6 +155,7 @@ for (const reason of ["industrial", "urban", "static"] as const) {
 
 const counts = {
   urban_buffer_m: URBAN_BUFFER_M,
+  built_up_buffer_m: BUILT_UP_BUFFER_M,
   industrial_buffer_m: INDUSTRIAL_BUFFER_M,
   static_cell_scale: STATIC_CELL_SCALE,
   static_cells: staticCells.size,
@@ -162,7 +163,7 @@ const counts = {
   osm_features: index.features.length,
   osm_urban: osmUrban,
   osm_industrial: osmIndustrial,
-  worldcover_within_500m: worldcover500,
+  worldcover_within_built_up_m: worldcover500,
   worldcover_within_1000m: worldcover1000,
   dropped_urban: dropped.get("urban")?.length ?? 0,
   dropped_industrial: dropped.get("industrial")?.length ?? 0,

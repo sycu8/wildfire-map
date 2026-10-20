@@ -1,0 +1,27 @@
+id,fire_date,commune,district,province,province_code,area_ha,lat,lon,coord_level,coord_name,radius_km,source_url
+gt-20240426-tay-con-linh,2024-04-26,"Phương Tiến, Lao Chải, Xín Chải",Vị Xuyên,Hà Giang,08,10,22.8019,104.8063,place,Núi Tây Côn Lĩnh,15,https://vnexpress.net/chay-rung-tren-dinh-tay-con-linh-4739512.html
+gt-20240428-vinh-phu,2024-04-28,Vĩnh Phú,Giang Thành,Kiên Giang,91,400,10.5153,104.6333,district,Giang Thành,25,https://vnexpress.net/chay-400-ha-rung-tram-o-kien-giang-4740257.html
+gt-20240430-thanh-khai,2024-04-30,Thanh Khai,Thanh Chương,Nghệ An,40,10,18.7016,105.4697,place,Núi Đụn,15,https://vnexpress.net/500-nguoi-xuyen-dem-chua-chay-rung-4740604.html
+gt-20240507-ninh-son,2024-05-07,Ninh Sơn,Ninh Hòa,Khánh Hòa,56,45,12.6065,109.1256,commune,Ninh Sơn,15,https://thanhnien.vn/khanh-hoa-90-ha-rung-mia-o-txninh-hoa-bi-lua-thieu-rui-185240509113915011.htm
+gt-20240611-tram-chim,2024-06-11,Phú Đức,Tam Nông,Đồng Tháp,82,20.4,10.7335,105.5941,commune,Tràm Chim,15,https://tuoitre.vn/chay-vuon-quoc-gia-tram-chim-do-co-nguoi-xam-nhap-dung-lua-bat-can-20240611185329298.htm
+gt-20240928-quan-lan,2024-09-28,Quan Lạn,Vân Đồn,Quảng Ninh,22,2,20.8764,107.4941,commune,Quan Lạn,15,https://www.vietnamplus.vn/quang-ninh-10ha-rung-trong-o-xa-dao-minh-chau-chay-trong-dem-post980595.vnp
+gt-20241001-minh-chau,2024-10-01,Minh Châu,Vân Đồn,Quảng Ninh,22,10,20.9368,107.544,commune,Minh Châu,15,https://www.vietnamplus.vn/quang-ninh-10ha-rung-trong-o-xa-dao-minh-chau-chay-trong-dem-post980595.vnp
+gt-20241004-hong-ha,2024-10-04,Hồng Hà,Hạ Long,Quảng Ninh,22,,20.9403,107.1199,quarter,Hồng Hà,15,https://vnexpress.net/chay-rung-o-quang-ninh-va-hai-duong-4800773.html
+gt-20241005-an-sinh,2024-10-05,An Sinh,Kinh Môn,Hải Dương,31,,21.0102,106.5058,quarter,An Sinh,15,https://vnexpress.net/chay-rung-o-quang-ninh-va-hai-duong-4800773.html
+gt-20241009-ngoc-vung,2024-10-09,Ngọc Vừng,Vân Đồn,Quảng Ninh,22,10,20.8122,107.3579,commune,Ngọc Vừng,15,https://www.vietnamplus.vn/quang-ninh-chay-rung-o-xa-dao-ngoc-vung-hon-1ha-rung-bi-thieu-rui-post983113.vnp
+gt-20241013-ngoc-vung-binh-minh,2024-10-13,Ngọc Vừng,Vân Đồn,Quảng Ninh,22,1,20.8122,107.3579,commune,Ngọc Vừng,15,https://www.vietnamplus.vn/quang-ninh-chay-rung-o-xa-dao-ngoc-vung-hon-1ha-rung-bi-thieu-rui-post983113.vnp
+gt-20250111-ganh-dau,2025-01-11,Gành Dầu,Phú Quốc,Kiên Giang,91,0.5,10.3708,103.8447,quarter,Gành Dầu,15,https://tuoitre.vn/chay-rung-phong-ho-phu-quoc-thiet-hai-hon-5-000m2-20250112085800691.htm
+gt-20250321-hoang-khai,2025-03-21,Hoàng Khai,Yên Sơn,Tuyên Quang,08,20,21.762869,105.184472,relation,Xã Hoàng Khai,15,https://thanhnien.vn/chay-lon-20-ha-rung-tai-tuyen-quang-hang-tram-nguoi-dap-lua-trong-dem-185250321233637803.htm
+gt-20250324-bai-thom,2025-03-24,Bãi Thơm,Phú Quốc,Kiên Giang,91,2,10.412,104.0315,quarter,Bãi Thơm,15,https://tuoitre.vn/chay-rung-tram-o-phu-quoc-khoang-2ha-rung-bi-thiet-hai-20250325142331503.htm
+gt-20250327-chieng-pan,2025-03-27,Chiềng Pằn,Yên Châu,Sơn La,14,4,21.0464,104.2975,district,Yên Châu,25,https://nhandan.vn/son-la-chay-rung-trong-dem-thiet-hai-khoang-4ha-post868409.html
+gt-20250412-binh-lieu,2025-04-12,Bình Liêu,Bình Liêu,Quảng Ninh,22,20,21.5262,107.4006,commune,Bình Liêu,15,https://nhandan.vn/da-buoc-dau-khong-che-duoc-chay-rung-o-binh-lieu-post872041.html
+gt-20250412-dai-yen,2025-04-12,Đại Yên,Hạ Long,Quảng Ninh,22,,20.986349,106.908646,relation,Phường Đại Yên,15,https://baochinhphu.vn/cong-dien-ve-viec-tap-trung-khac-phuc-hau-qua-do-chay-rung-tren-dia-ban-tinh-quang-ninh-102250413131002147.htm
+gt-20250412-son-dong,2025-04-12,"An Lạc, Yên Định, Phúc Sơn, Giáo Liêm, Vân Sơn, Hữu Sản",Sơn Động,Bắc Giang,24,,21.3335,106.849,district,Sơn Động,25,https://vnexpress.net/lien-tiep-chay-rung-o-vung-nui-phia-bac-4874582.html
+gt-20250414-na-sam,2025-04-14,Na Sầm,Văn Lãng,Lạng Sơn,20,,22.0568,106.6156,commune,Na Sầm,15,https://vnexpress.net/lien-tiep-chay-rung-o-vung-nui-phia-bac-4874582.html
+gt-20250414-bac-hung,2025-04-14,Bắc Hùng,Văn Lãng,Lạng Sơn,20,,22.1041,106.5797,commune,Bắc Hùng,15,https://vnexpress.net/lien-tiep-chay-rung-o-vung-nui-phia-bac-4874582.html
+gt-20250415-dao-tru,2025-04-15,Đạo Trù,Tam Đảo,Vĩnh Phúc,25,6,21.5208,105.5534,commune,Đạo Trù,15,https://vnexpress.net/lien-tiep-chay-rung-o-vung-nui-phia-bac-4874582.html
+gt-20250509-tien-hoi,2025-05-09,Tiên Hội,Đại Từ,Thái Nguyên,19,5,21.5815,105.5955,district,Đại Từ,25,https://vtv.vn/xa-hoi/hang-hecta-rung-tai-dai-tu-thai-nguyen-bi-ba-hoa-vieng-tham-lien-tiep-20250514141347591.htm
+gt-20250513-van-phu,2025-05-13,Vạn Phú,Đại Từ,Thái Nguyên,19,2.5,21.551,105.6468,commune,Vạn Phú,15,https://vtv.vn/xa-hoi/hang-hecta-rung-tai-dai-tu-thai-nguyen-bi-ba-hoa-vieng-tham-lien-tiep-20250514141347591.htm
+gt-20250513-minh-phu,2025-05-13,Minh Phú,Sóc Sơn,Hà Nội,01,0.87,21.2712,105.7785,commune,Minh Phú,15,https://nhandan.vn/de-phong-nguy-co-chay-rung-gia-tang-dip-cao-diem-nang-nong-post880110.html
+gt-20250707-cam-hong,2025-07-07,Cam Hồng,Cam Hồng,Quảng Trị,44,2,17.276,106.8007,commune,Cam Hồng,15,https://tuoitre.vn/nld/vi-sao-gan-100-nguoi-quang-tri-phai-cap-toc-vao-rung-giua-trua-nang-196250707161020775.htm
+gt-20250719-phong-phu,2025-07-19,Phong Phú,Huế,Huế,46,30,16.6994,107.4088,commune,Phong Phú,15,https://vtv.vn/chay-rung-du-doi-tai-hue-thieu-rui-gan-30ha-100250719184012508.htm

@@ -1,4 +1,4 @@
-import { URBAN_BUFFER_M, USER_AGENT } from "../config.ts";
+import { BUILT_UP_BUFFER_M, USER_AGENT } from "../config.ts";
 import type { Detection } from "../types.ts";
 import { coordKey, nearestClassMetres, sampleImageClasses, type ClassImage } from "./cog.ts";
 import { worldcoverHttpUrl, worldcoverPixel } from "./sample.ts";
@@ -32,7 +32,7 @@ export async function labelIngestLandcover(
       const image = await openWorldcoverTile(worldcoverHttpUrl(tile), fetchImpl);
       const sampled = await sampleImageClasses(image, points);
       for (const [key, value] of sampled) classes.set(key, value);
-      const urban = await nearestClassMetres(image, points, 50, URBAN_BUFFER_M);
+      const urban = await nearestClassMetres(image, points, 50, BUILT_UP_BUFFER_M);
       for (const [key, metres] of urban) {
         if (metres != null) near.add(key);
       }

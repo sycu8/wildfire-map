@@ -18,7 +18,7 @@ const industrialIndex = buildMaskIndex(industrialFeatures as MaskFeature[]);
  * 4. built_up — WorldCover 50. WorldCover has no separate industrial class.
  * 5. not_forest — a null class, or any other known class (shrub, grass, water, bare, wetland, …).
  * 6. industrial — OSM industrial land, man_made=works, power=plant, industrial=*, or a named KCN/KCX/CCN within 1 km.
- * 7. urban — WorldCover class 50 within 500 m, or OSM residential/commercial/retail within 500 m.
+ * 7. urban — WorldCover class 50 within 400 m, or OSM residential/commercial/retail within 500 m.
  * 8. static — the same ~375 m pixel on at least 12 distinct days in 3 different years,
  *    and those days are not concentrated in February–April.
  * 9. persistent — the same ~1 km cell is detected in at least 8 distinct months
@@ -189,7 +189,7 @@ export function emptySummary(truncated = false): FilterSummary {
       coordinate_decimals: FILTER_RULES.coordinateDecimals,
       display_offset_hours: FILTER_RULES.displayOffsetHours,
       label:
-        "Public points are WorldCover tree cover (10) or mangrove (95) only. A null class, cropland including Sơn La, built-up, and every other class are hidden. Likely forest fire: forest on the shown point, confidence not low (VIIRS n/h or MODIS at least 30), and another satellite or pass within 24 h and 1 km. A single forest detection stays the internal label heat. Both public wordings are điểm nhiệt trong vùng rừng / hotspot in forest. Persistent means at least 8 distinct months inside a rolling 12-month window, and not concentrated in February–April. Repeat seasons across years are not persistent. Urban is WorldCover class 50 within 500 m, or OpenStreetMap residential, commercial, or retail within 500 m. Industrial is a factory, power plant, industrial landuse, or named KCN/KCX/CCN within 1 km. Static is the same 375 m pixel on at least 12 distinct days in 3 years, outside the February–April burn season. Public dots are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point, so a fire front is not one dot.",
+        "Public points are WorldCover tree cover (10) or mangrove (95) only. A null class, cropland including Sơn La, built-up, and every other class are hidden. Likely forest fire: forest on the shown point, confidence not low (VIIRS n/h or MODIS at least 30), and another satellite or pass within 24 h and 1 km. A single forest detection stays the internal label heat. Both public wordings are điểm nhiệt trong vùng rừng / hotspot in forest. Persistent means at least 8 distinct months inside a rolling 12-month window, and not concentrated in February–April. Repeat seasons across years are not persistent. Urban is WorldCover class 50 within 400 m, or OpenStreetMap residential, commercial, or retail within 500 m. Industrial is a factory, power plant, industrial landuse, or named KCN/KCX/CCN within 1 km. Static is the same 375 m pixel on at least 12 distinct days in 3 years, outside the February–April burn season. Public dots are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point, so a fire front is not one dot.",
     },
     truncated,
   };

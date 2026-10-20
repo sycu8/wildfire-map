@@ -67,11 +67,20 @@ export const CRON_SPREAD = "30 */6 * * *";
 export const CRON_NEWS = "0 1,7,13,19 * * *";
 
 /**
- * WorldCover class 50 within this many metres drops a point as urban.
- * 400 m left city-edge and residential pixels on the 1-year and 5-year maps.
- * 500 m is one VIIRS pixel (375 m) plus the geolocation margin.
+ * OpenStreetMap residential, commercial, and retail land within this many metres
+ * drops a point as urban. 500 m is one VIIRS pixel (375 m) plus the geolocation margin.
+ * WorldCover class 50 uses BUILT_UP_BUFFER_M, not this radius.
  */
 export const URBAN_BUFFER_M = 500;
+
+/**
+ * WorldCover class 50 within this many metres drops a point as urban.
+ * The 2026-10-20 ground-truth set loses one documented fire (Tràm Chim, 11 June 2024)
+ * when this radius is 500 m: the only forest detection is 432 m from class 50 and
+ * more than 3 km from any OSM urban polygon. That 400–500 m band is 6,386 public
+ * forest pixels. 400 m keeps that fire and matches the earlier built-up mask.
+ */
+export const BUILT_UP_BUFFER_M = 400;
 
 /**
  * OpenStreetMap industrial land, factories, power plants, and named

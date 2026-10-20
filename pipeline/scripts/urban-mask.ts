@@ -4,7 +4,9 @@
  * WorldCover class 50 is searched out to 500 m so the 300 / 400 / 500 m
  * counts come from one pass. The SQL uses 400 m: one VIIRS pixel (375 m).
  * OpenStreetMap place nodes and landuse centers add villages the 2021 map
- * still calls trees. This script does not connect to remote D1.
+ * still calls trees. Do not regenerate sql/urban-mask. The live rule is
+ * sql/industrial-mask: OpenStreetMap urban land at 500 m and WorldCover
+ * class 50 at 400 m. This script does not connect to remote D1.
  *
  *   npm run urban:mask -- --points /tmp/landcover/points --tiles data/worldcover --osm /tmp/urban --out sql/urban-mask
  *

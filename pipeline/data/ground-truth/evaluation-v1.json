@@ -1,0 +1,240 @@
+{
+  "version": "1",
+  "compiled_on": "2026-10-20",
+  "dataset": "fires-v1.json",
+  "fires": 26,
+  "recall_window": "fire date ± 2 calendar days, each row's radius_km",
+  "mask": {
+    "osm_urban_m": 500,
+    "worldcover_class_50_before_m": 500,
+    "worldcover_class_50_after_m": 400
+  },
+  "recall": {
+    "before": {
+      "hit": 11,
+      "located": 26,
+      "rate": 0.4231
+    },
+    "after": {
+      "hit": 12,
+      "located": 26,
+      "rate": 0.4615
+    },
+    "gained": [
+      "gt-20240611-tram-chim"
+    ]
+  },
+  "recall_25km": {
+    "before": {
+      "hit": 15,
+      "located": 26,
+      "rate": 0.5769
+    },
+    "after": {
+      "hit": 16,
+      "located": 26,
+      "rate": 0.6154
+    }
+  },
+  "precision": {
+    "label": "WorldCover class stored on the detection. Forest is class 10 or 95.",
+    "population": "every kept public detection, not a draw",
+    "before": {
+      "forest": 105109,
+      "non_forest": 0,
+      "share": 0
+    },
+    "after": {
+      "forest": 111495,
+      "non_forest": 0,
+      "share": 0
+    },
+    "restored_public_forest_in_400_to_500m_class_50": 6386,
+    "note": "Both masks already drop every class other than 10 and 95, so the non-forest share of kept points is 0. The 6,386 restored points are forest pixels 400–500 m from class 50 and outside the 500 m OpenStreetMap urban buffer."
+  },
+  "views_public_forest": {
+    "note": "before is the 500 m class-50 mask. after is the 400 m class-50 mask. OSM urban stays 500 m.",
+    "24h": {
+      "before": 28,
+      "after": 39
+    },
+    "7d": {
+      "before": 176,
+      "after": 218
+    },
+    "30d": {
+      "before": 1394,
+      "after": 1526
+    },
+    "1y": {
+      "before": 16554,
+      "after": 17685
+    },
+    "5y": {
+      "before": 88880,
+      "after": 94436
+    },
+    "5y_map_2026": {
+      "before": 15309,
+      "after": 16303
+    }
+  },
+  "fires_pm2": [
+    {
+      "id": "gt-20240426-tay-con-linh",
+      "before_km": 4.97,
+      "after_km": 4.97,
+      "after_detection": "det_Terra_20240426T142900Z_228464_1048107"
+    },
+    {
+      "id": "gt-20240428-vinh-phu",
+      "before_km": 19.12,
+      "after_km": 19.12,
+      "after_detection": "det_Aqua_20240428T194000Z_103957_1047589"
+    },
+    {
+      "id": "gt-20240430-thanh-khai",
+      "before_km": 0.34,
+      "after_km": 0.34,
+      "after_detection": "det_N_20240430T061100Z_187014_1054665"
+    },
+    {
+      "id": "gt-20240507-ninh-son",
+      "before_km": 2.78,
+      "after_km": 2.78,
+      "after_detection": "det_Terra_20240506T143700Z_126252_1091426"
+    },
+    {
+      "id": "gt-20240611-tram-chim",
+      "before_km": null,
+      "after_km": 7.19,
+      "after_detection": "det_N_20240611T062100Z_107174_1055304"
+    },
+    {
+      "id": "gt-20240928-quan-lan",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20241001-minh-chau",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20241004-hong-ha",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20241005-an-sinh",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20241009-ngoc-vung",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20241013-ngoc-vung-binh-minh",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20250111-ganh-dau",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20250321-hoang-khai",
+      "before_km": 1.43,
+      "after_km": 1.43,
+      "after_detection": "det_N_20250321T061800Z_217536_1051749"
+    },
+    {
+      "id": "gt-20250324-bai-thom",
+      "before_km": 4.01,
+      "after_km": 4.01,
+      "after_detection": "det_N_20250324T065900Z_104134_1039949"
+    },
+    {
+      "id": "gt-20250327-chieng-pan",
+      "before_km": 6.08,
+      "after_km": 6.08,
+      "after_detection": "det_N_20250327T183400Z_210290_1042420"
+    },
+    {
+      "id": "gt-20250412-binh-lieu",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20250412-dai-yen",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20250412-son-dong",
+      "before_km": 14.47,
+      "after_km": 14.47,
+      "after_detection": "det_N_20250412T060600Z_212630_1069664"
+    },
+    {
+      "id": "gt-20250414-na-sam",
+      "before_km": 12.91,
+      "after_km": 12.91,
+      "after_detection": "det_Terra_20250416T025300Z_220273_1064945"
+    },
+    {
+      "id": "gt-20250414-bac-hung",
+      "before_km": 7.47,
+      "after_km": 7.47,
+      "after_detection": "det_N_20250415T065000Z_221693_1065623"
+    },
+    {
+      "id": "gt-20250415-dao-tru",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20250509-tien-hoi",
+      "before_km": 22.73,
+      "after_km": 22.73,
+      "after_detection": "det_Aqua_20250507T074100Z_217832_1056312"
+    },
+    {
+      "id": "gt-20250513-van-phu",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20250513-minh-phu",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20250707-cam-hong",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    },
+    {
+      "id": "gt-20250719-phong-phu",
+      "before_km": null,
+      "after_km": null,
+      "after_detection": null
+    }
+  ]
+}
