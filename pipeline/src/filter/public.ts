@@ -1,5 +1,4 @@
 import { ARCHIPELAGOS, PROVINCE_CATALOG, provinceCodeAt, type ProvinceIndex } from "../admin/provinces.ts";
-import { isUrbanAdminUnit, urbanUnitKept } from "../admin/units.ts";
 import { COORD_DECIMALS, LOCAL_UTC_OFFSET_HOURS, WORLDCOVER_CROPLAND_CLASS, WORLDCOVER_FOREST_CLASSES } from "../config.ts";
 import { haversineKm } from "../cluster/geo.ts";
 import { buildMaskIndex, maskHit, type MaskFeature } from "../urban/geom.ts";
@@ -25,9 +24,6 @@ const industrialIndex = buildMaskIndex(industrialFeatures as MaskFeature[]);
  * 9. persistent — the same ~1 km cell is detected in at least 8 distinct months
  *    inside some rolling 12-month window, and those days are not concentrated in
  *    February–April. Repeat burning across years is not persistent. Only a forest class can be persistent.
- * 10. urban_unit — a phường, or an old thành phố, thị xã, or thị trấn, unless the
- *    pixel is tree or mangrove and a news match already verified the cluster.
- *    `admin_urban` is the ingest polygon test. Stored commune_kind wins when it is set.
  *
  * Undefined landcover_class means the column is absent. Null means WorldCover was not stored:
  * the point is not public, unless the requested window is more than 5% null
@@ -141,17 +137,6 @@ export interface ClassifiedInput {
    * industrial landuse, or a named KCN/KCX/CCN.
    */
   mask_reason?: "urban" | "industrial" | null;
-  /**
-   * Post-July 2025 commune kind from sql/admin-forest. Undefined means the caller
-   * did not load the column. Null means the point was named and has no commune.
-   */
-  commune_kind?: string | null;
-  /** Old district kind: huyen, thanh_pho, thi_xa, or thi_tran. */
-  district_kind?: string | null;
-  /** Ingest polygon test. Ignored when commune_kind or district_kind is set. */
-  admin_urban?: boolean;
-  /** True when this detection's event already has an http(s) news match at or above 0.75. */
-  news_verified?: boolean;
 }
 
 export interface PublicPoint extends ClassifiedInput {
@@ -351,13 +336,7 @@ export function dropReason(
   if (row.near_built_up || row.mask_reason === "urban") return "urban";
   if (isStaticCell(row.lat, row.lon)) return "static";
   if (persistent.has(row.id)) return "persistent";
-  if (inUrbanUnit(row) && !urbanUnitKept(row.landcover_class, row.news_verified === true)) return "urban_unit";
   return null;
-}
-
-function inUrbanUnit(row: ClassifiedInput): boolean {
-  if (row.commune_kind || row.district_kind) return isUrbanAdminUnit(row.commune_kind, row.district_kind);
-  return row.admin_urban === true;
 }
 
 /** VIIRS n/h and MODIS at least 30 are not low. Low stays a heat detection. */

@@ -182,7 +182,7 @@ describe("landcover id updates", () => {
     db.exec(readFileSync(fixturePath("migrations/0003_province.sql"), "utf8"));
     db.exec(readFileSync(fixturePath("migrations/0009_filter_reason.sql"), "utf8"));
     const store = new D1FireStore(sqliteD1(db));
-    const forest = detection({ id: "det_forest", lat: 16.2, lon: 105.2, landcover_class: 10 });
+    const forest = detection({ id: "det_forest", landcover_class: 10 });
     const field = detection({ id: "det_field", lat: 16.08, lon: 108.23, landcover_class: 40 });
     await store.upsertDetections([forest, field], "2026-10-18T00:00:00.000Z");
     const rows = db.prepare("SELECT id, landcover_class, filter_reason FROM detections ORDER BY id").all() as {
