@@ -84,7 +84,13 @@ export interface ImportLockRow {
   status: string;
   detail: string | null;
   startedAt: string | null;
+  /** pipeline_runs.id when the SELECT included it. */
+  id?: string | null;
 }
+
+/** Same lock row as IMPORT_LOCK_QUERY, plus the numeric id used by --id. */
+export const HOLD_LOCK_QUERY =
+  "SELECT id, status, detail, started_at FROM pipeline_runs WHERE job = 'd1-import' AND source = 'lock' ORDER BY id DESC LIMIT 1";
 
 export type ImportLockRead = { parsed: true; row: ImportLockRow | null } | { parsed: false };
 
@@ -110,12 +116,15 @@ export function readImportLock(text: string): ImportLockRead {
     if (!row || typeof row !== "object") return { parsed: false };
     const record = row as Record<string, unknown>;
     if (typeof record.status !== "string") return { parsed: false };
+    const rawId = record.id;
+    const id = typeof rawId === "number" && Number.isInteger(rawId) ? String(rawId) : typeof rawId === "string" && /^\d+$/.test(rawId) ? rawId : null;
     return {
       parsed: true,
       row: {
         status: record.status,
         detail: typeof record.detail === "string" ? record.detail : null,
         startedAt: typeof record.started_at === "string" ? record.started_at : null,
+        ...(id ? { id } : {}),
       },
     };
   }
@@ -269,6 +278,69 @@ WHERE job = '${IMPORT_LOCK_JOB}' AND source = '${IMPORT_LOCK_SOURCE}'
   AND status = 'running'
   AND started_at <= ${sqlString(cutoffIso)};
 `;
+}
+
+export function releaseLockByIdSql(id: string, status: "ok" | "failed", nowIso: string): string {
+  if (!/^\d+$/.test(id)) throw new Error("--id must be the numeric pipeline_runs id of the lock.");
+  return `UPDATE pipeline_runs
+SET status = ${sqlString(status)}, finished_at = ${sqlString(nowIso)}
+WHERE job = '${IMPORT_LOCK_JOB}' AND source = '${IMPORT_LOCK_SOURCE}'
+  AND status = 'running'
+  AND id = ${id};
+`;
+}
+
+export type HoldReleasePlan =
+  | { action: "release"; detail: string | null; id: string | null }
+  | { action: "none"; message: string }
+  | { action: "refuse"; message: string };
+
+/**
+ * Release the running lock named by `--owner` (its detail) or `--id` (pipeline_runs.id).
+ * Without either flag, only the current process detail matches.
+ * A miss is `none` so the caller can say that nothing was released.
+ */
+export function planHoldLockRelease(input: {
+  read: ImportLockRead;
+  currentDetail: string;
+  owner: string | null;
+  id: string | null;
+}): HoldReleasePlan {
+  if (!input.read.parsed) {
+    return {
+      action: "refuse",
+      message: "Refusing to release the D1 import lock. The lock row could not be read, so it is treated as held.",
+    };
+  }
+  const row = input.read.row;
+  const running = row?.status === "running";
+  if (input.id) {
+    if (!/^\d+$/.test(input.id)) return { action: "refuse", message: "--id must be the numeric pipeline_runs id of the lock." };
+    if (!running || String(row?.id ?? "") !== input.id) {
+      return { action: "none", message: `Nothing was released. No running lock has id ${input.id}.` };
+    }
+    return { action: "release", detail: row?.detail ?? null, id: input.id };
+  }
+  const named = input.owner;
+  const owner = named ?? input.currentDetail;
+  if (!running || row?.detail !== owner) {
+    if (!running) {
+      return {
+        action: "none",
+        message: named
+          ? `Nothing was released. No running lock is named ${named}.`
+          : "Nothing was released. No running lock is held by this process.",
+      };
+    }
+    const who = row?.detail ?? "an unknown owner";
+    return {
+      action: "none",
+      message: named
+        ? `Nothing was released. The running lock is held by ${who}.`
+        : `Nothing was released. This process is ${input.currentDetail}, and the running lock is held by ${who}. Pass --owner or --id to release another process.`,
+    };
+  }
+  return { action: "release", detail: owner, id: null };
 }
 
 export function releaseLockSql(detail: string, status: "ok" | "failed", nowIso: string): string {

@@ -19,6 +19,7 @@ import {
   olderActiveRunForSha,
   onProcessSignal,
   planImportLockAcquire,
+  planHoldLockRelease,
   planLockRelease,
   readImportLock,
   readImportLockSelect,
@@ -311,6 +312,45 @@ describe("D1 import lock", () => {
     ).rejects.toThrow(/could not be read after the write, so it is treated as held/);
   });
 
+  it("releases another process by lock name or id and reports a miss", () => {
+    const running = (detail: string, id = "42"): ImportLockRead => ({
+      parsed: true,
+      row: { status: "running", detail, startedAt: "2026-10-18T21:00:00.000Z", id },
+    });
+    const current = "cuong@box:99:2026-10-20T00:00:00.000Z";
+    const other = "cuong@box:7:2026-10-18T22:00:00.000Z";
+    expect(planHoldLockRelease({ read: running(current), currentDetail: current, owner: null, id: null })).toEqual({
+      action: "release",
+      detail: current,
+      id: null,
+    });
+    const missed = planHoldLockRelease({ read: running(other), currentDetail: current, owner: null, id: null });
+    expect(missed.action).toBe("none");
+    if (missed.action === "none") expect(missed.message).toContain("Nothing was released");
+    expect(planHoldLockRelease({ read: running(other), currentDetail: current, owner: other, id: null })).toEqual({
+      action: "release",
+      detail: other,
+      id: null,
+    });
+    expect(planHoldLockRelease({ read: running(other, "42"), currentDetail: current, owner: null, id: "42" })).toEqual({
+      action: "release",
+      detail: other,
+      id: "42",
+    });
+    const wrong = planHoldLockRelease({ read: running(other, "42"), currentDetail: current, owner: null, id: "9" });
+    expect(wrong.action).toBe("none");
+    if (wrong.action === "none") expect(wrong.message).toContain("Nothing was released");
+    const free = planHoldLockRelease({
+      read: { parsed: true, row: { status: "ok", detail: other, startedAt: null, id: "42" } },
+      currentDetail: current,
+      owner: other,
+      id: null,
+    });
+    expect(free.action).toBe("none");
+    if (free.action === "none") expect(free.message).toContain("Nothing was released");
+    expect(planHoldLockRelease({ read: { parsed: false }, currentDetail: current, owner: other, id: null }).action).toBe("refuse");
+  });
+
   it("releases this owner and requires --force for a different one", () => {
     const running = (detail: string): ImportLockRead => ({
       parsed: true,
@@ -466,6 +506,10 @@ describe("D1 import lock", () => {
 
     expect(holder).toContain('command === "acquire"');
     expect(holder).toContain('command === "release"');
+    expect(holder).toContain("planHoldLockRelease");
+    expect(holder).toContain("--owner");
+    expect(holder).toContain("--id");
+    expect(holder).toContain("import_lock_release_missed");
     expect(holder).toContain("wranglerD1ExecuteArgs");
     expect(holder).toContain("onProcessSignal");
     expect(holder).toContain('value === "deploy"');

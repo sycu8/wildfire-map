@@ -44,6 +44,10 @@ export type DeepDive = {
   generatedAt: string;
   provinceVi: string | null;
   provinceEn: string | null;
+  communeVi: string | null;
+  communeEn: string | null;
+  districtVi: string | null;
+  districtEn: string | null;
   center: { lat: number; lon: number };
   bbox: [number, number, number, number];
   origin: DivePoint & { timeUtc7: string };
@@ -177,6 +181,10 @@ export function parseDeepDive(body: unknown): DeepDive | null {
     generatedAt: str(row.generated_at) ?? "",
     provinceVi: str(row.province_name_vi),
     provinceEn: str(row.province_name_en),
+    communeVi: str(row.commune_vi),
+    communeEn: str(row.commune_en),
+    districtVi: str(row.district_vi),
+    districtEn: str(row.district_en),
     center: { lat: num(center.lat) ?? origin.lat, lon: num(center.lon) ?? origin.lon },
     bbox: bbox as [number, number, number, number],
     origin: { ...origin, timeUtc7: str(originRow?.time_utc7) ?? "" },

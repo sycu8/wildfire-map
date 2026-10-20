@@ -85,6 +85,10 @@ export type DeepDive = {
   province_code: string | null;
   province_name_vi: string | null;
   province_name_en: string | null;
+  commune_vi: string | null;
+  commune_en: string | null;
+  district_vi: string | null;
+  district_en: string | null;
   center: { lat: number; lon: number };
   /** Scene box, [west, south, east, north]. */
   bbox: [number, number, number, number];
@@ -440,6 +444,10 @@ export async function buildDeepDive(fire: VerifiedFire, deps: BuildDeps): Promis
     province_code: fire.province_code,
     province_name_vi: names.vi,
     province_name_en: names.en,
+    commune_vi: fire.commune_vi || null,
+    commune_en: fire.commune_en || null,
+    district_vi: fire.district_vi || null,
+    district_en: fire.district_en || null,
     center,
     bbox,
     origin: { ...point(origin), time_utc7: formatUtcPlus7(origin.time_utc) },

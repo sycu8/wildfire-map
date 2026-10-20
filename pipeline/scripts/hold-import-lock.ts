@@ -5,10 +5,14 @@ import { dirname, join } from "node:path";
 import { parseArgs, promisify } from "node:util";
 import {
   acquireImportLock,
+  HOLD_LOCK_QUERY,
   lockDetail,
   manualRunOwner,
   onProcessSignal,
   otherActiveBackfillCount,
+  planHoldLockRelease,
+  readImportLockSelect,
+  releaseLockByIdSql,
   releaseLockSql,
   wranglerD1ExecuteArgs,
   type ImportLockOwner,
@@ -28,6 +32,8 @@ const { values } = parseArgs({
   options: {
     status: { type: "string", default: "ok" },
     role: { type: "string", default: "backfill" },
+    owner: { type: "string" },
+    id: { type: "string" },
   },
   strict: true,
 });
@@ -67,10 +73,39 @@ if (command === "acquire") {
   log("info", "import_lock_acquire", { outcome, owner: detail, role });
 } else if (command === "release") {
   const status = values.status === "failed" ? "failed" : "ok";
-  await withWranglerRetry(() => execLockSql(releaseLockSql(detail, status, new Date().toISOString())), { retry: true });
-  log("info", "import_lock_release", { status, owner: detail, role });
+  const ownerFlag = values.owner ?? null;
+  const idFlag = values.id ?? null;
+  const before = readImportLockSelect(await execLockSql(HOLD_LOCK_QUERY));
+  const plan = planHoldLockRelease({ read: before, currentDetail: detail, owner: ownerFlag, id: idFlag });
+  if (plan.action === "refuse") {
+    console.error(plan.message);
+    process.exit(1);
+  }
+  if (plan.action === "none") {
+    log("warn", "import_lock_release_missed", { owner: ownerFlag ?? detail, id: idFlag, message: plan.message });
+    console.error(plan.message);
+    const missedHeldLock = before.parsed && before.row?.status === "running";
+    process.exit(missedHeldLock || ownerFlag || idFlag ? 1 : 0);
+  }
+  const nowIso = new Date().toISOString();
+  const sql = plan.id ? releaseLockByIdSql(plan.id, status, nowIso) : releaseLockSql(plan.detail ?? "", status, nowIso);
+  await withWranglerRetry(() => execLockSql(sql), { retry: true });
+  const after = readImportLockSelect(await execLockSql(HOLD_LOCK_QUERY));
+  const still =
+    !after.parsed ||
+    (after.row?.status === "running" &&
+      ((plan.id != null && String(after.row.id ?? "") === plan.id) || (plan.id == null && after.row.detail === plan.detail)));
+  if (still) {
+    const message = "Nothing was released. The lock is still running.";
+    log("warn", "import_lock_release_missed", { owner: plan.detail, id: plan.id, message });
+    console.error(message);
+    process.exit(1);
+  }
+  log("info", "import_lock_release", { status, owner: plan.detail, id: plan.id, role });
 } else {
-  console.error("Usage: hold-import-lock.ts <acquire|release> [--status ok|failed] [--role backfill|deploy]");
+  console.error(
+    "Usage: hold-import-lock.ts <acquire|release> [--status ok|failed] [--role backfill|deploy] [--owner <lock name>] [--id <pipeline_runs id>]",
+  );
   process.exit(1);
 }
 

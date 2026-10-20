@@ -66,6 +66,7 @@ export const FILTER_REASONS = [
   "urban",
   "industrial",
   "static",
+  "urban_unit",
 ] as const;
 
 export type FilterReason = (typeof FILTER_REASONS)[number];
@@ -172,6 +173,7 @@ export function emptySummary(truncated = false): FilterSummary {
     urban: 0,
     industrial: 0,
     static: 0,
+    urban_unit: 0,
     kept: 0,
     public: 0,
   };
