@@ -27,7 +27,7 @@ function asD1(db: DatabaseSync): D1Database {
 
 function seed(): DatabaseSync {
   const db = new DatabaseSync(":memory:");
-  for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql", "0011_verified_fires.sql"]) {
+  for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0004_pipeline_runs.sql", "0008_province_daily_stats.sql", "0009_filter_reason.sql", "0011_verified_fires.sql"]) {
     db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
   }
   const insert = db.prepare(
@@ -39,6 +39,8 @@ function seed(): DatabaseSync {
   insert.run("yes", 21.3, 103.9, 213000, 1039000, null);
   insert.run("no", 21.31, 103.91, 213100, 1039100, null);
   insert.run("town", 21.32, 103.92, 213200, 1039200, "urban");
+  insert.run("edge", 21.34, 103.94, 213400, 1039400, null);
+  db.exec("UPDATE detections SET near_built_up = 1 WHERE id = 'edge'");
   const event = db.prepare(
     `INSERT INTO fire_events (
       id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
@@ -77,6 +79,7 @@ describe("verified public read", () => {
       limit: 20,
     });
     expect(fires.map((fire) => fire.id)).toEqual(["yes"]);
+    expect(fires[0]?.verified).toBe(true);
     expect(await read.countFires({ start: "2026-10-01T00:00:00Z", end: "2026-10-11T00:00:00Z", bbox: null })).toBe(1);
     const counts = await read.counts("2026-10-01T00:00:00Z", "2026-10-11T00:00:00Z");
     expect(counts).toEqual([{ province_code: "14", count: 1, frp_sum: 8, frp_max: 8 }]);
@@ -87,7 +90,39 @@ describe("verified public read", () => {
       "http://tuoitre.vn/chay-rung",
     ]);
     expect(shown?.news.some((item) => item.url.startsWith("javascript:") || item.url.startsWith("data:"))).toBe(false);
-    expect(await read.getFire("no")).toBeNull();
+    const unmatched = await read.getFire("no");
+    expect(unmatched?.id).toBe("no");
+    expect(unmatched?.news).toEqual([]);
     expect(await read.getFire("town")).toBeNull();
+    expect(await read.getFire("edge")).toBeNull();
+    const province = await read.queryProvinceFires({
+      province: "14",
+      start: "2026-10-01T00:00:00Z",
+      end: "2026-10-11T00:00:00Z",
+      limit: 20,
+    });
+    expect(province).toHaveLength(1);
+  });
+
+  it("keeps every forest detection outside towns on a window longer than 31 days", async () => {
+    const read = new D1FireRead(asD1(seed()));
+    const start = "2026-08-01T00:00:00Z";
+    const end = "2026-10-11T00:00:00Z";
+    const fires = await read.queryFires({ start, end, bbox: null, limit: 20 });
+    expect(fires.map((fire) => fire.id)).toEqual(["yes", "no", "js-only"]);
+    expect(fires.find((fire) => fire.id === "yes")?.verified).toBe(true);
+    expect(fires.find((fire) => fire.id === "no")?.verified).toBe(false);
+    expect(await read.countFires({ start, end, bbox: null })).toBe(3);
+    const counts = await read.counts(start, end);
+    expect(counts).toEqual([{ province_code: "14", count: 3, frp_sum: 24, frp_max: 8 }]);
+    expect((await read.verifiedFires({ start, end, bbox: null })).map((fire) => fire.id)).toEqual(["yes"]);
+    expect(await read.provincesSince("2021-01-01T00:00:00Z")).toEqual(["14"]);
+    expect((await read.freshness()).latest_detection_utc).toBe("2026-10-10T02:00:00Z");
+    const unmatched = await read.getFire("no");
+    expect(unmatched?.id).toBe("no");
+    expect(unmatched?.news).toEqual([]);
+    expect(await read.getFire("edge")).toBeNull();
+    const hotspots = await read.queryProvinceFires({ province: "14", start, end, limit: 20 });
+    expect(hotspots).toHaveLength(3);
   });
 });

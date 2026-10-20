@@ -191,7 +191,7 @@ npx wrangler d1 migrations apply vn_wildfire --remote
 npm run urban:apply -- --apply
 ```
 
-`npm run urban:apply` without `--apply` only prints the `wrangler d1 execute` commands. Until `news_matches` has a row at or above 0.75, the public map is empty on purpose. The next spread cron then refreshes `weather/spread/latest.json` from verified fires only.
+`npm run urban:apply` without `--apply` only prints the `wrangler d1 execute` commands. The current map (24 hours, 7 days, and 30 days) stays empty until `news_matches` has a row at or above 0.75. One year and five years show every forest detection outside the urban buffer, and a verified match is drawn on top when one exists. The five-year total is counted from detections, because `province_daily_stats` still includes points the urban mask later dropped. This change does not add a migration. Deploy the Worker only. Do not re-apply 0011 or run `urban:apply` from this pull request. The next spread cron then refreshes `weather/spread/latest.json` from verified fires only.
 
 The news job matches `xã` / `phường` / `thị trấn` and `X commune` against the committed commune list in `src/news/communes.json`. That file is OpenStreetMap centroids for the post-2025 commune names and the older settlement names. It is bundled with the Worker. Only `http` and `https` links are stored, and the read API drops any other scheme. This does not add a migration, so the apply order above stays the same.
 

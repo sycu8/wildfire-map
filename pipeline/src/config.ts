@@ -77,6 +77,12 @@ export const URBAN_BUFFER_M = 400;
 /** A news match at or above this score is public. Province plus a weak date is not enough. */
 export const NEWS_MATCH_THRESHOLD = 0.75;
 
+/**
+ * The current map is 24 hours, 7 days, and 30 days. Those windows span at most
+ * 31 UTC midnights (the 30-day preset includes today). A longer read is history.
+ */
+export const CURRENT_MAP_DAYS = 31;
+
 /** Article date against the cluster's first and last detection, inclusive. */
 export const NEWS_DATE_WINDOW_DAYS = 3;
 

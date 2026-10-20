@@ -8,6 +8,8 @@ export type FirePoint = {
   provinceCode: string;
   id?: string;
   label?: string;
+  /** 1 when a news report confirms this detection. */
+  verified?: boolean;
 };
 
 export type FirePhoto = {
@@ -114,6 +116,8 @@ export type DetectionPage = {
   total: number;
   truncated: boolean;
   landcoverPending: boolean;
+  /** News-confirmed points in a history window. Empty on the current map. */
+  verified: FirePoint[];
 };
 
 export type HeatBin = {
@@ -159,6 +163,7 @@ function fireFrom(row: Record<string, unknown>): FirePoint | null {
     provinceCode: String(row.province_code ?? row.provinceCode ?? ""),
     id: textOrEmpty(row.id),
     label: textOrEmpty(row.label),
+    verified: row.verified === 1 || row.verified === true || row.verified === "1",
   };
 }
 
@@ -194,6 +199,7 @@ export function parseFires(body: unknown): FirePoint[] {
       province_code: at(row, "province_code"),
       id: index.has("id") ? at(row, "id") : "",
       label: index.has("label") ? at(row, "label") : "",
+      verified: index.has("verified") ? at(row, "verified") : 0,
     });
     if (fire) fires.push(fire);
   }
@@ -291,12 +297,13 @@ export function parseFireDetail(body: unknown): FireDetail | null {
 /** `/api/detections`: newest first, with the full total and a truncated flag. */
 export function parseDetections(body: unknown): DetectionPage {
   const fires = parseFires(body);
-  if (!body || typeof body !== "object") return { fires, total: 0, truncated: false, landcoverPending: false };
-  const record = body as { total?: unknown; truncated?: unknown; landcoverPending?: unknown };
+  if (!body || typeof body !== "object") return { fires, total: 0, truncated: false, landcoverPending: false, verified: [] };
+  const record = body as { total?: unknown; truncated?: unknown; landcoverPending?: unknown; cols?: unknown; verified?: unknown };
   const parsedTotal = optionalNumber(record.total);
   const total = parsedTotal == null ? fires.length : parsedTotal;
   const truncated = record.truncated === true || total > fires.length;
-  return { fires, total, truncated, landcoverPending: record.landcoverPending === true };
+  const verified = Array.isArray(record.verified) ? parseFires({ cols: record.cols, rows: record.verified }) : [];
+  return { fires, total, truncated, landcoverPending: record.landcoverPending === true, verified };
 }
 
 /** `/api/heat` grid bins. Missing heat is null, not zero. */

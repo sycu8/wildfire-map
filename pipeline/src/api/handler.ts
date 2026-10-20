@@ -39,6 +39,7 @@ export const FIRE_COLUMNS = [
   "province_code",
   "id",
   "label",
+  "verified",
 ] as const;
 
 export interface ResponseCacheLike {
@@ -145,9 +146,13 @@ async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
   };
   const all = await deps.api.queryFires({ ...query, limit: Number.MAX_SAFE_INTEGER });
   const points = all.slice(0, parsed.query.limit);
+  const highlights = deps.api.verifiedFires
+    ? await deps.api.verifiedFires({ start: bounds.start, end: bounds.end, bbox: parsed.query.bbox })
+    : [];
   return json({
     cols: FIRE_COLUMNS,
     rows: points.map((point) => fireRow(point)),
+    verified: highlights.map((point) => fireRow(point)),
     total: all.length,
     truncated: all.length > points.length,
     limit: parsed.query.limit,
@@ -341,6 +346,7 @@ function fireRow(point: FirePoint): unknown[] {
     point.province_code,
     point.id ?? "",
     point.label ?? "heat",
+    point.verified ? 1 : 0,
   ];
 }
 

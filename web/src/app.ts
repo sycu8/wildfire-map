@@ -335,6 +335,7 @@ export function start(root: HTMLElement): void {
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
               <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>
+              <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch pulse confirmed" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
               ${infoButton("frp", true)}
             </div>
             <fieldset class="layers" data-testid="layers">
@@ -385,6 +386,7 @@ export function start(root: HTMLElement): void {
     banner: must<HTMLElement>("[data-testid='demo-banner']"),
     status: must<HTMLElement>("[data-testid='status']"),
     empty: must<HTMLElement>("[data-testid='empty']"),
+    legendVerified: must<HTMLElement>("[data-testid='legend-verified']"),
     notice: must<HTMLElement>("[data-testid='truncation']"),
     updated: must<HTMLTimeElement>("[data-testid='updated']"),
     total: must<HTMLElement>("[data-testid='total']"),
@@ -833,7 +835,9 @@ export function start(root: HTMLElement): void {
     ui.landcoverNote.hidden = !coverPending;
     ui.landcoverNote.textContent = coverPending ? text("landcoverPending") : "";
     ui.empty.textContent = text("empty");
-    ui.empty.hidden = !(bundle && ui.status.dataset.state === "" && totalCount === 0);
+    const currentMap = preset === "24h" || preset === "7d" || preset === "30d";
+    ui.empty.hidden = !(currentMap && bundle && ui.status.dataset.state === "" && totalCount === 0);
+    ui.legendVerified.hidden = currentMap;
     const scrub = preset === "5y" || !bundle?.truncated;
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
@@ -1661,6 +1665,22 @@ export function start(root: HTMLElement): void {
     return [...best.values()].sort((a, b) => b.frp - a.frp).slice(0, 5);
   }
 
+  function mapFires(fires: FirePoint[], source: Bundle | null): MapViewState["fires"] {
+    const history = preset === "1y" || preset === "5y";
+    const heatOn = Boolean(source?.truncated && source.heat?.length);
+    const confirmed = (source?.verified?.length ? source.verified : fires).filter((fire) => fire.verified);
+    const shown = heatOn ? (history ? confirmed : []) : fires;
+    return shown.map((fire) => ({
+      lon: fire.lon,
+      lat: fire.lat,
+      frp: fire.frp,
+      provinceCode: fire.provinceCode,
+      time: fire.time,
+      verified: fire.verified === true,
+      ...(fire.id ? { id: fire.id } : {}),
+    }));
+  }
+
   function pushMap(): void {
     const fires = visibleFires();
     const { main, islands } = splitProvinces(bundle?.provinces ?? []);
@@ -1678,16 +1698,7 @@ export function start(root: HTMLElement): void {
               frpMax: bin.frpMax,
             }))
           : null,
-      fires: bundle?.truncated && bundle.heat?.length
-        ? []
-        : fires.map((fire) => ({
-            lon: fire.lon,
-            lat: fire.lat,
-            frp: fire.frp,
-            provinceCode: fire.provinceCode,
-            time: fire.time,
-            ...(fire.id ? { id: fire.id } : {}),
-          })),
+      fires: mapFires(fires, bundle),
       layers,
       lang,
       playhead: cursor,

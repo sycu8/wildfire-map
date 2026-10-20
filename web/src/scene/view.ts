@@ -97,6 +97,7 @@ type ColumnSpot = {
   count: number;
   provinceCode: string;
   id?: string;
+  verified?: boolean;
 };
 
 const EMPTY_LAYERS: LayerFlags = {
@@ -734,6 +735,13 @@ export class FireScene {
             .slice(0, cap)
             .map((item) => item.index)
             .sort((a, b) => a - b);
+    const history = this.view?.preset === "1y" || this.view?.preset === "5y";
+    if (history) {
+      for (let index = 0; index < spots.length; index += 1) {
+        if (spots[index]?.verified && !this.flameOf.includes(index)) this.flameOf.push(index);
+      }
+      this.flameOf.sort((a, b) => a - b);
+    }
     this.columnSpots = this.flameOf.map((index) => spots[index]);
     this.splatGround(glowing ? spots : []);
     this.container.dataset.flames = String(this.flameOf.length);
@@ -891,6 +899,8 @@ export class FireScene {
         widest = Math.max(widest, width / mpp);
         flame += 1;
       }
+      const history = this.view?.preset === "1y" || this.view?.preset === "5y";
+      if (history && spot.verified) glow *= 1.7;
       this.placeHalo(index, spot.lon, spot.lat, base, glow, color);
     });
     mesh.instanceMatrix.needsUpdate = true;
@@ -2178,19 +2188,8 @@ function cellHeight(values: Float32Array, cols: number, rows: number, gx: number
 
 function columnSpots(state: MapViewState | null): ColumnSpot[] {
   if (!state) return [];
-  if (state.heat?.length) {
-    return state.heat
-      .filter((bin) => Number.isFinite(bin.lon) && Number.isFinite(bin.lat))
-      .map((bin) => ({
-        lon: bin.lon,
-        lat: bin.lat,
-        frp: bin.frp,
-        frpMax: bin.frpMax ?? null,
-        count: bin.count,
-        provinceCode: "",
-      }));
-  }
-  return state.fires
+  const history = state.preset === "1y" || state.preset === "5y";
+  const marks = state.fires
     .filter((fire) => Number.isFinite(fire.lon) && Number.isFinite(fire.lat))
     .map((fire) => ({
       lon: fire.lon,
@@ -2200,7 +2199,24 @@ function columnSpots(state: MapViewState | null): ColumnSpot[] {
       count: 1,
       provinceCode: fire.provinceCode,
       id: fire.id,
+      verified: fire.verified === true,
     }));
+  if (state.heat?.length) {
+    const bins = state.heat
+      .filter((bin) => Number.isFinite(bin.lon) && Number.isFinite(bin.lat))
+      .map((bin) => ({
+        lon: bin.lon,
+        lat: bin.lat,
+        frp: bin.frp,
+        frpMax: bin.frpMax ?? null,
+        count: bin.count,
+        provinceCode: "",
+        verified: false,
+      }));
+    return history ? [...bins, ...marks.filter((mark) => mark.verified)] : bins;
+  }
+  if (!history) return marks;
+  return [...marks.filter((mark) => !mark.verified), ...marks.filter((mark) => mark.verified)];
 }
 
 function toSpots(state: MapViewState): Spot[] {
