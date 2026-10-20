@@ -58,14 +58,25 @@ export async function labelIngestLandcover(
 }
 
 async function openWorldcoverTile(url: string, fetchImpl: typeof fetch): Promise<ClassImage> {
-  const geotiff = (await import("geotiff")) as unknown as {
-    fromCustomClient: (client: WorldcoverClient, options?: object) => Promise<{ getImage: () => Promise<ClassImage> }>;
-  };
-  const tiff = await geotiff.fromCustomClient(new WorldcoverClient(url, fetchImpl));
+  const tiff = await openRemoteTiff<ClassImage>(url, fetchImpl);
   return tiff.getImage();
 }
 
-/** geotiff's client shape. Requests stay on the WorldCover URL passed in. */
+/** A COG read with HTTP ranges through `fetchImpl`. Overviews are images 1..n. */
+export async function openRemoteTiff<Image>(
+  url: string,
+  fetchImpl: typeof fetch,
+): Promise<{ getImage: (index?: number) => Promise<Image>; getImageCount: () => Promise<number> }> {
+  const geotiff = (await import("geotiff")) as unknown as {
+    fromCustomClient: (
+      client: WorldcoverClient,
+      options?: object,
+    ) => Promise<{ getImage: (index?: number) => Promise<Image>; getImageCount: () => Promise<number> }>;
+  };
+  return geotiff.fromCustomClient(new WorldcoverClient(url, fetchImpl));
+}
+
+/** geotiff's client shape. Requests stay on the URL passed in. */
 class WorldcoverClient {
   constructor(
     readonly url: string,
@@ -80,7 +91,9 @@ class WorldcoverClient {
   }> {
     const headers = new Headers(options?.headers);
     if (!headers.has("user-agent")) headers.set("user-agent", USER_AGENT);
-    const response = await this.fetchImpl(this.url, {
+    // Called as a method, the Workers runtime's fetch throws "Illegal invocation".
+    const fetchImpl = this.fetchImpl;
+    const response = await fetchImpl(this.url, {
       headers,
       signal: options?.signal,
     });

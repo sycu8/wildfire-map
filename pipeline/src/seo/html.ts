@@ -15,8 +15,9 @@ export interface DocumentModel {
   title: string;
   description: string;
   path: string | null;
-  hydrate: "map" | "page";
+  hydrate: "map" | "page" | "fire";
   status: 200 | 404;
+  noindex?: boolean;
   ogType: "website" | "article";
   body: string;
   graph: SchemaNode[];
@@ -409,6 +410,30 @@ export function articleDocument(article: Article, tags: SpaTags): DocumentModel 
   };
 }
 
+/**
+ * `/fire/<id>`: the SPA renders the deep dive from `/api/verified-fires/<id>`.
+ * Not indexed: the estimates on it change every few hours.
+ */
+export function fireDocument(id: string, tags: SpaTags): DocumentModel {
+  return {
+    title: `Chi tiết đám cháy / Fire details — ${SITE_NAME}`,
+    description: `Chi tiết một đám cháy rừng đã được báo chí xác nhận: điểm khởi phát, gió, mức độ, và vùng có nguy cơ (ước tính). Details of a news-verified forest fire, with estimates. ${DISCLAIMER}`,
+    path: `/fire/${id}`,
+    hydrate: "fire",
+    status: 200,
+    noindex: true,
+    ogType: "article",
+    body: shell(`
+      <h1>Chi tiết đám cháy / Fire details</h1>
+      ${disclaimer()}
+      <p>Đang tải… / Loading…</p>
+      <noscript><p>Trang này cần JavaScript. This page needs JavaScript.</p></noscript>
+    `),
+    graph: [],
+    tags,
+  };
+}
+
 export function notFoundDocument(): DocumentModel {
   return {
     title: `Không tìm thấy trang / Page not found — ${SITE_NAME}`,
@@ -432,7 +457,7 @@ export function renderDocument(doc: DocumentModel): string {
 <link rel="alternate" hreflang="vi" href="${escapeHtml(canonical)}" />
 <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
 <meta property="og:url" content="${escapeHtml(canonical)}" />`;
-  const robots = doc.status === 404 ? `<meta name="robots" content="noindex" />` : "";
+  const robots = doc.status === 404 || doc.noindex ? `<meta name="robots" content="noindex" />` : "";
   const card = doc.path == null ? null : ogImageUrl(ogCardForPath(doc.path));
   const image =
     card == null

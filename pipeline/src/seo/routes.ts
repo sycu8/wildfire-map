@@ -9,6 +9,7 @@ import {
   articleDocument,
   articlesIndexDocument,
   extractSpaTags,
+  fireDocument,
   homeDocument,
   notFoundDocument,
   provinceDocument,
@@ -36,6 +37,7 @@ type PageKind =
   | { kind: "province"; slug: string }
   | { kind: "articles" }
   | { kind: "article"; slug: string }
+  | { kind: "fire"; id: string }
   | { kind: "robots" }
   | { kind: "sitemap" }
   | { kind: "llms" };
@@ -56,6 +58,8 @@ function decodePath(pathname: string): string | null {
 }
 
 function pageFor(stripped: string, articles: readonly Article[]): PageKind | null {
+  const fire = /^\/fire\/([A-Za-z0-9_-]{1,96})$/.exec(stripped);
+  if (fire) return { kind: "fire", id: fire[1] };
   const lower = stripped.toLowerCase();
   if (lower === "/") return { kind: "home" };
   if (lower === "/about") return { kind: "about" };
@@ -84,6 +88,7 @@ function canonicalPath(page: PageKind): string {
   if (page.kind === "llms") return "/llms.txt";
   if (page.kind === "province") return `/tinh/${page.slug}`;
   if (page.kind === "articles") return "/bai-viet";
+  if (page.kind === "fire") return `/fire/${page.id}`;
   return `/bai-viet/${page.slug}`;
 }
 
@@ -152,7 +157,9 @@ function htmlResponse(html: string, status: number, method: string): Response {
 
 async function spaTags(assets: SiteAssets | null, requestUrl: string): Promise<SpaTags> {
   if (!assets) return { styles: "", scripts: "" };
-  const shell = await assets.fetch(new Request(new URL("/index.html", requestUrl)));
+  let shell = await assets.fetch(new Request(new URL("/index.html", requestUrl)));
+  // Local `wrangler dev` answers /index.html with a redirect to /.
+  if (!shell.ok) shell = await assets.fetch(new Request(new URL("/", requestUrl)));
   if (!shell.ok) return { styles: "", scripts: "" };
   return extractSpaTags(await shell.text());
 }
@@ -211,7 +218,8 @@ const emptyPageRead: FireRead = {
 
 /**
  * HTML pages, robots.txt, sitemap.xml, llms.txt, and real 404s.
- * `/` sets `data-hydrate="map"` so the SPA mounts the map. About and article
+ * `/` sets `data-hydrate="map"` so the SPA mounts the map. `/fire/<id>` sets
+ * `data-hydrate="fire"` and the SPA renders the deep dive. About and article
  * pages set `data-hydrate="page"`. Province pages use the same flag and also
  * include the province view, which the client hydrates in place.
  * `/lam-gi` is the checklist. `/lam-gi.html` redirects to it.
@@ -254,6 +262,7 @@ export async function handleSite(
   if (page.kind === "home") return htmlResponse(renderDocument(homeDocument(tags)), 200, request.method);
   if (page.kind === "about") return htmlResponse(renderDocument(aboutDocument(tags)), 200, request.method);
   if (page.kind === "articles") return htmlResponse(renderDocument(articlesIndexDocument(articles, tags)), 200, request.method);
+  if (page.kind === "fire") return htmlResponse(renderDocument(fireDocument(page.id, tags)), 200, request.method);
   if (page.kind === "province") {
     const province = provinceBySlug(page.slug);
     if (!province) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);

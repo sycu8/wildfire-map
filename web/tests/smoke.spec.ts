@@ -677,6 +677,7 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
         burned_area_ha: null,
         news: [{ url: "https://kiemlam.org.vn/muong-la", summary: "Báo cáo ngắn", source_name: "Kiểm lâm" }],
         attribution: { gibs: "NASA GIBS", power: "NASA POWER" },
+        verified_fire_id: "demo-nghe-an",
       },
     }),
   );
@@ -696,6 +697,9 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("fire-place")).toContainText("Huyện Mường La");
   await expect(page.getByTestId("fire-time")).toContainText("ngày trước");
   await expect(page.getByTestId("fire-time")).toHaveAttribute("title", /UTC\+7/);
+  await expect(page.getByTestId("fire-deep-dive")).toBeVisible();
+  await expect(page.getByTestId("fire-deep-dive")).toHaveText(copy.vi.fireDeepDive);
+  await expect(page.getByTestId("fire-deep-dive")).toHaveAttribute("href", "/fire/demo-nghe-an");
   await expect(page.getByTestId("fire-confidence")).toHaveText("Khá chắc");
   await expect(page.getByTestId("fire-heat-level")).toContainText("Vừa");
   await expect(page.getByTestId("fire-tech")).not.toHaveAttribute("open");
@@ -790,6 +794,7 @@ test("Sơn La cropland does not use an agricultural-burning label", async ({ pag
   await expect(page.getByTestId("fire-label")).toHaveText(copy.vi.noData);
   await expect(page.getByTestId("fire-label")).not.toHaveText("Đốt nương rẫy");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("nương rẫy");
+  await expect(page.getByTestId("fire-deep-dive")).toBeHidden();
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("fire-label")).toHaveText("no data");
   await expect(page.getByTestId("fire-label")).not.toHaveText("Agricultural burning");

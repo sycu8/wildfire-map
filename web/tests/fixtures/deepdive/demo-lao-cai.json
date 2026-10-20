@@ -1,0 +1,446 @@
+{
+ "id": "demo-lao-cai",
+ "demo": true,
+ "generated_at": "2026-10-19T14:04:56.200Z",
+ "province_code": "15",
+ "province_name_vi": "Lào Cai",
+ "province_name_en": "Lao Cai",
+ "center": {
+  "lat": 22.33575,
+  "lon": 103.80305
+ },
+ "bbox": [
+  103.72536,
+  22.2634,
+  103.88074,
+  22.4081
+ ],
+ "origin": {
+  "lat": 22.33,
+  "lon": 103.8,
+  "time_utc": "2026-10-16T16:04:56Z",
+  "frp": 7.7,
+  "confidence": "h",
+  "satellite": "N20",
+  "time_utc7": "2026-10-16T23:04:56+07:00"
+ },
+ "points": [
+  {
+   "lat": 22.33,
+   "lon": 103.8,
+   "time_utc": "2026-10-16T16:04:56Z",
+   "frp": 7.7,
+   "confidence": "h",
+   "satellite": "N20"
+  },
+  {
+   "lat": 22.3312,
+   "lon": 103.8015,
+   "time_utc": "2026-10-16T20:58:56Z",
+   "frp": 15.9,
+   "confidence": "n",
+   "satellite": "N"
+  },
+  {
+   "lat": 22.3336,
+   "lon": 103.7994,
+   "time_utc": "2026-10-17T01:46:56Z",
+   "frp": 22.7,
+   "confidence": "n",
+   "satellite": "Terra"
+  },
+  {
+   "lat": 22.3339,
+   "lon": 103.8035,
+   "time_utc": "2026-10-17T06:40:56Z",
+   "frp": 21.8,
+   "confidence": "n",
+   "satellite": "N20"
+  },
+  {
+   "lat": 22.3361,
+   "lon": 103.8019,
+   "time_utc": "2026-10-17T11:34:56Z",
+   "frp": 23,
+   "confidence": "h",
+   "satellite": "N"
+  },
+  {
+   "lat": 22.338,
+   "lon": 103.8013,
+   "time_utc": "2026-10-17T16:28:56Z",
+   "frp": 21.2,
+   "confidence": "n",
+   "satellite": "Terra"
+  },
+  {
+   "lat": 22.3378,
+   "lon": 103.8067,
+   "time_utc": "2026-10-17T21:16:56Z",
+   "frp": 12.1,
+   "confidence": "n",
+   "satellite": "N20"
+  },
+  {
+   "lat": 22.3415,
+   "lon": 103.8008,
+   "time_utc": "2026-10-18T02:10:56Z",
+   "frp": 9.4,
+   "confidence": "n",
+   "satellite": "N"
+  },
+  {
+   "lat": 22.3414,
+   "lon": 103.806,
+   "time_utc": "2026-10-18T07:04:56Z",
+   "frp": 11.1,
+   "confidence": "h",
+   "satellite": "Terra"
+  }
+ ],
+ "articles": [
+  {
+   "url": "https://example.org/firetrace-demo/demo-lao-cai/1",
+   "title": "Cháy rừng trên dãy Hoàng Liên (bài minh hoạ)",
+   "source": "Dữ liệu demo",
+   "published_at": "2026-10-17T22:04:56Z"
+  }
+ ],
+ "severity": {
+  "estimate": true,
+  "state": "smoldering_risk",
+  "active": false,
+  "last_seen_utc": "2026-10-18T07:04:56Z",
+  "hours_since_last": 31,
+  "intensity": "high",
+  "frp_max_window": 23,
+  "points_window": 5,
+  "points_total": 9
+ },
+ "weather": {
+  "estimate": true,
+  "source": "noaa_gfs",
+  "model": "NOAA GFS 0.25°",
+  "run": "20261019T06Z",
+  "fetched_at": "2026-10-19T14:04:43.313Z",
+  "expires_at": "2026-10-19T20:04:43.313Z",
+  "cell_id": "c22.25_103.75",
+  "cell_lat": 22.25,
+  "cell_lon": 103.75,
+  "distance_km": 11.6,
+  "temp_c": 19.3,
+  "rh_pct": 88,
+  "wind_kmh": 6.2,
+  "wind_from_deg": 55,
+  "wind_to_deg": 235,
+  "model_index": 17,
+  "attribution": "NOAA GFS 0.25° forecast, U.S. National Weather Service / National Centers for Environmental Prediction. Public domain (U.S. Government work). Accessed from NOMADS (https://nomads.ncep.noaa.gov/)."
+ },
+ "ecmwf": null,
+ "projection": {
+  "estimate": true,
+  "hours": 24,
+  "from": {
+   "lat": 22.3415,
+   "lon": 103.8034
+  },
+  "heading_deg": 235,
+  "head_km": 2.93,
+  "back_km": 0.36,
+  "flank_km": 1.03,
+  "area_ha": 530,
+  "head_rate_kmh": 0.122,
+  "length_to_breadth": 1.6,
+  "ring": [
+   [
+    103.7801,
+    22.32626
+   ],
+   [
+    103.7793,
+    22.32771
+   ],
+   [
+    103.77893,
+    22.32937
+   ],
+   [
+    103.77899,
+    22.3312
+   ],
+   [
+    103.77948,
+    22.33314
+   ],
+   [
+    103.78039,
+    22.33512
+   ],
+   [
+    103.78169,
+    22.3371
+   ],
+   [
+    103.78333,
+    22.33901
+   ],
+   [
+    103.78528,
+    22.34079
+   ],
+   [
+    103.78746,
+    22.34238
+   ],
+   [
+    103.78982,
+    22.34375
+   ],
+   [
+    103.79228,
+    22.34484
+   ],
+   [
+    103.79477,
+    22.34563
+   ],
+   [
+    103.79721,
+    22.34609
+   ],
+   [
+    103.79952,
+    22.3462
+   ],
+   [
+    103.80165,
+    22.34597
+   ],
+   [
+    103.80351,
+    22.3454
+   ],
+   [
+    103.80507,
+    22.3445
+   ],
+   [
+    103.80626,
+    22.34331
+   ],
+   [
+    103.80705,
+    22.34186
+   ],
+   [
+    103.80742,
+    22.3402
+   ],
+   [
+    103.80736,
+    22.33837
+   ],
+   [
+    103.80687,
+    22.33643
+   ],
+   [
+    103.80596,
+    22.33445
+   ],
+   [
+    103.80467,
+    22.33247
+   ],
+   [
+    103.80302,
+    22.33056
+   ],
+   [
+    103.80108,
+    22.32878
+   ],
+   [
+    103.79889,
+    22.32719
+   ],
+   [
+    103.79653,
+    22.32582
+   ],
+   [
+    103.79407,
+    22.32473
+   ],
+   [
+    103.79159,
+    22.32394
+   ],
+   [
+    103.78915,
+    22.32348
+   ],
+   [
+    103.78683,
+    22.32337
+   ],
+   [
+    103.78471,
+    22.3236
+   ],
+   [
+    103.78284,
+    22.32417
+   ],
+   [
+    103.78129,
+    22.32507
+   ],
+   [
+    103.7801,
+    22.32626
+   ]
+  ]
+ },
+ "impact": {
+  "status": "ok",
+  "radius_km": 7,
+  "origin_commune": "Xã Tả Van",
+  "communes": [
+   {
+    "name": "Xã Tả Van",
+    "distance_km": 0,
+    "contains_origin": true,
+    "in_path": true
+   },
+   {
+    "name": "Phường Sa Pa",
+    "distance_km": 1.5,
+    "contains_origin": false,
+    "in_path": false
+   },
+   {
+    "name": "Xã Bản Bo",
+    "distance_km": 2,
+    "contains_origin": false,
+    "in_path": false
+   },
+   {
+    "name": "Xã Bình Lư",
+    "distance_km": 3,
+    "contains_origin": false,
+    "in_path": false
+   },
+   {
+    "name": "Xã Mường Khoa",
+    "distance_km": 3.3,
+    "contains_origin": false,
+    "in_path": false
+   }
+  ],
+  "settlements": [
+   {
+    "name": "Hoàng Liên",
+    "kind": "v",
+    "distance_km": 2.4,
+    "bearing_deg": 81,
+    "in_path": false,
+    "lat": 22.3332,
+    "lon": 103.8228
+   },
+   {
+    "name": "Cát Cát",
+    "kind": "v",
+    "distance_km": 3.6,
+    "bearing_deg": 93,
+    "in_path": false,
+    "lat": 22.3285,
+    "lon": 103.8347
+   },
+   {
+    "name": "Sa Pa",
+    "kind": "c",
+    "distance_km": 4.4,
+    "bearing_deg": 85,
+    "in_path": false,
+    "lat": 22.3334,
+    "lon": 103.8427
+   }
+  ],
+  "roads": [
+   {
+    "ref": "ĐH.101",
+    "name": "Đường Sín Chải",
+    "kind": "t",
+    "distance_km": 2,
+    "in_path": false
+   },
+   {
+    "ref": "QL.4D",
+    "name": "Đường Điện Biên Phủ - Quốc lộ 4D",
+    "kind": "p",
+    "distance_km": 2.8,
+    "in_path": false
+   },
+   {
+    "ref": "QL.4D",
+    "name": "",
+    "kind": "p",
+    "distance_km": 2.8,
+    "in_path": false
+   },
+   {
+    "ref": "QL.4D;ĐT.155",
+    "name": "Đường Ô Quý Hồ",
+    "kind": "T",
+    "distance_km": 2.8,
+    "in_path": false
+   },
+   {
+    "ref": "QL.4D",
+    "name": "Đường Ô Quý Hồ",
+    "kind": "p",
+    "distance_km": 2.8,
+    "in_path": false
+   }
+  ],
+  "tiles": [
+   "22_103"
+  ],
+  "attribution": "© OpenStreetMap contributors, ODbL 1.0 (bundled extract of geofabrik.de vietnam-latest)"
+ },
+ "summary_vi": "Ước tính: 24–48 giờ qua không có điểm nhiệt mới nhưng lửa có thể còn âm ỉ; nếu bùng lại, lửa có thể lan khoảng 2,9 km về phía tây nam; vùng có nguy cơ khoảng 530 ha, gần Hoàng Liên (2,4 km), Cát Cát (3,6 km), xã Tả Van và Đường Sín Chải.",
+ "summary_en": "Estimate: no new hotspot in the last 24–48 hours, but it may still smoulder; if it flares up, the fire could spread about 2.9 km to the southwest, putting about 530 ha at risk, near Hoàng Liên (2.4 km), Cát Cát (3.6 km), Tả Van commune and road ĐH.101.",
+ "tech": {
+  "points_total": 9,
+  "first_detection_utc": "2026-10-16T16:04:56Z",
+  "last_detection_utc": "2026-10-18T07:04:56Z",
+  "hours_since_last": 31,
+  "frp_max_mw": 23,
+  "frp_sum_mw": 144.9,
+  "frp_max_last_24h_mw": 23,
+  "points_last_24h": 5,
+  "satellites": "N20, N, Terra",
+  "origin_lat": 22.33,
+  "origin_lon": 103.8,
+  "gfs_run": "20261019T06Z",
+  "gfs_cell": "c22.25_103.75 (22.25, 103.75)",
+  "gfs_cell_distance_km": 11.6,
+  "gfs_wind_from_deg": 55,
+  "model_index": 17,
+  "ecmwf_noon": null,
+  "spread_model": "elliptical sketch, pipeline/src/weather/spread.ts (not a fire behaviour model)",
+  "spread_head_rate_kmh": 0.122,
+  "spread_length_to_breadth": 1.6,
+  "spread_head_km": 2.93,
+  "spread_area_ha": 530,
+  "osm_radius_km": 7,
+  "osm_tiles": "22_103",
+  "verified_at": "2026-10-17T22:04:56Z"
+ },
+ "attribution": [
+  "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).",
+  "NOAA GFS 0.25° forecast, U.S. National Weather Service / National Centers for Environmental Prediction. Public domain (U.S. Government work). Accessed from NOMADS (https://nomads.ncep.noaa.gov/).",
+  "© OpenStreetMap contributors, ODbL 1.0 (bundled extract of geofabrik.de vietnam-latest)"
+ ]
+}

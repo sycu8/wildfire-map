@@ -265,6 +265,33 @@ One public fire. `id` is the detection id returned in `/api/detections`. A missi
 
 `weather` is a NASA POWER daily point for the UTC+7 date, or null when that call is not configured or returns nothing. It is not Open-Meteo. A hit is cached with the fire response.
 
+`verified_fire_id`, when present, is the id of the news-verified fire this detection belongs to. The fire card then links to `/fire/{verified_fire_id}`.
+
+## `GET /api/verified-fires/{id}`
+
+The deep dive for one news-verified forest fire. `id` is the cluster's `event_id` (`evt_…`) and matches `[A-Za-z0-9_-]{1,96}`. A fire is served when `news_matches` has an http(s) article for that event with `match_score` of at least 0.75, and the event still has a detection the public map shows. Its points are the event's members that the filter kept, newest 1,500 plus the earliest. Anything else, including every id before migration 0011 or while `news_matches` is empty, is `404` `{ "error": "not_found" }`. `/api/fire/{id}` returns the same id as `verified_fire_id`. `VERIFIED_FIRES_DEMO=true` (local `wrangler dev` only) serves two fixtures instead, `demo-nghe-an` and `demo-lao-cai`, with `demo: true`.
+
+Every derived field carries `estimate: true`.
+
+- `origin` is the earliest detection in the cluster.
+- `severity` holds `state`, `intensity` and the counts. `state` is `active` when there was a point in the last 24 hours, `smoldering_risk` after 24–48 hours without one, and `quiet` after more than 48 hours. `intensity` is `low`, `medium` or `high`, using the map legend's FRP thresholds.
+- `weather` is the nearest NOAA GFS cell from the spread cache (`weather/spread/latest.json`), or null. `ecmwf` is the nearest cell of the stored ECMWF noon grid for the UTC+7 day, or null. Neither is Open-Meteo, and the Worker makes no weather call for this route.
+- `projection` is the 24-hour wind-driven ellipse (`head_km`, `heading_deg`, `area_ha`, and the outline in `ring`). It is null when there is no weather or the fire is `quiet`. Then no place is `in_path`, the summary says there is no NOAA GFS wind yet, and the page's 3D timeline ends at the last detection.
+- `impact` lists communes, settlements and roads from the bundled OpenStreetMap extract (`web/public/osm/v1`). Each item has its distance and an `in_path` flag for the projected area.
+- `summary_vi` and `summary_en` are that same estimate as one plain sentence.
+- `articles` are the confirming news links. `points` are the cluster detections. `tech` holds the raw inputs.
+
+## `GET /api/verified-fires/{id}/scene`
+
+Grids for the local 3D scene, covering a 10–20 km box around the fire.
+
+- `dem` is int16 metres resampled from Copernicus DEM GLO-30 COGs (`copernicus-dem-30m.s3.amazonaws.com`).
+- `landcover` is uint8 ESA WorldCover 2021 classes (`esa-worldcover.s3.eu-central-1.amazonaws.com`).
+
+Both are read with HTTP range requests and nothing is stored. A 200 is cached for 7 days. When both reads fail the route returns `503` `{ "error": "scene_unavailable" }`, which is not cached. The browser adds NASA GIBS Landsat WELD tiles itself.
+
+`GET /fire/{id}` is a `noindex` HTML page. It loads the SPA, which renders the deep dive from these two routes.
+
 ## `GET /api/filter-summary`
 
 Counts only. `counts` has `outside_vn`, `non_vegetation`, `cropland`, `built_up`, `not_forest`, `persistent`, `duplicate`, `kept`, and `public`. A null land-cover class is `not_forest`, not `public`, when `landcover_class` exists and `filter_reason` is still empty. Class 40 is `cropland` and class 50 is `built_up` in that same case. There is no `no_landcover` reason. `rules` restates the thresholds. There is no point list. Optional `from` and `to` (both, or neither) limit the aggregate to that window. The count is a `GROUP BY filter_reason` over that range, not a capped row sample.
