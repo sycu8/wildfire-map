@@ -23,6 +23,26 @@ import type { ClusterLoad, FireStore, ReplaceEventsArgs } from "./types.ts";
 export class D1FireStore implements FireStore {
   constructor(private readonly db: D1Database) {}
 
+  async detectionIdsSince(sinceIso: string): Promise<Set<string>> {
+    const found = new Set<string>();
+    let after = "";
+    for (;;) {
+      const response = await this.db
+        .prepare(`SELECT id FROM detections WHERE acq_datetime_utc >= ?1 AND id > ?2 ORDER BY id LIMIT 500`)
+        .bind(sinceIso, after)
+        .all<{ id: string }>();
+      const rows = response.results ?? [];
+      if (rows.length === 0) break;
+      for (const row of rows) {
+        const id = String(row.id);
+        found.add(id);
+        after = id;
+      }
+      if (rows.length < 500) break;
+    }
+    return found;
+  }
+
   async upsertDetections(rows: readonly Detection[], ingestedAt: string): Promise<number> {
     if (rows.length === 0) return 0;
     const names = await this.detectionColumns();

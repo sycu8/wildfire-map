@@ -16,6 +16,14 @@ export class MemoryFireStore implements FireStore {
   readonly fwiState = new Map<string, FwiCellState>();
   inserted = 0;
 
+  async detectionIdsSince(sinceIso: string): Promise<Set<string>> {
+    const ids = new Set<string>();
+    for (const detection of this.detections.values()) {
+      if (detection.acq_datetime_utc >= sinceIso) ids.add(detection.id);
+    }
+    return ids;
+  }
+
   async upsertDetections(rows: readonly Detection[], ingestedAt: string): Promise<number> {
     void ingestedAt;
     let added = 0;

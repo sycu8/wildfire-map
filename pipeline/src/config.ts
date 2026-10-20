@@ -35,6 +35,21 @@ export const BACKFILL_START_YEAR = 2021;
 /** FIRMS area API allows DAY_RANGE 1..5. Two UTC days so each run re-reads yesterday. Inserts dedupe. */
 export const FIRMS_DAY_RANGE = 2;
 
+/**
+ * New rows labelled on one firms cron. DAY_RANGE=2 also returns yesterday's
+ * points; those are already stored and are not labelled again. The 2026-10-20
+ * 09:00Z cron hit the 32s CPU limit while labelling the whole window.
+ * Rows past this cap stay in the FIRMS window for the next cron.
+ */
+export const FIRMS_MAX_NEW_ROWS = 400;
+
+/**
+ * Stop a firms cron and return before the platform kills it. A killed isolate
+ * writes no pipeline_runs row and can still be inside the 15 minute wall limit
+ * when the next tick is due. Eight minutes leaves that tick free to start.
+ */
+export const FIRMS_BUDGET_MS = 8 * 60 * 1000;
+
 /** Always pulled. NOAA-20/21 are added when FIRMS_INCLUDE_NOAA is on (the default). */
 export const NRT_SOURCES_CORE = ["VIIRS_SNPP_NRT", "MODIS_NRT"] as const;
 

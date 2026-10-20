@@ -22,7 +22,7 @@ import { loadProvincePage } from "./province/page.ts";
 import { D1FireStore } from "./store/d1.ts";
 import { D1FireRead, EMPTY_FRESHNESS, type FireRead } from "./store/read.ts";
 import { R2ObjectStore } from "./store/r2.ts";
-import { notePipelineRun, pipelineRunOutcome } from "./store/runs.ts";
+import { beginCronRun, finishCronRun, notePipelineRun, pipelineRunOutcome } from "./store/runs.ts";
 
 installBoundaryText({
   "vietnam_provinces_34.geojson": provincesText,
@@ -78,6 +78,25 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
   const objects = new R2ObjectStore(env.ASSETS);
   const job = cron === CRON_FIRMS ? "firms" : cron === CRON_SPREAD ? "spread" : cron === CRON_NEWS ? "news" : "fwi";
   const source = cron === CRON_FIRMS ? "FIRMS" : cron === CRON_SPREAD ? "noaa_gfs" : cron === CRON_NEWS ? "rss" : "fwi";
+  if (cron === CRON_FIRMS) {
+    const gate = await beginCronRun(env.DB, job, source, started, now.getTime());
+    if (gate === "overlap") {
+      const overlap = { skipped: true, reason: "overlap", cron };
+      await notePipelineRun(env.DB, {
+        job,
+        source,
+        started_at: started,
+        finished_at: new Date().toISOString(),
+        ...pipelineRunOutcome(overlap),
+      });
+      return overlap;
+    }
+  }
+  const record = async (status: string, detail: string | null): Promise<void> => {
+    const row = { job, source, started_at: started, finished_at: new Date().toISOString(), status, detail };
+    if (cron === CRON_FIRMS) await finishCronRun(env.DB, job, row);
+    else await notePipelineRun(env.DB, row);
+  };
   try {
     const result =
       cron === CRON_FIRMS
@@ -99,23 +118,11 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
                 points: await recentFirePoints(fireRead(env.DB), now),
               })
             : await runFwiForecast({ store, objects, fetch, now, enabled: openMeteoEnabled(env.OPEN_METEO_ENABLED) });
-    await notePipelineRun(env.DB, {
-      job,
-      source,
-      started_at: started,
-      finished_at: new Date().toISOString(),
-      ...pipelineRunOutcome(result),
-    });
+    const outcome = pipelineRunOutcome(result);
+    await record(outcome.status, outcome.detail);
     return result;
   } catch (error) {
-    await notePipelineRun(env.DB, {
-      job,
-      source,
-      started_at: started,
-      finished_at: new Date().toISOString(),
-      status: "failed",
-      detail: "cron failed",
-    });
+    await record("failed", "cron failed");
     throw error;
   }
 }
