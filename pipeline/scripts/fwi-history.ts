@@ -37,7 +37,7 @@ if (names.length === 0) {
       console.warn(JSON.stringify({ level: "warn", event: "fwi_history_skipped", file: name, reason: "unsupported_source" }));
       continue;
     }
-    days.push({ date: parsed.date, cells: parsed.cells });
+    days.push({ date: parsed.date, cells: parsed.cells, source: parsed.source });
   }
   if (days.length === 0) {
     console.warn(JSON.stringify({ level: "warn", event: "fwi_history_no_days" }));

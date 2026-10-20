@@ -1,7 +1,8 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
-import { buildFwiHistory, type HistoryDay } from "../src/backfill.ts";
+import { openDataFiles, type HistoryDay } from "../src/backfill.ts";
+import { localDate } from "../src/jobs/fwi.ts";
 import type { NoonWeather } from "../src/types.ts";
 import { VIETNAM_GRID } from "../src/weather/grid.ts";
 import {
@@ -78,36 +79,35 @@ if (names.length === 0) {
     }
   }
 
-  const history: HistoryDay[] = [];
-  for (const [date, slot] of [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    const file = noonGridFile(date, slot.source, slot.cells);
-    const path = join(values.out, "r2", `weather/noon/${date}.json`);
-    await mkdir(dirname(path), { recursive: true });
-    await writeFile(path, `${JSON.stringify(file)}\n`);
-    history.push({ date, cells: slot.cells });
-  }
-
-  const coverage = [...byDay.entries()]
+  const history: HistoryDay[] = [...byDay.entries()]
     .sort(([a], [b]) => a.localeCompare(b))
-    .map(([date, slot]) => ({ date, cells: slot.cells.length, source: slot.source }));
-  let carriedGaps = 0;
-  if (values.fwi && history.length > 0) {
-    const kind = history.every((day) => byDay.get(day.date)?.source === "era5") ? "era5" : "forecast";
-    const built = buildFwiHistory(history, { kind });
-    carriedGaps = built.carriedGaps;
-    for (const file of built.files) {
-      if (file.relativePath.startsWith("r2/weather/noon/")) continue;
-      const path = join(values.out, file.relativePath);
-      await mkdir(dirname(path), { recursive: true });
-      await writeFile(path, file.contents);
-    }
+    .map(([date, slot]) => ({ date, source: slot.source, cells: slot.cells }));
+  const issued = localDate(new Date());
+  const coverage = history.map((day) => ({
+    date: day.date,
+    cells: day.cells.length,
+    source: day.source,
+  }));
+  const built = values.fwi && history.length > 0 ? openDataFiles(history, { issued }) : null;
+  const files = built
+    ? built.files
+    : history.map((day) => ({
+        relativePath: `r2/weather/noon/${day.date}.json`,
+        contents: `${JSON.stringify(noonGridFile(day.date, day.source ?? "ecmwf_ifs", day.cells))}\n`,
+      }));
+  for (const file of files) {
+    const path = join(values.out, file.relativePath);
+    await mkdir(dirname(path), { recursive: true });
+    await writeFile(path, file.contents);
   }
+  const carriedGaps = built?.carriedGaps ?? 0;
 
   console.log(
     JSON.stringify({
       level: "info",
       event: "fwi_open_data_wrote",
       out: values.out,
+      issued,
       days: byDay.size,
       grid_cells: VIETNAM_GRID.length,
       coverage,

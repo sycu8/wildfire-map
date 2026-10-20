@@ -14,6 +14,7 @@ import type { Detection, EventDailyStat, FireEvent, FwiCellState, FwiDailyRow, N
 import { stepCell } from "./fwi/series.ts";
 import { isSpinUp } from "./fwi/series.ts";
 import { gridFile } from "./jobs/fwi.ts";
+import { attributionForSource, noonGridFile, type WeatherSource } from "./weather/opendata.ts";
 
 function rankSource(filename: string): number {
   const source = sourceFromFilename(filename) ?? "";
@@ -188,22 +189,31 @@ export function buildBackfill(
 export interface HistoryDay {
   date: string;
   cells: NoonWeather[];
+  /** ECMWF or ERA5 id copied onto the grid and noon files. */
+  source?: WeatherSource;
 }
 
 /**
  * Step a prepared noon series (ERA5 history, or an ECMWF forecast grid) and
  * emit D1 SQL plus R2 grid JSON. This function does not touch the network.
- * Grids are labelled ERA5 unless `kind` is `forecast`.
+ *
+ * Every grid and noon file carries `source`. When `issued` is set, each day
+ * is also written to `fwi/forecast/{issued}/{day}.json`, which is the first
+ * key GET /api/fwi reads for that local date.
  */
 export function buildFwiHistory(
   days: readonly HistoryDay[],
-  options: { updatedAt?: string; kind?: "era5" | "forecast" } = {},
+  options: { updatedAt?: string; kind?: "era5" | "forecast"; issued?: string } = {},
 ): { files: OutputFile[]; states: FwiCellState[]; carriedGaps: number } {
   const updatedAt = options.updatedAt ?? new Date().toISOString();
   const kind = options.kind ?? "era5";
   const ordered = days.slice().sort((a, b) => a.date.localeCompare(b.date));
+  const sourceByDay = new Map<string, WeatherSource>();
+  const noonByDay = new Map<string, NoonWeather[]>();
   const byCell = new Map<string, NoonWeather[]>();
   for (const day of ordered) {
+    if (day.source) sourceByDay.set(day.date, day.source);
+    noonByDay.set(day.date, day.cells);
     for (const cell of day.cells) {
       const list = byCell.get(cell.cell_id);
       if (list) list.push(cell);
@@ -239,20 +249,27 @@ export function buildFwiHistory(
     if (list) list.push(row);
     else byDay.set(row.day, [row]);
   }
+  const issued = options.issued ?? ordered[0]?.date ?? "";
   for (const [day, rows] of [...byDay.entries()].sort(([a], [b]) => a.localeCompare(b))) {
-    const file = gridFile(day, ordered[0]?.date ?? day, rows, spinUpByDay.get(day) ?? false);
+    const source = sourceByDay.get(day) ?? (kind === "era5" ? "era5" : "ecmwf_ifs");
+    const file = gridFile(day, issued || day, rows, spinUpByDay.get(day) ?? false, attributionForSource(source), source);
     files.push(jsonFile(r2Keys.fwiGrid(day), file));
-    files.push(
-      jsonFile(r2Keys.weatherNoon(day), {
-        date: day,
-        timezone: "Asia/Ho_Chi_Minh",
-        source: kind === "era5" ? "era5" : "ecmwf_ifs",
-        attribution: file.attribution,
-        cells: rows,
-      }),
-    );
+    if (options.issued) files.push(jsonFile(r2Keys.fwiForecast(options.issued, day), file));
+    files.push(jsonFile(r2Keys.weatherNoon(day), noonGridFile(day, source, noonByDay.get(day) ?? [])));
   }
   return { files, states, carriedGaps };
+}
+
+/**
+ * Files `npm run fwi-open-data` writes. `issued` is the local date GET /api/fwi
+ * uses, so `fwi/forecast/{issued}/{day}.json` is the key that request reads first.
+ */
+export function openDataFiles(
+  days: readonly HistoryDay[],
+  options: { issued: string; updatedAt?: string },
+): { files: OutputFile[]; states: FwiCellState[]; carriedGaps: number } {
+  const kind = days.length > 0 && days.every((day) => day.source === "era5") ? "era5" : "forecast";
+  return buildFwiHistory(days, { ...options, kind });
 }
 
 function jsonFile(key: string, value: unknown): OutputFile {
