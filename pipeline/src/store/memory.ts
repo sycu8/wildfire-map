@@ -50,6 +50,32 @@ export class MemoryFireStore implements FireStore {
     return { detections, eventIdByDetection };
   }
 
+  async loadDetectionsBetween(startIso: string, endIso: string): Promise<ClusterLoad> {
+    const eventIdByDetection = new Map<string, string>();
+    for (const event of this.events.values()) {
+      for (const id of event.detection_ids) eventIdByDetection.set(id, event.id);
+    }
+    const detections = [...this.detections.values()].filter(
+      (detection) => detection.acq_datetime_utc >= startIso && detection.acq_datetime_utc < endIso,
+    );
+    return { detections, eventIdByDetection };
+  }
+
+  async loadEventMembersBefore(eventIds: readonly string[], beforeIso: string): Promise<Map<string, Detection[]>> {
+    const wanted = new Set(eventIds);
+    const grouped = new Map<string, Detection[]>();
+    for (const event of this.events.values()) {
+      if (!wanted.has(event.id)) continue;
+      const members: Detection[] = [];
+      for (const id of event.detection_ids) {
+        const detection = this.detections.get(id);
+        if (detection && detection.acq_datetime_utc < beforeIso) members.push(detection);
+      }
+      if (members.length > 0) grouped.set(event.id, members);
+    }
+    return grouped;
+  }
+
   async replaceEvents(args: ReplaceEventsArgs): Promise<void> {
     const previous = new Map<string, FireEvent>();
     for (const id of args.touchedEventIds) {
