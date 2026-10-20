@@ -8,12 +8,25 @@ export interface StepResult {
   rows: FwiDailyRow[];
   /** True when the run started from Canadian spring startup codes. */
   usedStartup: boolean;
+  /**
+   * Calendar days skipped inside this series. Codes were carried forward
+   * across each of them.
+   */
+  carriedGaps: number;
 }
 
 /**
- * Advance one cell through a contiguous sequence of local noons.
- * `days` must be sorted, unique, and have no calendar gaps. The first day
- * must be the day after `state.day`, unless there is no state yet.
+ * Advance one cell through local noons.
+ *
+ * Days must be unique. A missing calendar day does not fail the run and does
+ * not restart the cell. FFMC, DMC, and DC stay at the last computed values:
+ * the gap is not a drying day and not a wetting day, and the next observed
+ * noon is one ordinary daily step, not a step multiplied by the length of
+ * the gap. No row is written for the missing day.
+ *
+ * A stored state must still be the calendar day before the first noon. The
+ * forecast job skips a cell that is more than one day behind rather than
+ * filling that gap with forecast weather.
  */
 export function stepCell(
   state: FwiCellState | null,
@@ -22,12 +35,12 @@ export function stepCell(
 ): StepResult {
   if (days.length === 0) {
     if (!state) throw new Error("no weather and no previous FWI state");
-    return { state, rows: [], usedStartup: false };
+    return { state, rows: [], usedStartup: false, carriedGaps: 0 };
   }
   const ordered = days.slice().sort((a, b) => a.date.localeCompare(b.date));
   for (let i = 1; i < ordered.length; i++) {
-    if (addDays(ordered[i - 1].date, 1) !== ordered[i].date) {
-      throw new Error(`FWI day gap between ${ordered[i - 1].date} and ${ordered[i].date}`);
+    if (ordered[i].date === ordered[i - 1].date) {
+      throw new Error(`duplicate FWI day ${ordered[i].date}`);
     }
   }
   const usedStartup = state == null;
@@ -40,9 +53,13 @@ export function stepCell(
   const anchor = ordered[0];
   const rows: FwiDailyRow[] = [];
   let current: FwiCellState | null = state;
+  let carriedGaps = 0;
   for (const day of ordered) {
     if (day.cell_id !== anchor.cell_id) {
       throw new Error(`mixed cells in one step: ${anchor.cell_id} and ${day.cell_id}`);
+    }
+    if (current && day.date !== addDays(current.day, 1)) {
+      carriedGaps += daysBetween(current.day, day.date) - 1;
     }
     const month = Number(day.date.slice(5, 7));
     const next = nextFwi(codes, {
@@ -69,7 +86,7 @@ export function stepCell(
     rows.push({ ...current, kind });
   }
   if (!current) throw new Error("FWI step produced no state");
-  return { state: current, rows, usedStartup };
+  return { state: current, rows, usedStartup, carriedGaps };
 }
 
 /** A grid day is still inside the startup spin-up window. */

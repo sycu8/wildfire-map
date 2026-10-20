@@ -60,8 +60,17 @@ otherwise productive run produce a partial run rather than a successful one.
 
 FWI rainfall covers the 24 hours ending at 12:00 Asia/Ho_Chi_Minh (05:00 UTC).
 Hourly values must cover that window contiguously. Duplicate timestamps cannot
-compensate for a missing hour. Negative rain, invalid ranges, accumulation resets,
-and accumulation differences spanning missing steps are not treated as dry weather.
+compensate for a missing hour. A negative accumulation of 0.1 mm or less is ECMWF
+GRIB packing noise (one unit is 1/65536 m, about 0.0156 mm) and counts as dry.
+A larger negative, an accumulation reset, and an accumulation difference that
+spans a missing step are not treated as dry weather. Relative humidity is clamped
+to 0–100 before a noon is stored, including a dewpoint a fraction of a degree
+above temperature. Wind speed is stored as at least 0.
+
+A missing noon inside one cell's series does not fail the run. FFMC, DMC, and DC
+are carried forward unchanged: the gap does not dry or wet the fuels, and the next
+observed noon is a single daily step. No row is written for the missing day. A
+stored state that is more than one day behind the first noon still skips that cell.
 
 Three-hour ECMWF totals are apportioned by interval overlap with the exact
 noon-to-noon window. This assumes uniform rain within each three-hour interval;
