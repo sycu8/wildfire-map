@@ -35,6 +35,12 @@ export interface VerifiedFire {
   points: VerifiedFirePoint[];
   articles: VerifiedFireArticle[];
   verified_at: string | null;
+  /** Official commune of the earliest detection, when sql/admin-forest has been applied. */
+  commune_vi?: string | null;
+  commune_en?: string | null;
+  /** Old district or town, when OSM still has a place node inside that commune. */
+  district_vi?: string | null;
+  district_en?: string | null;
   /** Fixture data for demos and tests. The page says so. */
   demo?: boolean;
 }

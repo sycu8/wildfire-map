@@ -217,6 +217,17 @@ The inserts are `INSERT ... SELECT ... WHERE NOT EXISTS` on `(url, event_id)`, s
 
 The news job matches `xã` / `phường` / `thị trấn` and `X commune` against the committed commune list in `src/news/communes.json`. That file is OpenStreetMap centroids for the post-2025 commune names and the older settlement names. It is bundled with the Worker. Only `http` and `https` links are stored, and the read API drops any other scheme. This does not add a migration, so the apply order above stays the same.
 
+Commune names are OpenStreetMap `admin_level=6` relations from the Geofabrik Vietnam extract, replication timestamp 2026-10-18T20:25:06Z, sequence 4943. Licence: ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/, https://www.openstreetmap.org/copyright). © OpenStreetMap contributors. A relation named Xã, Phường, or Đặc khu is the post-July 2025 commune, ward, or special zone. The same extract has no huyện or thị xã polygons. `district_vi` is set only when an OSM place node whose official name is Huyện, Thành phố (not one of the 34 provinces), Thị xã, or Thị trấn sits inside that commune. Migration `0012_admin_units.sql` adds the columns. `sql/admin-forest` fills them and then sets `filter_reason` to `urban_unit` for a phường, or for an old thành phố, thị xã, or thị trấn, unless the pixel is WorldCover 10 or 95 and a `news_matches` row for its event scores at least 0.75. An existing `urban`, `industrial`, or `static` reason is left as it is. Apply after the news backfill, and do not apply from a pull request. Skip 01:00, 04:00, and 07:00 ICT:
+
+```bash
+cd pipeline
+npx wrangler d1 migrations apply vn_wildfire --remote
+npm run urban:apply -- --dir sql/admin-forest
+npm run urban:apply -- --dir sql/admin-forest --apply
+```
+
+`01_commune_*.sql` writes the names. `01_commune_0001.sql` and `01_commune_0002.sql` cover the empty-reason export through 2026-10-19 (220,319 rows, 220,104 inside a commune). `01_commune_0003.sql` names the 21 Vietnam detections from 2026-10-20. A row that already had a filter_reason is not in this batch and stays off the public map. `02_urban_unit.sql` is the forest-only urban-unit drop. A later news match clears `urban_unit` when the pixel is still class 10 or 95. It does not clear `urban`. When `commune_vi` is already present, record `0012_admin_units.sql` in `d1_migrations` instead of running the ALTER again. `sql/admin-forest/counts.json` is the live before and after count for 20 October 2026.
+
 With `FIRMS_INCLUDE_NOAA` true (the default), the NRT sources are `VIIRS_SNPP_NRT`, `VIIRS_NOAA20_NRT`, `VIIRS_NOAA21_NRT`, and `MODIS_NRT`. Eight runs times four sources is 32 transactions per day. Set the var to `"false"` to pull only S-NPP and MODIS.
 
 The area is west 102.0, south 6.5, east 117.5, north 23.5, so Hoàng Sa and Trường Sa are inside the request. Ocean detections are dropped when `type` is 3.

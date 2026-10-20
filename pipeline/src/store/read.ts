@@ -63,6 +63,10 @@ export interface StoredFire {
   label: FireLabel;
   event_id: string | null;
   district: string | null;
+  commune_vi: string | null;
+  commune_en: string | null;
+  district_vi: string | null;
+  district_en: string | null;
   stac_json: string | null;
   news: StoredNewsLink[];
 }
@@ -175,6 +179,10 @@ interface FireSqlRow {
 interface FireDetailRow extends FireSqlRow {
   event_id: string | null;
   district: string | null;
+  commune_vi?: string | null;
+  commune_en?: string | null;
+  district_vi?: string | null;
+  district_en?: string | null;
   stac_json: string | null;
 }
 
@@ -462,12 +470,15 @@ export class D1FireRead implements FireRead {
     const reason = cols.has("filter_reason") ? "d.filter_reason" : "NULL";
     const label = cols.has("label") ? "d.label" : "NULL";
     const urbanCol = cols.has("near_built_up") ? "d.near_built_up" : "NULL";
+    const commune = cols.has("commune_vi")
+      ? "d.commune_vi AS commune_vi, d.commune_en AS commune_en, d.district_vi AS district_vi, d.district_en AS district_en"
+      : "NULL AS commune_vi, NULL AS commune_en, NULL AS district_vi, NULL AS district_en";
     const response = await this.db
       .prepare(
         `SELECT d.id, d.lat, d.lon, d.frp, d.confidence, d.satellite, d.instrument, d.acq_datetime_utc,
                 d.province AS province_code, ${landcover} AS landcover_class, ${type} AS type,
                 ${reason} AS filter_reason, ${label} AS label, ${urbanCol} AS near_built_up,
-                ed.event_id AS event_id, det.district AS district, det.stac_json AS stac_json
+                ed.event_id AS event_id, det.district AS district, ${commune}, det.stac_json AS stac_json
          FROM detections d
          LEFT JOIN event_detections ed ON ed.detection_id = d.id
          LEFT JOIN event_detail det ON det.event_id = ed.event_id
@@ -826,6 +837,10 @@ function storedFire(
     label,
     event_id: row.event_id ?? null,
     district: row.district || null,
+    commune_vi: row.commune_vi || null,
+    commune_en: row.commune_en || null,
+    district_vi: row.district_vi || null,
+    district_en: row.district_en || null,
     stac_json: row.stac_json ?? null,
     news,
   };

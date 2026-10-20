@@ -68,6 +68,7 @@ export async function runNewsMatch(args: {
       )
       .run();
     stored += 1;
+    await clearUrbanUnit(args.db, decision.eventId);
   }
   log("info", "news_match", { fetched: articles.length, keyword, matched, stored, clusters: clusters.length, threshold: NEWS_MATCH_THRESHOLD });
   return { fetched: articles.length, keyword, matched, stored };
@@ -101,7 +102,9 @@ async function loadClusters(db: D1Database, since: string): Promise<MatchCluster
   const names = new Set((columns.results ?? []).map((column) => column.name));
   const urban = names.has("near_built_up") ? "AND (d.near_built_up IS NULL OR d.near_built_up = 0)" : "";
   const landcover = names.has("landcover_class") ? "AND d.landcover_class IN (10, 95)" : "";
-  const reason = names.has("filter_reason") ? "AND (d.filter_reason IS NULL OR d.filter_reason = '')" : "";
+  const reason = names.has("filter_reason")
+    ? "AND (d.filter_reason IS NULL OR d.filter_reason = '' OR d.filter_reason = 'urban_unit')"
+    : "";
   const response = await db
     .prepare(
       `SELECT e.id AS event_id, e.province AS province_code, e.start AS start, e.end AS end,
@@ -145,6 +148,22 @@ async function loadClusters(db: D1Database, since: string): Promise<MatchCluster
     });
   }
   return [...grouped.values()];
+}
+
+/** A later article can bring back a forest pixel that was hidden only because its admin unit is urban. */
+async function clearUrbanUnit(db: D1Database, eventId: string): Promise<void> {
+  const columns = await db.prepare("PRAGMA table_info(detections)").all<{ name: string }>();
+  const names = new Set((columns.results ?? []).map((column) => column.name));
+  if (!names.has("filter_reason") || !names.has("landcover_class")) return;
+  await db
+    .prepare(
+      `UPDATE detections SET filter_reason = NULL
+       WHERE filter_reason = 'urban_unit'
+         AND landcover_class IN (10, 95)
+         AND id IN (SELECT detection_id FROM event_detections WHERE event_id = ?1)`,
+    )
+    .bind(eventId)
+    .run();
 }
 
 async function matchId(url: string, eventId: string): Promise<string> {

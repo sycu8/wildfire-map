@@ -268,6 +268,10 @@ test("a fire record keeps stored fields and drops a guessed picture", () => {
     province_name_vi: "Sơn La",
     province_name_en: "Son La",
     district: "Huyện Mường La",
+    commune_vi: "Xã Mường La",
+    commune_en: "Muong La commune",
+    district_vi: "Huyện Mường La",
+    district_en: "Muong La district",
     forest_type_vi: "rừng cây",
     forest_type_en: "tree cover",
     label_vi: "điểm nhiệt trong vùng rừng",
@@ -288,6 +292,9 @@ test("a fire record keeps stored fields and drops a guessed picture", () => {
     },
   });
   assert.equal(detail?.district, "Huyện Mường La");
+  assert.equal(detail?.communeVi, "Xã Mường La");
+  assert.equal(detail?.communeEn, "Muong La commune");
+  assert.equal(detail?.districtEn, "Muong La district");
   assert.equal(detail?.susceptibility?.typeVi, null);
   assert.equal(Object.hasOwn(detail?.susceptibility ?? {}, "score"), false);
   assert.equal(detail?.susceptibility?.doi, "https://doi.org/10.25073/2588-1094/vnuees.4088");

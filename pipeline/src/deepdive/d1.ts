@@ -17,6 +17,10 @@ interface MemberRow {
   confidence: string | null;
   satellite: string | null;
   province: string | null;
+  commune_vi?: string | null;
+  commune_en?: string | null;
+  district_vi?: string | null;
+  district_en?: string | null;
 }
 
 interface MatchRow {
@@ -57,8 +61,11 @@ export class D1VerifiedFireSource implements VerifiedFireSource {
     if (!(await this.hasPublicMember(id, cols))) return null;
 
     const kept = this.keptWhere(cols);
+    const admin = cols.has("commune_vi")
+      ? "d.commune_vi AS commune_vi, d.commune_en AS commune_en, d.district_vi AS district_vi, d.district_en AS district_en"
+      : "NULL AS commune_vi, NULL AS commune_en, NULL AS district_vi, NULL AS district_en";
     const select = `SELECT d.id AS id, d.lat AS lat, d.lon AS lon, d.acq_datetime_utc AS acq_datetime_utc, d.frp AS frp,
-                           d.confidence AS confidence, d.satellite AS satellite, d.province AS province
+                           d.confidence AS confidence, d.satellite AS satellite, d.province AS province, ${admin}
                     FROM event_detections ed INNER JOIN detections d ON d.id = ed.detection_id
                     WHERE ed.event_id = ?1 AND ${kept}`;
     const newest = await this.db.prepare(`${select} ORDER BY d.acq_datetime_utc DESC, d.id LIMIT ?2`).bind(id, VERIFIED_POINT_CAP).all<MemberRow>();
@@ -89,7 +96,18 @@ export class D1VerifiedFireSource implements VerifiedFireSource {
     }
     const province = members.find((row) => row.province)?.province ?? rows.find((row) => row.province_code)?.province_code ?? null;
     const verifiedAt = rows.map((row) => row.created_at).sort()[0] ?? null;
-    return { id, province_code: province == null ? null : String(province), points, articles, verified_at: verifiedAt };
+    const origin = members[0];
+    return {
+      id,
+      province_code: province == null ? null : String(province),
+      points,
+      articles,
+      verified_at: verifiedAt,
+      commune_vi: origin?.commune_vi || null,
+      commune_en: origin?.commune_en || null,
+      district_vi: origin?.district_vi || null,
+      district_en: origin?.district_en || null,
+    };
   }
 
   async idForDetection(detectionId: string): Promise<string | null> {

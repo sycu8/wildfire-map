@@ -37,20 +37,24 @@ function hoursAgo(hours: number, lang: Lang): string {
   return lang === "vi" ? `${formatNumber(rounded, lang)} giờ trước` : `${formatNumber(rounded, lang)} h ago`;
 }
 
+function plainAdmin(name: string, lang: Lang): string {
+  const match = /^(Xã|Phường|Thị trấn|Đặc khu|Huyện|Thị xã|Thành phố)\s+(.+)$/.exec(name);
+  if (!match) return name;
+  if (lang === "vi") return `${match[1]!.toLowerCase()} ${match[2]}`;
+  const kind = match[1];
+  const suffix =
+    kind === "Xã" ? " commune" : kind === "Phường" ? " ward" : kind === "Thị trấn" ? " township" : kind === "Đặc khu" ? " special zone" : kind === "Huyện" ? " district" : kind === "Thị xã" ? " town" : " city";
+  return `${match[2]}${suffix}`;
+}
+
 function placeName(dive: DeepDive, lang: Lang): string | null {
-  const commune = dive.impact.originCommune;
+  const storedCommune = lang === "vi" ? dive.communeVi : dive.communeEn;
+  const storedDistrict = lang === "vi" ? dive.districtVi : dive.districtEn;
   const province = lang === "vi" ? dive.provinceVi : dive.provinceEn;
-  let local: string | null = null;
-  if (commune) {
-    const match = /^(Xã|Phường|Thị trấn|Đặc khu)\s+(.+)$/.exec(commune);
-    if (lang === "vi") local = match ? `${match[1]!.toLowerCase()} ${match[2]}` : commune;
-    else {
-      const kind = match?.[1];
-      const suffix = kind === "Xã" ? " commune" : kind === "Phường" ? " ward" : kind === "Thị trấn" ? " town" : kind === "Đặc khu" ? " special zone" : "";
-      local = match ? `${match[2]}${suffix}` : commune;
-    }
-  }
-  return [local, province].filter(Boolean).join(", ") || null;
+  const commune = storedCommune || dive.impact.originCommune;
+  const local = commune ? (storedCommune && lang === "en" ? storedCommune : plainAdmin(commune, lang)) : null;
+  const district = storedDistrict ? (lang === "en" ? storedDistrict : plainAdmin(storedDistrict, lang)) : null;
+  return [local, district, province].filter(Boolean).join(", ") || null;
 }
 
 /** Arrow pointing where the wind blows to; the label says where it comes from. */

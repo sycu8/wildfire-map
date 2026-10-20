@@ -52,6 +52,10 @@ export type FireDetail = {
   provinceNameVi: string | null;
   provinceNameEn: string | null;
   district: string | null;
+  communeVi: string | null;
+  communeEn: string | null;
+  districtVi: string | null;
+  districtEn: string | null;
   forestVi: string | null;
   forestEn: string | null;
   labelVi: string;
@@ -278,6 +282,10 @@ export function parseFireDetail(body: unknown): FireDetail | null {
     provinceNameVi: typeof row.province_name_vi === "string" ? row.province_name_vi : null,
     provinceNameEn: typeof row.province_name_en === "string" ? row.province_name_en : null,
     district: typeof row.district === "string" && row.district ? row.district : null,
+    communeVi: typeof row.commune_vi === "string" && row.commune_vi ? row.commune_vi : null,
+    communeEn: typeof row.commune_en === "string" && row.commune_en ? row.commune_en : null,
+    districtVi: typeof row.district_vi === "string" && row.district_vi ? row.district_vi : null,
+    districtEn: typeof row.district_en === "string" && row.district_en ? row.district_en : null,
     forestVi: typeof row.forest_type_vi === "string" ? row.forest_type_vi : null,
     forestEn: typeof row.forest_type_en === "string" ? row.forest_type_en : null,
     labelVi: typeof row.label_vi === "string" ? row.label_vi : "",

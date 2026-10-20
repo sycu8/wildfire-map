@@ -655,6 +655,8 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
         province_name_vi: "Sơn La",
         province_name_en: "Son La",
         district: "Huyện Mường La",
+        commune_vi: "Xã Chiềng Công",
+        commune_en: "Chieng Cong commune",
         forest_type_vi: "rừng cây",
         forest_type_en: "tree cover",
         label_vi: "điểm nhiệt trong vùng rừng",
@@ -694,6 +696,7 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("fire-card")).toBeVisible();
   await expect(page.getByTestId("fire-label")).toHaveText("điểm nhiệt trong vùng rừng");
   await expect(page.getByTestId("fire-place")).toContainText("Sơn La");
+  await expect(page.getByTestId("fire-place")).toContainText("xã Chiềng Công");
   await expect(page.getByTestId("fire-place")).toContainText("Huyện Mường La");
   await expect(page.getByTestId("fire-time")).toContainText("ngày trước");
   await expect(page.getByTestId("fire-time")).toHaveAttribute("title", /UTC\+7/);
