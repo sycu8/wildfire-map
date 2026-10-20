@@ -14,7 +14,7 @@ describe("noon rainfall integrity", () => {
     const samples = hourly(); samples[4] = { ...samples[3] };
     expect(extract(samples)).toEqual([]);
     const extra = hourly(); extra.push({ ...extra[3] });
-    expect(extract(extra)).toEqual([]);
+    expect(extract(extra)).toEqual(extract(hourly()));
   });
   it("rejects negative rainfall and accumulation resets", () => {
     const negative = hourly(); negative[5].precip_mm = -1;

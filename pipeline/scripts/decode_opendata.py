@@ -14,8 +14,10 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 import urllib.request
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 ROOT = "https://data.ecmwf.int/forecasts"
@@ -72,38 +74,12 @@ def decode_forecast(out: Path, date: str) -> None:
     for model, source in (("ifs", "ecmwf_ifs"), ("aifs-single", "ecmwf_aifs")):
         cells: dict[tuple[float, float], dict] = {}
         for step in range(0, 168, 3):
-            url = index_url(model, date, "00", step)
-            try:
-                index = urllib.request.urlopen(url, timeout=120).read().decode("utf-8")
-            except Exception as error:  # noqa: BLE001
-                log("ecmwf_index_failed", url=url, message=str(error))
-                continue
-            messages = []
-            for line in index.splitlines():
-                if not line.strip():
-                    continue
-                row = json.loads(line)
-                if row.get("levtype") == "sfc" and row.get("param") in PARAMS:
-                    messages.append(row)
-            if not messages:
-                continue
-            grib = grib_url(model, date, "00", step)
-            # Each GRIB message is self-contained. Append the byte ranges in order.
-            blob = bytearray()
-            for row in sorted(messages, key=lambda item: int(item["_offset"])):
-                start = int(row["_offset"])
-                length = int(row["_length"])
-                request = urllib.request.Request(grib, headers={"Range": f"bytes={start}-{start + length - 1}"})
-                blob.extend(urllib.request.urlopen(request, timeout=180).read())
             step_path = out / f"{source}-{date}-{step}.grib"
-            step_path.write_bytes(blob)
-            try:
-                datasets = cfgrib.open_datasets(step_path)
-            except Exception as error:  # noqa: BLE001
-                log("ecmwf_decode_failed", step=step, message=str(error))
+            if step_path.is_file() and step_path.stat().st_size > 0:
+                log("ecmwf_grib_cached", step=step, path=str(step_path))
+            elif not _download_step(model, date, step, step_path):
                 continue
-            for dataset in datasets:
-                _collect(cells, dataset, date, step)
+            _read_step(cells, cfgrib, step_path, date, step)
         payload = {
             "source": source,
             "cells": [
@@ -115,6 +91,87 @@ def decode_forecast(out: Path, date: str) -> None:
         log("ecmwf_decoded", source=source, cells=len(payload["cells"]), out=str(out / f"{source}-{date}.json"))
 
 
+def _download_step(model: str, date: str, step: int, step_path: Path) -> bool:
+    url = index_url(model, date, "00", step)
+    try:
+        index = urllib.request.urlopen(url, timeout=120).read().decode("utf-8")
+    except Exception as error:  # noqa: BLE001
+        log("ecmwf_index_failed", url=url, message=str(error))
+        return False
+    messages = []
+    for line in index.splitlines():
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if row.get("levtype") == "sfc" and row.get("param") in PARAMS:
+            messages.append(row)
+    if not messages:
+        return False
+    grib = grib_url(model, date, "00", step)
+    # Each GRIB message is self-contained. Append the byte ranges in order.
+    blob = bytearray()
+    try:
+        for row in sorted(messages, key=lambda item: int(item["_offset"])):
+            start = int(row["_offset"])
+            length = int(row["_length"])
+            request = urllib.request.Request(grib, headers={"Range": f"bytes={start}-{start + length - 1}"})
+            blob.extend(urllib.request.urlopen(request, timeout=180).read())
+    except Exception as error:  # noqa: BLE001
+        log("ecmwf_grib_failed", url=grib, step=step, message=str(error))
+        return False
+    step_path.write_bytes(blob)
+    return True
+
+
+def _read_step(cells: dict, cfgrib, step_path: Path, date: str, step: int) -> None:
+    try:
+        datasets = cfgrib.open_datasets(step_path)
+    except Exception as error:  # noqa: BLE001
+        log("ecmwf_decode_failed", step=step, message=str(error))
+        return
+    for dataset in datasets:
+        _collect(cells, dataset, date, step)
+
+
+def utc_iso_ms(value: object) -> str | None:
+    """Millisecond UTC (`2026-10-20T00:00:00.000Z`).
+
+    cfgrib's valid_time is datetime64[ns]. str() of that is
+    `2026-10-20T00:00:00.000000000`, with no zone.
+    """
+    raw = value.values if hasattr(value, "values") else value
+    try:
+        import numpy as np
+    except ImportError:
+        np = None  # type: ignore[assignment]
+    if np is not None and isinstance(raw, np.ndarray):
+        if raw.size == 0:
+            return None
+        raw = raw.reshape(-1)[0]
+    if np is not None and isinstance(raw, np.datetime64):
+        if np.isnat(raw):
+            return None
+        text = str(np.datetime_as_string(raw.astype("datetime64[ms]"), unit="ms"))
+        return text if text.endswith("Z") else f"{text}Z"
+    if isinstance(raw, datetime):
+        stamp = raw if raw.tzinfo else raw.replace(tzinfo=timezone.utc)
+        return stamp.astimezone(timezone.utc).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+    text = str(raw).strip()
+    match = re.fullmatch(
+        r"(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})?",
+        text,
+    )
+    if not match:
+        return None
+    fraction = (match.group(2) or "").ljust(3, "0")[:3]
+    return f"{match.group(1)}.{fraction}{match.group(3) or 'Z'}"
+
+
+def run_valid_time(date: str, step: int) -> str:
+    start = datetime.strptime(date, "%Y%m%d").replace(tzinfo=timezone.utc)
+    return (start + timedelta(hours=step)).isoformat(timespec="milliseconds").replace("+00:00", "Z")
+
+
 def _collect(cells: dict, dataset, date: str, step: int) -> None:
     # Best-effort. Variable names follow the GRIB shortName.
     south, west, north, east = BBOX
@@ -122,8 +179,14 @@ def _collect(cells: dict, dataset, date: str, step: int) -> None:
         return
     lats = dataset["latitude"].values
     lons = dataset["longitude"].values
-    valid = dataset.attrs.get("valid_time") or dataset.coords.get("valid_time")
-    valid_s = str(valid.values) if hasattr(valid, "values") else f"{date}T00:00:00Z"
+    valid = None
+    coords = getattr(dataset, "coords", {})
+    attrs = getattr(dataset, "attrs", {})
+    if "valid_time" in coords:
+        valid = coords["valid_time"]
+    elif "valid_time" in attrs:
+        valid = attrs.get("valid_time")
+    valid_s = utc_iso_ms(valid) or run_valid_time(date, step)
     for i, lat in enumerate(lats):
         if not (south <= float(lat) <= north):
             continue

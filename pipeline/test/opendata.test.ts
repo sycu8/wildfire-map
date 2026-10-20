@@ -1,9 +1,13 @@
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   ecmwfOpenDataGribUrl,
   ecmwfOpenDataIndexUrl,
   noonSeriesFromOpenData,
+  parseOpenDataTime,
   relativeHumidityFromDewpoint,
+  type OpenDataCell,
   type OpenDataSample,
 } from "../src/weather/opendata.ts";
 
@@ -82,6 +86,35 @@ describe("ECMWF and ERA5 noon inputs", () => {
       ],
     });
     expect(series).toEqual([]);
+  });
+
+  it("normalises nanosecond and microsecond cfgrib stamps to UTC milliseconds", () => {
+    const ms = Date.parse("2026-10-20T00:00:00.000Z");
+    expect(parseOpenDataTime("2026-10-20T00:00:00.000000000")).toBe(ms);
+    expect(parseOpenDataTime("2026-10-20T00:00:00.000000")).toBe(ms);
+    expect(parseOpenDataTime("2026-10-20T00:00:00.123456789Z")).toBe(Date.parse("2026-10-20T00:00:00.123Z"));
+    expect(parseOpenDataTime("2026-10-20T00:00:00.000Z")).toBe(ms);
+  });
+
+  it("merges a cfgrib file that stores each variable as its own nanosecond sample", () => {
+    const file = JSON.parse(
+      readFileSync(fileURLToPath(new URL("./fixtures/opendata/ifs-split-ns.json", import.meta.url)), "utf8"),
+    ) as { source: string; cells: OpenDataCell[] };
+    expect(file.source).toBe("ecmwf_ifs");
+    const cell = file.cells[0];
+    expect(cell?.samples.length).toBeGreaterThan(4);
+    expect(cell?.samples.filter((sample) => sample.valid_time.endsWith("000000000")).length).toBeGreaterThan(0);
+    expect(cell?.samples.some((sample) => sample.temp_k != null && sample.wind_u_ms == null)).toBe(true);
+    const series = noonSeriesFromOpenData(cell!);
+    const noon = series.find((day) => day.date === "2026-10-18");
+    const rh20 = relativeHumidityFromDewpoint(20, 15);
+    const rh32 = relativeHumidityFromDewpoint(32, 15);
+    expect(noon).toBeDefined();
+    expect(noon?.cell_id).toBe("c16.00_108.00");
+    expect(noon?.temp_c).toBeCloseTo(20 * (1 / 3) + 32 * (2 / 3), 5);
+    expect(noon?.rh_pct).toBeCloseTo(rh20 * (1 / 3) + rh32 * (2 / 3), 5);
+    expect(noon?.wind_kmh).toBeCloseTo(18, 5);
+    expect(noon?.precip_mm).toBeCloseTo(4, 5);
   });
 
   it("drops a point that is not on the Vietnam grid", () => {
