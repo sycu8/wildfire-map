@@ -8,7 +8,8 @@
     "acq_datetime_utc",
     "province_code",
     "id",
-    "label"
+    "label",
+    "verified"
   ],
   "rows": [
     [
@@ -20,7 +21,8 @@
       "2024-02-21T07:25:00Z",
       "hoang-sa",
       "",
-      "heat"
+      "heat",
+      0
     ],
     [
       16.07,
@@ -31,11 +33,13 @@
       "2024-02-01T02:28:00Z",
       "48",
       "",
-      "heat"
+      "heat",
+      0
     ]
   ],
   "total": 2,
   "truncated": false,
   "limit": 5000,
-  "landcoverPending": false
+  "landcoverPending": false,
+  "verified": []
 }

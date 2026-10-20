@@ -14,6 +14,8 @@ export type Bundle = {
   to: string;
   demo: boolean;
   landcoverPending: boolean;
+  /** News-confirmed points drawn on top of a history heat layer. */
+  verified: FirePoint[];
 };
 
 type ApiBodies = {
@@ -132,5 +134,6 @@ export function demoBundle(now = Date.now()): Bundle {
     to: range.to,
     demo: true,
     landcoverPending: false,
+    verified: [],
   };
 }

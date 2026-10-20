@@ -255,7 +255,7 @@ describe("read API", () => {
     expect(first.headers.get("Cache-Control")).toBe("public, max-age=300");
     const body = (await first.json()) as { cols: string[]; rows: unknown[][]; total: number; truncated: boolean; limit: number };
     expect(body.cols).toEqual([...FIRE_COLUMNS]);
-    expect(body.rows).toEqual([[16, 108, 10, "n", "N", "2024-03-01T00:00:00Z", "48", "", "heat"]]);
+    expect(body.rows).toEqual([[16, 108, 10, "n", "N", "2024-03-01T00:00:00Z", "48", "", "heat", 0]]);
     expect(body.total).toBe(1);
     expect(body.truncated).toBe(false);
     expect(body.limit).toBe(5000);

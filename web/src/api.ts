@@ -148,6 +148,7 @@ export async function fetchBundle(
       to: points.to,
       demo: false,
       landcoverPending: page.landcoverPending || stats.landcoverPending,
+      verified: page.verified,
     };
   };
   if (signal && onUpdate) {
