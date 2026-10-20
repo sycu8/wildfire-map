@@ -155,6 +155,7 @@ export async function sampleClassesAndUrban(
   points: readonly { lat: number; lon: number }[],
   radiusM: number,
   windowPx = 1024,
+  forestOnly = true,
 ): Promise<Map<string, UrbanSample>> {
   const samples = new Map<string, UrbanSample>();
   const origin = image.getOrigin();
@@ -195,7 +196,7 @@ export async function sampleClassesAndUrban(
       const value = Number(raster?.[(point.row - row0) * span + (point.col - col0)]);
       const klass = Number.isFinite(value) && value !== 0 ? value : null;
       samples.set(point.key, { klass, metres: null });
-      if (klass === 10 || klass === 95) forest.push(point);
+      if (!forestOnly || klass === 10 || klass === 95) forest.push(point);
     }
     if (forest.length === 0 || !raster) continue;
     const urbanCol: number[] = [];

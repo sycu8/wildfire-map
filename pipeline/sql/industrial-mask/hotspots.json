@@ -1,0 +1,452 @@
+[
+  {
+    "lat": 10.81657,
+    "lon": 106.49033,
+    "days": 48,
+    "years": 4,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": "C\u1ee5m CN H\u1ea3i S\u01a1n",
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 19.34977,
+    "lon": 105.6682,
+    "days": 44,
+    "years": 5,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": null,
+      "metres": 2699
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 15.37813,
+    "lon": 108.80082,
+    "days": 42,
+    "years": 3,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": "C\u00f4ng ty C\u1ed5 ph\u1ea7n Th\u00e9p H\u00f2a Ph\u00e1t Dung Qu\u1ea5t",
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 15.71832,
+    "lon": 108.01927,
+    "days": 42,
+    "years": 1,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "plant",
+      "name": "Nh\u00e0 m\u00e1y Nhi\u1ec7t \u0111i\u1ec7n N\u00f4ng S\u01a1n",
+      "metres": 1160
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 15.37131,
+    "lon": 108.79792,
+    "days": 41,
+    "years": 3,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": "C\u00f4ng ty C\u1ed5 ph\u1ea7n Th\u00e9p H\u00f2a Ph\u00e1t Dung Qu\u1ea5t",
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 21.56243,
+    "lon": 108.44095,
+    "days": 41,
+    "years": 1,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "plant",
+      "name": null,
+      "metres": 26850
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 15.3712,
+    "lon": 108.80094,
+    "days": 39,
+    "years": 3,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": "C\u00f4ng ty C\u1ed5 ph\u1ea7n Th\u00e9p H\u00f2a Ph\u00e1t Dung Qu\u1ea5t",
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 22.18259,
+    "lon": 107.7838,
+    "days": 38,
+    "years": 1,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "residential",
+      "name": null,
+      "metres": 58097
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 19.33296,
+    "lon": 105.62511,
+    "days": 36,
+    "years": 6,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": "Xi M\u0103ng T\u00e2n Th\u1eafng",
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 19.35017,
+    "lon": 105.66548,
+    "days": 36,
+    "years": 5,
+    "public_before": 2,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": null,
+      "metres": 2573
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 21.02768,
+    "lon": 107.04327,
+    "days": 35,
+    "years": 4,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": null,
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 21.5669,
+    "lon": 106.49356,
+    "days": 35,
+    "years": 6,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "plant",
+      "name": "Nh\u00e0 m\u00e1y Xi m\u0103ng Vissai \u0110\u1ed3ng B\u00e0nh",
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 23.2434,
+    "lon": 111.57377,
+    "days": 34,
+    "years": 1,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "plant",
+      "name": null,
+      "metres": 396447
+    },
+    "verdict": "forest",
+    "drop": null
+  },
+  {
+    "lat": 23.37203,
+    "lon": 111.1561,
+    "days": 33,
+    "years": 1,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "plant",
+      "name": null,
+      "metres": 368496
+    },
+    "verdict": "forest",
+    "drop": null
+  },
+  {
+    "lat": 10.66486,
+    "lon": 106.66894,
+    "days": 32,
+    "years": 6,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": "Nh\u00e0 m\u00e1y X\u1eed l\u00fd ch\u1ea5t th\u1ea3i c\u00f4ng nghi\u1ec7p - nguy h\u1ea1i M\u1ed9c An Ch\u00e2u",
+      "metres": 872
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 21.55999,
+    "lon": 108.44083,
+    "days": 31,
+    "years": 1,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "plant",
+      "name": null,
+      "metres": 26659
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 15.38485,
+    "lon": 108.79809,
+    "days": 30,
+    "years": 5,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": "C\u00f4ng ty C\u1ed5 ph\u1ea7n Th\u00e9p H\u00f2a Ph\u00e1t Dung Qu\u1ea5t",
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 22.70829,
+    "lon": 109.805,
+    "days": 30,
+    "years": 1,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "plant",
+      "name": null,
+      "metres": 215581
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 11.14028,
+    "lon": 106.33166,
+    "days": 29,
+    "years": 6,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "zone",
+      "name": "Khu c\u00f4ng nghi\u1ec7p Ph\u01b0\u1edbc \u0110\u00f4ng",
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 10.37899,
+    "lon": 108.36003,
+    "days": 28,
+    "years": 1,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "commercial",
+      "name": null,
+      "metres": 57892
+    },
+    "verdict": "forest",
+    "drop": null
+  },
+  {
+    "lat": 19.35231,
+    "lon": 105.668,
+    "days": 28,
+    "years": 5,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": null,
+      "metres": 2429
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 20.81503,
+    "lon": 108.89881,
+    "days": 28,
+    "years": 1,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "plant",
+      "name": null,
+      "metres": 88094
+    },
+    "verdict": "forest",
+    "drop": null
+  },
+  {
+    "lat": 20.94273,
+    "lon": 105.97127,
+    "days": 28,
+    "years": 2,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "residential",
+      "name": "The Empire Vinhomes Ocean Park 2",
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 21.02969,
+    "lon": 107.04267,
+    "days": 28,
+    "years": 5,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": null,
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 10.6649,
+    "lon": 106.67215,
+    "days": 27,
+    "years": 6,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": "Nh\u00e0 m\u00e1y X\u1eed l\u00fd ch\u1ea5t th\u1ea3i c\u00f4ng nghi\u1ec7p - nguy h\u1ea1i M\u1ed9c An Ch\u00e2u",
+      "metres": 1074
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 20.51174,
+    "lon": 105.86994,
+    "days": 27,
+    "years": 2,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": "C\u00f4ng ty C\u1ed5 ph\u1ea7n Xi m\u0103ng VICEM B\u00fat S\u01a1n",
+      "metres": 1322
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 21.67735,
+    "lon": 108.41021,
+    "days": 27,
+    "years": 1,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "plant",
+      "name": null,
+      "metres": 35081
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 10.66228,
+    "lon": 106.67172,
+    "days": 26,
+    "years": 5,
+    "public_before": 1,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "industrial",
+      "name": "Nh\u00e0 m\u00e1y X\u1eed l\u00fd ch\u1ea5t th\u1ea3i c\u00f4ng nghi\u1ec7p - nguy h\u1ea1i M\u1ed9c An Ch\u00e2u",
+      "metres": 1272
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  },
+  {
+    "lat": 11.15692,
+    "lon": 106.32509,
+    "days": 26,
+    "years": 6,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "zone",
+      "name": "Khu c\u00f4ng nghi\u1ec7p Ph\u01b0\u1edbc \u0110\u00f4ng",
+      "metres": 0
+    },
+    "verdict": "industrial",
+    "drop": "industrial"
+  },
+  {
+    "lat": 20.07699,
+    "lon": 105.91782,
+    "days": 26,
+    "years": 4,
+    "public_before": 0,
+    "public_after": 0,
+    "nearest_osm": {
+      "kind": "residential",
+      "name": null,
+      "metres": 1956
+    },
+    "verdict": "industrial",
+    "drop": "urban"
+  }
+]

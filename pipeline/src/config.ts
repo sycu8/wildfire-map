@@ -67,12 +67,29 @@ export const CRON_SPREAD = "30 */6 * * *";
 export const CRON_NEWS = "0 1,7,13,19 * * *";
 
 /**
- * WorldCover class 50 within this many metres drops a forest point.
- * VIIRS pixels are 375 m, so 400 m is one pixel: the hotspot footprint can
- * touch built-up land. 300 m leaves town-edge pixels on the map. 500 m starts
- * to take forest that is a full pixel away from the houses.
+ * WorldCover class 50 within this many metres drops a point as urban.
+ * 400 m left city-edge and residential pixels on the 1-year and 5-year maps.
+ * 500 m is one VIIRS pixel (375 m) plus the geolocation margin.
  */
-export const URBAN_BUFFER_M = 400;
+export const URBAN_BUFFER_M = 500;
+
+/**
+ * OpenStreetMap industrial land, factories, power plants, and named
+ * KCN/KCX/CCN polygons. 1 km is the top of the 500 m–1 km industrial range:
+ * a VIIRS pixel beside a plant fence still lands inside it.
+ */
+export const INDUSTRIAL_BUFFER_M = 1000;
+
+/**
+ * Static heat (kilns, mills, power plants) repeats on one VIIRS pixel.
+ * `111320 / 375` matches the SQL cell key. Thresholds are the gap in the
+ * 2021–2026 D1 histogram: public forest cells almost never reach 12 distinct
+ * days across 3 years unless the days are the February–April burn season.
+ */
+export const STATIC_CELL_SCALE = 111_320 / 375;
+export const STATIC_MIN_DAYS = 12;
+export const STATIC_MIN_YEARS = 3;
+export const STATIC_BURN_MAX_SHARE = 0.5;
 
 /** A news match at or above this score is public. Province plus a weak date is not enough. */
 export const NEWS_MATCH_THRESHOLD = 0.75;

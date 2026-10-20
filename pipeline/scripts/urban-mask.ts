@@ -95,7 +95,7 @@ for (const [tile, tilePoints] of [...byTile.entries()].sort((a, b) => a[0].local
 
 const statements = urbanMaskStatements(dropped);
 const banner =
-  "-- Public forest points within 400 m of WorldCover class 50, or inside an OSM town buffer.\n" +
+  "-- Public forest points within 500 m of WorldCover class 50, or inside an OSM town buffer.\n" +
   "-- Idempotent. An existing filter_reason is left as it is.\n" +
   "-- Apply after migrations/0011_verified_fires.sql.\n" +
   "--   npx wrangler d1 execute vn_wildfire --remote --file=<path>";
@@ -112,7 +112,7 @@ for (const file of files) {
 const counts = {
   buffer_m: URBAN_BUFFER_M,
   justification:
-    "400 m is one VIIRS pixel (375 m). A hotspot can touch class 50 without the pixel center landing on it. 300 m leaves that town edge on the map. 500 m starts to take forest a full pixel away from the houses.",
+    "500 m is one VIIRS pixel (375 m) plus the geolocation margin. 400 m left city-edge and residential pixels on the 1-year and 5-year maps.",
   search_step_m: 20,
   candidates: points.length,
   public_forest: forest,

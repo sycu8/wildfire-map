@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { dropReason } from "../src/filter/public.ts";
+import { detectionToClassified, dropReason } from "../src/filter/public.ts";
+import type { Detection } from "../src/types.ts";
+import { isStaticCell, qualifyingStaticCells, staticCell } from "../src/filter/static-heat.ts";
+import { buildMaskIndex, maskHit, nearestMaskFeature } from "../src/urban/geom.ts";
 import { buildOsmIndex, nearestOsmMetres, osmPlacesFromOverpass } from "../src/urban/osm.ts";
-import { urbanMaskStatements } from "../src/urban/sql.ts";
+import { maskStatements, urbanMaskStatements } from "../src/urban/sql.ts";
 import { sampleClassesAndUrban, type ClassImage } from "../src/worldcover/cog.ts";
 
 describe("urban mask", () => {
@@ -29,6 +32,87 @@ describe("urban mask", () => {
     expect(sql).toContain("near_built_up = 1");
     expect(sql).toContain("WHEN filter_reason IS NULL OR filter_reason = '' THEN 'urban' ELSE filter_reason END");
     expect(sql).toContain("'a', 'b'");
+    const [industrial] = maskStatements(["kcn"], "industrial");
+    expect(industrial).toContain("THEN 'industrial'");
+    expect(industrial).toContain("near_built_up = 1");
+    const [heat] = maskStatements(["kiln"], "static");
+    expect(heat).toContain("THEN 'static'");
+    expect(heat).not.toContain("near_built_up");
+  });
+
+  it("drops a point inside an industrial polygon and a residential buffer, and keeps a forest point", () => {
+    const index = buildMaskIndex([
+      {
+        k: "zone",
+        n: "KCN Hòa Khánh",
+        rings: [[[105.0, 16.0], [105.02, 16.0], [105.02, 16.02], [105.0, 16.02], [105.0, 16.0]]],
+      },
+      {
+        k: "residential",
+        n: "Phường",
+        rings: [[[108.0, 16.0], [108.01, 16.0], [108.01, 16.01], [108.0, 16.01], [108.0, 16.0]]],
+      },
+    ]);
+    expect(maskHit(index, 16.01, 105.01)?.reason).toBe("industrial");
+    expect(maskHit(index, 16.01, 105.01)?.name).toBe("KCN Hòa Khánh");
+    expect(nearestMaskFeature(index, 16.01, 105.01)?.name).toBe("KCN Hòa Khánh");
+    const edge = maskHit(index, 16.025, 105.01);
+    expect(edge?.reason).toBe("industrial");
+    expect(edge?.metres ?? 0).toBeGreaterThan(0);
+    expect(edge?.metres ?? 9999).toBeLessThan(1000);
+    expect(maskHit(index, 16.2, 105.2)).toBeNull();
+    const residential = maskHit(index, 16.012, 108.005);
+    expect(residential?.reason).toBe("urban");
+    const forest = {
+      id: "forest",
+      lat: 16.2,
+      lon: 105.2,
+      frp: 4,
+      confidence: "n",
+      satellite: "N",
+      acq_datetime_utc: "2024-03-01T00:00:00Z",
+      province_code: "48",
+      landcover_class: 10,
+    };
+    expect(dropReason({ ...forest, mask_reason: "industrial" }, new Set())).toBe("industrial");
+    expect(dropReason({ ...forest, mask_reason: "urban" }, new Set())).toBe("urban");
+    expect(dropReason(forest, new Set())).toBeNull();
+    const dungQuat = detectionToClassified({
+      id: "dung-quat",
+      satellite: "N",
+      instrument: "VIIRS",
+      acq_datetime_utc: "2024-06-01T00:00:00Z",
+      lat: 15.37813,
+      lon: 108.80082,
+      frp: 12,
+      confidence: "n",
+      brightness: null,
+      daynight: "D",
+      source: "VIIRS_SNPP_NRT",
+      type: 0,
+      scan: null,
+      track: null,
+      version: null,
+      brightness_2: null,
+      landcover_class: 10,
+      province: "48",
+    } satisfies Detection);
+    expect(dropReason(dungQuat, new Set())).toBe("industrial");
+  });
+
+  it("keeps a burn-season cell and drops a kiln that repeats across years", () => {
+    const kiln = Array.from({ length: 12 }, (_, index) => ({
+      lat: 15.37,
+      lon: 108.8,
+      day: `${2021 + (index % 4)}-06-${String(index + 1).padStart(2, "0")}`,
+    }));
+    const season = [2021, 2022, 2023, 2024].flatMap((year) =>
+      [2, 3, 4].map((month) => ({ lat: 14.2, lon: 108.2, day: `${year}-${String(month).padStart(2, "0")}-10` })),
+    );
+    const cells = qualifyingStaticCells([...kiln, ...season]);
+    expect(cells.has(staticCell(15.37, 108.8))).toBe(true);
+    expect(cells.has(staticCell(14.2, 108.2))).toBe(false);
+    expect(isStaticCell(16, 108)).toBe(false);
   });
 
   it("keeps a village center inside 400 m and a town center past 500 m", () => {

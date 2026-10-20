@@ -18,7 +18,7 @@ const { values } = parseArgs({
   },
 });
 
-const commands = landcoverApplyArgs(values.dir).filter((args) => !String(args.at(-1)).endsWith("counts.json"));
+const commands = landcoverApplyArgs(values.dir).filter((args) => String(args.at(-1)).endsWith(".sql"));
 if (commands.length === 0) {
   console.error(`no SQL files in ${values.dir}`);
   process.exit(1);

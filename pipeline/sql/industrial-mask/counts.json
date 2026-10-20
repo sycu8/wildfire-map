@@ -1,0 +1,123 @@
+{
+  "urban_buffer_m": 500,
+  "industrial_buffer_m": 1000,
+  "static_cell_scale": 296.85333333333335,
+  "static_min_days": 12,
+  "static_min_years": 3,
+  "static_burn_max_share": 0.5,
+  "static_cells": 98,
+  "points_empty_reason": 220319,
+  "public_forest": 113172,
+  "dropped_rows": {
+    "urban": 43503,
+    "industrial": 9278,
+    "static": 11
+  },
+  "dropped_public_forest": {
+    "urban": 7131,
+    "industrial": 929,
+    "static": 3
+  },
+  "unsampled": 7,
+  "missing_tiles": [
+    "N06E102"
+  ],
+  "as_of_vietnam_day": "2026-10-20",
+  "views": {
+    "24h": {
+      "before": 40,
+      "after": 28,
+      "dropped_urban": 12,
+      "dropped_industrial": 0,
+      "dropped_static": 0,
+      "provinces_before": 11,
+      "provinces_after": 8
+    },
+    "7d": {
+      "before": 226,
+      "after": 176,
+      "dropped_urban": 48,
+      "dropped_industrial": 2,
+      "dropped_static": 0,
+      "provinces_before": 25,
+      "provinces_after": 24
+    },
+    "30d": {
+      "before": 1561,
+      "after": 1394,
+      "dropped_urban": 144,
+      "dropped_industrial": 23,
+      "dropped_static": 0,
+      "provinces_before": 27,
+      "provinces_after": 26
+    },
+    "1y": {
+      "before": 17930,
+      "after": 16554,
+      "dropped_urban": 1226,
+      "dropped_industrial": 150,
+      "dropped_static": 0,
+      "provinces_before": 32,
+      "provinces_after": 32
+    },
+    "5y": {
+      "before": 95841,
+      "after": 88880,
+      "dropped_urban": 6164,
+      "dropped_industrial": 794,
+      "dropped_static": 3,
+      "provinces_before": 33,
+      "provinces_after": 33
+    },
+    "5y_map_2026": {
+      "before": 16535,
+      "after": 15309,
+      "dropped_urban": 1085,
+      "dropped_industrial": 141,
+      "dropped_static": 0,
+      "provinces_before": 32,
+      "provinces_after": 32
+    }
+  },
+  "api_2026_10_20": {
+    "24h": {
+      "api_before": 0,
+      "api_after": 0,
+      "forest_before": 40,
+      "forest_after": 28
+    },
+    "7d": {
+      "api_before": 0,
+      "api_after": 0,
+      "forest_before": 226,
+      "forest_after": 176
+    },
+    "30d": {
+      "api_before": 0,
+      "api_after": 0,
+      "forest_before": 1561,
+      "forest_after": 1394
+    },
+    "1y": {
+      "api_before": 17930,
+      "api_after": 16554
+    },
+    "5y": {
+      "api_before": 95841,
+      "api_after": 88880
+    },
+    "5y_map_2026": {
+      "api_before": 16535,
+      "api_after": 15309
+    },
+    "provinces_1y": {
+      "before": 32,
+      "after": 32
+    },
+    "provinces_5y": {
+      "before": 33,
+      "after": 33
+    }
+  },
+  "note": "24h, 7d, and 30d API totals stay 0 because those windows require a news match. forest_before/after are the forest rows underneath that gate. 1y, 5y, and the 2026 map window are not news-gated, so api_after is the forest count after this SQL."
+}
