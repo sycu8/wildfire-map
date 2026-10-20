@@ -69,7 +69,10 @@ export function ecmwfOpenDataGribUrl(args: {
 
 /** One decoded grid sample. GRIB stays outside the Worker; this is the decoded shape. */
 export interface OpenDataSample {
-  /** ISO-8601 UTC valid time. */
+  /**
+   * UTC valid time. Millisecond ISO (`2026-10-20T00:00:00.000Z`), or the
+   * microsecond/nanosecond stamp cfgrib prints (`2026-10-20T00:00:00.000000000`).
+   */
   valid_time: string;
   temp_c?: number | null;
   temp_k?: number | null;
@@ -152,11 +155,55 @@ function windKmh(sample: OpenDataSample): number | null {
   return null;
 }
 
+const SAMPLE_FIELDS = [
+  "temp_c",
+  "temp_k",
+  "rh_pct",
+  "dewpoint_c",
+  "dewpoint_k",
+  "wind_kmh",
+  "wind_u_ms",
+  "wind_v_ms",
+  "precip_mm",
+  "precip_accum_mm",
+] as const;
+
+/**
+ * cfgrib prints `datetime64[ns]` as `2026-10-20T00:00:00.000000000` with no
+ * zone. Keep the first three fractional digits (milliseconds) and treat a
+ * missing zone as UTC. A runtime that rejects more than three digits still
+ * parses the normalised form.
+ */
+export function parseOpenDataTime(value: string): number {
+  const match = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}:\d{2}:\d{2})(?:\.(\d+))?(Z|[+-]\d{2}:\d{2})?$/.exec(value.trim());
+  if (!match) return Date.parse(value);
+  const fraction = (match[3] ?? "").slice(0, 3).padEnd(3, "0");
+  return Date.parse(`${match[1]}T${match[2]}.${fraction}${match[4] ?? "Z"}`);
+}
+
+/** cfgrib opens one dataset per variable, so one timestep arrives as several samples. */
+function mergeByTime(samples: readonly OpenDataSample[]): OpenDataSample[] {
+  const merged = new Map<number, OpenDataSample>();
+  for (const sample of samples) {
+    const time = parseOpenDataTime(sample.valid_time);
+    if (!Number.isFinite(time)) continue;
+    const stamp = new Date(time).toISOString();
+    const prior = merged.get(time);
+    if (!prior) {
+      merged.set(time, { ...sample, valid_time: stamp });
+      continue;
+    }
+    const next: OpenDataSample = { ...prior, valid_time: stamp };
+    for (const field of SAMPLE_FIELDS) {
+      if (!finite(next[field]) && finite(sample[field])) next[field] = sample[field];
+    }
+    merged.set(time, next);
+  }
+  return [...merged.entries()].sort((a, b) => a[0] - b[0]).map(([, sample]) => sample);
+}
+
 function prepareSamples(samples: readonly OpenDataSample[]): PreparedSample[] {
-  const sorted = samples
-    .map((sample) => ({ sample, time: Date.parse(sample.valid_time) }))
-    .filter((row) => Number.isFinite(row.time))
-    .sort((a, b) => a.time - b.time);
+  const sorted = mergeByTime(samples).map((sample) => ({ sample, time: parseOpenDataTime(sample.valid_time) }));
   let previousAccum: number | null = null;
   let previousAccumTime: number | null = null;
   const prepared: PreparedSample[] = [];
