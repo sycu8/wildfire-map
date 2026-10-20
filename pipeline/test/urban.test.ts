@@ -77,6 +77,12 @@ describe("urban mask", () => {
     expect(dropReason({ ...forest, mask_reason: "industrial" }, new Set())).toBe("industrial");
     expect(dropReason({ ...forest, mask_reason: "urban" }, new Set())).toBe("urban");
     expect(dropReason(forest, new Set())).toBeNull();
+    expect(dropReason({ ...forest, commune_kind: "phuong" }, new Set())).toBe("urban_unit");
+    expect(dropReason({ ...forest, district_kind: "thi_tran" }, new Set())).toBe("urban_unit");
+    expect(dropReason({ ...forest, commune_kind: "xa", district_kind: "huyen" }, new Set())).toBeNull();
+    expect(dropReason({ ...forest, commune_kind: "phuong", news_verified: true }, new Set())).toBeNull();
+    expect(dropReason({ ...forest, admin_urban: true }, new Set())).toBe("urban_unit");
+    expect(dropReason({ ...forest, admin_urban: true, news_verified: true }, new Set())).toBeNull();
     const dungQuat = detectionToClassified({
       id: "dung-quat",
       satellite: "N",

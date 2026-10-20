@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { COMMUNES } from "../src/news/communes.ts";
-import { matchArticle, type MatchCluster, type NewsArticle } from "../src/news/match.ts";
+import { NEWS_FEEDS } from "../src/news/feeds.ts";
+import { articleAdmin, hasFireKeyword, matchArticle, type MatchCluster, type NewsArticle } from "../src/news/match.ts";
+import { robotsDecision } from "../src/news/robots.ts";
 import { parseRss } from "../src/news/rss.ts";
+import { parseSearchHtml } from "../src/news/search.ts";
 import { isPublicArticleUrl } from "../src/news/url.ts";
 
 const when = "2026-10-10T03:00:00.000Z";
@@ -280,5 +283,32 @@ describe("rss", () => {
     </channel></rss>`;
     const articles = parseRss(xml, "Tuổi Trẻ");
     expect(articles.map((item) => item.url)).toEqual(["http://tuoitre.vn/chay"]);
+  });
+});
+
+describe("forest-fire crawl", () => {
+  it("treats cháy thực bì as a forest fire and reads the admin unit", () => {
+    expect(hasFireKeyword("Cháy thực bì tại xã Chiềng Công")).toBe(true);
+    const admin = articleAdmin("Cháy thực bì tại xã Chiềng Công, huyện Mường La, tỉnh Sơn La");
+    expect(admin.provinceCode).toBe("14");
+    expect(admin.commune?.toLowerCase()).toContain("chiềng công");
+    expect(admin.district?.toLowerCase()).toContain("mường la");
+  });
+
+  it("reads a site search page and skips a title without the keyword", () => {
+    const html = `<h3><a href="https://dantri.com.vn/xa-hoi/chay-rung-muong-la-20261010120000000.htm">Cháy rừng ở xã Chiềng Công</a></h3>
+      <h3><a href="https://dantri.com.vn/the-thao/bong-da-20261010120000000.htm">Bóng đá tối nay</a></h3>`;
+    const articles = parseSearchHtml(html, "Dân trí", "https://dantri.com.vn/tim-kiem/cháy-rừng.htm");
+    expect(articles).toHaveLength(1);
+    expect(articles[0]?.url).toContain("chay-rung-muong-la");
+    expect(articles[0]?.publishedAt.startsWith("2026-10-10")).toBe(true);
+  });
+
+  it("obeys a disallow and does not call a search engine", () => {
+    const body = "User-agent: *\nAllow: /\nDisallow: /tim-kiem.htm\n";
+    expect(robotsDecision(body, new URL("https://tuoitre.vn/rss/thoi-su.rss"), "FireTrace", 0).allow).toBe(true);
+    expect(robotsDecision(body, new URL("https://tuoitre.vn/tim-kiem.htm?keywords=chay"), "FireTrace", 0).allow).toBe(false);
+    expect(NEWS_FEEDS.some((feed) => /google|bing|tim-kiem\.htm/i.test(feed.url))).toBe(false);
+    expect(NEWS_FEEDS.some((feed) => feed.source === "Dân trí" && feed.kind === "html")).toBe(true);
   });
 });

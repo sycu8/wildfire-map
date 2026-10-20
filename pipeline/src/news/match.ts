@@ -3,7 +3,7 @@ import { haversineKm } from "../cluster/geo.ts";
 import { NEWS_DATE_WINDOW_DAYS, NEWS_MATCH_THRESHOLD, NEWS_PLACE_RADIUS_KM } from "../config.ts";
 
 /** Title or description must mention a forest or hillside fire. */
-export const FIRE_KEYWORD = /cháy rừng|cháy đồi|cháy thảm thực vật|forest fire/i;
+export const FIRE_KEYWORD = /cháy rừng|cháy đồi|cháy thực bì|cháy thảm thực vật|forest fire/i;
 
 const DATE_SCORE = [1, 0.85, 0.7, 0.55] as const;
 const DAY_MS = 86_400_000;
@@ -86,6 +86,7 @@ export function hasFireKeyword(text: string): boolean {
   if (
     folded.includes("chay rung") ||
     folded.includes("chay doi") ||
+    folded.includes("chay thuc bi") ||
     folded.includes("chay tham thuc vat") ||
     folded.includes("forest fire") ||
     folded.includes("chay vuon quoc gia")
@@ -262,6 +263,40 @@ function reject(reason: string, provinceCode: string | null = null, placeName: s
   };
 }
 
+export interface ArticleAdmin {
+  provinceCode: string | null;
+  provinceName: string | null;
+  commune: string | null;
+  district: string | null;
+}
+
+/** xã/phường/đặc khu and huyện/thị xã/thị trấn/thành phố, plus the July 2025 province. */
+export function articleAdmin(text: string): ArticleAdmin {
+  const province = findProvince(text);
+  return {
+    provinceCode: province?.code ?? null,
+    provinceName: province?.raw ?? null,
+    commune: adminPhrase(text, /đặc khu|xã|phường/iu),
+    district: adminPhrase(text, /thị xã|thị trấn|thành phố|huyện/iu),
+  };
+}
+
+function adminPhrase(text: string, prefix: RegExp): string | null {
+  const match = new RegExp(`(${prefix.source})\\s+([\\p{L}][\\p{L}'’\\.\\-\\s]{1,48})`, "iu").exec(text);
+  if (!match) return null;
+  const words = (match[2] ?? "").split(/\s+/).filter(Boolean);
+  const kept: string[] = [];
+  for (const word of words) {
+    const folded = fold(word);
+    if (folded === "va") break;
+    if (STOP.has(folded) && !(folded === "o" && kept.length === 0)) break;
+    if (kept.length === 4) break;
+    kept.push(word);
+  }
+  if (kept.length === 0) return null;
+  return `${match[1]} ${kept.join(" ")}`;
+}
+
 function findProvince(text: string): { code: string; raw: string } | null {
   const folded = fold(text);
   let best: NameHit | null = null;
@@ -278,7 +313,7 @@ function hasTerm(haystack: string, needle: string): boolean {
   return padded.includes(` ${needle} `);
 }
 
-const PLACE_RE = /(?:huyện|thị xã|thành phố|thị trấn|xã|phường)\s+([\p{L}][\p{L}'’.\s]{0,48})/giu;
+const PLACE_RE = /(?:huyện|thị xã|thành phố|thị trấn|đặc khu|xã|phường)\s+([\p{L}][\p{L}'’.\s]{0,48})/giu;
 const STOP = new Set([
   "da", "bi", "khi", "vao", "luc", "hom", "ngay", "trong", "va", "o", "tai", "gay", "lam", "khien", "sau", "tren",
   "at", "in", "of", "the", "near", "from", "and", "commune",

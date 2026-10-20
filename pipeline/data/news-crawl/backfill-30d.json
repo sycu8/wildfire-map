@@ -1,0 +1,389 @@
+{
+  "as_of": "2026-10-20",
+  "window": {
+    "start": "2026-09-20T00:00:00.000Z",
+    "end_exclusive": "2026-10-21T00:00:00.000Z"
+  },
+  "wrote_remote_d1": false,
+  "sources": [
+    {
+      "source": "VnExpress",
+      "kind": "rss",
+      "url": "https://vnexpress.net/rss/thoi-su.rss",
+      "http_status": 200
+    },
+    {
+      "source": "Tuổi Trẻ",
+      "kind": "rss",
+      "url": "https://tuoitre.vn/rss/thoi-su.rss",
+      "http_status": 200
+    },
+    {
+      "source": "Thanh Niên",
+      "kind": "rss",
+      "url": "https://thanhnien.vn/rss/thoi-su.rss",
+      "http_status": 200
+    },
+    {
+      "source": "VTV",
+      "kind": "rss",
+      "url": "https://vtv.vn/rss/xa-hoi.rss",
+      "http_status": 200
+    },
+    {
+      "source": "VietnamPlus",
+      "kind": "rss",
+      "url": "https://www.vietnamplus.vn/rss/thoi-su.rss",
+      "http_status": 200
+    },
+    {
+      "source": "VietnamPlus",
+      "kind": "rss",
+      "url": "https://www.vietnamplus.vn/rss/xa-hoi.rss",
+      "http_status": 200
+    },
+    {
+      "source": "Nhân Dân",
+      "kind": "rss",
+      "url": "https://nhandan.vn/rss/xa-hoi.rss",
+      "http_status": 200
+    },
+    {
+      "source": "Nhân Dân",
+      "kind": "rss",
+      "url": "https://nhandan.vn/rss/moi-truong.rss",
+      "http_status": 200
+    },
+    {
+      "source": "Chính phủ",
+      "kind": "rss",
+      "url": "https://baochinhphu.vn/home.rss",
+      "http_status": 200
+    },
+    {
+      "source": "Dân trí",
+      "kind": "rss",
+      "url": "https://dantri.com.vn/rss/xa-hoi.rss",
+      "http_status": 200
+    },
+    {
+      "source": "Dân trí",
+      "kind": "html",
+      "url": "https://dantri.com.vn/tim-kiem/cháy-rừng.htm",
+      "http_status": 200
+    },
+    {
+      "source": "Dân trí",
+      "kind": "html",
+      "url": "https://dantri.com.vn/tim-kiem/cháy-thực-bì.htm",
+      "http_status": 200
+    },
+    {
+      "source": "Dân trí",
+      "kind": "html",
+      "url": "https://dantri.com.vn/tim-kiem/cháy-đồi.htm",
+      "http_status": 200
+    },
+    {
+      "source": "Báo Quảng Ninh",
+      "kind": "rss",
+      "url": "https://baoquangninh.vn/rss/home.rss",
+      "http_status": 200
+    },
+    {
+      "source": "Báo Gia Lai",
+      "kind": "rss",
+      "url": "https://www.baogialai.com.vn/rss/tin-moi.rss",
+      "http_status": 200
+    }
+  ],
+  "articles_by_source": {
+    "VnExpress": 60,
+    "Tuổi Trẻ": 50,
+    "Thanh Niên": 50,
+    "VTV": 50,
+    "VietnamPlus": 51,
+    "Nhân Dân": 100,
+    "Chính phủ": 50,
+    "Dân trí": 121,
+    "Báo Quảng Ninh": 50,
+    "Báo Gia Lai": 50
+  },
+  "excluded": [
+    "kiemlam.org.vn",
+    "kiemlam.gov.vn",
+    "lamnghiep.gov.vn",
+    "forest.gov.vn",
+    "tongcuclamnghiep.gov.vn",
+    "mae.gov.vn",
+    "mard.gov.vn",
+    "nongnghiep.vn",
+    "nongnghiepmoitruong.vn"
+  ],
+  "crawl": {
+    "fetched": 632,
+    "in_window": 515,
+    "keyword": 5,
+    "matched": 0,
+    "incidents": 0,
+    "blocked": 0,
+    "failed": 0,
+    "deduped": 52,
+    "clusters": 1341
+  },
+  "matches": [],
+  "incidents": [],
+  "incidents_truncated": 0,
+  "keyword_unmatched": [
+    {
+      "url": "https://nhandan.vn/dien-tich-rung-bi-anh-huong-do-chay-tang-manh-post995538.html",
+      "title": "Diện tích rừng bị ảnh hưởng do cháy tăng mạnh",
+      "source": "Nhân Dân",
+      "published_at": "2026-10-15T09:46:43.000Z",
+      "score": 0.61,
+      "reason": "score 0.61 is under 0.75"
+    },
+    {
+      "url": "https://dantri.com.vn/dt360/bau-troi-vang-cam-bat-thuong-vi-chay-rung-o-indonesia-20261015194455920.htm",
+      "title": "Bầu trời vàng cam bất thường vì cháy rừng ở Indonesia",
+      "source": "Dân trí",
+      "published_at": "2026-10-15T00:00:00.000Z",
+      "score": 0,
+      "reason": "no province in the article"
+    },
+    {
+      "url": "https://dantri.com.vn/the-gioi/lua-chay-rung-thieu-dot-loat-dinh-thu-trieu-usd-o-california-20261017211434739.htm",
+      "title": "Lửa cháy rừng thiêu đốt loạt dinh thự triệu USD ở California",
+      "source": "Dân trí",
+      "published_at": "2026-10-17T00:00:00.000Z",
+      "score": 0,
+      "reason": "no province in the article"
+    },
+    {
+      "url": "https://dantri.com.vn/dt360/my-tha-hon-400-con-de-de-ngan-chay-rung-20260922113512574.htm",
+      "title": "Mỹ thả hơn 400 con dê để ngăn cháy rừng",
+      "source": "Dân trí",
+      "published_at": "2026-09-22T00:00:00.000Z",
+      "score": 0,
+      "reason": "no province in the article"
+    },
+    {
+      "url": "https://dantri.com.vn/dt360/chay-rung-bao-trum-thi-tran-du-lich-noi-tieng-colombia-20260922145343328.htm",
+      "title": "Cháy rừng bao trùm thị trấn du lịch nổi tiếng Colombia",
+      "source": "Dân trí",
+      "published_at": "2026-09-22T00:00:00.000Z",
+      "score": 0,
+      "reason": "no province in the article"
+    }
+  ],
+  "public_forest_counts": {
+    "24h": {
+      "start": "2026-10-19",
+      "end": "2026-10-21",
+      "before": 46,
+      "dropped": 1,
+      "news_kept": 0,
+      "after": 45
+    },
+    "7d": {
+      "start": "2026-10-13",
+      "end": "2026-10-21",
+      "before": 226,
+      "dropped": 9,
+      "news_kept": 0,
+      "after": 217
+    },
+    "30d": {
+      "start": "2026-09-20",
+      "end": "2026-10-21",
+      "before": 1534,
+      "dropped": 106,
+      "news_kept": 0,
+      "after": 1428
+    },
+    "1y": {
+      "start": "2025-10-20",
+      "end": "2026-10-21",
+      "before": 17693,
+      "dropped": 737,
+      "news_kept": 0,
+      "after": 16956
+    },
+    "5y": {
+      "start": "2021-10-20",
+      "end": "2026-10-21",
+      "before": 94444,
+      "dropped": 3999,
+      "news_kept": 2,
+      "after": 90445
+    }
+  },
+  "recall_ground_truth_v1": {
+    "fires": 26,
+    "day_window": 2,
+    "before": 12,
+    "after": 12
+  },
+  "ground_truth_matcher": {
+    "fires": 26,
+    "accepted": 23,
+    "rows": [
+      {
+        "id": "gt-20240426-tay-con-linh",
+        "accepted": false,
+        "score": 0.7,
+        "reason": "score 0.7 is under 0.75"
+      },
+      {
+        "id": "gt-20240428-vinh-phu",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20240430-thanh-khai",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20240507-ninh-son",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20240611-tram-chim",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20240928-quan-lan",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20241001-minh-chau",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20241004-hong-ha",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20241005-an-sinh",
+        "accepted": false,
+        "score": 0.7,
+        "reason": "score 0.7 is under 0.75"
+      },
+      {
+        "id": "gt-20241009-ngoc-vung",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20241013-ngoc-vung-binh-minh",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250111-ganh-dau",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250321-hoang-khai",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250324-bai-thom",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250327-chieng-pan",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250412-binh-lieu",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250412-dai-yen",
+        "accepted": false,
+        "score": 0.7,
+        "reason": "score 0.7 is under 0.75"
+      },
+      {
+        "id": "gt-20250412-son-dong",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250414-na-sam",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250414-bac-hung",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250415-dao-tru",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250509-tien-hoi",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250513-van-phu",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250513-minh-phu",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250707-cam-hong",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      },
+      {
+        "id": "gt-20250719-phong-phu",
+        "accepted": true,
+        "score": 1,
+        "reason": "score 1 passes 0.75"
+      }
+    ]
+  }
+}

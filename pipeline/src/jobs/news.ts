@@ -1,100 +1,238 @@
 import { NEWS_MATCH_THRESHOLD } from "../config.ts";
 import { log } from "../log.ts";
-import { NEWS_FEEDS, NEWS_FETCH_HEADERS } from "../news/feeds.ts";
+import { NEWS_FEEDS, NEWS_FETCH_HEADERS, NEWS_HOST_GAP_MS, type NewsSource } from "../news/feeds.ts";
 import { COMMUNES } from "../news/communes.ts";
 import { GAZETTEER } from "../news/gazetteer.ts";
-import { matchArticle, type MatchCluster, type NewsArticle } from "../news/match.ts";
+import { articleAdmin, matchArticle, type MatchCluster, type NewsArticle } from "../news/match.ts";
 import { parseRss } from "../news/rss.ts";
+import { robotsDecision } from "../news/robots.ts";
+import { parseSearchHtml } from "../news/search.ts";
 import { isPublicArticleUrl } from "../news/url.ts";
 
 /** Towns plus xã, phường, and thị trấn. The same array is reused so the name index stays warm. */
 const PLACES = [...GAZETTEER, ...COMMUNES];
 
 const LOOKBACK_MS = 45 * 86_400_000;
+const hostNext = new Map<string, number>();
 
 export interface NewsMatchResult {
   fetched: number;
   keyword: number;
   matched: number;
   stored: number;
+  incidents: number;
+  blocked: number;
+  deduped: number;
 }
 
-/**
- * Fetch the public RSS list and store explainable matches.
- * Place names come from the catalog and the article text. Workers AI is not called.
- */
-export async function runNewsMatch(args: {
+export interface NewsCrawlOptions {
   db: D1Database;
   fetch: typeof fetch;
   now?: Date;
-}): Promise<NewsMatchResult> {
+  /** Gap between requests to one host. Tests pass 0. The cron uses NEWS_HOST_GAP_MS. */
+  gapMs?: number;
+  /** When false, robots.txt is not fetched. The cron checks it. */
+  polite?: boolean;
+  sources?: readonly NewsSource[];
+}
+
+/**
+ * Fetch the public RSS list and each site's own search, then store explainable matches.
+ * An article with a place and no satellite detection is a ground-truth incident.
+ * Place names come from the catalog and the article text. Workers AI is not called.
+ */
+export async function runNewsMatch(args: NewsCrawlOptions): Promise<NewsMatchResult> {
   const now = args.now ?? new Date();
   const table = await args.db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'news_matches'").all<{ ok: number }>();
   if ((table.results ?? []).length === 0) {
     log("warn", "news_table_missing", {});
-    return { fetched: 0, keyword: 0, matched: 0, stored: 0 };
+    return { fetched: 0, keyword: 0, matched: 0, stored: 0, incidents: 0, blocked: 0, deduped: 0 };
   }
+  const incidentsReady = await tableExists(args.db, "ground_truth_incidents");
   const clusters = await loadClusters(args.db, new Date(now.getTime() - LOOKBACK_MS).toISOString());
-  const articles = await fetchArticles(args.fetch);
+  const crawl = await fetchArticles(args.fetch, args.sources ?? NEWS_FEEDS, args.gapMs ?? NEWS_HOST_GAP_MS, args.polite !== false);
   let keyword = 0;
   let matched = 0;
   let stored = 0;
+  let incidents = 0;
+  let deduped = 0;
   const createdAt = now.toISOString();
-  for (const article of articles) {
+  const seen = new Set<string>();
+  for (const article of crawl.articles) {
+    if (seen.has(article.url)) {
+      deduped += 1;
+      continue;
+    }
+    seen.add(article.url);
     const decision = matchArticle(article, clusters, PLACES);
     if (decision.reasons[0] !== "no fire keyword") keyword += 1;
-    if (!decision.accepted || !decision.eventId || !decision.detectionId) continue;
     if (!isPublicArticleUrl(article.url)) continue;
-    matched += 1;
-    const id = await matchId(article.url, decision.eventId);
-    await args.db
-      .prepare(
-        `INSERT OR REPLACE INTO news_matches (
-           id, detection_id, event_id, url, title, source, published_at, match_score, place_name, province_code, created_at
-         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
-      )
-      .bind(
-        id,
-        decision.detectionId,
-        decision.eventId,
-        article.url,
-        article.title,
-        article.source,
-        article.publishedAt,
-        decision.score,
-        decision.placeName,
-        decision.provinceCode,
-        createdAt,
-      )
-      .run();
-    stored += 1;
-    await clearUrbanUnit(args.db, decision.eventId);
-  }
-  log("info", "news_match", { fetched: articles.length, keyword, matched, stored, clusters: clusters.length, threshold: NEWS_MATCH_THRESHOLD });
-  return { fetched: articles.length, keyword, matched, stored };
-}
-
-async function fetchArticles(fetchImpl: typeof fetch): Promise<NewsArticle[]> {
-  const articles: NewsArticle[] = [];
-  let failures = 0;
-  for (const feed of NEWS_FEEDS) {
-    try {
-      const response = await fetchImpl(feed.url, { headers: NEWS_FETCH_HEADERS });
-      if (!response.ok) {
-        failures += 1;
-        log("warn", "news_feed_failed", { source: feed.source, status: response.status });
+    if (decision.accepted && decision.eventId && decision.detectionId) {
+      const existing = await args.db
+        .prepare("SELECT id FROM news_matches WHERE url = ?1 AND event_id = ?2")
+        .bind(article.url, decision.eventId)
+        .all<{ id: string }>();
+      if ((existing.results ?? []).length > 0) {
+        deduped += 1;
         continue;
       }
-      const parsed = parseRss(await response.text(), feed.source);
-      articles.push(...parsed);
+      matched += 1;
+      const id = await matchId(article.url, decision.eventId);
+      await args.db
+        .prepare(
+          `INSERT OR IGNORE INTO news_matches (
+             id, detection_id, event_id, url, title, source, published_at, match_score, place_name, province_code, created_at
+           ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)`,
+        )
+        .bind(
+          id,
+          decision.detectionId,
+          decision.eventId,
+          article.url,
+          article.title,
+          article.source,
+          article.publishedAt,
+          decision.score,
+          decision.placeName,
+          decision.provinceCode,
+          createdAt,
+        )
+        .run();
+      stored += 1;
+      await clearUrbanUnit(args.db, decision.eventId);
+      continue;
+    }
+    if (!incidentsReady || decision.reasons[0] === "no fire keyword") continue;
+    const admin = articleAdmin(`${article.title} ${lede(article.description)}`);
+    if (!admin.provinceCode || (!admin.commune && !admin.district)) continue;
+    const known = await args.db
+      .prepare("SELECT url FROM ground_truth_incidents WHERE url = ?1 UNION SELECT url FROM news_matches WHERE url = ?1")
+      .bind(article.url)
+      .all<{ url: string }>();
+    if ((known.results ?? []).length > 0) {
+      deduped += 1;
+      continue;
+    }
+    const id = await incidentId(article.url);
+    const place = [admin.commune, admin.district, admin.provinceName].filter(Boolean).join(", ");
+    await args.db
+      .prepare(
+        `INSERT OR IGNORE INTO ground_truth_incidents (
+           id, url, title, source, published_at, commune_vi, district_vi, province_code, place_name, created_at
+         ) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)`,
+      )
+      .bind(id, article.url, article.title, article.source, article.publishedAt, admin.commune, admin.district, admin.provinceCode, place, createdAt)
+      .run();
+    incidents += 1;
+  }
+  log("info", "news_match", {
+    fetched: crawl.articles.length,
+    keyword,
+    matched,
+    stored,
+    incidents,
+    blocked: crawl.blocked,
+    deduped,
+    clusters: clusters.length,
+    threshold: NEWS_MATCH_THRESHOLD,
+  });
+  return {
+    fetched: crawl.articles.length,
+    keyword,
+    matched,
+    stored,
+    incidents,
+    blocked: crawl.blocked,
+    deduped: deduped + crawl.deduped,
+  };
+}
+
+export async function fetchArticles(
+  fetchImpl: typeof fetch,
+  sources: readonly NewsSource[] = NEWS_FEEDS,
+  gapMs = NEWS_HOST_GAP_MS,
+  polite = true,
+): Promise<{ articles: NewsArticle[]; blocked: number; failed: number; deduped: number }> {
+  const articles: NewsArticle[] = [];
+  const seen = new Set<string>();
+  let failures = 0;
+  let blocked = 0;
+  let attempted = 0;
+  let deduped = 0;
+  const robots = new Map<string, string | null>();
+  for (const source of sources) {
+    let target: URL;
+    try {
+      target = new URL(source.url);
+    } catch {
+      failures += 1;
+      continue;
+    }
+    if (polite) {
+      const decision = await robotsFor(fetchImpl, target, robots, gapMs);
+      if (!decision.allow) {
+        blocked += 1;
+        log("info", "news_robots_blocked", { source: source.source, path: target.pathname });
+        continue;
+      }
+      await waitTurn(target.host, decision.delayMs);
+    }
+    attempted += 1;
+    try {
+      const response = await fetchImpl(source.url, { headers: NEWS_FETCH_HEADERS });
+      if (!response.ok) {
+        failures += 1;
+        log("warn", "news_feed_failed", { source: source.source, status: response.status });
+        continue;
+      }
+      const body = await response.text();
+      const parsed = source.kind === "html" ? parseSearchHtml(body, source.source, source.url) : parseRss(body, source.source);
+      for (const article of parsed) {
+        if (seen.has(article.url)) {
+          deduped += 1;
+          continue;
+        }
+        seen.add(article.url);
+        articles.push(article);
+      }
     } catch (error) {
       failures += 1;
       const message = error instanceof Error ? error.message : "unknown error";
-      log("warn", "news_feed_failed", { source: feed.source, message });
+      log("warn", "news_feed_failed", { source: source.source, message });
     }
   }
-  if (failures === NEWS_FEEDS.length) throw new Error("all news feeds failed");
-  return articles;
+  if (attempted > 0 && failures === attempted) throw new Error("all news feeds failed");
+  return { articles, blocked, failed: failures, deduped };
+}
+
+async function robotsFor(fetchImpl: typeof fetch, target: URL, cache: Map<string, string | null>, gapMs: number) {
+  const cached = cache.get(target.host);
+  if (cached !== undefined) return robotsDecision(cached ?? "", target, "FireTrace", gapMs);
+  const robotsUrl = `${target.origin}/robots.txt`;
+  await waitTurn(target.host, gapMs);
+  try {
+    const response = await fetchImpl(robotsUrl, { headers: NEWS_FETCH_HEADERS });
+    const body = response.ok ? await response.text() : "";
+    cache.set(target.host, body);
+    return robotsDecision(body, target, "FireTrace", gapMs);
+  } catch {
+    cache.set(target.host, null);
+    return robotsDecision("", target, "FireTrace", gapMs);
+  }
+}
+
+async function waitTurn(host: string, delayMs: number): Promise<void> {
+  if (delayMs <= 0) return;
+  const now = Date.now();
+  const at = hostNext.get(host) ?? 0;
+  const start = Math.max(now, at);
+  hostNext.set(host, start + delayMs);
+  if (start > now) await new Promise((resolve) => setTimeout(resolve, start - now));
+}
+
+async function tableExists(db: D1Database, name: string): Promise<boolean> {
+  const table = await db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?1").bind(name).all<{ ok: number }>();
+  return (table.results ?? []).length > 0;
 }
 
 async function loadClusters(db: D1Database, since: string): Promise<MatchCluster[]> {
@@ -105,11 +243,15 @@ async function loadClusters(db: D1Database, since: string): Promise<MatchCluster
   const reason = names.has("filter_reason")
     ? "AND (d.filter_reason IS NULL OR d.filter_reason = '' OR d.filter_reason = 'urban_unit')"
     : "";
+  const commune = names.has("commune_vi") ? "d.commune_vi" : "''";
+  const district = names.has("district_vi") ? "d.district_vi" : "''";
   const response = await db
     .prepare(
       `SELECT e.id AS event_id, e.province AS province_code, e.start AS start, e.end AS end,
               e.centroid_lat AS lat, e.centroid_lon AS lon,
-              COALESCE(det.district, '') AS district, ed.detection_id AS detection_id, d.acq_datetime_utc AS acq
+              COALESCE(NULLIF(${district}, ''), det.district, '') AS district,
+              COALESCE(${commune}, '') AS commune,
+              ed.detection_id AS detection_id, d.acq_datetime_utc AS acq
        FROM fire_events e
        JOIN event_detections ed ON ed.event_id = e.id
        JOIN detections d ON d.id = ed.detection_id
@@ -125,6 +267,7 @@ async function loadClusters(db: D1Database, since: string): Promise<MatchCluster
       lat: number;
       lon: number;
       district: string;
+      commune: string;
       detection_id: string;
       acq: string;
     }>();
@@ -132,14 +275,16 @@ async function loadClusters(db: D1Database, since: string): Promise<MatchCluster
   for (const row of response.results ?? []) {
     const current = grouped.get(row.event_id);
     const member = { id: String(row.detection_id), time: String(row.acq) };
+    const district = row.district ? String(row.district) : row.commune ? String(row.commune) : null;
     if (current) {
       current.members = [...current.members, member];
+      if (!current.district && district) current.district = district;
       continue;
     }
     grouped.set(row.event_id, {
       eventId: String(row.event_id),
       provinceCode: String(row.province_code),
-      district: row.district ? String(row.district) : null,
+      district,
       lat: Number(row.lat),
       lon: Number(row.lon),
       start: String(row.start),
@@ -170,4 +315,15 @@ async function matchId(url: string, eventId: string): Promise<string> {
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${url}\n${eventId}`));
   const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
   return `news_${hex.slice(0, 32)}`;
+}
+
+async function incidentId(url: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(url));
+  const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  return `gti_${hex.slice(0, 32)}`;
+}
+
+/** The opening of the summary. A related-link tail can name a different xã. */
+function lede(description: string): string {
+  return description.replace(/\s+/g, " ").trim().slice(0, 240);
 }

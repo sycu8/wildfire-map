@@ -29,6 +29,7 @@ import {
   type SureLevel,
   type Trend,
 } from "./plain.ts";
+import { communeLabel, plainAdmin } from "./place.ts";
 import {
   centroid,
   filterByCursor,
@@ -1189,11 +1190,6 @@ export function start(root: HTMLElement): void {
     return value && value.trim() ? value : text("noData");
   }
 
-  function plainAdmin(name: string | null | undefined): string | null {
-    if (!name) return null;
-    return name.replace(/^(Xã|Phường|Đặc khu|Huyện|Thị xã|Thị trấn|Thành phố)\s/, (prefix) => `${prefix.toLowerCase()} `);
-  }
-
   function renderFire(fires: FirePoint[]): void {
     const fire = openFire && fires.some((item) => sameFire(item, openFire as FirePoint)) ? openFire : null;
     if (!fire) {
@@ -1211,7 +1207,7 @@ export function start(root: HTMLElement): void {
     ui.fireNote.hidden = fireNote !== "loading" && fireNote !== "missing";
     ui.fireNote.textContent = fireNote === "loading" ? text("loading") : fireNote === "missing" ? text("fireMissing") : "";
     const province = selectedProvince();
-    const commune = lang === "vi" ? plainAdmin(detail?.communeVi) : detail?.communeEn;
+    const commune = communeLabel(lang, detail?.communeVi, detail?.communeEn);
     const oldUnit = lang === "vi" ? plainAdmin(detail?.districtVi) : detail?.districtEn;
     const legacyDistrict = oldUnit ? null : detail?.district;
     const provinceName = lang === "vi" ? detail?.provinceNameVi || province?.nameVi : detail?.provinceNameEn || province?.nameEn;
