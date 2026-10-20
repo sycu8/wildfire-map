@@ -176,10 +176,25 @@ cp out/provinces/provinces_with_fires.json boundaries/provinces_with_fires.json
 
 | Cron | UTC | Job |
 | --- | --- | --- |
-| `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=1` |
+| `0 */3 * * *` | every 3 hours | FIRMS area API, `DAY_RANGE=2` (re-reads yesterday; inserts dedupe) |
 | `0 18 * * *` | 18:00 UTC = 01:00 ICT | FWI forecast from noon grids already in R2. Open-Meteo only when `OPEN_METEO_ENABLED` is true |
 | `30 */6 * * *` | every 6 hours at :30 | NOAA GFS wind, humidity, and temperature for cells near verified fires. Writes `weather/spread/latest.json` on the existing R2 bucket. |
 | `0 1,7,13,19 * * *` | 01:00, 07:00, 13:00, 19:00 UTC = 08:00, 14:00, 20:00, 02:00 ICT | Mainstream RSS (`cháy rừng`, `cháy đồi`). Stores `news_matches`. Offset from 01:00, 04:00, and 07:00 ICT and from the other crons. |
+
+New detections are named at insert from the commune polygons in `src/admin/commune-polygons.json` (OpenStreetMap `admin_level=6`, Geofabrik Vietnam 2026-10-18T20:25:06Z sequence 4943, ODbL 1.0, © OpenStreetMap contributors). The file is about 3.5 MB and gzips to under 1 MB, so the Worker labels `commune_*` and `district_*` and sets `filter_reason` to `urban_unit` before the row is stored. A read-time check would leave those columns empty. A phường, or an old thành phố, thị xã, or thị trấn, is `urban_unit` unless the pixel is WorldCover 10 or 95 and the cluster already has an http(s) news match of at least 0.75. Xã and đặc khu are not urban units. Migration `0012` must already be applied; this does not add one.
+
+Event regrouping for a backfill is one UTC day per request, not a cron. `POST /api/admin/regroup?day=YYYY-MM-DD` with `Authorization: Bearer $REGROUP_TOKEN` reclusters that day plus the 36 hours before it. `REGROUP_TOKEN` is a Worker secret. When the secret is unset the route answers 404. A second call for the same day writes the same events. The read does not pull every detection that shares an event, so an 8-day backfill is eight calls. Run the days in order. This change does not call the route.
+
+```bash
+cd pipeline
+npx wrangler secret put REGROUP_TOKEN
+for day in 2026-10-13 2026-10-14 2026-10-15 2026-10-16 2026-10-17 2026-10-18; do
+  curl -sS -X POST "https://firetrace.orangecloud.vn/api/admin/regroup?day=$day" \
+    -H "Authorization: Bearer $REGROUP_TOKEN"
+done
+```
+
+`wrangler dev` without `--remote` uses the local D1 and does not touch production. `--remote` uses the live database. Do not run that loop until the Worker you are calling is the one that should be regrouped.
 
 The news cron reads VnExpress, Tuổi Trẻ, Thanh Niên, VTV, VietnamPlus, Nhân Dân, and Báo Chính phủ. Egress hosts: `vnexpress.net`, `tuoitre.vn`, `thanhnien.vn`, `vtv.vn`, `vietnamplus.vn`, `nhandan.vn`, `baochinhphu.vn`, and the existing WorldCover host `esa-worldcover.s3.eu-central-1.amazonaws.com`. Overpass is used only by the offline mask script.
 
@@ -217,7 +232,7 @@ The inserts are `INSERT ... SELECT ... WHERE NOT EXISTS` on `(url, event_id)`, s
 
 The news job matches `xã` / `phường` / `thị trấn` and `X commune` against the committed commune list in `src/news/communes.json`. That file is OpenStreetMap centroids for the post-2025 commune names and the older settlement names. It is bundled with the Worker. Only `http` and `https` links are stored, and the read API drops any other scheme. This does not add a migration, so the apply order above stays the same.
 
-Commune names are OpenStreetMap `admin_level=6` relations from the Geofabrik Vietnam extract, replication timestamp 2026-10-18T20:25:06Z, sequence 4943. Licence: ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/, https://www.openstreetmap.org/copyright). © OpenStreetMap contributors. A relation named Xã, Phường, or Đặc khu is the post-July 2025 commune, ward, or special zone. The same extract has no huyện or thị xã polygons. `district_vi` is set only when an OSM place node whose official name is Huyện, Thành phố (not one of the 34 provinces), Thị xã, or Thị trấn sits inside that commune. Migration `0012_admin_units.sql` adds the columns. `sql/admin-forest` fills them and then sets `filter_reason` to `urban_unit` for a phường, or for an old thành phố, thị xã, or thị trấn, unless the pixel is WorldCover 10 or 95 and a `news_matches` row for its event scores at least 0.75. An existing `urban`, `industrial`, or `static` reason is left as it is. Apply after the news backfill, and do not apply from a pull request. Skip 01:00, 04:00, and 07:00 ICT:
+Commune names are OpenStreetMap `admin_level=6` relations from the Geofabrik Vietnam extract, replication timestamp 2026-10-18T20:25:06Z, sequence 4943. Licence: ODbL 1.0 (https://opendatacommons.org/licenses/odbl/1-0/, https://www.openstreetmap.org/copyright). © OpenStreetMap contributors. A relation named Xã, Phường, or Đặc khu is the post-July 2025 commune, ward, or special zone. The same extract has no huyện or thị xã polygons. `district_vi` is set only when an OSM place node whose official name is Huyện, Thành phố (not one of the 34 provinces), Thị xã, or Thị trấn sits inside that commune. Migration `0012_admin_units.sql` adds the columns. `sql/admin-forest` named the rows already stored and then sets `filter_reason` to `urban_unit` for a phường, or for an old thành phố, thị xã, or thị trấn, unless the pixel is WorldCover 10 or 95 and a `news_matches` row for its event scores at least 0.75. A new detection is named by the firms cron from `src/admin/commune-polygons.json`, the same extract simplified to about 150 m. An existing `urban`, `industrial`, or `static` reason is left as it is. Apply after the news backfill, and do not apply from a pull request. Skip 01:00, 04:00, and 07:00 ICT:
 
 ```bash
 cd pipeline

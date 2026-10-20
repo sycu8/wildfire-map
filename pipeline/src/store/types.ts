@@ -35,6 +35,10 @@ export interface FireStore {
    */
   recomputeIngestedFilter?(ingestedAt: string, nowIso: string): Promise<number>;
   loadClusterInputs(sinceIso: string): Promise<ClusterLoad>;
+  /** Detections with acq in [startIso, endIso). Does not pull other days of the same event. */
+  loadDetectionsBetween(startIso: string, endIso: string): Promise<ClusterLoad>;
+  /** Members of these events acquired strictly before `beforeIso`. */
+  loadEventMembersBefore(eventIds: readonly string[], beforeIso: string): Promise<Map<string, Detection[]>>;
   replaceEvents(args: ReplaceEventsArgs): Promise<void>;
   listEventsOverlappingYear(year: number): Promise<FireEvent[]>;
   listEventsMissingImagery(limit: number): Promise<FireEvent[]>;

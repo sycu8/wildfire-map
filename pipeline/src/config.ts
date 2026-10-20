@@ -32,8 +32,8 @@ export const COORD_DECIMALS = 4;
 
 export const BACKFILL_START_YEAR = 2021;
 
-/** FIRMS area API allows DAY_RANGE 1..5. One UTC day matches the 3-hour cron. */
-export const FIRMS_DAY_RANGE = 1;
+/** FIRMS area API allows DAY_RANGE 1..5. Two UTC days so each run re-reads yesterday. Inserts dedupe. */
+export const FIRMS_DAY_RANGE = 2;
 
 /** Always pulled. NOAA-20/21 are added when FIRMS_INCLUDE_NOAA is on (the default). */
 export const NRT_SOURCES_CORE = ["VIIRS_SNPP_NRT", "MODIS_NRT"] as const;
