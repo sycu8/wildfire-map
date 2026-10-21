@@ -139,6 +139,29 @@ describe("news store", () => {
     expect(rows).toEqual([]);
   });
 
+  it("does not store a warning that names a xã only in the body", async () => {
+    const db = new DatabaseSync(":memory:");
+    for (const name of ["0001_init.sql", "0011_verified_fires.sql", "0014_ground_truth_incidents.sql"]) {
+      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    }
+    const rss = `<?xml version="1.0"?><rss><channel>
+      <item><title>WMO cảnh báo El Nino có thể mạnh chưa từng thấy</title><link>https://www.vietnamplus.vn/wmo-el-nino.htm</link><pubDate>Wed, 21 Oct 2026 19:00:00 +0700</pubDate><description>Nguy cơ cháy rừng tại xã Mường Phăng, tỉnh Điện Biên tăng cao.</description></item>
+    </channel></rss>`;
+    const result = await runNewsMatch({
+      db: asD1(db),
+      now: new Date("2026-10-21T19:00:00Z"),
+      gapMs: 0,
+      polite: false,
+      sources: [{ source: "VietnamPlus", kind: "rss", url: "https://www.vietnamplus.vn/rss/thoi-su.rss" }],
+      fetch: () => Promise.resolve(new Response(rss, { status: 200 })),
+    });
+    expect(result.matched).toBe(0);
+    expect(result.stored).toBe(0);
+    expect(result.incidents).toBe(0);
+    const rows = db.prepare("SELECT url FROM ground_truth_incidents").all() as { url: string }[];
+    expect(rows).toEqual([]);
+  });
+
   it("stores a Gia Lai search hit once the page names the phường, and skips an Indonesia page", async () => {
     const db = new DatabaseSync(":memory:");
     for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql", "0011_verified_fires.sql"]) {

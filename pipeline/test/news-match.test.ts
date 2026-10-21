@@ -176,6 +176,56 @@ describe("news match", () => {
     expect(stolen.provinceCode).toBe("66");
   });
 
+  it("does not link a warning that names Điện Biên Phủ outside the headline", () => {
+    const place = [{ name: "Điện Biên Phủ", lat: 21.392, lon: 103.016 }];
+    const fires = [
+      cluster({
+        eventId: "db",
+        provinceCode: "11",
+        district: "Thành phố Điện Biên Phủ",
+        lat: 21.39,
+        lon: 103.02,
+        start: "2026-10-21T00:00:00.000Z",
+        end: "2026-10-21T18:00:00.000Z",
+        members: [{ id: "det-db", time: "2026-10-21T06:00:00.000Z" }],
+      }),
+    ];
+    const warning = matchArticle(
+      article({
+        title: "WMO cảnh báo El Nino có thể mạnh chưa từng thấy",
+        description: "Nguy cơ cháy rừng tại Điện Biên Phủ tăng cao trong những ngày tới. Thời tiết trên cả nước diễn biến bất thường.",
+        publishedAt: "2026-10-21T12:00:00.000Z",
+      }),
+      fires,
+      place,
+    );
+    expect(warning.accepted).toBe(false);
+    expect(warning.score).toBeGreaterThanOrEqual(NEWS_MATCH_THRESHOLD);
+    expect(warning.reasons.join(" ")).toContain("warning article");
+    const named = matchArticle(
+      article({
+        title: "Nguy cơ cháy rừng tại Điện Biên Phủ",
+        description: "Cảnh báo cấp 5 trong những ngày tới.",
+        publishedAt: "2026-10-21T12:00:00.000Z",
+      }),
+      fires,
+      place,
+    );
+    expect(named.accepted).toBe(true);
+    expect(named.placeName).toContain("dien bien phu");
+    const incident = matchArticle(
+      article({
+        title: "Cháy rừng tại Điện Biên Phủ",
+        description: "Lực lượng đang khống chế đám cháy.",
+        publishedAt: "2026-10-21T12:00:00.000Z",
+      }),
+      fires,
+      place,
+    );
+    expect(incident.accepted).toBe(true);
+    expect(incident.provinceCode).toBe("11");
+  });
+
   it("links xã Ô Loan to Đắk Lắk when the copy also says diễn biến", () => {
     const decision = matchArticle(
       article({
