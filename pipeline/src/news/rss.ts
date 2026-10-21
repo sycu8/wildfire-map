@@ -28,7 +28,7 @@ export function parseRss(xml: string, source: string): NewsArticle[] {
 function textOf(item: string, tag: string): string {
   const match = new RegExp(`<${tag}\\b[^>]*>([\\s\\S]*?)</${tag}>`, "i").exec(item);
   if (!match) return "";
-  return decode(strip(match[1] ?? ""));
+  return decodeHtml(strip(match[1] ?? ""));
 }
 
 function strip(value: string): string {
@@ -37,15 +37,43 @@ function strip(value: string): string {
   return raw.replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim();
 }
 
-function decode(value: string): string {
-  return value
-    .replace(/&#(\d+);/g, (_match, code: string) => safeChar(Number(code)))
-    .replace(/&#x([0-9a-f]+);/gi, (_match, code: string) => safeChar(Number.parseInt(code, 16)))
-    .replace(/&amp;/g, "&")
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'");
+/** Named characters Thanh Niên and other RSS feeds leave in titles. Folding does not decode them. */
+const NAMED_ENTITIES: Record<string, string> = {
+  nbsp: " ",
+  agrave: "à", aacute: "á", acirc: "â", atilde: "ã", abreve: "ă",
+  egrave: "è", eacute: "é", ecirc: "ê",
+  igrave: "ì", iacute: "í",
+  ograve: "ò", oacute: "ó", ocirc: "ô", otilde: "õ", ohorn: "ơ",
+  ugrave: "ù", uacute: "ú", uhorn: "ư",
+  yacute: "ý",
+  dstrok: "đ",
+};
+
+function namedChar(name: string): string | null {
+  const lower = name.toLowerCase();
+  const letter = NAMED_ENTITIES[lower];
+  if (!letter) return null;
+  if (name[0] && name[0] !== name[0].toLowerCase()) return letter.toUpperCase();
+  return letter;
+}
+
+/** Numeric, named, and the five XML escapes. A second pass catches `&amp;igrave;`. */
+export function decodeHtml(value: string): string {
+  let text = value;
+  for (let pass = 0; pass < 2; pass += 1) {
+    const next = text
+      .replace(/&amp;/g, "&")
+      .replace(/&#(\d+);/g, (_match, code: string) => safeChar(Number(code)))
+      .replace(/&#x([0-9a-f]+);/gi, (_match, code: string) => safeChar(Number.parseInt(code, 16)))
+      .replace(/&([a-z]+);/gi, (entity, name: string) => namedChar(name) ?? entity)
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&quot;/g, '"')
+      .replace(/&apos;/g, "'");
+    if (next === text) break;
+    text = next;
+  }
+  return text;
 }
 
 function safeChar(code: number): string {

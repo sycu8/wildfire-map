@@ -323,7 +323,7 @@ describe("read API", () => {
       "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://firetrace.orangecloud.vn/data/provinces.geojson https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson",
     );
     expect(meta.attribution.some((line) => line.includes("FIRMS"))).toBe(true);
-    expect(meta.runs.map((run) => run.source)).toEqual(["FIRMS"]);
+    expect(meta.runs).toEqual([expect.objectContaining({ source: "FIRMS", status: "ok", detail: null })]);
     expect(meta.attribution.some((line) => line.includes("OpenStreetMap"))).toBe(true);
   });
 

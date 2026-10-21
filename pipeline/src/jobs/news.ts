@@ -3,7 +3,8 @@ import { log } from "../log.ts";
 import { NEWS_FEEDS, NEWS_FETCH_HEADERS, NEWS_HOST_GAP_MS, type NewsSource } from "../news/feeds.ts";
 import { COMMUNES } from "../news/communes.ts";
 import { GAZETTEER } from "../news/gazetteer.ts";
-import { articleAdmin, matchArticle, type MatchCluster, type NewsArticle } from "../news/match.ts";
+import { articleAdmin, articleLede, matchArticle, type MatchCluster, type NewsArticle } from "../news/match.ts";
+import { descriptionFromHtml } from "../news/search.ts";
 import { parseRss } from "../news/rss.ts";
 import { robotsDecision } from "../news/robots.ts";
 import { parseSearchHtml } from "../news/search.ts";
@@ -23,6 +24,8 @@ export interface NewsMatchResult {
   incidents: number;
   blocked: number;
   deduped: number;
+  /** Forest clusters the matcher was allowed to link. */
+  clusters: number;
 }
 
 export interface NewsCrawlOptions {
@@ -46,16 +49,20 @@ export async function runNewsMatch(args: NewsCrawlOptions): Promise<NewsMatchRes
   const table = await args.db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'news_matches'").all<{ ok: number }>();
   if ((table.results ?? []).length === 0) {
     log("warn", "news_table_missing", {});
-    return { fetched: 0, keyword: 0, matched: 0, stored: 0, incidents: 0, blocked: 0, deduped: 0 };
+    return { fetched: 0, keyword: 0, matched: 0, stored: 0, incidents: 0, blocked: 0, deduped: 0, clusters: 0 };
   }
   const incidentsReady = await tableExists(args.db, "ground_truth_incidents");
   const clusters = await loadClusters(args.db, new Date(now.getTime() - LOOKBACK_MS).toISOString());
-  const crawl = await fetchArticles(args.fetch, args.sources ?? NEWS_FEEDS, args.gapMs ?? NEWS_HOST_GAP_MS, args.polite !== false);
+  const robots = new Map<string, string | null>();
+  const gapMs = args.gapMs ?? NEWS_HOST_GAP_MS;
+  const polite = args.polite !== false;
+  const crawl = await fetchArticles(args.fetch, args.sources ?? NEWS_FEEDS, gapMs, polite, robots);
   let keyword = 0;
   let matched = 0;
   let stored = 0;
   let incidents = 0;
   let deduped = 0;
+  let pageFetches = 0;
   const createdAt = now.toISOString();
   const seen = new Set<string>();
   for (const article of crawl.articles) {
@@ -64,9 +71,14 @@ export async function runNewsMatch(args: NewsCrawlOptions): Promise<NewsMatchRes
       continue;
     }
     seen.add(article.url);
-    const decision = matchArticle(article, clusters, PLACES);
+    let decision = matchArticle(article, clusters, PLACES);
     if (decision.reasons[0] !== "no fire keyword") keyword += 1;
     if (!isPublicArticleUrl(article.url)) continue;
+    if (!decision.accepted && decision.reasons[0] !== "no fire keyword" && pageFetches < 12) {
+      pageFetches += 1;
+      const extra = await readArticleDescription(args.fetch, article.url, robots, gapMs, polite);
+      if (extra) decision = matchArticle({ ...article, description: extra }, clusters, PLACES);
+    }
     if (decision.accepted && decision.eventId && decision.detectionId) {
       const existing = await args.db
         .prepare("SELECT id FROM news_matches WHERE url = ?1 AND event_id = ?2")
@@ -103,7 +115,7 @@ export async function runNewsMatch(args: NewsCrawlOptions): Promise<NewsMatchRes
       continue;
     }
     if (!incidentsReady || decision.reasons[0] === "no fire keyword") continue;
-    const admin = articleAdmin(`${article.title} ${lede(article.description)}`);
+    const admin = articleAdmin(`${article.title} ${articleLede(article.description)}`);
     if (!admin.provinceCode || (!admin.commune && !admin.district)) continue;
     const known = await args.db
       .prepare("SELECT url FROM ground_truth_incidents WHERE url = ?1 UNION SELECT url FROM news_matches WHERE url = ?1")
@@ -135,6 +147,7 @@ export async function runNewsMatch(args: NewsCrawlOptions): Promise<NewsMatchRes
     deduped,
     clusters: clusters.length,
     threshold: NEWS_MATCH_THRESHOLD,
+    pages: pageFetches,
   });
   return {
     fetched: crawl.articles.length,
@@ -144,6 +157,7 @@ export async function runNewsMatch(args: NewsCrawlOptions): Promise<NewsMatchRes
     incidents,
     blocked: crawl.blocked,
     deduped: deduped + crawl.deduped,
+    clusters: clusters.length,
   };
 }
 
@@ -152,6 +166,7 @@ export async function fetchArticles(
   sources: readonly NewsSource[] = NEWS_FEEDS,
   gapMs = NEWS_HOST_GAP_MS,
   polite = true,
+  robots = new Map<string, string | null>(),
 ): Promise<{ articles: NewsArticle[]; blocked: number; failed: number; deduped: number }> {
   const articles: NewsArticle[] = [];
   const seen = new Set<string>();
@@ -159,7 +174,6 @@ export async function fetchArticles(
   let blocked = 0;
   let attempted = 0;
   let deduped = 0;
-  const robots = new Map<string, string | null>();
   for (const source of sources) {
     let target: URL;
     try {
@@ -323,7 +337,30 @@ async function incidentId(url: string): Promise<string> {
   return `gti_${hex.slice(0, 32)}`;
 }
 
-/** The opening of the summary. A related-link tail can name a different xã. */
-function lede(description: string): string {
-  return description.replace(/\s+/g, " ").trim().slice(0, 240);
+/** Keyword articles often name the xã only in the page summary, not the RSS title. */
+async function readArticleDescription(
+  fetchImpl: typeof fetch,
+  url: string,
+  robots: Map<string, string | null>,
+  gapMs: number,
+  polite: boolean,
+): Promise<string> {
+  let target: URL;
+  try {
+    target = new URL(url);
+  } catch {
+    return "";
+  }
+  if (polite) {
+    const decision = await robotsFor(fetchImpl, target, robots, gapMs);
+    if (!decision.allow) return "";
+    await waitTurn(target.host, decision.delayMs);
+  }
+  try {
+    const response = await fetchImpl(url, { headers: NEWS_FETCH_HEADERS });
+    if (!response.ok) return "";
+    return descriptionFromHtml(await response.text());
+  } catch {
+    return "";
+  }
 }

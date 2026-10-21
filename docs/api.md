@@ -189,7 +189,8 @@ The table is `province_notices` in `pipeline/migrations/0007_province_notices.sq
 {
   "service": "vn-wildfire",
   "runs": [
-    { "source": "FIRMS", "job": "firms", "started_at": "2026-10-18T00:00:00.000Z", "finished_at": "2026-10-18T00:05:00.000Z", "status": "ok" }
+    { "source": "FIRMS", "job": "firms", "started_at": "2026-10-18T00:00:00.000Z", "finished_at": "2026-10-18T00:05:00.000Z", "status": "ok", "detail": null },
+    { "source": "rss", "job": "news", "started_at": "2026-10-21T13:00:00.000Z", "finished_at": "2026-10-21T13:00:49.000Z", "status": "ok", "detail": "fetched=40 matched=0 stored=0 keyword=2 clusters=12" }
   ],
   "sources": [
     { "id": "nasa-firms", "name": "NASA FIRMS", "title": "NASA FIRMS (MODIS, VIIRS S-NPP, NOAA-20, NOAA-21)", "licence": "NASA Earthdata open data", "attribution": "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) ..." },
@@ -213,7 +214,7 @@ If the read fails, the route retries once and then returns 503 `{ "error": "meta
 
 `builtup_min_distance_km` is the Worker var `BUILTUP_MIN_DISTANCE_KM` as a number. The default is 5. The map's 5 km explanation uses this number. A missing or non-numeric var is served as 5.
 
-`sources[].name` is the label the map prints. `attribution` repeats `sources[].attribution`. The province attribution includes the two public boundary URLs. FIRMS and the province boundary source are always present. `runs` is the last 10 `pipeline_runs` rows whose `source` has no `/`, newest first, and does not include `detail` or SQL paths.
+`sources[].name` is the label the map prints. `attribution` repeats `sources[].attribution`. The province attribution includes the two public boundary URLs. FIRMS and the province boundary source are always present. `runs` is the last 10 `pipeline_runs` rows whose `source` has no `/`, newest first. `detail` is that row's text. A news run that stored nothing is still `status: "ok"` and its detail is `fetched=N matched=N stored=N keyword=N clusters=N`. Rows whose `source` contains `/` stay out, so SQL paths are not listed.
 
 `freshness` is the data the map should use for "Cập nhật lúc …". `latest_detection_utc` is `MAX(detections.acq_datetime_utc)`, the newest fire time actually stored, not the time the row was ingested. `backfill.from` and `backfill.to` are the dates of the oldest and newest stored detections. `backfill.partial` is true when the area catch-up left windows out, and `backfill.missing` lists those windows as `{ "source", "date", "day_range" }`. A complete load has `"partial": false` and `"missing": []`. `backfill` is null when `detections` is empty and there is no coverage row. `crons` is the latest `pipeline_runs` row with status `ok` for each of `firms` and `fwi`. A skipped or failed cron is not in that list.
 

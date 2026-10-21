@@ -138,4 +138,54 @@ describe("news store", () => {
     const rows = db.prepare("SELECT url FROM ground_truth_incidents").all() as { url: string }[];
     expect(rows).toEqual([]);
   });
+
+  it("stores a Gia Lai search hit once the page names the phường, and skips an Indonesia page", async () => {
+    const db = new DatabaseSync(":memory:");
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql", "0011_verified_fires.sql"]) {
+      db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
+    }
+    db.prepare(
+      `INSERT INTO detections (
+        id, satellite, instrument, acq_datetime_utc, lat, lon, lat_e4, lon_e4, frp, confidence,
+        daynight, source, type, province, landcover_class, filter_reason, ingested_at
+      ) VALUES ('yes', 'N', 'VIIRS', '2026-08-27T04:00:00Z', 13.7246, 109.2183, 137246, 1092183, 8, 'n', 'D', 'VIIRS_SNPP_NRT', 0, '52', 10, NULL, '2026-08-27T05:00:00Z')`,
+    ).run();
+    db.prepare(
+      `INSERT INTO fire_events (
+        id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+        detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
+      ) VALUES ('e1', '2026-08-27T00:00:00Z', '2026-08-27T12:00:00Z', 13.7246, 109.2183, 109.2, 13.7, 109.3, 13.8, 1, 8, 8, 1, '52', 1.5, 36, '2026-08-27T05:00:00Z')`,
+    ).run();
+    db.exec(`INSERT INTO event_detections (event_id, detection_id) VALUES ('e1', 'yes')`);
+    const giaLai = "https://vtv.vn/giai-cuu-hai-nguoi-mac-ket-tren-dinh-nui-trong-vu-chay-rung-o-gia-lai-100260827234520124.htm";
+    const indonesia = "https://vtv.vn/khoi-mu-chay-rung-bao-trum-indonesia-va-singapore-100261016202301568.htm";
+    const search = `<article>
+      <a href="${giaLai}" title="Giải cứu hai người mắc kẹt trên đỉnh núi trong vụ cháy rừng ở Gia Lai">x</a>
+      <a href="${indonesia}" title="Khói mù cháy rừng bao trùm Indonesia và Singapore">x</a>
+    </article>`;
+    const result = await runNewsMatch({
+      db: asD1(db),
+      now: new Date("2026-08-28T00:00:00Z"),
+      gapMs: 0,
+      polite: false,
+      sources: [{ source: "VTV", kind: "html", url: "https://vtv.vn/tim-kiem.htm?keywords=ch%C3%A1y%20r%E1%BB%ABng" }],
+      fetch: (input) => {
+        const url = String(input);
+        if (url === giaLai) {
+          const html = `<meta property="og:description" content="Lực lượng chức năng tỉnh Gia Lai đang khẩn trương chữa cháy rừng phòng hộ tại phường Quy Nhơn Nam, đồng thời giải cứu hai người dân mắc kẹt trên đỉnh núi.">`;
+          return Promise.resolve(new Response(html, { status: 200 }));
+        }
+        if (url === indonesia) {
+          const html = `<meta property="og:description" content="Khói từ các đám cháy rừng tại Indonesia và Singapore đã bao trùm nhiều thành phố và chưa được khống chế.">`;
+          return Promise.resolve(new Response(html, { status: 200 }));
+        }
+        return Promise.resolve(new Response(search, { status: 200 }));
+      },
+    });
+    expect(result.clusters).toBe(1);
+    expect(result.stored).toBe(1);
+    expect(result.incidents).toBe(0);
+    const urls = db.prepare("SELECT url, province_code FROM news_matches").all() as { url: string; province_code: string }[];
+    expect(urls).toEqual([{ url: giaLai, province_code: "52" }]);
+  });
 });

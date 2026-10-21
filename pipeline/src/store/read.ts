@@ -406,7 +406,7 @@ export class D1FireRead implements FireRead {
   async lastRuns(): Promise<PipelineRunRow[]> {
     const response = await this.db
       .prepare(
-        `SELECT job, source, started_at, finished_at, status
+        `SELECT job, source, started_at, finished_at, status, detail
          FROM pipeline_runs
          WHERE instr(source, '/') = 0
          ORDER BY id DESC

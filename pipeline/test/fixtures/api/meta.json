@@ -6,7 +6,8 @@
       "job": "firms",
       "started_at": "2026-10-18T00:00:00.000Z",
       "finished_at": "2026-10-18T00:05:00.000Z",
-      "status": "ok"
+      "status": "ok",
+      "detail": null
     }
   ],
   "freshness": {

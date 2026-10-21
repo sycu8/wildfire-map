@@ -19,6 +19,11 @@ export function pipelineRunOutcome(result: unknown): { status: string; detail: s
     skipped_gap?: number;
     deferred?: number;
     budgetHit?: boolean;
+    fetched?: number;
+    matched?: number;
+    stored?: number;
+    keyword?: number;
+    clusters?: number;
   };
   if (record.skipped) return { status: "skipped", detail: record.reason ?? null };
   const parts: string[] = [];
@@ -27,6 +32,12 @@ export function pipelineRunOutcome(result: unknown): { status: string; detail: s
   if ((record.deferred ?? 0) > 0) parts.push(`deferred ${record.deferred} detections`);
   if (record.budgetHit) parts.push("stopped before the cron budget");
   if (parts.length > 0) return { status: "partial", detail: parts.join("; ") };
+  if (typeof record.fetched === "number" && typeof record.matched === "number" && typeof record.stored === "number") {
+    const detail = [`fetched=${record.fetched}`, `matched=${record.matched}`, `stored=${record.stored}`];
+    if (typeof record.keyword === "number") detail.push(`keyword=${record.keyword}`);
+    if (typeof record.clusters === "number") detail.push(`clusters=${record.clusters}`);
+    return { status: "ok", detail: detail.join(" ") };
+  }
   return { status: "ok", detail: record.reason ?? null };
 }
 

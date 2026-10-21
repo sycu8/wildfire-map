@@ -3,7 +3,40 @@ import { haversineKm } from "../cluster/geo.ts";
 import { NEWS_DATE_WINDOW_DAYS, NEWS_MATCH_THRESHOLD, NEWS_PLACE_RADIUS_KM } from "../config.ts";
 
 /** Title or description must mention a forest or hillside fire. */
-export const FIRE_KEYWORD = /cháy rừng|cháy đồi|cháy thực bì|cháy thảm thực vật|forest fire/i;
+export const FIRE_KEYWORD = /cháy rừng|cháy đồi|cháy thực bì|cháy thảm thực vật|cháy vườn quốc gia|forest fire/i;
+
+/**
+ * Opening of a summary. A related-link tail after this can name a different xã.
+ * Nhân Dân appends other headlines to the RSS description with no sentence break.
+ */
+export const ARTICLE_LEDE_CHARS = 240;
+
+/** Lowercase, strip accents, and turn đ into d. */
+export function fold(value: string): string {
+  return value
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .replace(/đ/g, "d")
+    .replace(/Đ/g, "d")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+export function articleLede(description: string): string {
+  return description.replace(/\s+/g, " ").trim().slice(0, ARTICLE_LEDE_CHARS);
+}
+
+export function hasFireKeyword(text: string): boolean {
+  if (FIRE_KEYWORD.test(text)) return true;
+  // Unaccented copy only. Folding "chảy đổi" and "chạy đôi" also yields "chay doi".
+  for (const phrase of ["chay rung", "chay doi", "chay thuc bi", "chay tham thuc vat", "chay vuon quoc gia", "forest fire"]) {
+    if (mentionsAscii(text, phrase)) return true;
+  }
+  const folded = fold(text);
+  // "Cháy 400 ha rừng" and "rừng ... bốc cháy" name the same event without the exact phrase.
+  return /chay(?:\s+\S+){0,8}\s+rung|rung(?:\s+\S+){0,8}\s+(?:boc\s+)?chay|lua thieu(?:\s+\S+){0,8}\s+rung|rung(?:\s+\S+){0,8}\s+lua thieu/.test(folded);
+}
 
 const DATE_SCORE = [1, 0.85, 0.7, 0.55] as const;
 const DAY_MS = 86_400_000;
@@ -68,38 +101,11 @@ function pushName(code: string, label: string): void {
   NAMES.push({ code, folded, raw: label });
 }
 
-/** Lowercase, strip accents, and turn đ into d. */
-export function fold(value: string): string {
-  return value
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .replace(/đ/g, "d")
-    .replace(/Đ/g, "d")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim();
-}
-
-export function hasFireKeyword(text: string): boolean {
-  if (FIRE_KEYWORD.test(text)) return true;
-  const folded = fold(text);
-  if (
-    folded.includes("chay rung") ||
-    folded.includes("chay doi") ||
-    folded.includes("chay thuc bi") ||
-    folded.includes("chay tham thuc vat") ||
-    folded.includes("forest fire") ||
-    folded.includes("chay vuon quoc gia")
-  ) {
-    return true;
-  }
-  // "Cháy 400 ha rừng" and "rừng ... bốc cháy" name the same event without the exact phrase.
-  return /chay(?:\s+\S+){0,8}\s+rung|rung(?:\s+\S+){0,8}\s+(?:boc\s+)?chay|lua thieu(?:\s+\S+){0,8}\s+rung|rung(?:\s+\S+){0,8}\s+lua thieu/.test(folded);
-}
 
 /**
  * Match one article to at most one cluster.
  * Score = 0.4 province + 0.3 date + 0.3 place.
+ * "diễn biến" is not Điện Biên, and "xã Quảng Ninh" is not tỉnh Quảng Ninh.
  * Province miss, or a date more than 3 days outside the cluster, rejects.
  * A named place scores 1 when an OpenStreetMap town or commune of that name
  * is within 25 km of the cluster. The commune pattern is "xã X", "phường X",
@@ -115,7 +121,7 @@ export function matchArticle(
   clusters: readonly MatchCluster[],
   places: readonly GazetteerPlace[] = [],
 ): MatchDecision {
-  const text = `${article.title} ${article.description}`;
+  const text = `${article.title} ${articleLede(article.description)}`;
   if (!hasFireKeyword(text)) {
     return reject("no fire keyword");
   }
@@ -298,19 +304,43 @@ function adminPhrase(text: string, prefix: RegExp): string | null {
 }
 
 function findProvince(text: string): { code: string; raw: string } | null {
-  const folded = fold(text);
   let best: NameHit | null = null;
   for (const name of NAMES) {
     if (best && name.folded.length < best.folded.length) break;
-    if (!hasTerm(folded, name.folded)) continue;
+    if (!mentionsName(text, name.raw, name.folded)) continue;
     if (!best || name.folded.length > best.folded.length) best = name;
   }
   return best ? { code: best.code, raw: best.raw } : null;
 }
 
-function hasTerm(haystack: string, needle: string): boolean {
-  const padded = ` ${haystack} `;
-  return padded.includes(` ${needle} `);
+/** A xã, phường, or huyện of this name is not the province. */
+const UNIT_BEFORE = /(?:đặc\s+khu|thị\s+xã|thị\s+trấn|phường|huyện|xã)\s*$/iu;
+const UNIT_BEFORE_ASCII = /(?:dac\s+khu|thi\s+xa|thi\s+tran|phuong|huyen|xa)\s*$/i;
+
+function mentionsName(text: string, label: string, folded: string): boolean {
+  return mentionsPattern(text, escapeReg(label), "giu", UNIT_BEFORE) || mentionsAscii(text, folded);
+}
+
+function mentionsAscii(text: string, folded: string): boolean {
+  const parts = folded.split(" ").filter(Boolean).map(escapeReg);
+  if (parts.length === 0) return false;
+  return mentionsPattern(text, parts.join("[^A-Za-z0-9]+"), "gi", UNIT_BEFORE_ASCII);
+}
+
+function mentionsPattern(text: string, body: string, flags: string, unitBefore: RegExp): boolean {
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}])(?:${body})(?=[^\\p{L}\\p{N}]|$)`, flags.includes("u") ? flags : `${flags}u`);
+  for (const match of text.matchAll(re)) {
+    const boundary = match[1] ?? "";
+    const start = (match.index ?? 0) + boundary.length;
+    const before = text.slice(Math.max(0, start - 24), start);
+    if (unitBefore.test(before)) continue;
+    return true;
+  }
+  return false;
+}
+
+function escapeReg(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
 const PLACE_RE = /(?:huyện|thị xã|thành phố|thị trấn|đặc khu|xã|phường)\s+([\p{L}][\p{L}'’.\s]{0,48})/giu;

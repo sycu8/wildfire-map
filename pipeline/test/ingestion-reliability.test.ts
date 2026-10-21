@@ -98,5 +98,10 @@ describe("FIRMS upstream failures", () => {
     expect(pipelineRunOutcome({ skipped: true, reason: "no_usable_weather" })).toEqual({ status: "skipped", detail: "no_usable_weather" });
     expect(pipelineRunOutcome({ skipped_gap: 2 })).toMatchObject({ status: "partial" });
     expect(pipelineRunOutcome({ sourcesFailed: [], skipped_gap: 0 })).toEqual({ status: "ok", detail: null });
+    expect(pipelineRunOutcome({ fetched: 10, keyword: 1, matched: 0, stored: 0, clusters: 4 })).toEqual({
+      status: "ok",
+      detail: "fetched=10 matched=0 stored=0 keyword=1 clusters=4",
+    });
+    expect(pipelineRunOutcome({ sourcesFailed: ["MODIS_NRT"], fetched: 1, matched: 0, stored: 0 }).status).toBe("partial");
   });
 });
