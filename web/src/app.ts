@@ -82,6 +82,7 @@ const INFO = {
   spreadIndex: { body: "infoIndex", label: "infoIndexLabel" },
   trend: { body: "infoTrend", label: "infoTrendLabel" },
   verified: { body: "infoVerified", label: "infoVerifiedLabel" },
+  builtup: { body: "infoBuiltup", label: "infoBuiltupLabel" },
 } as const;
 
 type InfoId = keyof typeof INFO;
@@ -305,6 +306,7 @@ export function start(root: HTMLElement): void {
               <p class="totals">
                 <span data-i18n="total"></span> <strong data-testid="total"></strong>
                 ${infoButton("verified", true)}
+                ${infoButton("builtup", true)}
                 <span data-testid="total-trend" hidden></span>
                 <span data-testid="total-heat" hidden></span>
                 ${infoButton("trend", true)}

@@ -10,6 +10,7 @@ import {
   persistentSpotMonths,
   withinCorroboration,
 } from "../filter/public.ts";
+import { builtUpDayWindow, builtUpMarks, type BuiltUpDayResult } from "../jobs/builtup-backfill.ts";
 import { latE4, lonE4 } from "../ids.ts";
 import type { BeforeAfterImagery, Detection, FireEvent, FwiCellState, FwiDailyRow } from "../types.ts";
 import { r2Keys } from "../export/keys.ts";
@@ -248,6 +249,41 @@ export class D1FireStore implements FireStore {
     );
     const verified = await this.verifiedDetectionIds([...writeIds], names.has("commune_kind"));
     return this.planFilterWrites(loaded, marked, writeIds, names.has("landcover_class"), names.has("commune_kind"), verified);
+  }
+
+  /**
+   * One UTC day. Marks forest rows inside the built-up distance when their
+   * reason is still empty. A second call for the same day changes nothing.
+   * Rows on other days are not read.
+   */
+  async markBuiltUpDay(day: string): Promise<BuiltUpDayResult> {
+    const window = builtUpDayWindow(day);
+    const empty = { day, scanned: 0, marked: 0, already: 0 };
+    if (!window) return empty;
+    const names = await this.detectionColumns();
+    if (!names.has("filter_reason") || !names.has("label") || !names.has("landcover_class")) return empty;
+    const response = await this.db
+      .prepare(
+        `SELECT id, lat, lon, landcover_class, filter_reason
+         FROM detections
+         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2
+           AND landcover_class IN (10, 95)
+           AND (filter_reason IS NULL OR filter_reason = '' OR filter_reason = 'near_built_up')`,
+      )
+      .bind(window.start, window.end)
+      .all<{ id: string; lat: number; lon: number; landcover_class: number | null; filter_reason: string | null }>();
+    const rows = response.results ?? [];
+    const { mark, already } = builtUpMarks(rows);
+    if (mark.length > 0) {
+      const urban = names.has("near_built_up") ? ", near_built_up = 1" : "";
+      const updateSql =
+        `UPDATE detections SET filter_reason = 'near_built_up', label = NULL${urban} ` +
+        `WHERE id = ?1 AND (filter_reason IS NULL OR filter_reason = '')`;
+      for (const chunk of chunks(mark, 50)) {
+        await this.db.batch(chunk.map((id) => this.db.prepare(updateSql).bind(id)));
+      }
+    }
+    return { day, scanned: rows.length, marked: mark.length, already };
   }
 
   /**
@@ -793,7 +829,8 @@ export class D1FireStore implements FireStore {
       const forestNews =
         verified.has(row.id) && (Number(prev?.landcover_class) === 10 || Number(prev?.landcover_class) === 95);
       const preserved = prev?.filter_reason ?? null;
-      const keepMask = preserved === "urban" || preserved === "industrial" || preserved === "static";
+      const keepMask =
+        preserved === "urban" || preserved === "industrial" || preserved === "static" || preserved === "near_built_up";
       if ((keepMask || preserved === "urban_unit") && !(preserved === "urban_unit" && forestNews) && isFilterReason(preserved)) {
         nextReason = preserved;
         nextLabel = null;

@@ -5,6 +5,7 @@ import { installBoundaryText } from "./boundaries/geojson-file.ts";
 import { CRON_FIRMS, CRON_FWI, CRON_NEWS, CRON_SPREAD } from "./config.ts";
 import { firmsIncludeNoaa } from "./flags.ts";
 import { runFirmsIncremental } from "./jobs/firms.ts";
+import { builtUpBackfillResponse, BUILTUP_BACKFILL_PATH } from "./jobs/builtup-backfill.ts";
 import { regroupResponse, REGROUP_PATH } from "./jobs/regroup.ts";
 import { runFwiForecast } from "./jobs/fwi.ts";
 import { runNewsMatch } from "./jobs/news.ts";
@@ -152,10 +153,12 @@ export { loadProvincePage };
 export default {
   async fetch(request: Request, env?: EnvWithDemo & { REGROUP_TOKEN?: string }): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === REGROUP_PATH) {
+    if (url.pathname === REGROUP_PATH || url.pathname === BUILTUP_BACKFILL_PATH) {
       const db = env?.DB;
       if (!db || typeof db.prepare !== "function") return new Response(JSON.stringify({ error: "not_found" }), { status: 404 });
-      return regroupResponse(request, new D1FireStore(db), env?.REGROUP_TOKEN);
+      const store = new D1FireStore(db);
+      if (url.pathname === BUILTUP_BACKFILL_PATH) return builtUpBackfillResponse(request, store, env?.REGROUP_TOKEN);
+      return regroupResponse(request, store, env?.REGROUP_TOKEN);
     }
     const db = env?.DB;
     return handleRequest(request, {

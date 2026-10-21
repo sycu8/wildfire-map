@@ -2,6 +2,7 @@ import { ARCHIPELAGOS, PROVINCE_CATALOG, provinceCodeAt, type ProvinceIndex } fr
 import { isUrbanAdminUnit, urbanUnitKept } from "../admin/units.ts";
 import { COORD_DECIMALS, LOCAL_UTC_OFFSET_HOURS, WORLDCOVER_CROPLAND_CLASS, WORLDCOVER_FOREST_CLASSES } from "../config.ts";
 import { haversineKm } from "../cluster/geo.ts";
+import { withinBuiltUp } from "../urban/builtup.ts";
 import { buildMaskIndex, maskHit, type MaskFeature } from "../urban/geom.ts";
 import industrialFeatures from "../urban/industrial-features.json";
 import { isStaticCell } from "./static-heat.ts";
@@ -29,6 +30,9 @@ const industrialIndex = buildMaskIndex(industrialFeatures as MaskFeature[]);
  *    pixel is tree or mangrove and a news match already verified the cluster.
  *    Stored commune_kind and district_kind decide this. The check does not
  *    read the commune polygons itself.
+ * 11. near_built_up — forest landcover closer than BUILTUP_MIN_DISTANCE_KM
+ *    (default 5 km) to the bundled built-up points. This is on top of the
+ *    news gate: a confirmed fire inside that distance stays off every view.
  *
  * Undefined landcover_class means the column is absent. Null means WorldCover was not stored:
  * the point is not public, unless the requested window is more than 5% null
@@ -72,6 +76,7 @@ export const FILTER_REASONS = [
   "industrial",
   "static",
   "urban_unit",
+  "near_built_up",
 ] as const;
 
 export type FilterReason = (typeof FILTER_REASONS)[number];
@@ -188,6 +193,7 @@ export function emptySummary(truncated = false): FilterSummary {
     industrial: 0,
     static: 0,
     urban_unit: 0,
+    near_built_up: 0,
     kept: 0,
     public: 0,
   };
@@ -205,7 +211,7 @@ export function emptySummary(truncated = false): FilterSummary {
       coordinate_decimals: FILTER_RULES.coordinateDecimals,
       display_offset_hours: FILTER_RULES.displayOffsetHours,
       label:
-        "Public points are WorldCover tree cover (10) or mangrove (95) only. A null class, cropland including Sơn La, built-up, and every other class are hidden. Likely forest fire: forest on the shown point, confidence not low (VIIRS n/h or MODIS at least 30), and another satellite or pass within 24 h and 1 km. A single forest detection stays the internal label heat. Both public wordings are điểm nhiệt trong vùng rừng / hotspot in forest. Persistent means at least 8 distinct months inside a rolling 12-month window, and not concentrated in February–April. Repeat seasons across years are not persistent. Urban is WorldCover class 50 within 400 m, or OpenStreetMap residential, commercial, or retail within 500 m. Industrial is a factory, power plant, industrial landuse, or named KCN/KCX/CCN within 1 km. Static is the same 375 m pixel on at least 12 distinct days in 3 years, outside the February–April burn season. Public dots are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point, so a fire front is not one dot.",
+        "Public points are WorldCover tree cover (10) or mangrove (95) only. A null class, cropland including Sơn La, built-up, and every other class are hidden. Likely forest fire: forest on the shown point, confidence not low (VIIRS n/h or MODIS at least 30), and another satellite or pass within 24 h and 1 km. A single forest detection stays the internal label heat. Both public wordings are điểm nhiệt trong vùng rừng / hotspot in forest. Persistent means at least 8 distinct months inside a rolling 12-month window, and not concentrated in February–April. Repeat seasons across years are not persistent. Urban is WorldCover class 50 within 400 m, or OpenStreetMap residential, commercial, or retail within 500 m. Industrial is a factory, power plant, industrial landuse, or named KCN/KCX/CCN within 1 km. A forest point within 5 km of the bundled built-up layer (residential, commercial, retail, city, town, suburb, industrial, works, plants, and the KCN/KCX/factory list) is near_built_up. Static is the same 375 m pixel on at least 12 distinct days in 3 years, outside the February–April burn season. Public dots are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point, so a fire front is not one dot.",
     },
     truncated,
   };
@@ -351,6 +357,7 @@ export function dropReason(
   if (isStaticCell(row.lat, row.lon)) return "static";
   if (persistent.has(row.id)) return "persistent";
   if (inUrbanUnit(row) && !urbanUnitKept(row.landcover_class, row.news_verified === true)) return "urban_unit";
+  if (isForestClass(row.landcover_class) && withinBuiltUp(row.lat, row.lon)) return "near_built_up";
   return null;
 }
 

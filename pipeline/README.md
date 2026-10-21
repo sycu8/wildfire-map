@@ -198,6 +198,23 @@ done
 
 `wrangler dev` without `--remote` uses the local D1 and does not touch production. `--remote` uses the live database. Do not run that loop until the Worker you are calling is the one that should be regrouped.
 
+The 5 km built-up rule is applied when a detection is ingested. Rows already in D1 need one UTC day per request after the Worker that contains this rule is deployed. `POST /api/admin/builtup?day=YYYY-MM-DD` with the same `Authorization: Bearer $REGROUP_TOKEN` sets `filter_reason` to `near_built_up` on forest rows that day that are still public and closer than 5 km. A second call for that day changes nothing. An unset secret answers 404. This does not write D1 from the pull request.
+
+```bash
+cd pipeline
+# REGROUP_TOKEN is already a Worker secret. Do not print it.
+start=2021-01-01
+end=$(date -u +%F)
+day=$start
+while [ "$day" != "$end" ]; do
+  curl -sS -X POST "https://firetrace.orangecloud.vn/api/admin/builtup?day=$day" \
+    -H "Authorization: Bearer $REGROUP_TOKEN"
+  day=$(date -u -d "$day + 1 day" +%F)
+done
+curl -sS -X POST "https://firetrace.orangecloud.vn/api/admin/builtup?day=$end" \
+  -H "Authorization: Bearer $REGROUP_TOKEN"
+```
+
 Tech Assistant applies the urban mask after migration 0011, and does not run it from a pull request:
 
 ```bash

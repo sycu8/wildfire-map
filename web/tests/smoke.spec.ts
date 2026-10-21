@@ -470,6 +470,7 @@ test("info popovers explain terms in both languages", async ({ page }) => {
     "info-fresh",
     "info-confidence",
     "info-timeline",
+    "info-builtup",
   ] as const;
   const keys = [
     "infoFrp",
@@ -480,6 +481,7 @@ test("info popovers explain terms in both languages", async ({ page }) => {
     "infoFresh",
     "infoConfidence",
     "infoTimeline",
+    "infoBuiltup",
   ] as const;
   for (let index = 0; index < ids.length; index += 1) {
     await page.getByTestId(ids[index]).click();
