@@ -198,7 +198,7 @@ done
 
 `wrangler dev` without `--remote` uses the local D1 and does not touch production. `--remote` uses the live database. Do not run that loop until the Worker you are calling is the one that should be regrouped.
 
-The 5 km built-up rule is applied when a detection is ingested. Rows already in D1 need one UTC day per request after the Worker that contains this rule is deployed. `POST /api/admin/builtup?day=YYYY-MM-DD` with the same `Authorization: Bearer $REGROUP_TOKEN` sets `filter_reason` to `near_built_up` on forest rows that day that are still public and closer than 5 km. A second call for that day changes nothing. An unset secret answers 404. This does not write D1 from the pull request.
+The 5 km built-up rule is applied when a detection is ingested. The distance is the Worker var `BUILTUP_MIN_DISTANCE_KM` (default `"5"`). The same number is returned as `builtup_min_distance_km` on `GET /api/meta` and fills the map's explanation. Rows already in D1 need one UTC day per request after the Worker that contains this rule is deployed. `POST /api/admin/builtup?day=YYYY-MM-DD` with the same `Authorization: Bearer $REGROUP_TOKEN` sets `filter_reason` to `near_built_up` on forest rows that day that are still public and closer than 5 km. A second call for that day changes nothing. An unset secret answers 404. This does not write D1 from the pull request.
 
 ```bash
 cd pipeline
@@ -403,6 +403,7 @@ Single-linkage ST-DBSCAN with `minPts = 1`, **1.5 km** and **36 h** (midpoints o
 | --- | --- | --- | --- |
 | `FIRMS_MAP_KEY` | Worker secret, or `.dev.vars` | unset | The 3-hour FIRMS cron |
 | `FIRMS_INCLUDE_NOAA` | wrangler var | `true` | Cron sensor list. CLI: `--include-noaa` / `--no-include-noaa` |
+| `BUILTUP_MIN_DISTANCE_KM` | wrangler var | `"5"` | Minimum kilometres from built-up land. The cron, the day route, and `/api/meta` use this value |
 | `EARTHDATA_TOKEN` | shell env for the backfill script only | unset | NOAA-20/21 archive download. Missing token skips that step |
 | `CDSAPI_KEY` or `CDS_API_KEY` | shell env for `decode_opendata.py` only | unset | ERA5 download. Missing key skips ERA5. ECMWF open data needs no key |
 

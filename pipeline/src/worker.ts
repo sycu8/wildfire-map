@@ -39,6 +39,11 @@ type EnvWithSecret = Env & { FIRMS_MAP_KEY?: string; REGROUP_TOKEN?: string };
  */
 type EnvWithDemo = Env & { VERIFIED_FIRES_DEMO?: string };
 
+/** `BUILTUP_MIN_DISTANCE_KM` is a wrangler var. A missing or non-numeric value stays 5. */
+export function builtUpDistanceKm(raw: string | undefined): number {
+  return Number(raw) || 5;
+}
+
 const emptyRead: FireRead = {
   async queryFires() {
     return [];
@@ -70,6 +75,7 @@ const emptyRead: FireRead = {
 };
 
 export async function runScheduled(cron: string, env: EnvWithSecret, now = new Date()): Promise<unknown> {
+  const builtUpKm = builtUpDistanceKm(env.BUILTUP_MIN_DISTANCE_KM);
   if (cron !== CRON_FIRMS && cron !== CRON_FWI && cron !== CRON_SPREAD && cron !== CRON_NEWS) {
     log("warn", "unknown_cron", { cron });
     return { ignored: true, cron };
@@ -108,6 +114,7 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
             mapKey: env.FIRMS_MAP_KEY,
             includeNoaa: firmsIncludeNoaa(env.FIRMS_INCLUDE_NOAA),
             now,
+            builtUpKm,
           })
         : cron === CRON_NEWS
           ? await runNewsMatch({ db: env.DB, fetch, now })
@@ -152,12 +159,13 @@ export { loadProvincePage };
 
 export default {
   async fetch(request: Request, env?: EnvWithDemo & { REGROUP_TOKEN?: string }): Promise<Response> {
+    const builtUpKm = builtUpDistanceKm(env?.BUILTUP_MIN_DISTANCE_KM);
     const url = new URL(request.url);
     if (url.pathname === REGROUP_PATH || url.pathname === BUILTUP_BACKFILL_PATH) {
       const db = env?.DB;
       if (!db || typeof db.prepare !== "function") return new Response(JSON.stringify({ error: "not_found" }), { status: 404 });
       const store = new D1FireStore(db);
-      if (url.pathname === BUILTUP_BACKFILL_PATH) return builtUpBackfillResponse(request, store, env?.REGROUP_TOKEN);
+      if (url.pathname === BUILTUP_BACKFILL_PATH) return builtUpBackfillResponse(request, store, env?.REGROUP_TOKEN, builtUpKm);
       return regroupResponse(request, store, env?.REGROUP_TOKEN);
     }
     const db = env?.DB;
@@ -173,6 +181,7 @@ export default {
       verified: verifiedSource(env, db),
       osm: env?.WEB ? assetOsmTiles(env.WEB, new URL(request.url).origin) : null,
       openTiff: (url) => openRemoteTiff<GridImage>(url, fetch),
+      builtUpKm,
     });
   },
 

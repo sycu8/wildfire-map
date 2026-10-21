@@ -1,6 +1,12 @@
 import { ARCHIPELAGOS, PROVINCE_CATALOG, provinceCodeAt, type ProvinceIndex } from "../admin/provinces.ts";
 import { isUrbanAdminUnit, urbanUnitKept } from "../admin/units.ts";
-import { COORD_DECIMALS, LOCAL_UTC_OFFSET_HOURS, WORLDCOVER_CROPLAND_CLASS, WORLDCOVER_FOREST_CLASSES } from "../config.ts";
+import {
+  BUILTUP_MIN_DISTANCE_KM,
+  COORD_DECIMALS,
+  LOCAL_UTC_OFFSET_HOURS,
+  WORLDCOVER_CROPLAND_CLASS,
+  WORLDCOVER_FOREST_CLASSES,
+} from "../config.ts";
 import { haversineKm } from "../cluster/geo.ts";
 import { withinBuiltUp } from "../urban/builtup.ts";
 import { buildMaskIndex, maskHit, type MaskFeature } from "../urban/geom.ts";
@@ -340,6 +346,7 @@ export function dropReason(
   row: ClassifiedInput,
   persistent: ReadonlySet<string>,
   index?: ProvinceIndex,
+  builtUpKm = BUILTUP_MIN_DISTANCE_KM,
 ): FilterReason | null {
   const outside =
     row.province_code !== undefined
@@ -357,7 +364,7 @@ export function dropReason(
   if (isStaticCell(row.lat, row.lon)) return "static";
   if (persistent.has(row.id)) return "persistent";
   if (inUrbanUnit(row) && !urbanUnitKept(row.landcover_class, row.news_verified === true)) return "urban_unit";
-  if (isForestClass(row.landcover_class) && withinBuiltUp(row.lat, row.lon)) return "near_built_up";
+  if (isForestClass(row.landcover_class) && withinBuiltUp(row.lat, row.lon, builtUpKm)) return "near_built_up";
   return null;
 }
 
@@ -431,12 +438,13 @@ export function classifyDetections(
   truncated = false,
   index?: ProvinceIndex,
   persistentOverride?: ReadonlySet<string>,
+  builtUpKm = BUILTUP_MIN_DISTANCE_KM,
 ): Classification {
   const persistent = persistentOverride ?? persistentIds(rows);
   const dropped: { id: string; reason: FilterReason }[] = [];
   const kept: ClassifiedInput[] = [];
   for (const row of rows) {
-    const reason = dropReason(row, persistent, index);
+    const reason = dropReason(row, persistent, index, builtUpKm);
     if (reason) dropped.push({ id: row.id, reason });
     else kept.push(row);
   }

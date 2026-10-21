@@ -123,5 +123,6 @@
     "Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017). VNU Journal of Science: Earth and Environmental Sciences 33(3):53–66. https://doi.org/10.25073/2588-1094/vnuees.4088 The paper describes forest-type fire susceptibility in Sơn La, including the classes in Table 2, and a historical fire record for the province. It is not a list of map points. Figures and maps from the paper are not reproduced.",
     "Van Wagner & Pickett 1985 (Forestry Technical Report 33), Van Wagner 1987 (Report 35), day-length tables Lawson & Armitage 2008."
   ],
-  "province_scope": "A province is in_scope when it has at least one detection in the last 5 years."
+  "province_scope": "A province is in_scope when it has at least one detection in the last 5 years.",
+  "builtup_min_distance_km": 5
 }

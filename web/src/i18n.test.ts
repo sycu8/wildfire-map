@@ -18,14 +18,18 @@ test("empty map says no news-confirmed forest fire", () => {
   assert.equal(copy.en.confirmed, "Confirmed");
 });
 
-test("the 5 km bubble is one sentence", () => {
-  assert.equal(copy.vi.infoBuiltup, "Điểm trong rừng chỉ hiện khi cách khu dân cư, khu công nghiệp hoặc nhà máy ít nhất 5 km.");
+test("the 5 km bubble is one sentence and takes the distance from the API", () => {
+  assert.equal(copy.vi.infoBuiltup, "Điểm trong rừng chỉ hiện khi cách khu dân cư, khu công nghiệp hoặc nhà máy ít nhất {km} km.");
   assert.equal(
     copy.en.infoBuiltup,
-    "A forest point is shown only when it is at least 5 km from housing, an industrial area, or a factory.",
+    "A forest point is shown only when it is at least {km} km from housing, an industrial area, or a factory.",
   );
-  assert.equal(copy.vi.infoBuiltup.split(".").filter((part) => part.trim()).length, 1);
-  assert.equal(copy.en.infoBuiltup.split(".").filter((part) => part.trim()).length, 1);
+  const vi = copy.vi.infoBuiltup.replaceAll("{km}", "3");
+  const en = copy.en.infoBuiltup.replaceAll("{km}", "3");
+  assert.equal(vi, "Điểm trong rừng chỉ hiện khi cách khu dân cư, khu công nghiệp hoặc nhà máy ít nhất 3 km.");
+  assert.equal(en, "A forest point is shown only when it is at least 3 km from housing, an industrial area, or a factory.");
+  assert.equal(vi.split(".").filter((part) => part.trim()).length, 1);
+  assert.equal(en.split(".").filter((part) => part.trim()).length, 1);
 });
 
 test("forest cover note is the pending-fill sentence", () => {

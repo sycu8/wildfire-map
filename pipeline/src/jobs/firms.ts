@@ -1,6 +1,14 @@
 import { assignProvinceCodes } from "../admin/provinces.ts";
 import { bundledProvinceIndex } from "../boundaries/bundled.ts";
-import { CRON_FIRMS, FIRMS_BUDGET_MS, FIRMS_DAY_RANGE, FIRMS_MAX_NEW_ROWS, STAC_EVENTS_PER_RUN, nrtSources } from "../config.ts";
+import {
+  BUILTUP_MIN_DISTANCE_KM,
+  CRON_FIRMS,
+  FIRMS_BUDGET_MS,
+  FIRMS_DAY_RANGE,
+  FIRMS_MAX_NEW_ROWS,
+  STAC_EVENTS_PER_RUN,
+  nrtSources,
+} from "../config.ts";
 import { clusterDetections } from "../cluster/cluster.ts";
 import { dailyStats } from "../cluster/stats.ts";
 import { eventDetailGeoJson, eventsToGeoJson } from "../export/geojson.ts";
@@ -49,6 +57,8 @@ export async function runFirmsIncremental(args: {
   clock?: () => number;
   budgetMs?: number;
   maxNewRows?: number;
+  /** Forest points closer than this are `near_built_up`. The Worker reads it once from env. */
+  builtUpKm?: number;
 }): Promise<FirmsJobResult> {
   const now = args.now ?? new Date();
   const sources = nrtSources(args.includeNoaa !== false);
@@ -71,6 +81,7 @@ export async function runFirmsIncremental(args: {
   const startedMs = clock();
   const budgetMs = args.budgetMs ?? FIRMS_BUDGET_MS;
   const maxNew = args.maxNewRows ?? FIRMS_MAX_NEW_ROWS;
+  const builtUpKm = args.builtUpKm ?? BUILTUP_MIN_DISTANCE_KM;
   const over = (): boolean => clock() - startedMs >= budgetMs;
   if (!args.mapKey) {
     log("error", "firms_skipped", { reason: "missing_FIRMS_MAP_KEY" });
@@ -111,7 +122,7 @@ export async function runFirmsIncremental(args: {
 
   const ingestedAt = now.toISOString();
   const pending = await labelNewDetections(args, fresh, maxNew, over, base);
-  base.inserted = pending.length > 0 ? await args.store.upsertDetections(pending, ingestedAt) : 0;
+  base.inserted = pending.length > 0 ? await args.store.upsertDetections(pending, ingestedAt, builtUpKm) : 0;
   if (over()) {
     base.budgetHit = true;
     log("warn", "firms_budget", { deferred: base.deferred, inserted: base.inserted, parsed: base.parsed });
@@ -121,7 +132,7 @@ export async function runFirmsIncremental(args: {
   // A miss here must not skip clustering or the R2 export.
   if (base.inserted > 0 && args.store.recomputeIngestedFilter) {
     try {
-      await args.store.recomputeIngestedFilter(ingestedAt, ingestedAt);
+      await args.store.recomputeIngestedFilter(ingestedAt, ingestedAt, builtUpKm);
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown error";
       log("error", "firms_filter_recompute_failed", { message });

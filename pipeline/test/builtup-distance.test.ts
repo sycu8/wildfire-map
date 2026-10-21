@@ -1,9 +1,11 @@
 import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { describe, expect, it } from "vitest";
+import { handleRequest } from "../src/api/http.ts";
 import { BUILTUP_MIN_DISTANCE_KM } from "../src/config.ts";
 import { dropReason } from "../src/filter/public.ts";
 import { builtUpBackfillResponse, builtUpDayWindow, builtUpMarks } from "../src/jobs/builtup-backfill.ts";
+import worker, { builtUpDistanceKm } from "../src/worker.ts";
 import { sqliteD1 } from "../src/migrate/sqlite-d1.ts";
 import { D1FireStore } from "../src/store/d1.ts";
 import { D1FireRead } from "../src/store/read.ts";
@@ -13,6 +15,8 @@ import { fixturePath } from "./helpers.ts";
 
 const FAR = { lat: 21.5, lon: 104.2 };
 const NEAR = { lat: 16.07, lon: 108.22 };
+/** About 4 km north of the only built-up point in cell 100:1051. Inside 5 km and outside 3 km. */
+const MID = { lat: 10.03597, lon: 105.17 };
 
 function forest(partial: { lat: number; lon: number; id?: string; acq?: string; province?: string }) {
   const acq = partial.acq ?? "2024-03-01T00:00:00Z";
@@ -41,6 +45,21 @@ describe("5 km built-up distance", () => {
     expect(BUILTUP_GRID_COUNTS.kcn).toBeGreaterThan(0);
     expect(BUILTUP_GRID_COUNTS.place_city).toBeGreaterThan(0);
     expect(JSON.stringify(BUILTUP_GRID_COUNTS)).not.toContain("open_meteo");
+  });
+
+  it("drops forest inside the given distance, including 3 km", () => {
+    expect(builtUpDistanceKm("3")).toBe(3);
+    expect(builtUpDistanceKm(undefined)).toBe(5);
+    expect(builtUpDistanceKm("")).toBe(5);
+    expect(builtUpDistanceKm("nope")).toBe(5);
+    expect(dropReason(forest(MID), new Set())).toBe("near_built_up");
+    expect(dropReason(forest(MID), new Set(), undefined, 3)).toBeNull();
+    expect(dropReason(forest(NEAR), new Set(), undefined, 3)).toBe("near_built_up");
+    expect(builtUpMarks([{ id: "mid", ...MID, landcover_class: 10, filter_reason: null }], 3)).toEqual({
+      mark: [],
+      already: 0,
+    });
+    expect(builtUpMarks([{ id: "mid", ...MID, landcover_class: 10, filter_reason: null }]).mark).toEqual(["mid"]);
   });
 
   it("drops forest inside 5 km and keeps forest beyond it, including a news-verified ward", () => {
@@ -134,6 +153,43 @@ describe("5 km built-up distance", () => {
     const detail = await read.getFire("far");
     expect(detail?.news.map((item) => item.url)).toEqual(["https://vnexpress.net/far"]);
     expect(await read.getFire("near")).toBeNull();
+  });
+
+  it("serves the same kilometres on /api/meta and passes them into the day route", async () => {
+    const seen: number[] = [];
+    const store = {
+      async markBuiltUpDay(day: string, km?: number) {
+        seen.push(km ?? -1);
+        return { day, scanned: 0, marked: 0, already: 0 };
+      },
+    };
+    const url = "https://firetrace.orangecloud.vn/api/admin/builtup?day=2026-10-21";
+    const marked = await builtUpBackfillResponse(
+      new Request(url, { method: "POST", headers: { authorization: "Bearer secret" } }),
+      store,
+      "secret",
+      3,
+    );
+    expect(marked.status).toBe(200);
+    expect(seen).toEqual([3]);
+    const meta = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), {
+      api: {
+        async lastRuns() {
+          return [];
+        },
+        async freshness() {
+          return { latest_detection_utc: null, backfill: null, crons: [] };
+        },
+      } as never,
+      builtUpKm: 3,
+    });
+    expect(meta.status).toBe(200);
+    expect(await meta.json()).toMatchObject({ builtup_min_distance_km: 3 });
+    const fromEnv = await worker.fetch(new Request("https://firetrace.orangecloud.vn/api/meta"), {
+      BUILTUP_MIN_DISTANCE_KM: "3",
+    } as never);
+    expect(fromEnv.status).toBe(200);
+    expect(await fromEnv.json()).toMatchObject({ builtup_min_distance_km: 3 });
   });
 
   it("answers 404 without the token and 200 for a repeated empty day", async () => {

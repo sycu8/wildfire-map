@@ -204,11 +204,14 @@ The table is `province_notices` in `pipeline/migrations/0007_province_notices.sq
     ]
   },
   "attribution": ["..."],
-  "province_scope": "A province is in_scope when it has at least one detection in the last 5 years."
+  "province_scope": "A province is in_scope when it has at least one detection in the last 5 years.",
+  "builtup_min_distance_km": 5
 }
 ```
 
 If the read fails, the route retries once and then returns 503 `{ "error": "meta_unavailable" }` with `Cache-Control: no-store` and `Retry-After: 30`. That 503 is not cached.
+
+`builtup_min_distance_km` is the Worker var `BUILTUP_MIN_DISTANCE_KM` as a number. The default is 5. The map's 5 km explanation uses this number. A missing or non-numeric var is served as 5.
 
 `sources[].name` is the label the map prints. `attribution` repeats `sources[].attribution`. The province attribution includes the two public boundary URLs. FIRMS and the province boundary source are always present. `runs` is the last 10 `pipeline_runs` rows whose `source` has no `/`, newest first, and does not include `detail` or SQL paths.
 

@@ -158,8 +158,8 @@ export const copy = locales(
     fireAfter: "Ảnh sau",
     fireNews: "Nguồn tin",
     infoVerifiedLabel: "Giải thích nguồn tin",
-    infoBuiltupLabel: "Giải thích quy tắc 5 km",
-    infoBuiltup: "Điểm trong rừng chỉ hiện khi cách khu dân cư, khu công nghiệp hoặc nhà máy ít nhất 5 km.",
+    infoBuiltupLabel: "Giải thích quy tắc {km} km",
+    infoBuiltup: "Điểm trong rừng chỉ hiện khi cách khu dân cư, khu công nghiệp hoặc nhà máy ít nhất {km} km.",
     infoVerified:
       "30 ngày chỉ hiện vụ cháy rừng báo chí đã xác nhận. 1 năm và 5 năm hiện mọi điểm nhiệt trong rừng cách khu xây dựng ít nhất 5 km. Điểm nhấp nháy là điểm báo chí đã xác nhận.",
     confirmed: "Đã xác nhận",
@@ -510,8 +510,8 @@ export const copy = locales(
     fireAfter: "After",
     fireNews: "News source",
     infoVerifiedLabel: "Explain the news source",
-    infoBuiltupLabel: "Explain the 5 km rule",
-    infoBuiltup: "A forest point is shown only when it is at least 5 km from housing, an industrial area, or a factory.",
+    infoBuiltupLabel: "Explain the {km} km rule",
+    infoBuiltup: "A forest point is shown only when it is at least {km} km from housing, an industrial area, or a factory.",
     infoVerified:
       "The 30-day map shows only a forest fire the news has confirmed. One year and five years show every forest detection at least 5 km from built-up land. A pulsing mark is one the news confirmed.",
     confirmed: "Confirmed",

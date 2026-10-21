@@ -20,7 +20,7 @@ export interface BuiltUpDayResult {
 }
 
 export interface BuiltUpDayStore {
-  markBuiltUpDay(day: string): Promise<BuiltUpDayResult>;
+  markBuiltUpDay(day: string, builtUpKm?: number): Promise<BuiltUpDayResult>;
 }
 
 /** One UTC calendar day. A second call for that day writes the same reasons. */
@@ -87,11 +87,12 @@ export async function builtUpBackfillResponse(
   request: Request,
   store: BuiltUpDayStore,
   token: string | undefined,
+  builtUpKm = BUILTUP_MIN_DISTANCE_KM,
 ): Promise<Response> {
   if (!token) return json({ error: "not_found" }, 404);
   if (request.method !== "POST") return json({ error: "method_not_allowed" }, 405);
   if (!authorized(request, token)) return json({ error: "unauthorized" }, 401);
   const day = new URL(request.url).searchParams.get("day") ?? "";
   if (!builtUpDayWindow(day)) return json({ error: "invalid_day" }, 400);
-  return json(await store.markBuiltUpDay(day), 200);
+  return json(await store.markBuiltUpDay(day, builtUpKm), 200);
 }

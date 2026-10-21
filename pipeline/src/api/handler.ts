@@ -62,6 +62,8 @@ export interface ApiDeps extends ProvincePageDeps {
   osm?: OsmTiles | null;
   /** Range reader for the Copernicus DEM and WorldCover COGs of the 3D scene. */
   openTiff?: OpenTiff | null;
+  /** Same distance the Worker passed into classification. Missing means 5. */
+  builtUpKm?: number;
 }
 
 export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
@@ -346,6 +348,7 @@ async function metaResponse(deps: ApiDeps): Promise<Response> {
     sources,
     attribution: sources.map((source) => source.attribution),
     province_scope: `A province is in_scope when it has at least one detection in the last ${PROVINCE_SCOPE_YEARS} years.`,
+    builtup_min_distance_km: deps.builtUpKm || 5,
   });
 }
 

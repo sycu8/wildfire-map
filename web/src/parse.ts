@@ -113,6 +113,8 @@ export type SourceLine = {
 export type Meta = {
   sources: SourceLine[];
   latestDetection: string | null;
+  /** Kilometres from built-up land. `/api/meta` `builtup_min_distance_km`, or 5. */
+  builtUpKm: number;
 };
 
 export type DetectionPage = {
@@ -401,10 +403,15 @@ export function parseStats(body: unknown): Stats {
   };
 }
 
+function builtUpKmOf(value: unknown): number {
+  const km = Number(value);
+  return km > 0 ? km : 5;
+}
+
 export function parseMeta(body: unknown): Meta {
-  const empty: Meta = { sources: [], latestDetection: null };
+  const empty: Meta = { sources: [], latestDetection: null, builtUpKm: 5 };
   if (!body || typeof body !== "object") return empty;
-  const record = body as { sources?: unknown; freshness?: unknown };
+  const record = body as { sources?: unknown; freshness?: unknown; builtup_min_distance_km?: unknown };
   const sources: SourceLine[] = [];
   if (Array.isArray(record.sources)) {
     for (const item of record.sources) {
@@ -423,7 +430,11 @@ export function parseMeta(body: unknown): Meta {
       ? (record.freshness as { latest_detection_utc?: unknown })
       : {};
   const latest = freshness.latest_detection_utc;
-  return { sources, latestDetection: typeof latest === "string" ? latest : null };
+  return {
+    sources,
+    latestDetection: typeof latest === "string" ? latest : null,
+    builtUpKm: builtUpKmOf(record.builtup_min_distance_km),
+  };
 }
 
 function presetSpan(preset: Exclude<Preset, "5y">): number {

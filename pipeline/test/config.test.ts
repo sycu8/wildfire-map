@@ -34,6 +34,7 @@ describe("wrangler config", () => {
     expect(text).toContain('"compatibility_date": "2026-10-18"');
     expect(text).not.toContain("OPEN_METEO");
     expect(text).toContain('"FIRMS_INCLUDE_NOAA": "true"');
+    expect(text).toContain('"BUILTUP_MIN_DISTANCE_KM": "5"');
     expect(text).toContain('"binding": "CF_VERSION_METADATA"');
     expect(text).not.toMatch(/MAP_KEY"\s*:\s*"[^"]+/);
     expect(text).not.toContain("sk-");

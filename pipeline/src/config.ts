@@ -105,7 +105,8 @@ export const BUILT_UP_BUFFER_M = 400;
 export const INDUSTRIAL_BUFFER_M = 1000;
 
 /**
- * Forest points closer than this to the bundled built-up layer are not public.
+ * Fallback when `BUILTUP_MIN_DISTANCE_KM` is missing or not a number.
+ * The deployed value is the wrangler var of the same name (default `"5"`).
  * The layer is OpenStreetMap residential, commercial, and retail land, city,
  * town, and suburb nodes, industrial land, works, plants, and the KCN/KCX/factory
  * list. Villages are not included. 5 km is the distance Cuong accepted.
