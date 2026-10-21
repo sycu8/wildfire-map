@@ -470,6 +470,7 @@ test("info popovers explain terms in both languages", async ({ page }) => {
     "info-fresh",
     "info-confidence",
     "info-timeline",
+    "info-builtup",
   ] as const;
   const keys = [
     "infoFrp",
@@ -480,10 +481,11 @@ test("info popovers explain terms in both languages", async ({ page }) => {
     "infoFresh",
     "infoConfidence",
     "infoTimeline",
+    "infoBuiltup",
   ] as const;
   for (let index = 0; index < ids.length; index += 1) {
     await page.getByTestId(ids[index]).click();
-    await expect(pop).toContainText(copy.en[keys[index]]);
+    await expect(pop).toContainText(copy.en[keys[index]].replaceAll("{km}", "5"));
     await expect(page.getByTestId(ids[index])).toHaveAttribute("aria-expanded", "true");
     await page.keyboard.press("Escape");
     await expect(pop).toBeHidden();

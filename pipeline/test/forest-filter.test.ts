@@ -67,8 +67,8 @@ describe("forest filter rules", () => {
     const hainan = row({ lat: 19.83, lon: 110.35, acq_datetime_utc: "2024-03-01T00:00:00Z", landcover_class: 10 });
     const china = row({ lat: 23.39, lon: 107.84, acq_datetime_utc: "2024-03-01T01:00:00Z", province_code: null, landcover_class: 10 });
     const forest = row({
-      lat: 16.07,
-      lon: 108.22,
+      lat: 21.5,
+      lon: 104.2,
       acq_datetime_utc: "2024-03-01T02:00:00Z",
       province_code: "48",
       landcover_class: 10,
@@ -90,12 +90,15 @@ describe("forest filter rules", () => {
     expect(dropReason(row({ ...base, landcover_class: 80 }), new Set())).toBe("not_forest");
     expect(dropReason(row({ ...base, landcover_class: null }), new Set())).toBe("not_forest");
     expect(dropReason(row({ ...base, landcover_class: undefined }), new Set())).toBeNull();
-    expect(dropReason(row({ ...base, landcover_class: 95 }), new Set())).toBeNull();
-    expect(dropReason(row({ ...base, landcover_class: 10 }), new Set())).toBeNull();
+    expect(dropReason(row({ ...base, landcover_class: 95 }), new Set())).toBe("near_built_up");
+    expect(dropReason(row({ ...base, landcover_class: 10 }), new Set())).toBe("near_built_up");
+    const remote = { ...base, lat: 21.5, lon: 104.2 };
+    expect(dropReason(row({ ...remote, landcover_class: 95 }), new Set())).toBeNull();
+    expect(dropReason(row({ ...remote, landcover_class: 10 }), new Set())).toBeNull();
   });
 
   it("drops FIRMS type other than vegetation, and keeps a missing type on forest", () => {
-    const base = { lat: 16.07, lon: 108.22, province_code: "48", landcover_class: 10, acq_datetime_utc: "2024-04-02T00:00:00Z" };
+    const base = { lat: 21.5, lon: 104.2, province_code: "14", landcover_class: 10, acq_datetime_utc: "2024-04-02T00:00:00Z" };
     expect(dropReason(row({ ...base, type: 2 }), new Set())).toBe("non_vegetation");
     expect(dropReason(row({ ...base, type: 1 }), new Set())).toBe("non_vegetation");
     expect(dropReason(row({ ...base, type: 3 }), new Set())).toBe("non_vegetation");
@@ -127,9 +130,9 @@ describe("forest filter rules", () => {
 
     const short = Array.from({ length: 8 }, (_, index) =>
       row({
-        lat: 16.07,
-        lon: 108.22,
-        province_code: "48",
+        lat: 21.5,
+        lon: 104.2,
+        province_code: "14",
         landcover_class: 10,
         acq_datetime_utc: `${isoDay("2024-01-01", index * 5)}T00:00:00Z`,
       }),
@@ -142,8 +145,8 @@ describe("forest filter rules", () => {
         Array.from({ length: 5 }, (_, day) =>
           row({
             id: `season-${year}-${month}-${day}`,
-            lat: 22.4,
-            lon: 103.8,
+            lat: 21.5,
+            lon: 104.2,
             province_code: "14",
             landcover_class: 10,
             acq_datetime_utc: `${year}-${String(month).padStart(2, "0")}-${String(day + 1).padStart(2, "0")}T00:00:00Z`,
@@ -184,8 +187,8 @@ describe("forest filter rules", () => {
     const front = [0, 1, 2, 3].map((index) =>
       row({
         id: `front-${index}`,
-        lat: 16 + index * step,
-        lon: 108.22,
+        lat: 21.5 + index * step,
+        lon: 104.2,
         province_code: "48",
         landcover_class: 10,
         satellite: index % 2 === 0 ? "N" : "N20",
@@ -237,9 +240,9 @@ describe("forest filter rules", () => {
 
   it("labels a corroborated forest detection as likely fire and a lone one as heat", () => {
     const first = row({
-      lat: 16.07,
-      lon: 108.22,
-      province_code: "48",
+      lat: 21.5,
+      lon: 104.2,
+      province_code: "14",
       landcover_class: 10,
       satellite: "N",
       confidence: "n",
@@ -247,8 +250,8 @@ describe("forest filter rules", () => {
       frp: 4,
     });
     const second = row({
-      lat: 16.075,
-      lon: 108.224,
+      lat: 21.505,
+      lon: 104.204,
       province_code: "48",
       landcover_class: 10,
       satellite: "N20",
@@ -257,8 +260,8 @@ describe("forest filter rules", () => {
       frp: 12,
     });
     const third = row({
-      lat: 16.074,
-      lon: 108.223,
+      lat: 21.504,
+      lon: 104.203,
       province_code: "48",
       landcover_class: 95,
       satellite: "Terra",
@@ -268,8 +271,8 @@ describe("forest filter rules", () => {
       frp: 9,
     });
     const alone = row({
-      lat: 14.4,
-      lon: 108.0,
+      lat: 21.52,
+      lon: 104.22,
       province_code: "48",
       landcover_class: 10,
       satellite: "N",
@@ -335,7 +338,7 @@ describe("forest filter rules", () => {
     });
     const forest = row({
       lat: 21.5,
-      lon: 104.1,
+      lon: 104.2,
       province_code: "14",
       landcover_class: 10,
       confidence: "h",
@@ -430,11 +433,11 @@ describe("public D1 filter", () => {
     );
     insert.run("unknown", 16.4, 107.6, latE4(16.4), lonE4(107.6), null);
     insert.run("grass", 16.8, 107.9, latE4(16.8), lonE4(107.9), 30);
-    insert.run("trees", 16.1, 108.1, latE4(16.1), lonE4(108.1), 10);
+    insert.run("trees", 21.5, 104.2, latE4(21.5), lonE4(104.2), 10);
     // 1 null of 20 is exactly 5%, so the forest rule still hides null and grass.
     for (let i = 0; i < 17; i++) {
-      const lat = 16.1 + (i + 1) * 0.0001;
-      insert.run(`zpad-${String(i).padStart(2, "0")}`, lat, 108.1, latE4(lat), lonE4(108.1), 10);
+      const lat = 21.5 + (i + 1) * 0.0001;
+      insert.run(`zpad-${String(i).padStart(2, "0")}`, lat, 104.2, latE4(lat), lonE4(104.2), 10);
     }
     const read = new D1FireRead(asD1(db));
     const window = { start: "2024-04-01T00:00:00Z", end: "2024-04-02T00:00:00Z", bbox: null };
@@ -480,16 +483,16 @@ describe("public D1 filter", () => {
       province: string | null,
       landcover: number,
     ) => insert.run(id, satellite, time, lat, lon, latE4(lat), lonE4(lon), frp, confidence, province, landcover);
-    put("forest", "N", "2024-03-01T00:00:00Z", 16.07, 108.22, 10, "h", "48", 10);
-    put("again", "N20", "2024-03-01T05:00:00Z", 16.074, 108.224, 8, "n", "48", 10);
+    put("forest", "N", "2024-03-01T00:00:00Z", 21.5, 104.2, 10, "h", "48", 10);
+    put("again", "N20", "2024-03-01T05:00:00Z", 21.505, 104.204, 8, "n", "48", 10);
     put("field", "N", "2024-03-01T00:00:00Z", 16.2, 108.0, 4, "n", "48", 40);
     put("swidden", "N", "2024-03-02T00:00:00Z", 21.3, 103.9, 6, "h", "14", 40);
     put("swidden-again", "N20", "2024-03-02T04:00:00Z", 21.305, 103.905, 7, "n", "14", 40);
-    put("sonla-forest", "N", "2024-03-03T00:00:00Z", 21.5, 104.1, 5, "h", "14", 10);
+    put("sonla-forest", "N", "2024-03-03T00:00:00Z", 21.48, 104.18, 5, "h", "14", 10);
     put("hainan", "N", "2024-03-01T00:00:00Z", 19.83, 110.35, 9, "n", null, 10);
     for (let day = 0; day < 8; day++) {
       const date = isoDay("2024-01-04", day * 5);
-      put(`mill-${day + 1}`, "N", `${date}T00:00:00Z`, 15.5, 108.5, 3, "h", "48", 10);
+      put(`mill-${day + 1}`, "N", `${date}T00:00:00Z`, 21.5, 104.2, 3, "h", "48", 10);
     }
     const read = new D1FireRead(asD1(db));
     const points = await read.queryFires({ start: "2024-01-01T00:00:00Z", end: "2024-04-01T00:00:00Z", bbox: null, limit: 100 });
@@ -675,10 +678,10 @@ describe("public D1 filter", () => {
         daynight, source, type, province, landcover_class, ingested_at
       ) VALUES (?, 'N', 'VIIRS', '2024-03-01T00:00:00Z', ?, ?, ?, ?, 4, 'n', 'D', 'VIIRS_SNPP_SP', 0, ?, 10, '2026-01-01T00:00:00Z')`,
     );
-    insert.run("inside", 16.07, 108.22, latE4(16.07), lonE4(108.22), "48");
+    insert.run("inside", 21.5, 104.2, latE4(21.5), lonE4(104.2), "14");
     insert.run("hainan", 19.83, 110.35, latE4(19.83), lonE4(110.35), null);
     const rows = [
-      row({ id: "inside", lat: 16.07, lon: 108.22, province_code: "48", landcover_class: 10, acq_datetime_utc: "2024-03-01T00:00:00Z" }),
+      row({ id: "inside", lat: 21.5, lon: 104.2, province_code: "14", landcover_class: 10, acq_datetime_utc: "2024-03-01T00:00:00Z" }),
       row({ id: "hainan", lat: 19.83, lon: 110.35, province_code: null, landcover_class: 10, acq_datetime_utc: "2024-03-01T00:00:00Z" }),
     ];
     const runner = {

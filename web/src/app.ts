@@ -82,6 +82,7 @@ const INFO = {
   spreadIndex: { body: "infoIndex", label: "infoIndexLabel" },
   trend: { body: "infoTrend", label: "infoTrendLabel" },
   verified: { body: "infoVerified", label: "infoVerifiedLabel" },
+  builtup: { body: "infoBuiltup", label: "infoBuiltupLabel" },
 } as const;
 
 type InfoId = keyof typeof INFO;
@@ -305,6 +306,7 @@ export function start(root: HTMLElement): void {
               <p class="totals">
                 <span data-i18n="total"></span> <strong data-testid="total"></strong>
                 ${infoButton("verified", true)}
+                ${infoButton("builtup", true)}
                 <span data-testid="total-trend" hidden></span>
                 <span data-testid="total-heat" hidden></span>
                 ${infoButton("trend", true)}
@@ -648,6 +650,15 @@ export function start(root: HTMLElement): void {
     return copy[lang][key];
   }
 
+  function builtUpKm(): number {
+    const km = bundle?.meta.builtUpKm;
+    return km != null && km > 0 ? km : 5;
+  }
+
+  function phrase(key: CopyKey): string {
+    return text(key).replaceAll("{km}", String(builtUpKm()));
+  }
+
   function setStatus(key: "loading" | "updating" | "error" | "errorRange" | null): void {
     if (key == null) {
       delete ui.status.dataset.key;
@@ -664,11 +675,11 @@ export function start(root: HTMLElement): void {
     document.querySelector("meta[name='description']")?.setAttribute("content", text("pageDescription"));
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n]")) {
       const key = node.dataset.i18n as CopyKey | undefined;
-      if (key && key in copy.vi) node.textContent = text(key);
+      if (key && key in copy.vi) node.textContent = phrase(key);
     }
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n-aria]")) {
       const key = node.dataset.i18nAria as CopyKey | undefined;
-      if (key && key in copy.vi) node.setAttribute("aria-label", text(key));
+      if (key && key in copy.vi) node.setAttribute("aria-label", phrase(key));
     }
     const mapLabel = text("mapLabel");
     ui.map.setAttribute("aria-label", mapLabel);
@@ -1546,7 +1557,7 @@ export function start(root: HTMLElement): void {
     button.type = "button";
     button.className = "info";
     button.dataset.info = id;
-    button.setAttribute("aria-label", text(spec.label));
+    button.setAttribute("aria-label", phrase(spec.label));
     button.setAttribute("aria-expanded", "false");
     button.setAttribute("aria-haspopup", "dialog");
     const mark = document.createElement("span");
@@ -2118,8 +2129,8 @@ export function start(root: HTMLElement): void {
       return;
     }
     const spec = INFO[infoKey];
-    ui.popoverBody.textContent = text(spec.body);
-    ui.popover.setAttribute("aria-label", text(spec.label));
+    ui.popoverBody.textContent = phrase(spec.body);
+    ui.popover.setAttribute("aria-label", phrase(spec.label));
     ui.popover.hidden = false;
     const anchor =
       infoAnchor && infoAnchor.isConnected

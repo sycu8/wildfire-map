@@ -21,7 +21,7 @@ describe("urban mask", () => {
       landcover_class: 10,
       near_built_up: true,
     };
-    const far = { ...near, id: "far", near_built_up: false };
+    const far = { ...near, id: "far", lat: 21.5, lon: 104.2, near_built_up: false };
     expect(dropReason(near, new Set())).toBe("urban");
     expect(dropReason(far, new Set())).toBeNull();
     expect(dropReason({ ...near, landcover_class: 50 }, new Set())).toBe("built_up");

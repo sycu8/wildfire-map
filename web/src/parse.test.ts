@@ -181,6 +181,10 @@ test("detections keep a null FRP and report truncation", () => {
     freshness: { latest_detection_utc: "2024-03-14T18:40:00Z" },
   });
   assert.equal(meta.latestDetection, "2024-03-14T18:40:00Z");
+  assert.equal(meta.builtUpKm, 5);
+  assert.equal(parseMeta({ builtup_min_distance_km: 3 }).builtUpKm, 3);
+  assert.equal(parseMeta({ builtup_min_distance_km: "3" }).builtUpKm, 3);
+  assert.equal(parseMeta({ builtup_min_distance_km: 0 }).builtUpKm, 5);
 });
 
 test("satellite defaults to GIBS and the mosaic keeps the Copernicus sentence", () => {

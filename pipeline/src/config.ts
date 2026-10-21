@@ -105,6 +105,15 @@ export const BUILT_UP_BUFFER_M = 400;
 export const INDUSTRIAL_BUFFER_M = 1000;
 
 /**
+ * Fallback when `BUILTUP_MIN_DISTANCE_KM` is missing or not a number.
+ * The deployed value is the wrangler var of the same name (default `"5"`).
+ * The layer is OpenStreetMap residential, commercial, and retail land, city,
+ * town, and suburb nodes, industrial land, works, plants, and the KCN/KCX/factory
+ * list. Villages are not included. 5 km is the distance Cuong accepted.
+ */
+export const BUILTUP_MIN_DISTANCE_KM = 5;
+
+/**
  * Static heat (kilns, mills, power plants) repeats on one VIIRS pixel.
  * `111320 / 375` matches the SQL cell key. Thresholds are the gap in the
  * 2021–2026 D1 histogram: public forest cells almost never reach 12 distinct

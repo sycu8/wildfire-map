@@ -1,5 +1,5 @@
 import { communeAt, type CommuneLabel } from "../admin/commune-polygons.ts";
-import { NEWS_MATCH_THRESHOLD } from "../config.ts";
+import { BUILTUP_MIN_DISTANCE_KM, NEWS_MATCH_THRESHOLD } from "../config.ts";
 import {
   FILTER_RULES,
   classifyDetections,
@@ -10,6 +10,7 @@ import {
   persistentSpotMonths,
   withinCorroboration,
 } from "../filter/public.ts";
+import { builtUpDayWindow, builtUpMarks, type BuiltUpDayResult } from "../jobs/builtup-backfill.ts";
 import { latE4, lonE4 } from "../ids.ts";
 import type { BeforeAfterImagery, Detection, FireEvent, FwiCellState, FwiDailyRow } from "../types.ts";
 import { r2Keys } from "../export/keys.ts";
@@ -43,7 +44,11 @@ export class D1FireStore implements FireStore {
     return found;
   }
 
-  async upsertDetections(rows: readonly Detection[], ingestedAt: string): Promise<number> {
+  async upsertDetections(
+    rows: readonly Detection[],
+    ingestedAt: string,
+    builtUpKm = BUILTUP_MIN_DISTANCE_KM,
+  ): Promise<number> {
     if (rows.length === 0) return 0;
     const names = await this.detectionColumns();
     const withFilter = names.has("filter_reason") && names.has("label");
@@ -70,6 +75,10 @@ export class D1FireStore implements FireStore {
             input.district_kind = place?.district?.kind ?? null;
             return input;
           }),
+          false,
+          undefined,
+          undefined,
+          builtUpKm,
         )
       : null;
     const reason = new Map(assigned?.dropped.map((item) => [item.id, item.reason]) ?? []);
@@ -251,12 +260,51 @@ export class D1FireStore implements FireStore {
   }
 
   /**
+   * One UTC day. Marks forest rows inside the built-up distance when their
+   * reason is still empty. A second call for the same day changes nothing.
+   * Rows on other days are not read.
+   */
+  async markBuiltUpDay(day: string, builtUpKm = BUILTUP_MIN_DISTANCE_KM): Promise<BuiltUpDayResult> {
+    const window = builtUpDayWindow(day);
+    const empty = { day, scanned: 0, marked: 0, already: 0 };
+    if (!window) return empty;
+    const names = await this.detectionColumns();
+    if (!names.has("filter_reason") || !names.has("label") || !names.has("landcover_class")) return empty;
+    const response = await this.db
+      .prepare(
+        `SELECT id, lat, lon, landcover_class, filter_reason
+         FROM detections
+         WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2
+           AND landcover_class IN (10, 95)
+           AND (filter_reason IS NULL OR filter_reason = '' OR filter_reason = 'near_built_up')`,
+      )
+      .bind(window.start, window.end)
+      .all<{ id: string; lat: number; lon: number; landcover_class: number | null; filter_reason: string | null }>();
+    const rows = response.results ?? [];
+    const { mark, already } = builtUpMarks(rows, builtUpKm);
+    if (mark.length > 0) {
+      const urban = names.has("near_built_up") ? ", near_built_up = 1" : "";
+      const updateSql =
+        `UPDATE detections SET filter_reason = 'near_built_up', label = NULL${urban} ` +
+        `WHERE id = ?1 AND (filter_reason IS NULL OR filter_reason = '')`;
+      for (const chunk of chunks(mark, 50)) {
+        await this.db.batch(chunk.map((id) => this.db.prepare(updateSql).bind(id)));
+      }
+    }
+    return { day, scanned: rows.length, marked: mark.length, already };
+  }
+
+  /**
    * Firms cron. Classifies rows stored with `ingestedAt`, plus rows in the
    * current 12-month window whose cell-month gained a detection day, plus the
    * 24 h neighbours of the new rows so a new pass does not leave two public dots.
    * No ingested rows means no writes. Does not walk the backfill.
    */
-  async recomputeIngestedFilter(ingestedAt: string, nowIso: string): Promise<number> {
+  async recomputeIngestedFilter(
+    ingestedAt: string,
+    nowIso: string,
+    builtUpKm = BUILTUP_MIN_DISTANCE_KM,
+  ): Promise<number> {
     const names = await this.detectionColumns();
     if (!names.has("filter_reason") || !names.has("label")) return 0;
     const ingested = await this.filterRowsWhere(names, "ingested_at = ?1", [ingestedAt]);
@@ -320,7 +368,7 @@ export class D1FireStore implements FireStore {
     for (const row of loaded.values()) {
       if (nearIngested(row, ingested)) writeIds.add(String(row.id));
     }
-    return this.assignAndWrite([...loaded.values()], marked, writeIds, names.has("landcover_class"));
+    return this.assignAndWrite([...loaded.values()], marked, writeIds, names.has("landcover_class"), builtUpKm);
   }
 
   async loadClusterInputs(sinceIso: string): Promise<ClusterLoad> {
@@ -776,11 +824,12 @@ export class D1FireStore implements FireStore {
     landcoverKnown: boolean,
     adminKnown = false,
     verified: ReadonlySet<string> = new Set(),
+    builtUpKm = BUILTUP_MIN_DISTANCE_KM,
   ): FilterWrite[] {
     if (loaded.length === 0 || writeIds.size === 0) return [];
     const inputs = loaded.map((row) => filterRowToInput(row, landcoverKnown, adminKnown, verified.has(String(row.id))));
     const persistent = persistentIdsFromMarked(inputs, marked);
-    const { dropped, publicPoints } = classifyDetections(inputs, false, undefined, persistent);
+    const { dropped, publicPoints } = classifyDetections(inputs, false, undefined, persistent, builtUpKm);
     const reason = new Map(dropped.map((item) => [item.id, item.reason]));
     const label = new Map(publicPoints.map((point) => [point.id, point.label]));
     const current = new Map(loaded.map((row) => [String(row.id), row]));
@@ -793,7 +842,8 @@ export class D1FireStore implements FireStore {
       const forestNews =
         verified.has(row.id) && (Number(prev?.landcover_class) === 10 || Number(prev?.landcover_class) === 95);
       const preserved = prev?.filter_reason ?? null;
-      const keepMask = preserved === "urban" || preserved === "industrial" || preserved === "static";
+      const keepMask =
+        preserved === "urban" || preserved === "industrial" || preserved === "static" || preserved === "near_built_up";
       if ((keepMask || preserved === "urban_unit") && !(preserved === "urban_unit" && forestNews) && isFilterReason(preserved)) {
         nextReason = preserved;
         nextLabel = null;
@@ -818,11 +868,12 @@ export class D1FireStore implements FireStore {
     marked: ReadonlySet<string>,
     writeIds: ReadonlySet<string>,
     landcoverKnown: boolean,
+    builtUpKm = BUILTUP_MIN_DISTANCE_KM,
   ): Promise<number> {
     const names = await this.detectionColumns();
     const adminKnown = names.has("commune_kind");
     const verified = await this.verifiedDetectionIds([...writeIds], adminKnown);
-    const writes = this.planFilterWrites(loaded, marked, writeIds, landcoverKnown, adminKnown, verified);
+    const writes = this.planFilterWrites(loaded, marked, writeIds, landcoverKnown, adminKnown, verified, builtUpKm);
     await this.applyFilterWrites(writes);
     return writes.length;
   }

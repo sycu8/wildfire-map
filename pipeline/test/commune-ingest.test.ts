@@ -9,8 +9,8 @@ import { detection, fixturePath } from "./helpers.ts";
 
 const forest = {
   id: "forest",
-  lat: 16.07,
-  lon: 108.22,
+  lat: 21.5,
+  lon: 104.2,
   frp: 4,
   confidence: "n",
   satellite: "N",
@@ -69,7 +69,7 @@ describe("commune polygons", () => {
     expect(rows).toEqual([
       { id: "field", commune_vi: "Phường Hải Châu", commune_kind: "phuong", district_kind: null, filter_reason: "cropland" },
       { id: "ward", commune_vi: "Phường Hải Châu", commune_kind: "phuong", district_kind: null, filter_reason: "urban_unit" },
-      { id: "xa", commune_vi: "Xã Tân Châu", commune_kind: "xa", district_kind: null, filter_reason: null },
+      { id: "xa", commune_vi: "Xã Tân Châu", commune_kind: "xa", district_kind: null, filter_reason: "near_built_up" },
     ]);
   });
 });
