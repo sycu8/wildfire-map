@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { COMMUNES } from "../src/news/communes.ts";
 import { NEWS_FEEDS } from "../src/news/feeds.ts";
-import { articleAdmin, hasFireKeyword, matchArticle, type MatchCluster, type NewsArticle } from "../src/news/match.ts";
+import { NEWS_MATCH_THRESHOLD } from "../src/config.ts";
+import { articleAdmin, articleLede, hasFireKeyword, matchArticle, type MatchCluster, type NewsArticle } from "../src/news/match.ts";
 import { robotsDecision } from "../src/news/robots.ts";
-import { parseRss } from "../src/news/rss.ts";
-import { parseSearchHtml } from "../src/news/search.ts";
+import { decodeHtml, parseRss } from "../src/news/rss.ts";
+import { descriptionFromHtml, parseSearchHtml } from "../src/news/search.ts";
 import { isPublicArticleUrl } from "../src/news/url.ts";
 
 const when = "2026-10-10T03:00:00.000Z";
@@ -155,6 +156,149 @@ describe("news match", () => {
     expect(decision.accepted).toBe(false);
     expect(decision.reasons).toEqual(["no fire keyword"]);
   });
+
+  it("does not treat diễn biến, ha nằm, or a xã name as the province", () => {
+    expect(NEWS_MATCH_THRESHOLD).toBe(0.75);
+    const dien = matchArticle(
+      article({
+        title: "WMO cảnh báo El Nino",
+        description: "Thời tiết trên cả nước diễn biến bất thường và làm gia tăng nguy cơ cháy rừng.",
+      }),
+      [cluster({ eventId: "db", provinceCode: "11", district: "Thành phố Điện Biên Phủ", lat: 21.39, lon: 103.02 })],
+    );
+    expect(dien.accepted).toBe(false);
+    expect(dien.provinceCode).toBeNull();
+    const hectares = matchArticle(article({ title: "Cháy rừng lan rộng, 160 ha nằm ngoài khu dân cư" }), one);
+    expect(hectares.provinceCode).toBeNull();
+    const named = matchArticle(article({ title: "Cháy rừng lan rộng, 160 ha nằm ngoài khu dân cư tại Sơn La" }), one);
+    expect(named.provinceCode).toBe("14");
+    const stolen = articleAdmin("Cháy rừng tại xã Ô Loan, tỉnh Đắk Lắk. Diễn biến đám cháy phức tạp.");
+    expect(stolen.provinceCode).toBe("66");
+  });
+
+  it("links xã Ô Loan to Đắk Lắk when the copy also says diễn biến", () => {
+    const decision = matchArticle(
+      article({
+        title: "Đắk Lắk: Cháy 10ha rừng bạch đàn tại xã Ô Loan",
+        description: "Đám cháy tại thôn Phú Tân 2, xã Ô Loan, Đắk Lắk. Diễn biến đám cháy phức tạp.",
+        publishedAt: "2026-08-26T12:00:00.000Z",
+      }),
+      [
+        cluster({
+          eventId: "ol",
+          provinceCode: "66",
+          district: null,
+          lat: 13.2547,
+          lon: 109.2692,
+          start: "2026-08-26T00:00:00.000Z",
+          end: "2026-08-26T18:00:00.000Z",
+          members: [{ id: "det-ol", time: "2026-08-26T06:00:00.000Z" }],
+        }),
+      ],
+      COMMUNES,
+    );
+    expect(decision.accepted).toBe(true);
+    expect(decision.provinceCode).toBe("66");
+    expect(decision.score).toBeGreaterThanOrEqual(0.75);
+  });
+
+  it("keeps a province-only Đắk Lắk article under 0.75", () => {
+    const decision = matchArticle(
+      article({
+        title: "Liên tiếp xảy ra cháy rừng tại Đắk Lắk",
+        description: "Tại khu vực phía Đông tỉnh Đắk Lắk, chỉ trong 3 ngày qua đã xảy ra 3 vụ cháy, với tổng diện tích gần 67 ha.",
+        publishedAt: "2026-08-27T00:00:00.000Z",
+      }),
+      [
+        cluster({
+          eventId: "dl",
+          provinceCode: "66",
+          district: null,
+          lat: 12.7,
+          lon: 108.05,
+          start: "2026-08-27T00:00:00.000Z",
+          end: "2026-08-27T12:00:00.000Z",
+          members: [{ id: "det-dl", time: "2026-08-27T04:00:00.000Z" }],
+        }),
+      ],
+      COMMUNES,
+    );
+    expect(decision.accepted).toBe(false);
+    expect(decision.score).toBeLessThan(0.75);
+    expect(decision.reasons.join(" ")).toContain("no named place");
+  });
+
+  it("reads Quảng Trị instead of the xã Quảng Ninh inside the same headline", () => {
+    const decision = matchArticle(
+      article({
+        title: "Quảng Trị: Cháy rừng tại giáp ranh hai xã Quảng Ninh và Ninh Châu",
+        publishedAt: "2026-05-25T12:00:00.000Z",
+      }),
+      [
+        cluster({
+          eventId: "qt",
+          provinceCode: "44",
+          district: null,
+          lat: 17.3538,
+          lon: 106.7182,
+          start: "2026-05-25T00:00:00.000Z",
+          end: "2026-05-25T18:00:00.000Z",
+          members: [{ id: "det-qt", time: "2026-05-25T08:00:00.000Z" }],
+        }),
+        cluster({
+          eventId: "qn",
+          provinceCode: "22",
+          district: null,
+          lat: 21.0,
+          lon: 107.0,
+          start: "2026-05-25T00:00:00.000Z",
+          end: "2026-05-25T18:00:00.000Z",
+          members: [{ id: "det-qn", time: "2026-05-25T08:00:00.000Z" }],
+        }),
+      ],
+      COMMUNES,
+    );
+    expect(decision.accepted).toBe(true);
+    expect(decision.provinceCode).toBe("44");
+    expect(decision.eventId).toBe("qt");
+  });
+
+  it("does not link a stats roundup whose xã is only in the related-title tail", () => {
+    const lede =
+      "Trong 9 tháng đầu năm 2026, số vụ cháy rừng giảm, song diện tích rừng bị ảnh hưởng do cháy rừng tăng mạnh so với cùng kỳ năm trước. Đây vẫn là vấn đề đáng quan tâm trong điều kiện nắng nóng kéo dài và thời tiết cực đoan.";
+    const description = `${lede} Đắk Lắk: Cháy 10ha rừng bạch đàn tại xã Ô Loan`;
+    expect(articleLede(description)).not.toContain("Ô Loan");
+    const decision = matchArticle(
+      article({
+        title: "Diện tích rừng bị ảnh hưởng do cháy tăng mạnh",
+        description,
+        publishedAt: "2026-10-15T09:00:00.000Z",
+      }),
+      [
+        cluster({
+          eventId: "ol",
+          provinceCode: "66",
+          district: null,
+          lat: 13.2547,
+          lon: 109.2692,
+          start: "2026-10-15T00:00:00.000Z",
+          end: "2026-10-15T12:00:00.000Z",
+          members: [{ id: "det-ol", time: "2026-10-15T06:00:00.000Z" }],
+        }),
+      ],
+      COMMUNES,
+    );
+    expect(decision.accepted).toBe(false);
+    expect(decision.score).toBeLessThan(0.75);
+  });
+
+  it("rejects chảy đổi, chạy đôi, and cháy đối diện, and still reads cháy đồi", () => {
+    expect(hasFireKeyword("Dòng chảy đổi mới tại diễn đàn sáng tạo")).toBe(false);
+    expect(hasFireKeyword("Hai đoàn tàu chạy đôi trên cùng một tuyến")).toBe(false);
+    expect(hasFireKeyword("Đám cháy đối diện nhà dân đã được dập tắt")).toBe(false);
+    expect(hasFireKeyword("Cháy đồi ở huyện Hòa Vang")).toBe(true);
+    expect(hasFireKeyword("Cháy 400 ha rừng tràm")).toBe(true);
+  });
 });
 
 describe("commune list", () => {
@@ -275,6 +419,22 @@ describe("rss", () => {
     expect(articles[0]?.publishedAt).toBe("2026-10-10T03:00:00.000Z");
   });
 
+  it("decodes named entities Thanh Niên leaves in the title", () => {
+    expect(decodeHtml("Ch&aacute;y r&#7915;ng")).toBe("Cháy rừng");
+    expect(decodeHtml("t&igrave;m th&ecirc;m")).toBe("tìm thêm");
+    expect(decodeHtml("&amp;igrave;")).toBe("ì");
+    const xml = `<?xml version="1.0"?><rss><channel><item>
+      <title>Ch&aacute;y r&#7915;ng ở Sơn La</title>
+      <link>https://thanhnien.vn/chay-rung</link>
+      <pubDate>Sat, 10 Oct 2026 10:00:00 +0700</pubDate>
+      <description>t&igrave;m th&ecirc;m</description>
+    </item></channel></rss>`;
+    const articles = parseRss(xml, "Thanh Niên");
+    expect(articles[0]?.title).toBe("Cháy rừng ở Sơn La");
+    expect(articles[0]?.description).toBe("tìm thêm");
+    expect(hasFireKeyword(articles[0]?.title ?? "")).toBe(true);
+  });
+
   it("keeps an http link and drops javascript and data", () => {
     const xml = `<?xml version="1.0"?><rss><channel>
       <item><title>Cháy rừng http</title><link>http://tuoitre.vn/chay</link><pubDate>Sat, 10 Oct 2026 10:00:00 +0700</pubDate><description>x</description></item>
@@ -308,7 +468,32 @@ describe("forest-fire crawl", () => {
     const body = "User-agent: *\nAllow: /\nDisallow: /tim-kiem.htm\n";
     expect(robotsDecision(body, new URL("https://tuoitre.vn/rss/thoi-su.rss"), "FireTrace", 0).allow).toBe(true);
     expect(robotsDecision(body, new URL("https://tuoitre.vn/tim-kiem.htm?keywords=chay"), "FireTrace", 0).allow).toBe(false);
-    expect(NEWS_FEEDS.some((feed) => /google|bing|tim-kiem\.htm/i.test(feed.url))).toBe(false);
+    expect(NEWS_FEEDS.some((feed) => /google|bing/i.test(feed.url))).toBe(false);
+    expect(NEWS_FEEDS.some((feed) => /tuoitre\.vn|thanhnien\.vn|nhandan\.vn/i.test(feed.url) && /tim-kiem|search/i.test(feed.url))).toBe(false);
+    expect(NEWS_FEEDS.filter((feed) => feed.source === "VTV" && feed.kind === "html").map((feed) => feed.url)).toEqual([
+      "https://vtv.vn/tim-kiem.htm?keywords=ch%C3%A1y%20r%E1%BB%ABng",
+      "https://vtv.vn/tim-kiem.htm?keywords=ch%C3%A1y%20th%E1%BB%B1c%20b%C3%AC",
+      "https://vtv.vn/tim-kiem.htm?keywords=ch%C3%A1y%20%C4%91%E1%BB%93i",
+    ]);
     expect(NEWS_FEEDS.some((feed) => feed.source === "Dân trí" && feed.kind === "html")).toBe(true);
+  });
+
+  it("reads a VTV search anchor and drops an id that is not a calendar day", () => {
+    const html = `<article>
+      <a href="/giai-cuu-hai-nguoi-mac-ket-tren-dinh-nui-trong-vu-chay-rung-o-gia-lai-100260827234520124.htm" title="Giải cứu hai người mắc kẹt trên đỉnh núi trong vụ cháy rừng ở Gia Lai">x</a>
+      <a href="/khong-phai-ngay-100265201999.htm" title="Cháy rừng không có ngày">x</a>
+    </article>`;
+    const articles = parseSearchHtml(html, "VTV", "https://vtv.vn/tim-kiem.htm?keywords=cháy%20rừng");
+    expect(articles).toHaveLength(1);
+    expect(articles[0]?.publishedAt).toBe("2026-08-27T00:00:00.000Z");
+    expect(articles[0]?.url).toContain("100260827234520124");
+    expect(articles[0]?.description).toBe("");
+  });
+
+  it("reads og:description and ignores a short tag", () => {
+    const html = `<meta property="og:description" content="Lực lượng chức năng tỉnh Gia Lai đang khẩn trương chữa cháy rừng phòng hộ tại phường Quy Nhơn Nam.">
+      <meta name="description" content="too short">`;
+    expect(descriptionFromHtml(html)).toContain("phường Quy Nhơn Nam");
+    expect(descriptionFromHtml(`<meta name="description" content="too short">`)).toBe("");
   });
 });

@@ -1,6 +1,9 @@
 /**
  * Public RSS and each site's own search. No Google, Bing, or other search API.
- * Tuổi Trẻ and Thanh Niên disallow /tim-kiem.htm in robots.txt, so those two stay on RSS.
+ * VTV robots allow /tim-kiem.htm, so those queries are fetched here.
+ * Tuổi Trẻ and Thanh Niên disallow /tim-kiem.htm. Nhân Dân, Quảng Ninh, and Gia Lai
+ * disallow their search paths. VnExpress search returns 406 and VietnamPlus search
+ * returns 502 for this client, so those sites stay on RSS.
  * Kiểm lâm hosts (kiemlam.org.vn, kiemlam.gov.vn) did not complete TLS from this environment.
  * lamnghiep.gov.vn, forest.gov.vn, and tongcuclamnghiep.gov.vn do not resolve.
  * mae.gov.vn refuses the fetch and mard.gov.vn times out, so Bộ NN&MT is read through
@@ -17,6 +20,9 @@ export const NEWS_FEEDS: readonly NewsSource[] = [
   { source: "Tuổi Trẻ", kind: "rss", url: "https://tuoitre.vn/rss/thoi-su.rss" },
   { source: "Thanh Niên", kind: "rss", url: "https://thanhnien.vn/rss/thoi-su.rss" },
   { source: "VTV", kind: "rss", url: "https://vtv.vn/rss/xa-hoi.rss" },
+  { source: "VTV", kind: "html", url: "https://vtv.vn/tim-kiem.htm?keywords=ch%C3%A1y%20r%E1%BB%ABng" },
+  { source: "VTV", kind: "html", url: "https://vtv.vn/tim-kiem.htm?keywords=ch%C3%A1y%20th%E1%BB%B1c%20b%C3%AC" },
+  { source: "VTV", kind: "html", url: "https://vtv.vn/tim-kiem.htm?keywords=ch%C3%A1y%20%C4%91%E1%BB%93i" },
   { source: "VietnamPlus", kind: "rss", url: "https://www.vietnamplus.vn/rss/thoi-su.rss" },
   { source: "VietnamPlus", kind: "rss", url: "https://www.vietnamplus.vn/rss/xa-hoi.rss" },
   { source: "Nhân Dân", kind: "rss", url: "https://nhandan.vn/rss/xa-hoi.rss" },

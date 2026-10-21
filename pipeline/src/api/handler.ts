@@ -343,6 +343,7 @@ async function metaResponse(deps: ApiDeps): Promise<Response> {
         started_at: run.started_at,
         finished_at: run.finished_at,
         status: run.status,
+        detail: run.detail ?? null,
       })),
     freshness,
     sources,
