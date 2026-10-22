@@ -3,7 +3,7 @@ import { log } from "../log.ts";
 import { NEWS_FEEDS, NEWS_FETCH_HEADERS, NEWS_HOST_GAP_MS, type NewsSource } from "../news/feeds.ts";
 import { COMMUNES } from "../news/communes.ts";
 import { GAZETTEER } from "../news/gazetteer.ts";
-import { articleAdmin, articleLede, matchArticle, type MatchCluster, type NewsArticle } from "../news/match.ts";
+import { articleAdmin, articleLede, isReportableFire, matchArticle, type MatchCluster, type NewsArticle } from "../news/match.ts";
 import { descriptionFromHtml } from "../news/search.ts";
 import { parseRss } from "../news/rss.ts";
 import { robotsDecision } from "../news/robots.ts";
@@ -114,7 +114,7 @@ export async function runNewsMatch(args: NewsCrawlOptions): Promise<NewsMatchRes
       await clearUrbanUnit(args.db, decision.eventId);
       continue;
     }
-    if (!incidentsReady || decision.reasons[0] === "no fire keyword") continue;
+    if (!incidentsReady || decision.reasons[0] === "no fire keyword" || !isReportableFire(article, PLACES)) continue;
     const admin = articleAdmin(`${article.title} ${articleLede(article.description)}`);
     if (!admin.provinceCode || (!admin.commune && !admin.district)) continue;
     const known = await args.db

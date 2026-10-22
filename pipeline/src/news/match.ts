@@ -38,6 +38,42 @@ export function hasFireKeyword(text: string): boolean {
   return /chay(?:\s+\S+){0,8}\s+rung|rung(?:\s+\S+){0,8}\s+(?:boc\s+)?chay|lua thieu(?:\s+\S+){0,8}\s+rung|rung(?:\s+\S+){0,8}\s+lua thieu/.test(folded);
 }
 
+/**
+ * A forecast is not an incident. "nguy cơ cháy rừng" and "cảnh báo cháy rừng"
+ * stay in the keyword list so the article is counted, but they do not confirm a fire.
+ * Commas are allowed, so "nguy cơ nắng nóng, hạn hán, cháy rừng" is the same forecast.
+ */
+const WARNING_FIRE =
+  /(?:nguy\s+cơ|cảnh\s+báo|phòng\s*,?\s*chống|ngăn\s+ngừa)(?:[\s,;:]+[\p{L}\p{N}]+){0,14}[\s,;:]+cháy(?:[\s,;:]+(?:rừng|đồi|thảm|thực|bì|vườn|quốc|gia)){0,4}/giu;
+const WARNING_FIRE_ASCII =
+  /(?:nguy\s+co|canh\s+bao|phong\s*,?\s*chong|ngan\s+ngua)(?:[\s,;:]+[a-z0-9]+){0,14}[\s,;:]+chay(?:[\s,;:]+(?:rung|doi|tham|thuc|bi|vuon|quoc|gia)){0,4}/gi;
+
+export function hasIncidentWording(text: string): boolean {
+  const stripped = text.replace(WARNING_FIRE, " ").replace(WARNING_FIRE_ASCII, " ");
+  return hasFireKeyword(stripped);
+}
+
+/** The commune, town, or other matched place, not only the province, is in the headline. */
+export function placeInHeadline(title: string, tokens: readonly string[]): boolean {
+  if (tokens.length === 0) return false;
+  const padded = ` ${fold(title)} `;
+  return tokens.some((token) => token.length >= 3 && padded.includes(` ${token} `));
+}
+
+/**
+ * A keyword article can be stored when it reports a fire, or when the headline
+ * names the place. A forecast that only mentions the place in the body cannot.
+ */
+export function isReportableFire(article: NewsArticle, places: readonly GazetteerPlace[] = []): boolean {
+  const text = `${article.title} ${articleLede(article.description)}`;
+  if (!hasFireKeyword(text)) return false;
+  if (hasIncidentWording(text)) return true;
+  const province = findProvince(text);
+  if (!province) return false;
+  const tokens = [...new Set([...placeTokens(text, province.code), ...placesAfter(fold(text), places)])];
+  return placeInHeadline(article.title, tokens);
+}
+
 const DATE_SCORE = [1, 0.85, 0.7, 0.55] as const;
 const DAY_MS = 86_400_000;
 
@@ -115,6 +151,9 @@ function pushName(code: string, label: string): void {
  * Province-only copy has no place to measure, so place stays 0. One cluster
  * in a merged province is not enough: Lâm Đồng's only cluster in a window
  * can sit more than 100 km from the named town. 0.4 + 0.3 + 0 is 0.70.
+ * A warning still has to clear 0.75, and it links only when the copy reports
+ * an incident or the headline names the place. "Nguy cơ cháy rừng tại Điện Biên Phủ"
+ * under a WMO headline does not.
  */
 export function matchArticle(
   article: NewsArticle,
@@ -131,6 +170,7 @@ export function matchArticle(
   if (!Number.isFinite(published)) return reject("article has no date", province.code);
   const tokens = [...new Set([...placeTokens(text, province.code), ...placesAfter(fold(text), places)])];
   const placeName = tokens.length ? tokens.join(", ") : province.raw;
+  const reportable = hasIncidentWording(text) || placeInHeadline(article.title, tokens);
   const inProvince = clusters.filter((cluster) => cluster.provinceCode === province.code);
   const dated = inProvince.flatMap((cluster) => {
     const days = daysApart(published, cluster.start, cluster.end);
@@ -171,8 +211,13 @@ export function matchArticle(
     const score = round3(0.4 + 0.3 * item.dateScore + 0.3 * placeScore);
     const detectionId = closestMember(item.cluster, published);
     if (!detectionId) reasons.push("cluster has no detection");
-    const accepted = score >= NEWS_MATCH_THRESHOLD && detectionId != null;
-    reasons.push(accepted ? `score ${score} passes ${NEWS_MATCH_THRESHOLD}` : `score ${score} is under ${NEWS_MATCH_THRESHOLD}`);
+    let accepted = score >= NEWS_MATCH_THRESHOLD && detectionId != null;
+    if (accepted && !reportable) {
+      accepted = false;
+      reasons.push("warning article: no incident wording and the place is not in the headline");
+    } else {
+      reasons.push(accepted ? `score ${score} passes ${NEWS_MATCH_THRESHOLD}` : `score ${score} is under ${NEWS_MATCH_THRESHOLD}`);
+    }
     const decision: MatchDecision = {
       accepted,
       score,
