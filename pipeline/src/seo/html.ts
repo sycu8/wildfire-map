@@ -1,6 +1,18 @@
 import { FIRMS_ATTRIBUTION } from "../config.ts";
 import type { Article } from "./articles.ts";
-import { DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml, ogCardForPath, ogImageUrl } from "./copy.ts";
+import {
+  DISCLAIMER,
+  PLAIN_A_EN,
+  PLAIN_A_VI,
+  PLAIN_Q_EN,
+  PLAIN_Q_VI,
+  SITE_FOOTER,
+  SITE_NAME,
+  canonicalUrl,
+  escapeHtml,
+  ogCardForPath,
+  ogImageUrl,
+} from "./copy.ts";
 import type { ProvincePageData } from "../province/page.ts";
 import { aboutGraph, articleFaqs, articleGraph, articlesIndexGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
 import { provinceViewHtml } from "./province-view.ts";
@@ -13,7 +25,8 @@ export interface SpaTags {
 
 export interface DocumentModel {
   title: string;
-  description: string;
+  descriptionVi: string;
+  descriptionEn: string;
   path: string | null;
   hydrate: "map" | "page" | "fire";
   status: 200 | 404;
@@ -45,6 +58,11 @@ body.seo-page .disclaimer { background: #fff7ed; border-left: 4px solid #c2410c;
 body.seo-page .seo-provinces { display: grid; grid-template-columns: repeat(auto-fill, minmax(14rem, 1fr)); gap: 0.35rem 1rem; padding: 0; list-style: none; }
 body.seo-page .crumbs { padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 0.35rem; color: #57534e; }
 body.seo-page .crumbs li:not(:last-child)::after { content: "/"; margin-left: 0.35rem; }
+body.seo-page .plain-answer { margin: 1rem 0; }
+body.seo-page .plain-answer h2 { font-size: 1.15rem; margin: 0.75rem 0 0.25rem; }
+body.seo-page .plain-answer p { margin: 0.25rem 0 0.75rem; }
+body.seo-page .site-footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #d6d3d1; color: #57534e; font-size: 0.95rem; }
+body.seo-page .site-footer p { margin: 0; }
 body.seo-page .about-switch { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.75rem 0; }
 body.seo-page .about-switch a, body.seo-page .about-switch button {
   min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid #1c1917;
@@ -56,6 +74,7 @@ body.seo-page .about-switch a, body.seo-page .about-switch button {
   body.seo-page a { color: #fe9929; }
   body.seo-page .disclaimer { background: #3a2c24; border-left-color: #d95f0e; }
   body.seo-page .crumbs { color: #d2c6b8; }
+  body.seo-page .site-footer { border-top-color: #44403c; color: #d2c6b8; }
 }
 </style>`;
 
@@ -98,9 +117,23 @@ function crumbs(items: readonly { name: string; path: string }[]): string {
   return `<nav aria-label="Breadcrumb"><ol class="crumbs">${list}</ol></nav>`;
 }
 
+function plainAnswer(): string {
+  return `<section class="plain-answer">
+<h2>${escapeHtml(PLAIN_Q_VI)}</h2>
+<p lang="vi">${escapeHtml(PLAIN_A_VI)}</p>
+<h2 lang="en">${escapeHtml(PLAIN_Q_EN)}</h2>
+<p lang="en">${escapeHtml(PLAIN_A_EN)}</p>
+</section>`;
+}
+
+function siteFooter(): string {
+  const links = SITE_FOOTER.map((link) => `<a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`).join(" · ");
+  return `<footer class="site-footer"><p>${links}</p></footer>`;
+}
+
 function shell(main: string): string {
   const mark = `<picture><source srcset="/brand/mark-dark.svg" media="(prefers-color-scheme: dark)" /><img class="logo" src="/brand/mark.svg" alt="" width="32" height="32" /></picture>`;
-  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/bai-viet">Bài viết / Articles</a><a href="/about">Giới thiệu / About</a></nav></header>${main}`;
+  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/bai-viet">Bài viết / Articles</a><a href="/about">Giới thiệu / About</a></nav></header>${plainAnswer()}${main}${siteFooter()}`;
 }
 
 export function homeBody(): string {
@@ -218,6 +251,8 @@ export function aboutBody(): string {
         <section><h3>Which text sets the province names on FireTrace?</h3><p>Province names on FireTrace follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under the Open Database License 1.0.</p></section>
       </section>
     </div>
+    ${plainAnswer()}
+    ${siteFooter()}
     ${ABOUT_LANG_SCRIPT}
   `;
 }
@@ -332,7 +367,8 @@ export function notFoundBody(): string {
 export function homeDocument(tags: SpaTags): DocumentModel {
   return {
     title: `${SITE_NAME} — Nơi vệ tinh thấy nhiệt`,
-    description: `Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. ${DISCLAIMER}`,
+    descriptionVi: "Bản đồ điểm nhiệt vệ tinh tại Việt Nam. Điểm nhiệt không phải đám cháy đã xác nhận.",
+    descriptionEn: "A map of satellite hotspots in Vietnam. A hotspot is not a confirmed fire.",
     path: "/",
     hydrate: "map",
     status: 200,
@@ -346,7 +382,8 @@ export function homeDocument(tags: SpaTags): DocumentModel {
 export function aboutDocument(tags: SpaTags): DocumentModel {
   return {
     title: `Giới thiệu — ${SITE_NAME}`,
-    description: `FireTrace công bố điểm nhiệt vệ tinh, không phải đám cháy đã xác nhận. FireTrace publishes satellite hotspots, not confirmed fires. ${DISCLAIMER}`,
+    descriptionVi: "FireTrace công bố điểm nhiệt vệ tinh, không phải đám cháy đã xác nhận.",
+    descriptionEn: "FireTrace publishes satellite hotspots, not confirmed fires.",
     path: "/about",
     hydrate: "page",
     status: 200,
@@ -363,7 +400,8 @@ export function provinceDocument(page: ProvincePage, data: ProvincePageData, tag
       page.kind === "archipelago"
         ? `${page.fullNameVi} / ${page.fullNameEn} — ${SITE_NAME}`
         : `${page.fullNameVi} — ${SITE_NAME}`,
-    description: `Điểm nhiệt vệ tinh tại ${page.fullNameVi}. Satellite hotspots in ${page.fullNameEn}. ${DISCLAIMER}`,
+    descriptionVi: `Điểm nhiệt vệ tinh tại ${page.fullNameVi}. Điểm nhiệt không phải đám cháy đã xác nhận.`,
+    descriptionEn: `Satellite hotspots in ${page.fullNameEn}. A hotspot is not a confirmed fire.`,
     path: `/tinh/${page.slug}`,
     hydrate: "page",
     status: 200,
@@ -383,7 +421,8 @@ export function articlesIndexDocument(articles: readonly Article[], tags: SpaTag
     .join("");
   return {
     title: `Bài viết / Articles — ${SITE_NAME}`,
-    description: `Các bài về điểm nhiệt, mùa cháy, và giới hạn của dữ liệu. Articles on hotspots, fire season, and the limits of the data. ${DISCLAIMER}`,
+    descriptionVi: "Các bài về điểm nhiệt, mùa cháy, và giới hạn của dữ liệu. Điểm nhiệt không phải đám cháy đã xác nhận.",
+    descriptionEn: "Articles on hotspots, fire season, and the limits of the data. A hotspot is not a confirmed fire.",
     path: "/bai-viet",
     hydrate: "page",
     status: 200,
@@ -405,7 +444,8 @@ export function articlesIndexDocument(articles: readonly Article[], tags: SpaTag
 export function articleDocument(article: Article, tags: SpaTags): DocumentModel {
   return {
     title: `${article.titleVi} — ${SITE_NAME}`,
-    description: `${article.descriptionVi} ${article.descriptionEn} ${DISCLAIMER}`,
+    descriptionVi: `${article.descriptionVi} Điểm nhiệt không phải đám cháy đã xác nhận.`,
+    descriptionEn: `${article.descriptionEn} A hotspot is not a confirmed fire.`,
     path: `/bai-viet/${article.slug}`,
     hydrate: "page",
     status: 200,
@@ -423,7 +463,8 @@ export function articleDocument(article: Article, tags: SpaTags): DocumentModel 
 export function fireDocument(id: string, tags: SpaTags): DocumentModel {
   return {
     title: `Chi tiết đám cháy / Fire details — ${SITE_NAME}`,
-    description: `Chi tiết một đám cháy rừng đã được báo chí xác nhận: điểm khởi phát, gió, mức độ, và vùng có nguy cơ (ước tính). Details of a news-verified forest fire, with estimates. ${DISCLAIMER}`,
+    descriptionVi: "Chi tiết một đám cháy rừng đã được báo chí xác nhận: điểm khởi phát, gió, mức độ, và vùng có nguy cơ (ước tính). Điểm nhiệt không phải đám cháy đã xác nhận.",
+    descriptionEn: "Details of a news-verified forest fire, with estimates. A hotspot is not a confirmed fire.",
     path: `/fire/${id}`,
     hydrate: "fire",
     status: 200,
@@ -443,7 +484,8 @@ export function fireDocument(id: string, tags: SpaTags): DocumentModel {
 export function notFoundDocument(): DocumentModel {
   return {
     title: `Không tìm thấy trang / Page not found — ${SITE_NAME}`,
-    description: `Không tìm thấy trang. Page not found. ${DISCLAIMER}`,
+    descriptionVi: "Không tìm thấy trang. Điểm nhiệt không phải đám cháy đã xác nhận.",
+    descriptionEn: "Page not found. A hotspot is not a confirmed fire.",
     path: null,
     hydrate: "page",
     status: 404,
@@ -461,6 +503,7 @@ export function renderDocument(doc: DocumentModel): string {
       ? ""
       : `<link rel="canonical" href="${escapeHtml(canonical)}" />
 <link rel="alternate" hreflang="vi" href="${escapeHtml(canonical)}" />
+<link rel="alternate" hreflang="en" href="${escapeHtml(canonical)}" />
 <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
 <meta property="og:url" content="${escapeHtml(canonical)}" />`;
   const robots = doc.status === 404 || doc.noindex ? `<meta name="robots" content="noindex" />` : "";
@@ -478,17 +521,21 @@ export function renderDocument(doc: DocumentModel): string {
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 ${BRAND_HEAD}
 <title>${escapeHtml(doc.title)}</title>
-<meta name="description" content="${escapeHtml(doc.description)}" />
+<meta name="description" lang="vi" content="${escapeHtml(doc.descriptionVi)}" />
+<meta name="description" lang="en" content="${escapeHtml(doc.descriptionEn)}" />
 ${robots}
 ${canonicalTags}
 <meta property="og:type" content="${doc.ogType}" />
 <meta property="og:site_name" content="${SITE_NAME}" />
 <meta property="og:title" content="${escapeHtml(doc.title)}" />
-<meta property="og:description" content="${escapeHtml(doc.description)}" />
+<meta property="og:description" lang="vi" content="${escapeHtml(doc.descriptionVi)}" />
+<meta property="og:description" lang="en" content="${escapeHtml(doc.descriptionEn)}" />
 <meta property="og:locale" content="vi_VN" />
+<meta property="og:locale:alternate" content="en_US" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${escapeHtml(doc.title)}" />
-<meta name="twitter:description" content="${escapeHtml(doc.description)}" />
+<meta name="twitter:description" lang="vi" content="${escapeHtml(doc.descriptionVi)}" />
+<meta name="twitter:description" lang="en" content="${escapeHtml(doc.descriptionEn)}" />
 ${image}
 ${doc.tags.styles}
 ${jsonLd(doc.graph)}

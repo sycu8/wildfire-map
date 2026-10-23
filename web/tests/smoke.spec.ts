@@ -93,6 +93,14 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await page.goto("/");
   await expect(page.getByTestId("landcover-note")).toBeHidden();
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
+  await expect(page.locator("link[rel='alternate'][hreflang='en']")).toHaveAttribute("href", "https://firetrace.orangecloud.vn/");
+  await expect(page.locator("meta[name='description'][lang='vi']")).toHaveAttribute("content", copy.vi.pageDescription);
+  await expect(page.locator("meta[name='description'][lang='en']")).toHaveAttribute("content", copy.en.pageDescription);
+  expect(await page.locator("footer.site-footer").textContent()).toContain("Orange Cloud");
+  expect(await page.locator("footer.site-footer").textContent()).toContain("Kiểm tra phủ edge");
+  await expect(page.locator("footer.site-footer a[href='https://orangecloud.vn/']")).toHaveCount(1);
+  expect(await page.getByTestId("plain-answer").textContent()).toContain("chưa phải đám cháy đã có người kiểm tra");
+  expect(await page.getByTestId("plain-answer").textContent()).toContain("not a fire someone has checked");
   await expect(page.getByTestId("firms")).toHaveText(copy.vi.firms);
   await expect(page.getByTestId("forecast-disclaimer")).toHaveText(copy.vi.forecastDisclaimer);
   await expect(page.getByTestId("forecast")).toContainText("Chỉ số mô hình FWI");

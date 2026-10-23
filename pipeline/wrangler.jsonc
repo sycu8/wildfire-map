@@ -1,6 +1,8 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "vn-wildfire",
+  // The public site is firetrace.orangecloud.vn. A workers.dev hostname would be a second copy.
+  "workers_dev": false,
   "account_id": "4c15704ef706b9c8954cd6f9feb678d8",
   "main": "src/worker.ts",
   "compatibility_date": "2026-10-18",

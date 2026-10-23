@@ -1,3 +1,4 @@
+import { isCanonicalHost } from "./copy.ts";
 import { loadProvincePage } from "../province/page.ts";
 import type { NoticeRead } from "../province/notices.ts";
 import { EMPTY_FRESHNESS, type FireRead } from "../store/read.ts";
@@ -134,23 +135,37 @@ function allowHeaders(): Headers {
   });
 }
 
-function textResponse(body: string, contentType: string, method: string): Response {
+function canonicalRequest(requestUrl: string): boolean {
+  try {
+    return isCanonicalHost(new URL(requestUrl).hostname);
+  } catch {
+    return false;
+  }
+}
+
+/** workers.dev, preview hosts, and the old hostname must not be indexed. */
+function markNonCanonical(headers: Headers, requestUrl: string, force = false): void {
+  if (force || !canonicalRequest(requestUrl)) headers.set("X-Robots-Tag", "noindex");
+}
+
+function textResponse(body: string, contentType: string, method: string, requestUrl: string): Response {
   const headers = new Headers({
     "content-type": contentType,
     "Cache-Control": "public, max-age=3600",
     "X-Content-Type-Options": "nosniff",
   });
+  markNonCanonical(headers, requestUrl);
   if (method === "HEAD") return new Response(null, { status: 200, headers });
   return new Response(body, { status: 200, headers });
 }
 
-function htmlResponse(html: string, status: number, method: string): Response {
+function htmlResponse(html: string, status: number, method: string, requestUrl: string): Response {
   const headers = new Headers({
     "content-type": "text/html; charset=utf-8",
     "Cache-Control": status === 200 ? "public, max-age=300" : "no-store",
     "X-Content-Type-Options": "nosniff",
   });
-  if (status === 404) headers.set("X-Robots-Tag", "noindex");
+  markNonCanonical(headers, requestUrl, status === 404);
   if (method === "HEAD") return new Response(null, { status, headers });
   return new Response(html, { status, headers });
 }
@@ -165,23 +180,24 @@ async function spaTags(assets: SiteAssets | null, requestUrl: string): Promise<S
 }
 
 async function serveAsset(request: Request, assets: SiteAssets | null): Promise<Response> {
-  if (!assets) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);
+  if (!assets) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method, request.url);
   const asset = await assets.fetch(request);
   const type = asset.headers.get("content-type") ?? "";
   const path = new URL(request.url).pathname;
   const expectsHtml = path === "/" || path.endsWith(".html");
   if (!expectsHtml && asset.status === 200 && type.includes("text/html")) {
-    return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);
+    return htmlResponse(renderDocument(notFoundDocument()), 404, request.method, request.url);
   }
   return asset;
 }
 
-function checklistResponse(method: string): Response {
+function checklistResponse(method: string, requestUrl: string): Response {
   const headers = new Headers({
     "content-type": "text/html; charset=utf-8",
     "Cache-Control": "public, max-age=300",
     "X-Content-Type-Options": "nosniff",
   });
+  markNonCanonical(headers, requestUrl);
   if (method === "HEAD") return new Response(null, { status: 200, headers });
   return new Response(CHECKLIST_HTML, { status: 200, headers });
 }
@@ -234,6 +250,7 @@ export async function handleSite(
   if (request.method !== "GET" && request.method !== "HEAD") {
     const headers = allowHeaders();
     headers.set("content-type", "text/html; charset=utf-8");
+    markNonCanonical(headers, request.url);
     const html = renderDocument(notFoundDocument()).replace("<h1>Không tìm thấy trang / Page not found</h1>", "<h1>Phương thức không được hỗ trợ / Method not allowed</h1>");
     if (request.method === "HEAD") return new Response(null, { status: 405, headers });
     return new Response(html, { status: 405, headers });
@@ -244,37 +261,36 @@ export async function handleSite(
   if (match.type === "redirect") {
     const dest = new URL(request.url);
     dest.pathname = match.pathname;
-    return new Response(null, {
-      status: 301,
-      headers: { Location: dest.toString(), "Cache-Control": "public, max-age=3600" },
-    });
+    const headers = new Headers({ Location: dest.toString(), "Cache-Control": "public, max-age=3600" });
+    markNonCanonical(headers, request.url);
+    return new Response(null, { status: 301, headers });
   }
-  if (match.type === "checklist") return checklistResponse(request.method);
+  if (match.type === "checklist") return checklistResponse(request.method, request.url);
   if (match.type === "asset") return serveAsset(request, assets);
-  if (match.type === "not_found") return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);
+  if (match.type === "not_found") return htmlResponse(renderDocument(notFoundDocument()), 404, request.method, request.url);
 
   const page = match.page;
-  if (page.kind === "robots") return textResponse(robotsTxt(), "text/plain; charset=utf-8", request.method);
-  if (page.kind === "sitemap") return textResponse(sitemapXml(articles), "application/xml; charset=utf-8", request.method);
-  if (page.kind === "llms") return textResponse(llmsTxt(articles), "text/plain; charset=utf-8", request.method);
+  if (page.kind === "robots") return textResponse(robotsTxt(), "text/plain; charset=utf-8", request.method, request.url);
+  if (page.kind === "sitemap") return textResponse(sitemapXml(articles), "application/xml; charset=utf-8", request.method, request.url);
+  if (page.kind === "llms") return textResponse(llmsTxt(articles), "text/plain; charset=utf-8", request.method, request.url);
 
   const tags = await spaTags(assets, request.url);
-  if (page.kind === "home") return htmlResponse(renderDocument(homeDocument(tags)), 200, request.method);
-  if (page.kind === "about") return htmlResponse(renderDocument(aboutDocument(tags)), 200, request.method);
-  if (page.kind === "articles") return htmlResponse(renderDocument(articlesIndexDocument(articles, tags)), 200, request.method);
-  if (page.kind === "fire") return htmlResponse(renderDocument(fireDocument(page.id, tags)), 200, request.method);
+  if (page.kind === "home") return htmlResponse(renderDocument(homeDocument(tags)), 200, request.method, request.url);
+  if (page.kind === "about") return htmlResponse(renderDocument(aboutDocument(tags)), 200, request.method, request.url);
+  if (page.kind === "articles") return htmlResponse(renderDocument(articlesIndexDocument(articles, tags)), 200, request.method, request.url);
+  if (page.kind === "fire") return htmlResponse(renderDocument(fireDocument(page.id, tags)), 200, request.method, request.url);
   if (page.kind === "province") {
     const province = provinceBySlug(page.slug);
-    if (!province) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);
+    if (!province) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method, request.url);
     const data = await loadProvincePage(page.slug, {
       api: read?.api ?? emptyPageRead,
       notices: read?.notices,
       now: read?.now,
     });
-    if (!data) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);
-    return htmlResponse(renderDocument(provinceDocument(province, data, tags)), 200, request.method);
+    if (!data) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method, request.url);
+    return htmlResponse(renderDocument(provinceDocument(province, data, tags)), 200, request.method, request.url);
   }
   const article = articleBySlug(page.slug, articles);
-  if (!article) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method);
-  return htmlResponse(renderDocument(articleDocument(article, tags)), 200, request.method);
+  if (!article) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method, request.url);
+  return htmlResponse(renderDocument(articleDocument(article, tags)), 200, request.method, request.url);
 }

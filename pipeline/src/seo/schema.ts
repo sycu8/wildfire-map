@@ -1,4 +1,4 @@
-import { CANONICAL_ORIGIN, DISCLAIMER } from "./copy.ts";
+import { CANONICAL_ORIGIN, DISCLAIMER, PERSON_ID } from "./copy.ts";
 import type { SchemaNode } from "./jsonld.ts";
 
 const INDEXABLE = ["WebSite", "Organization", "Dataset", "FAQPage", "BreadcrumbList"] as const;
@@ -122,10 +122,9 @@ function checkArticle(node: Record<string, unknown>, problems: string[]): void {
     problems.push("Article image must be our own art");
   }
   const author = asRecord(node.author, "Article author", problems);
-  if (author) {
-    if (author["@type"] !== "Organization") problems.push("Article author @type must be Organization");
-    if (author.name !== "FireTrace") problems.push("Article author name must be FireTrace");
-  }
+  if (author && author["@id"] !== PERSON_ID) problems.push("Article author @id must be the Orange Cloud person");
+  const publisher = asRecord(node.publisher, "Article publisher", problems);
+  if (publisher && publisher["@id"] !== PERSON_ID) problems.push("Article publisher @id must be the Orange Cloud person");
 }
 
 /**

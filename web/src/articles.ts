@@ -141,6 +141,8 @@ export function articleJsonLd(article: Article): [Record<string, unknown>, Recor
     url,
     keywords: article.keywords.join(", "),
     citation: article.sources.map((source) => source.url),
+    author: { "@id": "https://orangecloud.vn/#person" },
+    publisher: { "@id": "https://orangecloud.vn/#person" },
   };
   const faqLd = {
     "@context": "https://schema.org",

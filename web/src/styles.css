@@ -44,6 +44,34 @@ button { cursor: pointer; }
   overflow: hidden;
 }
 
+.site-footer {
+  flex: none;
+  margin: 0;
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px));
+  background: var(--ft-bg-elevated);
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.site-footer p { margin: 0; }
+.site-footer a { color: inherit; }
+
+.plain-answer {
+  margin: 8px 0 12px;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.plain-answer h2 {
+  margin: 0.4rem 0 0.15rem;
+  font-size: 15px;
+  letter-spacing: normal;
+}
+
+.plain-answer p { margin: 0 0 0.4rem; }
+
 .topbar {
   display: flex;
   flex-wrap: wrap;

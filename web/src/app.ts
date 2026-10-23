@@ -411,6 +411,20 @@ export function start(root: HTMLElement): void {
             <details class="sources">
               <summary data-i18n="sources"></summary>
               <ul data-testid="sources"></ul>
+              <section class="plain-answer" data-testid="plain-answer">
+                <h2>Điểm nhiệt có phải đám cháy đã xác nhận không?</h2>
+                <p lang="vi">Không. Điểm nhiệt là chỗ vệ tinh thấy nhiệt, chưa phải đám cháy đã có người kiểm tra.</p>
+                <h2 lang="en">Is a hotspot a confirmed fire?</h2>
+                <p lang="en">No. A hotspot is a place a satellite saw heat, not a fire someone has checked.</p>
+              </section>
+              <footer class="site-footer">
+                <p>
+                  <a href="https://orangecloud.vn/">Orange Cloud</a>
+                  · <a href="https://lookup.orangecloud.vn/">Kiểm tra phủ edge / Edge coverage</a>
+                  · <a href="https://onboarding.orangecloud.vn/">Làm quen Cloudflare / Cloudflare onboarding</a>
+                  · <a href="https://ready.orangecloud.vn/">CF Ready</a>
+                </p>
+              </footer>
             </details>
           </div>
         </aside>
@@ -672,7 +686,11 @@ export function start(root: HTMLElement): void {
   function applyStatic(): void {
     document.documentElement.lang = lang;
     document.title = text("pageTitle");
-    document.querySelector("meta[name='description']")?.setAttribute("content", text("pageDescription"));
+    for (const code of ["vi", "en"] as const) {
+      document.querySelector(`meta[name='description'][lang='${code}']`)?.setAttribute("content", copy[code].pageDescription);
+      document.querySelector(`meta[property='og:description'][lang='${code}']`)?.setAttribute("content", copy[code].pageDescription);
+      document.querySelector(`meta[name='twitter:description'][lang='${code}']`)?.setAttribute("content", copy[code].pageDescription);
+    }
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n]")) {
       const key = node.dataset.i18n as CopyKey | undefined;
       if (key && key in copy.vi) node.textContent = phrase(key);
