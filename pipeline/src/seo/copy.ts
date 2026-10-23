@@ -1,6 +1,31 @@
 /** Canonical public origin. The previous hostname redirects here at the zone. */
 export const CANONICAL_ORIGIN = "https://firetrace.orangecloud.vn";
 
+/** Hostname that may be indexed. workers.dev, preview, and the old hostname are not. */
+export const CANONICAL_HOST = "firetrace.orangecloud.vn";
+
+/** Publisher and author on every public JSON-LD graph. Defined on the hub. */
+export const PERSON_ID = "https://orangecloud.vn/#person";
+
+/** Hub, then sibling projects that are already live. */
+export const SITE_FOOTER = [
+  { href: "https://orangecloud.vn/", label: "Orange Cloud" },
+  { href: "https://lookup.orangecloud.vn/", label: "Kiểm tra phủ edge / Edge coverage" },
+  { href: "https://onboarding.orangecloud.vn/", label: "Làm quen Cloudflare / Cloudflare onboarding" },
+  { href: "https://ready.orangecloud.vn/", label: "CF Ready" },
+] as const;
+
+/** Short answer shown as plain text and repeated in FAQPage JSON-LD. */
+export const PLAIN_Q_VI = "Điểm nhiệt có phải đám cháy đã xác nhận không?";
+export const PLAIN_Q_EN = "Is a hotspot a confirmed fire?";
+export const PLAIN_A_VI =
+  "Không. Điểm nhiệt là chỗ vệ tinh thấy nhiệt, chưa phải đám cháy đã có người kiểm tra.";
+export const PLAIN_A_EN = "No. A hotspot is a place a satellite saw heat, not a fire someone has checked.";
+
+export function isCanonicalHost(hostname: string): boolean {
+  return hostname === CANONICAL_HOST;
+}
+
 /** Social cards drawn for FireTrace, one file per page type. Not a basemap tile. */
 export type OgCard = "home" | "province" | "article";
 

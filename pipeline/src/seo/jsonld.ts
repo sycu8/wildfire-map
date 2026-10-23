@@ -5,6 +5,11 @@ import {
   DISCLAIMER,
   FIRMS_DATASET_URL,
   FIRMS_LICENSE_URL,
+  PERSON_ID,
+  PLAIN_A_EN,
+  PLAIN_A_VI,
+  PLAIN_Q_EN,
+  PLAIN_Q_VI,
   ogImageUrl,
   SITE_NAME,
   canonicalUrl,
@@ -62,6 +67,15 @@ export function pageFaqs(subjectVi: string, subjectEn: string): readonly FaqEntr
   ];
 }
 
+function person(): SchemaNode {
+  return {
+    "@type": "Person",
+    "@id": PERSON_ID,
+    name: "Cường Lê Sỹ",
+    url: "https://orangecloud.vn/about/",
+  };
+}
+
 function organization(): SchemaNode {
   return {
     "@type": "Organization",
@@ -80,7 +94,8 @@ function website(): SchemaNode {
     url: canonicalUrl("/"),
     inLanguage: "vi",
     description: `Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. ${DISCLAIMER}`,
-    publisher: { "@id": `${CANONICAL_ORIGIN}/#organization` },
+    author: { "@id": PERSON_ID },
+    publisher: { "@id": PERSON_ID },
   };
 }
 
@@ -149,6 +164,18 @@ function breadcrumbs(path: string, crumbs: readonly Crumb[]): SchemaNode {
   };
 }
 
+/** One direct answer, in both languages, for answer engines. */
+export function plainFaq(): FaqEntry {
+  return {
+    name: `${PLAIN_Q_VI} / ${PLAIN_Q_EN}`,
+    text: `${PLAIN_A_VI} ${PLAIN_A_EN}`,
+  };
+}
+
+function withPlain(items: readonly FaqEntry[]): FaqEntry[] {
+  return [...items, plainFaq()];
+}
+
 function shared(
   path: string,
   crumbs: readonly Crumb[],
@@ -157,8 +184,8 @@ function shared(
   faqs: readonly FaqEntry[],
   parent: { name: string; url: string } | null = null,
 ): SchemaNode[] {
-  const nodes = [website(), organization(), dataset(path, placeName, code, parent), breadcrumbs(path, crumbs)];
-  if (faqs.length > 0) nodes.splice(3, 0, faq(path, faqs));
+  const nodes = [person(), website(), organization(), dataset(path, placeName, code, parent), breadcrumbs(path, crumbs)];
+  if (faqs.length > 0) nodes.splice(4, 0, faq(path, faqs));
   return nodes;
 }
 
@@ -178,7 +205,7 @@ export function articleSchemaBody(article: Article): string {
 }
 
 export function homeGraph(): SchemaNode[] {
-  return shared("/", [{ name: "FireTrace", path: "/" }], "Việt Nam", null, pageFaqs("Việt Nam", "Vietnam"));
+  return shared("/", [{ name: "FireTrace", path: "/" }], "Việt Nam", null, withPlain(pageFaqs("Việt Nam", "Vietnam")));
 }
 
 export function aboutGraph(): SchemaNode[] {
@@ -190,7 +217,7 @@ export function aboutGraph(): SchemaNode[] {
     ],
     "Việt Nam",
     null,
-    aboutFaqs(),
+    withPlain(aboutFaqs()),
   );
 }
 
@@ -208,7 +235,7 @@ export function provinceGraph(page: ProvincePage): SchemaNode[] {
     provinceCrumbs(page),
     page.fullNameEn,
     page.code,
-    pageFaqs(page.fullNameVi, page.fullNameEn),
+    withPlain(pageFaqs(page.fullNameVi, page.fullNameEn)),
     parent,
   );
 }
@@ -222,7 +249,7 @@ export function articlesIndexGraph(): SchemaNode[] {
     ],
     "Việt Nam",
     null,
-    aboutFaqs(),
+    withPlain(aboutFaqs()),
   );
 }
 
@@ -241,9 +268,10 @@ export function articleGraph(article: Article): SchemaNode[] {
     mainEntityOfPage: url,
     articleBody: articleSchemaBody(article),
     image: ogImageUrl("article"),
-    author: { "@type": "Organization", name: SITE_NAME, url: canonicalUrl("/") },
-    publisher: { "@id": `${CANONICAL_ORIGIN}/#organization` },
+    author: { "@id": PERSON_ID },
+    publisher: { "@id": PERSON_ID },
   };
+  const faqs = articleFaqs(article);
   return [
     ...shared(
       path,
@@ -253,7 +281,7 @@ export function articleGraph(article: Article): SchemaNode[] {
       ],
       "Việt Nam",
       null,
-      articleFaqs(article),
+      faqs.length > 0 ? withPlain(faqs) : faqs,
     ),
     articleNode,
   ];

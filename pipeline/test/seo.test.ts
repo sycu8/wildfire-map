@@ -261,9 +261,24 @@ describe("server-rendered pages", () => {
     expect(response.headers.get("content-type")).toContain("text/html");
     const html = await response.text();
     expect(html).toContain(`<link rel="canonical" href="${CANONICAL_ORIGIN}/" />`);
+    expect(response.headers.get("X-Robots-Tag")).toBe("noindex");
     expect(html).toContain(`<link rel="alternate" hreflang="vi" href="${CANONICAL_ORIGIN}/" />`);
+    expect(html).toContain(`<link rel="alternate" hreflang="en" href="${CANONICAL_ORIGIN}/" />`);
     expect(html).toContain(`hreflang="x-default" href="${CANONICAL_ORIGIN}/"`);
-    expect(html).not.toMatch(/hreflang="en"/);
+    expect(html).toContain('name="description" lang="vi" content="Bản đồ điểm nhiệt vệ tinh tại Việt Nam. Điểm nhiệt không phải đám cháy đã xác nhận."');
+    expect(html).toContain('name="description" lang="en" content="A map of satellite hotspots in Vietnam. A hotspot is not a confirmed fire."');
+    expect(html).toContain('property="og:description" lang="en"');
+    expect(html).toContain('name="twitter:description" lang="vi"');
+    expect(html).toContain('property="og:locale:alternate" content="en_US"');
+    expect(html).toContain('href="https://orangecloud.vn/"');
+    expect(html).toContain("https://lookup.orangecloud.vn/");
+    expect(html).toContain("https://onboarding.orangecloud.vn/");
+    expect(html).toContain("https://ready.orangecloud.vn/");
+    expect(html).toContain('"@id":"https://orangecloud.vn/#person"');
+    expect(html).toContain("Không. Điểm nhiệt là chỗ vệ tinh thấy nhiệt, chưa phải đám cháy đã có người kiểm tra.");
+    expect(html).toContain("No. A hotspot is a place a satellite saw heat, not a fire someone has checked.");
+    const canonicalHome = await text("/");
+    expect(canonicalHome.headers.get("X-Robots-Tag")).toBeNull();
     expect(html).toContain('property="og:title"');
     expect(html).toContain('property="og:url" content="https://firetrace.orangecloud.vn/"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
@@ -291,6 +306,18 @@ describe("server-rendered pages", () => {
     expect(validateGraph(graphs(html), false)).toEqual([]);
   });
 
+  it("marks workers.dev and preview hosts noindex", async () => {
+    const workers = await handleRequest(new Request("https://vn-wildfire.example.workers.dev/"), { ...emptyRead, assets });
+    expect(workers.status).toBe(200);
+    expect(workers.headers.get("X-Robots-Tag")).toBe("noindex");
+    const preview = await handleRequest(new Request("https://vn-wildfire.pages.dev/about"), { ...emptyRead, assets });
+    expect(preview.headers.get("X-Robots-Tag")).toBe("noindex");
+    const robots = await handleRequest(new Request("https://vn-wildfire.example.workers.dev/robots.txt"), { ...emptyRead, assets });
+    expect(robots.headers.get("X-Robots-Tag")).toBe("noindex");
+    const canonicalRobots = await text("/robots.txt");
+    expect(canonicalRobots.headers.get("X-Robots-Tag")).toBeNull();
+  });
+
   it("renders about and every kind of province page", async () => {
     for (const pathname of ["/about", "/tinh/ha-noi", "/tinh/hoang-sa", "/tinh/truong-sa", "/tinh/dak-lak"]) {
       const response = await text(pathname);
@@ -300,7 +327,10 @@ describe("server-rendered pages", () => {
       expect(html, pathname).toContain(`href="${CANONICAL_ORIGIN}${pathname}"`);
       expect(html, pathname).toContain('data-hydrate="page"');
       expect(html, pathname).toContain('class="seo-page"');
-      expect(html, pathname).not.toMatch(/hreflang="en"/);
+      expect(html, pathname).toContain('hreflang="en"');
+      expect(html, pathname).toContain('name="description" lang="vi"');
+      expect(html, pathname).toContain('name="description" lang="en"');
+      expect(html, pathname).toContain('href="https://orangecloud.vn/"');
       expect(validateGraph(graphs(html), false), pathname).toEqual([]);
     }
     const about = await (await text("/about")).text();
@@ -434,6 +464,10 @@ describe("server-rendered pages", () => {
     expect(marked).toContain("<ol><li>First</li><li>Second</li></ol>");
     expect(html).toContain(DISCLAIMER);
     expect(html).toContain('data-hydrate="page"');
+    expect(html).toContain('name="description" lang="vi" content="Giải thích ngắn. Điểm nhiệt không phải đám cháy đã xác nhận."');
+    expect(html).toContain('name="description" lang="en" content="A short explanation. A hotspot is not a confirmed fire."');
+    expect(html).toContain('"author":{"@id":"https://orangecloud.vn/#person"}');
+    expect(html).toContain('"publisher":{"@id":"https://orangecloud.vn/#person"}');
     expect(html).toContain('property="og:type" content="article"');
     expect(html.match(/name="twitter:card"/g)).toHaveLength(1);
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
@@ -613,7 +647,10 @@ Paragraph one.
     const html = readFileSync(join(repoRoot, "web/index.html"), "utf8");
     expect(html).toContain('rel="canonical" href="https://firetrace.orangecloud.vn/"');
     expect(html).toContain('hreflang="vi"');
-    expect(html).not.toMatch(/hreflang="en"/);
+    expect(html).toContain('hreflang="en"');
+    expect(html).toMatch(/name="description"\s+lang="vi"/);
+    expect(html).toMatch(/name="description"\s+lang="en"/);
+    expect(html).toContain('href="https://orangecloud.vn/"');
     expect(html).toContain('property="og:title"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html).toContain(DISCLAIMER);
