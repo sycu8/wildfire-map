@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function ready(page: Page): Promise<void> {
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-engine", "three", { timeout: 20_000 });
   await expect(map).toHaveAttribute("data-relief", "ready", { timeout: 20_000 });

@@ -90,7 +90,7 @@ function place(
 
 test("production api renders vietnamese satellite shell", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("landcover-note")).toBeHidden();
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
   await expect(page.locator("link[rel='alternate'][hreflang='en']")).toHaveAttribute("href", "https://firetrace.orangecloud.vn/");
@@ -182,7 +182,7 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
 
 test("english toggle, artistic credit, focus, and tap size", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   const english = page.getByTestId("lang-en");
   const box = await english.boundingBox();
   expect(box?.height).toBeGreaterThanOrEqual(44);
@@ -249,7 +249,7 @@ test("mobile map keeps most of the screen in both languages", async ({ page }) =
   ];
   for (const size of sizes) {
     await page.setViewportSize(size);
-    await page.goto("/");
+    await page.goto("/?legacy3d=1");
     await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
     expect(await visibleMapShare(page)).toBeGreaterThanOrEqual(0.6);
     expect(await documentFits(page)).toBe(true);
@@ -314,7 +314,7 @@ function box(code: string, nameVi: string, nameEn: string, lat: number, lon: num
 
 test("truncated fixture says showing X of Y and requests a heat cell", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   const notice = page.getByTestId("truncation");
   await expect(notice).toHaveText(copy.vi.showingColumns.replaceAll("{total}", "17764"));
   expect(detectionUrl).toContain("limit=5000");
@@ -331,7 +331,7 @@ test("truncated fixture says showing X of Y and requests a heat cell", async ({ 
 test("mobile bottom sheet and smaller demo banner", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page);
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   await expect(page.getByTestId("demo-banner")).toBeVisible();
   await expect(page.getByTestId("demo-banner").locator(".demo-short")).toBeVisible();
   await expect(page.getByTestId("demo-banner").locator(".demo-long")).toBeHidden();
@@ -357,7 +357,7 @@ test("empty api is an empty state, not sample data", async ({ page }) => {
   );
   await page.route("**/api/meta", (route) => route.fulfill({ json: { sources: [] } }));
   await page.route("**/api/fwi**", (route) => route.fulfill({ json: fwiFixture }));
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
   await expect(page.getByTestId("empty")).toBeVisible();
   await expect(page.getByTestId("island-pair")).toBeHidden();
@@ -365,7 +365,7 @@ test("empty api is an empty state, not sample data", async ({ page }) => {
 
 test("a rejected range does not say to check the network", async ({ page }) => {
   await page.route("**/api/**", (route) => route.fulfill({ status: 400, json: { error: "invalid_range", param: "to" } }));
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("status")).toHaveText(copy.vi.errorRange);
   await expect(page.getByTestId("status")).not.toContainText("mạng");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
@@ -375,7 +375,7 @@ test("a rejected range does not say to check the network", async ({ page }) => {
 
 test("failed api does not fall back to demo data", async ({ page }) => {
   await page.route("**/api/**", (route) => route.fulfill({ status: 503, body: "down" }));
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
   await expect(page.getByTestId("status")).toHaveText(copy.vi.error);
   await expect(page.getByTestId("forecast-status")).toHaveText(copy.vi.forecastError);
@@ -400,7 +400,7 @@ test("forecast shows a short loading line, then the missing line", async ({ page
       }),
     });
   });
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("forecast-status")).toHaveText(copy.vi.forecastLoading);
   release();
   await expect(page.getByTestId("forecast-status")).toHaveText(copy.vi.forecastMissing);
@@ -437,7 +437,7 @@ test("hides heat when it is missing or zero", async ({ page }) => {
   );
   await page.route("**/api/meta", (route) => route.fulfill({ json: { sources: [] } }));
   await page.route("**/api/fwi**", (route) => route.fulfill({ json: fwiFixture }));
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("total-heat")).toBeHidden();
   const row = await page.getByRole("button", { name: "Tỉnh Thử" }).innerText();
   expect(row).not.toContain("0");
@@ -454,7 +454,7 @@ test("hides heat when it is missing or zero", async ({ page }) => {
 
 test("info popovers explain terms in both languages", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   const pop = page.getByTestId("popover");
   await page.getByTestId("info-frp").click();
   await expect(pop).toBeVisible();
@@ -503,7 +503,7 @@ test("info popovers explain terms in both languages", async ({ page }) => {
 test("info popover stays on a phone screen", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await page.getByTestId("info-window").click();
   const pop = page.getByTestId("popover");
   await expect(pop).toBeVisible();
@@ -525,7 +525,7 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
     localStorage.removeItem("firetrace-tour");
   });
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   const tour = page.getByTestId("tour");
   await expect(tour).toBeVisible();
   await expect(page.getByTestId("tour-title")).toHaveText(copy.vi.tourModeTitle);
@@ -559,7 +559,7 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
 
 test("five year preset rolls forward from today and the disclaimer is on the map", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
   await expect(page.getByTestId("about-link")).toHaveText(copy.vi.aboutLink);
   const history = rangeFor("5y");
@@ -605,7 +605,7 @@ test("about is the worker page in one language at a time", async ({ page }) => {
 
 test("a special zone links to its zone page", async ({ page }) => {
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await page.getByTestId("island-buttons").locator("[data-code='hoang-sa']").click();
   await expect(page.getByTestId("province-page")).toHaveText(copy.vi.zonePage);
   await expect(page.getByTestId("province-page")).not.toContainText("trang tỉnh");
@@ -629,7 +629,7 @@ test("a stats or meta failure shows updating, then recovers without a reload", a
     if (metaHits >= 3) return route.fulfill({ json: metaFixture });
     return route.fulfill({ status: 503, headers: { "Retry-After": "30" }, body: "busy" });
   });
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
   await expect(page.getByTestId("status")).toHaveText(copy.vi.updating);
   await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
@@ -649,7 +649,7 @@ test("a detection fallback labels the five year total", async ({ page }) => {
     stats.totals_from = "detections";
     return route.fulfill({ json: stats });
   });
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("stats-fallback")).toBeHidden();
   await page.getByTestId("preset-5y").click();
   await expect(page.getByTestId("stats-fallback")).toHaveText(copy.vi.fallbackTotals);
@@ -735,7 +735,7 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
       },
     }),
   );
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await page.getByRole("button", { name: "Sơn La" }).click();
   await expect(page.getByTestId("historical-note")).toContainText("Ghi nhận lịch sử");
   await expect(page.getByTestId("historical-note")).toContainText("Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn, Phạm Xuân Cảnh (2017)");
@@ -843,7 +843,7 @@ test("Sơn La cropland does not use an agricultural-burning label", async ({ pag
       },
     }),
   );
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await page.getByRole("button", { name: "Sơn La" }).click();
   await page.getByTestId("fire-link").click();
   await expect(page.getByTestId("fire-label")).toHaveText(copy.vi.noData);
@@ -862,7 +862,7 @@ test("shows the forest cover note while landcover is pending", async ({ page }) 
   const stats = { ...(statsFixture as Record<string, unknown>), landcoverPending: true };
   await page.route("**/api/detections**", (route) => route.fulfill({ json: detections }));
   await page.route("**/api/stats**", (route) => route.fulfill({ json: stats }));
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   const note = page.getByTestId("landcover-note");
   await expect(note).toBeVisible();
   await expect(note).toHaveText(copy.vi.landcoverPending);
@@ -890,7 +890,7 @@ test("about methodology cites the paper and the holdout result", async ({ page }
 test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await mockApi(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   const animation = await page.getByTestId("glow").evaluate((element) => getComputedStyle(element).animationName);
   expect(animation).toBe("none");
   await page.locator("[data-testid='province-list'] [data-code='48']").click();

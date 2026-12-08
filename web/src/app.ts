@@ -121,10 +121,11 @@ export function start(root: HTMLElement): void {
     return;
   }
   let lang = loadLang();
-  let mode: "satellite" | "artistic" = "satellite";
+  const streetDefault = new URLSearchParams(location.search).get("legacy3d") !== "1";
+  let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   let preset: Preset = "7d";
   let cursor = 1;
-  let flat = false;
+  let flat = streetDefault;
   let playing = false;
   let playTimer = 0;
   let paradeTimer = 0;
@@ -356,10 +357,10 @@ export function start(root: HTMLElement): void {
               <p class="notice" data-testid="cursor-note" hidden></p>
             </div>
             <div class="legend" data-testid="legend">
-              <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
+              ${streetDefault ? `<span class="legend-item"><span class="swatch" style="background:#f59e0b"></span><span data-i18n="suspectedFire"></span></span>` : `<span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
-              <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>
-              <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch pulse confirmed" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
+              <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>`}
+              <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch pulse confirmed" style="${streetDefault ? "background:#c22326" : ""}" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
               ${infoButton("frp", true)}
             </div>
             <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
@@ -613,6 +614,7 @@ export function start(root: HTMLElement): void {
       const satellite = satelliteView();
       const relief = reliefTiles();
       const mounted = await createWildfireMap({
+        streetDefault,
         satelliteTiles: satellite.tiles,
         satelliteAttribution: satellite.attribution,
         satelliteMaxZoom: satellite.maxZoom,
@@ -842,6 +844,7 @@ export function start(root: HTMLElement): void {
     const view = satelliteView();
     const imagery = view.kind === "gibs" ? `${text("gibsLead")} ${view.attribution}` : view.attribution;
     if (mode === "satellite") return imagery;
+    if (streetDefault && ui.map.dataset.basemapFallback !== "satellite") return "© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles";
     return `${text("artisticLead")} ${imagery}`;
   }
 
@@ -942,8 +945,8 @@ export function start(root: HTMLElement): void {
     if (viewToggle) {
       viewToggle.disabled = !canRelief;
       viewToggle.setAttribute("aria-pressed", String(raised));
-      viewToggle.textContent = text(raised ? "view3d" : "view2d");
-      viewToggle.setAttribute("aria-label", raised ? text("viewReliefLabel") : text("viewFlatLabel"));
+      viewToggle.textContent = text(streetDefault ? (raised ? "view2d" : "view3d") : (raised ? "view3d" : "view2d"));
+      viewToggle.setAttribute("aria-label", streetDefault ? (raised ? text("viewFlatLabel") : text("viewReliefLabel")) : (raised ? text("viewReliefLabel") : text("viewFlatLabel")));
     }
 
     ui.creditBody.textContent = mapCredit();
@@ -966,7 +969,7 @@ export function start(root: HTMLElement): void {
     ui.empty.textContent = text("empty");
     const currentMap = preset === "24h" || preset === "7d" || preset === "30d";
     ui.empty.hidden = !(currentMap && bundle && ui.status.dataset.state === "" && totalCount === 0);
-    ui.legendVerified.hidden = currentMap;
+    ui.legendVerified.hidden = !streetDefault && currentMap;
     const scrub = preset === "5y" || !bundle?.truncated;
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
@@ -1898,10 +1901,9 @@ export function start(root: HTMLElement): void {
   }
 
   function mapFires(fires: FirePoint[], source: Bundle | null): MapViewState["fires"] {
-    const history = preset === "1y" || preset === "5y";
     const heatOn = Boolean(source?.truncated && source.heat?.length);
     const confirmed = (source?.verified?.length ? source.verified : fires).filter((fire) => fire.verified);
-    const shown = heatOn ? (history ? confirmed : []) : fires;
+    const shown = heatOn ? confirmed : fires;
     return shown.map((fire) => ({
       lon: fire.lon,
       lat: fire.lat,

@@ -100,6 +100,7 @@ export type CameraTarget = {
 };
 
 export type MapAdapterOptions = {
+  streetDefault?: boolean;
   satelliteTiles: string;
   satelliteAttribution: string;
   satelliteMaxZoom: number;

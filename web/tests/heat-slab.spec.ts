@@ -204,7 +204,7 @@ test("30d raw fires and 5y heat stay separate at 390 and 1366", async ({ page })
   ]) {
     await page.setViewportSize(viewport);
     for (const preset of ["30d", "5y"] as const) {
-      await page.goto("/");
+      await page.goto("/?legacy3d=1");
       await showPreset(page, preset, true);
       const red = await solidRed(page);
       expect(red.largestShare, `${preset} at ${viewport.width} fused slab ${red.largestShare} share ${red.share}`).toBeLessThanOrEqual(SOLID_RED_CAP);
@@ -223,7 +223,7 @@ test("count pills stay on the map at 360, 390, and 1366", async ({ page }) => {
     { width: 1366, height: 768 },
   ]) {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?legacy3d=1");
     await showPreset(page, "1y", false);
     const pills = page.locator("#map .pill[data-fire='1']:not([hidden])");
     const texts = await pills.allTextContents();
@@ -267,7 +267,7 @@ test("count pills stay on the map at 360, 390, and 1366", async ({ page }) => {
 
 test("each explanation button is unique", async ({ page }) => {
   await mockSets(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   const counts = await page.locator("[data-info]").evaluateAll((nodes) => {
     const tally = new Map<string, number>();
     for (const node of nodes) {
