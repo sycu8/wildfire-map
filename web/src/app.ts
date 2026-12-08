@@ -155,7 +155,7 @@ export function start(root: HTMLElement): void {
   type SheetState = "peek" | "half" | "full";
   let sheetState: SheetState = phoneQuery.matches ? "peek" : "half";
   let sheetDragged = false;
-  let dockOpen = !phoneQuery.matches;
+  let dockOpen = false;
   let bundle: Bundle | null = null;
   let request = 0;
   let live: AbortController | null = null;
@@ -362,6 +362,14 @@ export function start(root: HTMLElement): void {
               <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch pulse confirmed" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
               ${infoButton("frp", true)}
             </div>
+            <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
+            <div data-testid="province-list"></div>
+            <section class="island-pair" data-testid="island-pair">
+              <h2><span data-i18n="islands"></span>${infoButton("islands", true)}</h2>
+              <div data-testid="island-buttons"></div>
+            </section>
+            <details class="advanced-tools">
+              <summary data-i18n="advancedTools"></summary>
             <section class="forecast" data-testid="forecast" data-tour="forecast">
               <h2>
                 <span data-i18n="forecastTitle"></span>
@@ -402,12 +410,7 @@ export function start(root: HTMLElement): void {
               ${layerBox("spread", "layerSpread")}
               ${infoButton("spread", true)}
             </fieldset>
-            <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
-            <div data-testid="province-list"></div>
-            <section class="island-pair" data-testid="island-pair">
-              <h2><span data-i18n="islands"></span>${infoButton("islands", true)}</h2>
-              <div data-testid="island-buttons"></div>
-            </section>
+            </details>
             <details class="sources">
               <summary data-i18n="sources"></summary>
               <ul data-testid="sources"></ul>
@@ -2244,6 +2247,8 @@ export function start(root: HTMLElement): void {
       ui.tour.style.left = "16px";
       return;
     }
+    const advanced = target.closest<HTMLDetailsElement>(".advanced-tools");
+    if (advanced) advanced.open = true;
     if (scroll) target.scrollIntoView({ block: "nearest", inline: "nearest" });
     const rect = target.getBoundingClientRect();
     const pad = 4;

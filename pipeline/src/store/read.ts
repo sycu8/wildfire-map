@@ -495,7 +495,7 @@ export class D1FireRead implements FireRead {
     if (cols.has("filter_reason")) {
       const stored = row.filter_reason ?? null;
       if (stored && stored !== "duplicate") return null;
-      if (cols.has("landcover_class") && !pending && !isForestClass(row.landcover_class)) return null;
+      if (cols.has("landcover_class") && !isForestClass(row.landcover_class)) return null;
       if (!stored) {
         if (cols.has("province") && row.province_code == null) return null;
         return storedFire(input, storedLabel(row.label), row, news);
@@ -732,7 +732,7 @@ export class D1FireRead implements FireRead {
     const parts = ["1=1"];
     if (cols.has("province")) parts.push(`${alias}.province IS NOT NULL`);
     if (cols.has("type")) parts.push(`(${alias}.type IS NULL OR ${alias}.type = 0)`);
-    if (cols.has("landcover_class") && !pending) parts.push(landcoverSql(alias));
+    if (cols.has("landcover_class")) parts.push(landcoverSql(alias));
     if (urban) parts.push(urban.replace(/^ AND /, ""));
     return `${parts.join(" AND ")}${gate}`;
   }
@@ -808,7 +808,9 @@ export function indexedPublicReadSql(select: string, where: string): string {
 }
 
 function forestAnd(cols: Set<string>, column = "landcover_class", pending = false): string {
-  if (pending || !cols.has("landcover_class")) return "";
+  // Missing land-cover data must never broaden the public map.
+  if (!cols.has("landcover_class")) return "";
+  void pending;
   return ` AND ${forestSql(column)}`;
 }
 

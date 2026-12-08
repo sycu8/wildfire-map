@@ -117,7 +117,7 @@ npm run landcover:apply -- --apply
 
 That runs `npx wrangler d1 execute vn_wildfire --remote --file=...` once per file. Without `--apply` the script only prints those commands. The firms cron samples the same tiles over HTTP before insert, so a new detection stores `landcover_class` on the way in.
 
-Until that fill is on D1, a public read whose window is more than 5% null `landcover_class` returns the other public points (province set, no drop reason) and sets `landcoverPending` to true. The map shows “Đang cập nhật lớp phủ rừng” / “Updating forest cover”. At 5% or below, only classes 10 and 95 are public and the flag is false. A five-year `/api/stats` counts from `detections` while the flag is true, so an empty `province_daily_stats` table does not zero that total. After the fill, the forest rule returns and a covered five-year window reads the daily table again.
+Public reads always require WorldCover class 10 or 95 when the land-cover column exists. Unknown, cropland and built-up points remain hidden even while a fill is pending. More than 5% null `landcover_class` sets `landcoverPending` for an informational notice only. A five-year `/api/stats` counts from detections while the flag is true. After the fill, a covered five-year window can read the daily table.
 
 ## Provinces
 

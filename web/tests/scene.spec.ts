@@ -11,6 +11,8 @@ test("three scene flies, scrubs the timeline, and flattens", async ({ page }) =>
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-engine", "three");
   await expect(map).toHaveAttribute("data-relief", "ready", { timeout: 20_000 });
+  await page.locator(".advanced-tools > summary").click();
+  await page.getByTestId("dock-toggle").click();
   await expect(page.getByTestId("layer-burn")).toBeChecked();
   await expect(page.getByTestId("layer-contours")).toBeChecked();
   await expect(page.getByTestId("compare")).toBeVisible();

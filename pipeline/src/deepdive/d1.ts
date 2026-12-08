@@ -112,11 +112,13 @@ export class D1VerifiedFireSource implements VerifiedFireSource {
 
   async idForDetection(detectionId: string): Promise<string | null> {
     if (!(await this.ready())) return null;
+    const cols = await this.columns();
     const response = await this.db
       .prepare(
         `SELECT ed.event_id AS event_id
          FROM event_detections ed INNER JOIN news_matches m ON m.event_id = ed.event_id
-         WHERE ed.detection_id = ?1 AND m.match_score >= ?2 AND ${HTTP_URL}
+         INNER JOIN detections d ON d.id = ed.detection_id
+         WHERE ${this.keptWhere(cols)} AND ed.detection_id = ?1 AND m.match_score >= ?2 AND ${HTTP_URL}
          ORDER BY m.match_score DESC, ed.event_id
          LIMIT 1`,
       )
@@ -128,22 +130,23 @@ export class D1VerifiedFireSource implements VerifiedFireSource {
 
   /** The public map shows this cluster: one member in Vietnam that the forest filter kept. */
   private async hasPublicMember(id: string, cols: Set<string>): Promise<boolean> {
-    const forest = cols.has("landcover_class") ? ` AND ${forestSql("d.landcover_class")}` : "";
+    
     const response = await this.db
       .prepare(
         `SELECT 1 AS ok FROM event_detections ed INNER JOIN detections d ON d.id = ed.detection_id
-         WHERE ed.event_id = ?1 AND ${this.keptWhere(cols)}${forest} LIMIT 1`,
+         WHERE ed.event_id = ?1 AND ${this.keptWhere(cols)} LIMIT 1`,
       )
       .bind(id)
       .all<{ ok: number }>();
     return (response.results ?? []).length > 0;
   }
 
-  /** Members the filter did not drop. A null land-cover class stays, since it is only unknown. */
+  /** Members the filter did not drop. Unknown land-cover and known built-up points never appear. */
   private keptWhere(cols: Set<string>): string {
     const parts = ["d.province IS NOT NULL"];
     if (cols.has("filter_reason")) parts.push("(d.filter_reason IS NULL OR d.filter_reason = '')");
-    if (cols.has("landcover_class")) parts.push(`(d.landcover_class IS NULL OR ${forestSql("d.landcover_class")})`);
+    if (cols.has("landcover_class")) parts.push(forestSql("d.landcover_class"));
+    if (cols.has("near_built_up")) parts.push("(d.near_built_up IS NULL OR d.near_built_up = 0)");
     return parts.join(" AND ");
   }
 

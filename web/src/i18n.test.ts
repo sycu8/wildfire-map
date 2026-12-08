@@ -33,8 +33,8 @@ test("the 5 km bubble is one sentence and takes the distance from the API", () =
 });
 
 test("forest cover note is the pending-fill sentence", () => {
-  assert.equal(copy.vi.landcoverPending, "Đang cập nhật lớp phủ rừng");
-  assert.equal(copy.en.landcoverPending, "Updating forest cover");
+  assert.equal(copy.vi.landcoverPending, "Đang cập nhật lớp phủ rừng. Điểm chưa phân loại được ẩn.");
+  assert.equal(copy.en.landcoverPending, "Updating forest cover. Unclassified hotspots are hidden.");
 });
 
 test("every locale has the same non-empty keys", () => {

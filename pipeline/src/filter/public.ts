@@ -41,8 +41,7 @@ const industrialIndex = buildMaskIndex(industrialFeatures as MaskFeature[]);
  *    news gate: a confirmed fire inside that distance stays off every view.
  *
  * Undefined landcover_class means the column is absent. Null means WorldCover was not stored:
- * the point is not public, unless the requested window is more than 5% null
- * (`landcoverSharePending`). Exactly 5% still hides a null class.
+ * the point is not public. `landcoverSharePending` is informational only.
  *
  * A kept point is tree cover (10) or mangrove (95), one public dot after dedupe across MODIS, VIIRS, and NOAA.
  * `likely_fire` is a hotspot in forest, not a confirmed fire. It needs that forest class,

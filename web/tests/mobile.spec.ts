@@ -57,6 +57,7 @@ test("mobile tap targets, free map, and no overflow", async ({ page }) => {
     await page.getByTestId("sheet-toggle").click();
     await page.getByTestId("sheet-toggle").click();
     await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "full");
+    await page.locator(".advanced-tools > summary").click();
     await expect(page.getByTestId("layers")).toBeVisible();
     await expect(page.getByTestId("detail")).toBeHidden();
     const layers = page.locator(".layer");
@@ -113,6 +114,7 @@ test("desktop checkboxes and pills stay the original size", async ({ page }) => 
   await page.goto("/?demo=1");
   await expect(page.locator("#map")).toHaveAttribute("data-engine", "three", { timeout: 20_000 });
   await expect(page.getByTestId("view-toggle")).toBeHidden();
+  await page.locator(".advanced-tools > summary").click();
   const input = await page.getByTestId("layer-imagery").boundingBox();
   expect(input).toBeTruthy();
   expect(input!.width).toBeLessThanOrEqual(20);

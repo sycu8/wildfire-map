@@ -250,6 +250,7 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
   await page.goto("/");
   await showPreset(page, "7d", true);
   const shown = await frameCount(page);
+  await page.locator(".advanced-tools > summary").click();
   await page.getByTestId("layer-hotspots").uncheck();
   await page.waitForFunction((start) => Number(document.querySelector("#map")?.dataset.frames ?? 0) > start, shown);
   await waitSettled(page);
