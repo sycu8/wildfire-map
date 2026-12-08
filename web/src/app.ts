@@ -219,6 +219,7 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
           </div>
           <a class="chip" href="/about" data-testid="about-link" data-i18n="aboutLink"></a>
+          ${streetDefault ? `<a href="tel:114" class="chip emergency-compact" data-testid="call-114-compact" data-i18n-aria="call114Title">114</a>` : ""}
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
         </div>
       </header>
@@ -535,7 +536,7 @@ export function start(root: HTMLElement): void {
     queueYearWindow();
   });
   ui.playhead.addEventListener("input", () => {
-    if (bundle?.truncated) {
+    if (bundle?.truncated && preset !== "5y") {
       cursor = 1;
       ui.playhead.value = "100";
       return;
@@ -985,7 +986,7 @@ export function start(root: HTMLElement): void {
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
     ui.total.textContent = statsDown && totalCount === 0 ? "—" : String(totalCount);
     const level = heatLevel(totalFrp);
-    ui.totalHeat.hidden = level == null;
+    ui.totalHeat.hidden = streetDefault || level == null;
     ui.totalHeat.replaceChildren(level ? levelChip(level) : "");
     const trend = bundle && !bundle.truncated ? trendOfTimes(fires.map((fire) => fire.time)) : null;
     ui.totalTrend.hidden = trend == null;
@@ -1059,6 +1060,7 @@ export function start(root: HTMLElement): void {
     ui.cursor.setAttribute("aria-valuetext", fullCut);
     ui.playhead.value = String(Math.round(cursor * 100));
     ui.playhead.setAttribute("aria-valuetext", fullCut);
+    ui.playhead.setAttribute("aria-label", text("until"));
     paintCharts();
     if (!streetDefault) paintCompare();
     syncPanel(fires);

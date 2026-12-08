@@ -64,7 +64,7 @@ class FlatAdapter implements WildfireMapAdapter {
       if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) return;
       const rect = this.canvas.getBoundingClientRect();
       const x = e.clientX - rect.left, y = e.clientY - rect.top;
-      const hit = this.hits.find(h => Math.hypot(h.x - x, h.y - y) < 10);
+      const hit = [...this.hits].reverse().find(h => Math.hypot(h.x - x, h.y - y) < 10);
       if (hit) this.fireHandler(hit.fire);
       else {
         const ctx = this.canvas.getContext("2d");
@@ -76,7 +76,10 @@ class FlatAdapter implements WildfireMapAdapter {
       }
     });
     this.observer = new ResizeObserver(() => this.resize());
-    this.observer.observe(this.wrapper); this.resize();
+    this.observer.observe(this.wrapper);
+    const scale = Math.min(this.wrapper.clientWidth / 20, this.wrapper.clientHeight / 19);
+    if (scale > 0) this.zoom = Math.max(3.5, Math.min(5.8, Math.log2(scale * 360 / 256)));
+    this.resize();
   }
   destroy() { this.observer?.disconnect(); this.wrapper.remove(); }
   resize() { this.draw(); }
@@ -122,7 +125,11 @@ class FlatAdapter implements WildfireMapAdapter {
         for (let y = Math.max(0,Math.floor(cy-h/size/2)); y <= Math.min(n-1,Math.floor(cy+h/size/2)); y++) {
           const url = this.options.satelliteTiles.replace("{z}",String(z)).replace("{x}",String(x)).replace("{y}",String(y));
           let img = this.images.get(url);
-          if (!img) { img = new Image(); this.images.set(url,img); img.onload = () => this.draw(); img.src = url; }
+          if (!img) {
+            img = new Image(); this.images.set(url,img);
+            if (this.images.size > 96) { const key = this.images.keys().next().value; if (key) this.images.delete(key); }
+            img.onload = () => this.draw(); img.src = url;
+          }
           if (img.complete && img.naturalWidth) ctx.drawImage(img,w/2+(x-cx)*size,h/2+(y-cy)*size,size,size);
         }
     }
@@ -140,6 +147,12 @@ class FlatAdapter implements WildfireMapAdapter {
         const key = `${lat}_${lon}`; this.tile(key); const tile=this.tiles.get(key); if(tile) visible.push(tile);
       }
       for (const tile of visible) {
+        if (this.zoom >= 10) {
+          ctx.strokeStyle = "#a2b09b"; ctx.lineWidth = .7;
+          for (const commune of tile.communes ?? []) for (const line of commune[2]) {
+            ctx.beginPath(); decode(line).forEach(([lon,lat],i)=>{const [x,y]=this.project(lon,lat); if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);}); ctx.stroke();
+          }
+        }
         ctx.strokeStyle = "#b7aa8a"; ctx.lineWidth = .8;
         for (const road of tile.roads) for (const line of road[3]) {
           ctx.beginPath(); decode(line).forEach(([lon,lat],i)=>{const [x,y]=this.project(lon,lat); if(i)ctx.lineTo(x,y);else ctx.moveTo(x,y);}); ctx.stroke();
@@ -157,7 +170,7 @@ class FlatAdapter implements WildfireMapAdapter {
       const [x,y]=this.project(bin.lon,bin.lat);
       ctx.fillStyle = "rgba(245,158,11,.55)"; ctx.beginPath(); ctx.arc(x,y,Math.min(13,3+Math.sqrt(bin.count)),0,Math.PI*2);ctx.fill();
     }
-    for (const fire of this.view?.fires ?? []) {
+    for (const fire of [...(this.view?.fires ?? [])].sort((a,b)=>Number(Boolean(a.verified))-Number(Boolean(b.verified)))) {
       const [x,y]=this.project(fire.lon,fire.lat);
       if(x<0||x>w||y<0||y>h)continue;
       ctx.fillStyle = fire.verified ? "#c22326" : "#f59e0b"; ctx.strokeStyle="#fff";ctx.lineWidth=1;

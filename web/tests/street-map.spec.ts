@@ -37,6 +37,7 @@ test("public 2D fallback remains usable without WebGL and hides unnecessary cont
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-engine", "flat");
   await expect(page.getByTestId("flat-map-canvas")).toBeVisible();
+  await expect(page.getByTestId("call-114-compact")).toHaveAttribute("href", "tel:114");
   await expect(page.getByTestId("total")).not.toHaveText("");
   await expect(page.getByTestId("tour")).toBeHidden();
   await expect(page.getByTestId("help")).toBeHidden();

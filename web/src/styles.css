@@ -1517,3 +1517,10 @@ body.seo-page .disclaimer {
 .flat-map canvas { position:absolute; inset:0; }
 .flat-credit { position:absolute; left:6px; top:6px; padding:3px 5px; background:#fff; color:#374151; border-radius:3px; font-size:10px; }
 .flat-zoom { position:absolute; right:8px; top:8px; display:grid; gap:4px; z-index:1; }
+
+.simplified .emergency-compact { display:none; }
+.simplified .call-row .info { display:none; }
+@media (max-width: 760px), (max-height: 500px) and (orientation: landscape) and (pointer: coarse) {
+  .simplified .emergency-compact { display:inline-flex; color:#fff; background:#a61f2a; border-color:#a61f2a; font-weight:700; }
+  .simplified .call-row { display:none; }
+}
