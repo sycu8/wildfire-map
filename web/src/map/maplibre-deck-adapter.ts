@@ -5,7 +5,8 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { cellRing, FWI_LEVEL_FILL, type FwiLevelName } from "../forecast.ts";
 import { RISK_BAND_FILL, type RiskBand } from "../risk.ts";
-import { frpFill, heatRange, palette } from "../brand/palette.ts";
+import { frpFill, heatRange, hexRgb, palette } from "../brand/palette.ts";
+import { publicHeatColor } from "../plain.ts";
 import { spreadCollection, spreadFronts } from "../spread/animate.ts";
 import { placeCaption } from "../spread/screen.ts";
 import { spreadSnapshot } from "../spread/state.ts";
@@ -17,7 +18,7 @@ const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
   [102, 6.5],
   [117.5, 23.5],
 ];
-import type { CameraTarget, MapAdapterOptions, MapForecastCell, MapRiskCell, MapViewState, WildfireMapAdapter } from "./adapter.ts";
+import type { CameraTarget, MapAdapterOptions, MapForecastCell, MapRiskCell, MapViewState, WildfireMapAdapter, FireHover, SelectedFire } from "./adapter.ts";
 import { PHONE_MEDIA } from "../phone.ts";
 
 type DeckOverlay = { setProps(props: Record<string, unknown>): void };
@@ -100,6 +101,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private markers = new Map<string, maplibregl.Marker>();
   private handler: (code: string) => void = () => {};
   private fireHandler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void = () => {};
+  private hoverFire: FireHover = () => {};
   private pendingFly: CameraTarget | null = null;
   private listenersBound = false;
   private spreadMoveBound = false;
@@ -204,6 +206,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   onSelectFire(handler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void): void {
     this.fireHandler = handler;
   }
+
+  onHoverFire(handler: FireHover): void { this.hoverFire = handler; }
 
   whenReady(): Promise<void> {
     return this.ready;
@@ -640,9 +644,14 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   private syncDeck(): void {
     if (!this.overlay || !this.Scatter || !this.Heat || !this.map || !this.view) return;
+    const location = this.view.userLocation;
+    const locationLayers = location ? [
+      new this.Scatter({id:"user-radius",data:[location],getPosition:()=>[location.lon,location.lat],getRadius:5000,radiusUnits:"meters",stroked:true,getLineColor:[37,99,235,220],getFillColor:[37,99,235,25],lineWidthMinPixels:2,pickable:false}),
+      new this.Scatter({id:"user-marker",data:[location],getPosition:()=>[location.lon,location.lat],getRadius:8,radiusUnits:"pixels",stroked:true,getLineColor:[255,255,255,255],getFillColor:[37,99,235,255],lineWidthMinPixels:2,pickable:false})
+    ] : [];
     const bins = this.view.heat;
     if (this.view.layers.hotspots === false) {
-      this.overlay.setProps({ layers: [this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null) });
+      this.overlay.setProps({ layers: [...([this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null)), ...locationLayers] });
       return;
     }
     const fires = bins?.length
@@ -660,7 +669,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         pickable: false,
         getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
         getFillColor: (fire: { frp: number | null }) => {
-          const [red, green, blue] = frpColor(fire.frp);
+          const [red, green, blue] = this.options.streetDefault ? hexRgb(publicHeatColor(fire.frp)) : frpColor(fire.frp);
           return [red, green, blue, 80];
         },
         getRadius: (fire: { frp: number | null }) => glowRadiusMeters(fire.frp),
@@ -679,14 +688,16 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         elevationScale: 1,
         getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
         getElevation: (fire: { frp: number | null }) => columnHeightMeters(fire.frp),
-        getFillColor: (fire: { frp: number | null; verified?: boolean }) => fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
-        onClick: (info: { object?: { provinceCode?: string } }) => {
+        getFillColor: (fire: { frp: number | null; verified?: boolean }) => this.options.streetDefault ? [...hexRgb(publicHeatColor(fire.frp)), 255] : fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
+        onHover: (info: {object?: SelectedFire; x:number; y:number}) => this.hoverFire(info.object??null,info),
+        onClick: (info: {object?: SelectedFire; x:number; y:number}) => {
+          if(this.options.streetDefault && info.object?.verified && info.object.id) { this.hoverFire(info.object,info,true); return true; }
           const code = info.object?.provinceCode;
           if (code) this.handler(code);
         },
       });
       const underColumns = [this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null);
-      this.overlay.setProps({ layers: [...underColumns, glow, columns] });
+      this.overlay.setProps({ layers: [...underColumns, glow, columns, ...locationLayers] });
       return;
     }
     const zoom = this.map.getZoom();
@@ -706,15 +717,19 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       pickable: true,
       stroked: true,
       getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
-      getFillColor: (fire: { frp: number; verified?: boolean }) => fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
-      getLineColor: [255, 252, 247, 230],
+      getFillColor: (fire: { frp: number; verified?: boolean }) => this.options.streetDefault ? [...hexRgb(publicHeatColor(fire.frp)), 255] : fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
+      getLineColor: (fire: { verified?: boolean }) => this.options.streetDefault && fire.verified ? [38, 50, 56, 255] : [255, 252, 247, 230],
       getRadius: (fire: { frp: number | null }) => 900 + (fire.frp ?? 0) * 50,
       radiusUnits: "meters",
       radiusMinPixels: zoom < 6 ? 5 : 7,
       radiusMaxPixels: 16,
       lineWidthMinPixels: 1,
-      onClick: (info: { object?: { provinceCode?: string; id?: string; lon?: number; lat?: number } }) => {
+      getLineWidth: (fire: { verified?: boolean }) => this.options.streetDefault && fire.verified ? 2 : 1,
+      lineWidthUnits: "pixels",
+      onHover: (info: {object?: SelectedFire; x:number; y:number}) => this.hoverFire(info.object??null,info),
+      onClick: (info: {object?: SelectedFire; x:number; y:number}) => {
         const object = info.object;
+        if (this.options.streetDefault && object?.verified && object.id) { this.hoverFire(object,info,true); return true; }
         if (object?.id && object.lon != null && object.lat != null) {
           this.fireHandler({
             id: object.id,
@@ -731,7 +746,20 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const forecast = this.forecastLayer();
     const risk = this.riskLayer();
     const under = [risk, forecast].filter((layer) => layer != null);
-    this.overlay.setProps({ layers: [...under, heatLayer, points] });
+    // A density gradient can make clustered low-FRP points red. Public markers
+    // instead encode observed intensity, and historical bins use the bin peak.
+    const publicBins = this.options.streetDefault && bins?.length ? new this.Scatter({
+      id: "fire-bins",
+      data: fires,
+      pickable: false,
+      getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
+      getFillColor: (fire: { frp: number | null }) => [...hexRgb(publicHeatColor(fire.frp)), 235],
+      getRadius: 6,
+      radiusUnits: "pixels",
+      radiusMinPixels: 4,
+      radiusMaxPixels: 10,
+    }) : null;
+    this.overlay.setProps({ layers: [...under, ...(this.options.streetDefault ? (publicBins ? [publicBins] : []) : [heatLayer]), points, ...locationLayers] });
   }
 
   private riskLayer(): unknown | null {

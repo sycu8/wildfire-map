@@ -107,8 +107,8 @@ test("province page shows hotspots, windows, and the 114 card", async ({ page })
   expect(closed).toContain("Khá chắc");
   expect(closed).not.toContain("VIIRS");
   expect(closed).not.toContain("FRP");
-  await page.getByTestId("hotspot-list").locator("summary").click();
-  await expect(page.getByTestId("hotspot-list")).toContainText("VIIRS");
+  await expect(page.getByTestId("hotspot-list").locator("summary")).toHaveCount(0);
+  await expect(page.getByTestId("notice-section")).toBeHidden();
   await expect(page.getByTestId("call-114")).toHaveAttribute("href", "tel:114");
   await expect(page.getByTestId("checklist-link")).toHaveAttribute("href", "/lam-gi");
   await page.getByTestId("info-hotspot").click();
@@ -148,7 +148,9 @@ test("Hoàng Sa links to Đà Nẵng and says it is part of Vietnam", async ({ p
   await expect(page.getByTestId("province-note")).toHaveText("Đặc khu Hoàng Sa là một phần của Việt Nam. Đặc khu Hoàng Sa thuộc TP. Đà Nẵng.");
   await expect(page.getByTestId("parent-province")).toHaveAttribute("href", "/tinh/da-nang");
   await expect(page.getByTestId("parent-province")).toHaveText("TP. Đà Nẵng");
-  await expect(page.getByTestId("no-hotspots")).toBeVisible();
+  await expect(page.getByTestId("hotspot-section")).toBeHidden();
+  await expect(page.getByTestId("notice-section")).toBeHidden();
+  await expect(page.getByTestId("stat-7")).toHaveText("0");
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("province-name")).toHaveText("Hoang Sa Special Zone (Da Nang)");
   await expect(page.getByTestId("province-note")).toHaveText(

@@ -82,6 +82,12 @@ export function heatLevel(frp: number | null | undefined): HeatLevel | null {
   return "low";
 }
 
+/** Public map intensity colours; verification is encoded separately by the outline. */
+export function publicHeatColor(frp: number | null | undefined): string {
+  const level = heatLevel(frp);
+  return level === "high" ? "#c22326" : level ? HEAT_LEVELS[level].color : "#8c8c8c";
+}
+
 /** A plain certainty, or null when the code is not a known scale. */
 export function sureLevel(raw: string | null | undefined): SureLevel | null {
   if (raw == null) return null;

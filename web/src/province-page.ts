@@ -2,8 +2,8 @@ import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, reliefTiles, satelliteView } from "./config.ts";
 import { copy, loadLang, saveLang, type CopyKey, type Lang } from "./i18n.ts";
 import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
-import { HEAT_LEVELS, heatLevel, plainDay, rawNumber, relativeText, sureLevel, trendOfTimes, type HeatLevel, type SureLevel, type Trend } from "./plain.ts";
-import { plainSatellite, type Geometry } from "./parse.ts";
+import { HEAT_LEVELS, heatLevel, plainDay, relativeText, sureLevel, trendOfTimes, type HeatLevel, type SureLevel, type Trend } from "./plain.ts";
+import { type Geometry } from "./parse.ts";
 
 const DISCLAIMER = "Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire";
 
@@ -153,12 +153,16 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
         <div class="province-layout">
           <div id="province-map" data-testid="province-map"></div>
           <div>
-            <h2 data-i18n="recentHotspots"></h2>
-            <p class="empty" data-testid="no-hotspots" hidden></p>
-            <ul data-testid="hotspot-list"></ul>
-            <h2 data-i18n="notices"></h2>
-            <p class="empty" data-testid="no-notices" hidden></p>
-            <ul data-testid="notice-list"></ul>
+            <section data-testid="hotspot-section" hidden>
+              <h2 data-i18n="recentHotspots"></h2>
+              <p class="empty" data-testid="no-hotspots" hidden></p>
+              <ul data-testid="hotspot-list"></ul>
+            </section>
+            <section data-testid="notice-section" hidden>
+              <h2 data-i18n="notices"></h2>
+              <p class="empty" data-testid="no-notices" hidden></p>
+              <ul data-testid="notice-list"></ul>
+            </section>
             <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi" data-i18n="checklistLink"></a></p>
           </div>
         </div>
@@ -247,10 +251,12 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
     }
     fillStat(ui.stat7, ui.stat7Window, page.days7, page.hotspots, true);
     fillStat(ui.stat30, ui.stat30Window, page.days30, page.hotspots, false);
-    ui.noHotspots.hidden = page.hotspots.length > 0;
+    ui.noHotspots.hidden = true;
+    ui.hotspots.closest<HTMLElement>("[data-testid=hotspot-section]")!.hidden = page.hotspots.length === 0;
     ui.noHotspots.textContent = text("noHotspots");
     ui.hotspots.replaceChildren(...page.hotspots.map((hotspot) => hotspotItem(hotspot)));
-    ui.noNotices.hidden = page.notices.length > 0;
+    ui.noNotices.hidden = true;
+    ui.notices.closest<HTMLElement>("[data-testid=notice-section]")!.hidden = page.notices.length === 0;
     ui.noNotices.textContent = text("noNotices");
     ui.notices.replaceChildren(
       ...page.notices.map((notice) => {
@@ -318,28 +324,7 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       word.textContent = text(sureKey(sure));
       main.append(word);
     }
-    const details = document.createElement("details");
-    details.className = "tech";
-    const summary = document.createElement("summary");
-    summary.textContent = text("techDetails");
-    const body = document.createElement("div");
-    for (const [name, value] of [
-      [text("techFrp"), rawNumber(hotspot.frp) ?? text("noData")],
-      [text("techConfidence"), hotspot.confidence.trim() || text("noData")],
-      [text("techSensor"), plainSatellite(hotspot.satellite) || text("noData")],
-      [text("techUtc"), hotspot.time || text("noData")],
-    ] as const) {
-      const line = document.createElement("p");
-      line.className = "tech-row";
-      const label = document.createElement("span");
-      label.textContent = name;
-      const cell = document.createElement("span");
-      cell.textContent = value;
-      line.append(label, cell);
-      body.append(line);
-    }
-    details.append(summary, body);
-    item.append(main, details);
+    item.append(main);
     return item;
   }
 

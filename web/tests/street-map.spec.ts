@@ -15,10 +15,22 @@ test("public map defaults to flat streets and permits switching to 3D", async ({
   const toggle = page.getByTestId("flat");
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
   await expect(page.getByTestId("legend-verified")).toBeVisible();
+  await expect(page.getByTestId("glow")).toHaveCSS("background-color", "rgb(194, 35, 38)");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "true");
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
+  const province = page.getByTestId("province-list").getByRole("button").first();
+  await expect(province).toBeVisible();
+  await province.click();
+  await page.getByTestId("fire-link").first().click();
+  await expect(page.getByTestId("fire-card")).toBeVisible();
+  await expect(page.getByTestId("fire-tech")).toBeHidden();
+  await expect(page.getByTestId("fire-news")).toBeHidden();
+  await expect(page.getByTestId("fire-photos")).toBeHidden();
+  for (const field of ["fire-forest", "fire-weather", "fire-area", "fire-susceptibility"]) {
+    await expect(page.getByTestId(field)).toHaveCount(0);
+  }
 });
 
 
@@ -43,6 +55,8 @@ test("public 2D fallback remains usable without WebGL and hides unnecessary cont
   await expect(page.getByTestId("help")).toBeHidden();
   await expect(page.getByTestId("compare")).toBeHidden();
   await expect(page.getByTestId("risk")).toBeHidden();
+  await expect(page.locator(".sources")).toBeHidden();
+  await expect(page.getByTestId("province-list").locator("details")).toHaveCount(0);
   await expect(page.getByTestId("cursor")).toBeHidden();
   await expect(page.getByTestId("playhead")).toBeVisible();
   await expect(page.getByTestId("legend")).toBeAttached();

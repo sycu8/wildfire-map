@@ -163,8 +163,8 @@ export const copy = locales(
     infoBuiltup: "Điểm trong rừng chỉ hiện khi cách khu dân cư, khu công nghiệp hoặc nhà máy ít nhất {km} km.",
     infoVerified:
       "Mọi khoảng thời gian chỉ hiện điểm rừng đã đối chiếu tin cháy hoặc nghi cháy được nhiều lượt vệ tinh ghi nhận. Hai nhóm không thay thế xác minh tại hiện trường.",
-    confirmed: "Đối chiếu tin cháy rừng",
-    suspectedFire: "Nghi cháy (đa lần quan sát)",
+    confirmed: "Điểm cháy xác nhận",
+    suspectedFire: "Có dấu hiệu cháy (phát hiện nhiều lần)",
     fireMissing: "Chưa có hồ sơ thêm cho điểm này.",
     fireHum: "ẩm",
     fireWind: "gió",
@@ -517,8 +517,8 @@ export const copy = locales(
     infoBuiltup: "A forest point is shown only when it is at least {km} km from housing, an industrial area, or a factory.",
     infoVerified:
       "All periods show forest points corroborated by news or repeat satellite observations. Neither replaces field verification.",
-    confirmed: "News-corroborated fire",
-    suspectedFire: "Suspected fire (repeat observations)",
+    confirmed: "Confirmed fire point",
+    suspectedFire: "Possible fire (detected repeatedly)",
     fireMissing: "No extra record for this detection.",
     fireHum: "humidity",
     fireWind: "wind",

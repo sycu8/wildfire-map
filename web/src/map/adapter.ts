@@ -17,7 +17,10 @@ export type SelectedFire = {
   lat: number;
   provinceCode: string;
   id?: string;
+  verified?: boolean;
 };
+
+export type FireHover = (fire: SelectedFire | null, point: {x: number; y: number}, pinned?: boolean) => void;
 
 export type LayerFlags = {
   imagery: boolean;
@@ -73,6 +76,7 @@ export type MapRiskCell = {
 };
 
 export type MapViewState = {
+  userLocation?: { lon: number; lat: number; accuracy: number } | null;
   mode: MapMode;
   flat: boolean;
   selected: string | null;
@@ -118,6 +122,7 @@ export interface WildfireMapAdapter {
   onSelectProvince(handler: (code: string) => void): void;
   /** A clicked hotspot. The three.js scene may omit `id`; MapLibre includes it when the point has one. */
   onSelectFire?(handler: (fire: SelectedFire) => void): void;
+  onHoverFire?(handler: FireHover): void;
   whenReady(): Promise<void>;
   /** One-time flyover. A second call does nothing. The app waits until the tour closes. */
   playIntro(): void;

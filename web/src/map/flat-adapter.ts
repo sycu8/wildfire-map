@@ -1,5 +1,7 @@
+import { publicHeatColor } from "../plain.ts";
+import { columnIntensity } from "./columns.ts";
 import { centroid } from "../parse.ts";
-import type { CameraTarget, MapAdapterOptions, MapViewState, SelectedFire, WildfireMapAdapter } from "./adapter.ts";
+import type { CameraTarget, MapAdapterOptions, MapViewState, SelectedFire, FireHover, WildfireMapAdapter } from "./adapter.ts";
 
 type Coord = [number, number];
 type OsmTile = { places: [number, number, string, string][]; roads: [string, string, string, number[][]][]; communes: [string, string, number[][]][] };
@@ -24,6 +26,7 @@ class FlatAdapter implements WildfireMapAdapter {
   private zoom = 4.7;
   private handler = (_code: string) => {};
   private fireHandler = (_fire: SelectedFire) => {};
+  private hoverFire: FireHover = () => {};
   private tiles = new Map<string, OsmTile | null>();
   private images = new Map<string, HTMLImageElement>();
   private hits: { x: number; y: number; fire: SelectedFire }[] = [];
@@ -53,11 +56,17 @@ class FlatAdapter implements WildfireMapAdapter {
     this.canvas.addEventListener("wheel", e => { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? .5 : -.5); }, { passive: false });
     this.canvas.addEventListener("pointerdown", e => { this.down = { x: e.clientX, y: e.clientY, center: [...this.center] }; this.canvas.setPointerCapture(e.pointerId); });
     this.canvas.addEventListener("pointermove", e => {
-      if (!this.down) return;
+      if (!this.down) {
+        if(e.pointerType === "touch")return;
+        const rect=this.canvas.getBoundingClientRect(), x=e.clientX-rect.left,y=e.clientY-rect.top;
+        const hit=[...this.hits].reverse().find(h=>Math.hypot(h.x-x,h.y-y)<10);
+        this.hoverFire(hit?.fire??null,{x,y});return;
+      }
       const scale = this.scale();
       this.center = [Math.max(95, Math.min(125,this.down.center[0] - (e.clientX - this.down.x) / scale)), Math.max(0,Math.min(30,unmerc(merc(this.down.center[1]) + (e.clientY - this.down.y) / scale)))];
       this.draw();
     });
+    this.canvas.addEventListener("pointerleave",()=>this.hoverFire(null,{x:0,y:0}));
     this.canvas.addEventListener("pointercancel", () => { this.down = null; });
     this.canvas.addEventListener("pointerup", e => {
       const start = this.down; this.down = null;
@@ -65,7 +74,8 @@ class FlatAdapter implements WildfireMapAdapter {
       const rect = this.canvas.getBoundingClientRect();
       const x = e.clientX - rect.left, y = e.clientY - rect.top;
       const hit = [...this.hits].reverse().find(h => Math.hypot(h.x - x, h.y - y) < 10);
-      if (hit) this.fireHandler(hit.fire);
+      if (hit?.fire.verified && hit.fire.id) this.hoverFire(hit.fire,{x,y},true);
+      else if (hit) this.fireHandler(hit.fire);
       else {
         const ctx = this.canvas.getContext("2d");
         if (!ctx) return;
@@ -87,6 +97,7 @@ class FlatAdapter implements WildfireMapAdapter {
   flyTo(target: CameraTarget) { this.center = target.center; this.zoom = target.zoom; this.draw(); }
   onSelectProvince(handler: (code: string) => void) { this.handler = handler; }
   onSelectFire(handler: (fire: SelectedFire) => void) { this.fireHandler = handler; }
+  onHoverFire(handler: FireHover) { this.hoverFire = handler; }
   whenReady() { return Promise.resolve(); }
   playIntro() {}
   hasRelief() { return false; }
@@ -168,14 +179,22 @@ class FlatAdapter implements WildfireMapAdapter {
     this.hits = [];
     for (const bin of this.view?.heat ?? []) {
       const [x,y]=this.project(bin.lon,bin.lat);
-      ctx.fillStyle = "rgba(245,158,11,.55)"; ctx.beginPath(); ctx.arc(x,y,Math.min(13,3+Math.sqrt(bin.count)),0,Math.PI*2);ctx.fill();
+      ctx.fillStyle = publicHeatColor(columnIntensity(bin)); ctx.beginPath(); ctx.arc(x,y,Math.min(13,3+Math.sqrt(bin.count)),0,Math.PI*2);ctx.fill();
     }
     for (const fire of [...(this.view?.fires ?? [])].sort((a,b)=>Number(Boolean(a.verified))-Number(Boolean(b.verified)))) {
       const [x,y]=this.project(fire.lon,fire.lat);
       if(x<0||x>w||y<0||y>h)continue;
-      ctx.fillStyle = fire.verified ? "#c22326" : "#f59e0b"; ctx.strokeStyle="#fff";ctx.lineWidth=1;
+      ctx.fillStyle = publicHeatColor(fire.frp); ctx.strokeStyle=fire.verified ? "#263238" : "#fff";ctx.lineWidth=fire.verified?2:1;
       ctx.beginPath();ctx.arc(x,y,fire.verified?5:3.5,0,Math.PI*2);ctx.fill();ctx.stroke();
       this.hits.push({x,y,fire});
+    }
+    const location=this.view?.userLocation;
+    if(location){
+      const [x,y]=this.project(location.lon,location.lat);
+      const [edge]=this.project(location.lon+5/(111.195*Math.max(0.01,Math.cos(location.lat*Math.PI/180))),location.lat);
+      const r=Math.abs(edge-x);
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle="rgba(37,99,235,.10)";ctx.fill();ctx.strokeStyle="#2563eb";ctx.lineWidth=2;ctx.stroke();
+      ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle="#2563eb";ctx.fill();ctx.strokeStyle="white";ctx.stroke();
     }
     ctx.font="bold 12px sans-serif"; ctx.fillStyle="#34463b";
     for (const f of this.view?.provinces.features ?? []) {

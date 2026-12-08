@@ -1,7 +1,7 @@
 import type { FirePoint } from "../store/read.ts";
 import type { ProvinceNotice } from "../province/notices.ts";
 import type { ProvincePageData, ProvinceWindowStats } from "../province/page.ts";
-import { HEAT_LEVELS, SURE_LEVELS, TECH, heatLevel, plainDay, rawNumber, sureLevel } from "../../../web/src/plain.ts";
+import { HEAT_LEVELS, SURE_LEVELS, heatLevel, plainDay, sureLevel } from "../../../web/src/plain.ts";
 import { escapeHtml } from "./copy.ts";
 
 /**
@@ -50,12 +50,16 @@ export function provinceViewHtml(data: ProvincePageData): string {
     <div class="province-layout">
       <div id="province-map" data-testid="province-map"></div>
       <div>
-        <h2>Điểm nhiệt 7 ngày gần đây / Hotspots in the last 7 days</h2>
-        <p class="empty" data-testid="no-hotspots"${data.hotspots.length > 0 ? " hidden" : ""}>Không có điểm nhiệt trong 7 ngày này. / No hotspots in these 7 days.</p>
-        <ul data-testid="hotspot-list">${hotspots}</ul>
-        <h2>Thông báo / Notices</h2>
-        <p class="empty" data-testid="no-notices"${data.notices.length > 0 ? " hidden" : ""}>Chưa có thông báo trên trang này. / No notices on this page yet.</p>
-        <ul data-testid="notice-list">${notices}</ul>
+        <section data-testid="hotspot-section"${data.hotspots.length ? "" : " hidden"}>
+          <h2>Điểm nhiệt 7 ngày gần đây / Hotspots in the last 7 days</h2>
+          <p class="empty" data-testid="no-hotspots" hidden></p>
+          <ul data-testid="hotspot-list">${hotspots}</ul>
+        </section>
+        <section data-testid="notice-section"${data.notices.length ? "" : " hidden"}>
+          <h2>Thông báo / Notices</h2>
+          <p class="empty" data-testid="no-notices" hidden></p>
+          <ul data-testid="notice-list">${notices}</ul>
+        </section>
         <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi">Việc nên làm khi ở gần cháy rừng / What to do near a forest fire</a></p>
       </div>
     </div>
@@ -85,15 +89,7 @@ function hotspotItem(point: FirePoint): string {
     level ? `${HEAT_LEVELS[level].vi} / ${HEAT_LEVELS[level].en}` : "",
     sure ? `${SURE_LEVELS[sure].vi} / ${SURE_LEVELS[sure].en}` : "",
   ].filter(Boolean);
-  const raw = [
-    `FRP ${rawNumber(point.frp) ?? "—"}`,
-    point.confidence,
-    point.satellite,
-    point.acq_datetime_utc,
-  ]
-    .map((part) => escapeHtml(part))
-    .join(" · ");
-  return `<li><div class="hotspot-main">${escapeHtml(bits.join(" · "))}</div><details class="tech"><summary>${TECH.summary.vi} / ${TECH.summary.en}</summary><p>${raw}</p></details></li>`;
+  return `<li><div class="hotspot-main"><time datetime="${escapeHtml(point.acq_datetime_utc)}">${escapeHtml(bits[0] ?? "")}</time>${bits.length > 1 ? ` · ${escapeHtml(bits.slice(1).join(" · "))}` : ""}</div></li>`;
 }
 
 function noticeItem(notice: ProvinceNotice): string {

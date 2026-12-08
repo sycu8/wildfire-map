@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { heatLevel, plainDay, rawNumber, relativeText, sureLevel, trendOf, trendOfTimes } from "./plain.ts";
+import { heatLevel, publicHeatColor, plainDay, rawNumber, relativeText, sureLevel, trendOf, trendOfTimes } from "./plain.ts";
 
 const now = Date.parse("2026-10-19T06:00:00Z");
 
@@ -13,6 +13,15 @@ test("heat levels use three colours and hide a zero", () => {
   assert.equal(heatLevel(19.9), "medium");
   assert.equal(heatLevel(20), "high");
   assert.equal(heatLevel(50), "high");
+});
+
+test("public map colour encodes intensity rather than verification", () => {
+  assert.equal(publicHeatColor(null), "#8c8c8c");
+  assert.equal(publicHeatColor(7.9), "#fec44f");
+  assert.equal(publicHeatColor(8), "#fe9929");
+  assert.equal(publicHeatColor(19.9), "#fe9929");
+  assert.equal(publicHeatColor(20), "#c22326");
+  assert.equal(publicHeatColor(50), "#c22326");
 });
 
 test("certainty words only cover the known scales", () => {

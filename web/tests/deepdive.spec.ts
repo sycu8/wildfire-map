@@ -42,7 +42,7 @@ async function waitForScene(page: Page): Promise<void> {
 test("fire detail view explains the estimate in Vietnamese and English", async ({ page }) => {
   await mockDive(page);
   await page.route("**/api/verified-fires/*/scene", (route) => route.abort());
-  await page.goto("/fire/demo-nghe-an");
+  await page.goto("/fire/demo-nghe-an?legacy3d=1");
   await expect(page.locator("#app")).toHaveAttribute("data-hydrated", "true");
   await expect(page.getByTestId("dive-title")).toContainText("Cháy rừng ở");
   await expect(page.getByTestId("dive-title")).toContainText("Nghệ An");
@@ -100,8 +100,10 @@ test("without a NOAA GFS cache the page says so and the timeline stops at now", 
   });
   await page.goto("/fire/demo-nghe-an?quality=low");
   await expect(page.locator("#app")).toHaveAttribute("data-hydrated", "true");
-  await expect(page.getByTestId("dive-weather-none")).toHaveText(DIVE_COPY.vi.weatherNone);
-  await expect(page.getByTestId("dive-spread-none")).toHaveText(DIVE_COPY.vi.spreadNone);
+  await expect(page.getByTestId("dive-weather")).toBeHidden();
+  await expect(page.getByTestId("dive-spread-none")).toHaveCount(0);
+  await expect(page.getByTestId("dive-tech")).toBeHidden();
+  await expect(page.getByTestId("dive-articles")).toBeHidden();
   await expect(page.getByTestId("dive-wind-dir")).toHaveCount(0);
   await expect(page.getByTestId("dive-summary-text")).toContainText("chưa có số liệu gió NOAA GFS");
   await expect(page.getByTestId("dive-state")).toHaveText(DIVE_COPY.vi.stateActive);
@@ -112,7 +114,7 @@ test("without a NOAA GFS cache the page says so and the timeline stops at now", 
   await expect(page.getByTestId("scene-when")).toContainText("UTC+7");
   await expect(page.getByTestId("scene-when")).not.toContainText(DIVE_COPY.vi.estimateTag.toLowerCase());
   await page.getByTestId("lang-en").click();
-  await expect(page.getByTestId("dive-weather-none")).toHaveText(DIVE_COPY.en.weatherNone);
+  await expect(page.getByTestId("dive-weather")).toBeHidden();
 });
 
 test("an unknown fire id shows a plain not-found message", async ({ page }) => {
@@ -126,7 +128,7 @@ test("an unknown fire id shows a plain not-found message", async ({ page }) => {
 test("local 3D scene stays within its draw-call and particle caps and scrubs the timeline", async ({ page }) => {
   test.setTimeout(120_000);
   await mockDive(page);
-  await page.goto("/fire/demo-nghe-an?quality=low");
+  await page.goto("/fire/demo-nghe-an?quality=low&legacy3d=1");
   await waitForScene(page);
   const stage = page.getByTestId("scene-stage");
   await expect(stage).toHaveAttribute("data-ready", "true");
