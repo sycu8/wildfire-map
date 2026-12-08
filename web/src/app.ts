@@ -1,3 +1,4 @@
+import { mountFireNewsPopup } from "./fire-news-popup.ts";
 import { mountLocation } from "./location.ts";
 import type { UserLocation } from "./nearby.ts";
 import { ApiError, fetchFire, loadBundle, type Bundle } from "./api.ts";
@@ -126,6 +127,7 @@ export function start(root: HTMLElement): void {
   let lang = loadLang();
   let userLocation: UserLocation | null = null;
   let renderLocation = () => {};
+  let newsPopup: ReturnType<typeof mountFireNewsPopup> | null = null;
   const streetDefault = new URLSearchParams(location.search).get("legacy3d") !== "1";
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   let preset: Preset = "7d";
@@ -650,6 +652,8 @@ export function start(root: HTMLElement): void {
         adapter.mount(ui.map);
       }
       render();
+      newsPopup = streetDefault ? mountFireNewsPopup(ui.map, () => lang) : null;
+      if (newsPopup) adapter.onHoverFire?.(newsPopup.show);
       adapter.onSelectProvince((code) => {
         if (selected !== code) clearFire();
         selected = code;
@@ -665,9 +669,10 @@ export function start(root: HTMLElement): void {
         moveFocus = true;
         revealSelection();
         flyPoint(fire.lon, fire.lat, 9.6);
+        const points = [...(bundle?.fires ?? []), ...(bundle?.verified ?? [])];
         const match =
-          (bundle?.fires ?? []).find((item) => fire.id && item.id === fire.id) ??
-          (bundle?.fires ?? []).find(
+          points.find((item) => fire.id && item.id === fire.id) ??
+          points.find(
             (item) => item.lon === fire.lon && item.lat === fire.lat && item.provinceCode === fire.provinceCode,
           );
         if (match) chooseFire(match);
@@ -1483,7 +1488,7 @@ export function start(root: HTMLElement): void {
   }
 
   function renderFire(fires: FirePoint[]): void {
-    const fire = openFire && fires.some((item) => sameFire(item, openFire as FirePoint)) ? openFire : null;
+    const fire = openFire && [...fires, ...(bundle?.verified ?? [])].some((item) => sameFire(item, openFire as FirePoint)) ? openFire : null;
     if (!fire) {
       if (openFire) clearFire();
       ui.fireCard.hidden = true;
@@ -1494,7 +1499,7 @@ export function start(root: HTMLElement): void {
     ui.sheet.classList.add("fire-open");
     const detail = fireDetail && fire.id && fireDetail.id === fire.id ? fireDetail : null;
     const fromApi = lang === "vi" ? detail?.labelVi : detail?.labelEn;
-    const label = fire.label === "agricultural_burning" ? "" : fromApi || localLabel(fire.label, lang);
+    const label = streetDefault && (fire.verified || detail?.news.length) ? text("confirmed") : streetDefault && fire.label === "likely_fire" ? text("suspectedFire") : fire.label === "agricultural_burning" ? "" : fromApi || localLabel(fire.label, lang);
     ui.fireLabel.textContent = label || text(streetDefault ? "total" : "noData");
     ui.fireNote.hidden = fireNote !== "loading" && (streetDefault || fireNote !== "missing");
     ui.fireNote.textContent = fireNote === "loading" ? text("loading") : fireNote === "missing" ? text("fireMissing") : "";
@@ -1564,8 +1569,8 @@ export function start(root: HTMLElement): void {
     ui.firePhotos.replaceChildren(...(streetDefault
       ? [...(detail?.before ? [photoFigure(detail.before, "fireBefore")] : []), ...(detail?.after ? [photoFigure(detail.after, "fireAfter")] : [])]
       : [photoFigure(detail?.before ?? null, "fireBefore"), photoFigure(detail?.after ?? null, "fireAfter")]));
-    ui.fireNews.hidden = streetDefault;
-    if (!streetDefault) renderNews(detail);
+    ui.fireNews.hidden = streetDefault && !detail?.news.length;
+    if (!ui.fireNews.hidden) renderNews(detail);
     ui.firePhotos.hidden = streetDefault && !detail?.before && !detail?.after;
     const credits = [detail?.gibsAttribution, detail?.powerAttribution || detail?.weather?.attribution].filter(
       (line): line is string => Boolean(line),
@@ -1615,7 +1620,8 @@ export function start(root: HTMLElement): void {
 
   function renderNews(detail: FireDetail | null): void {
     const title = document.createElement("p");
-    title.append(document.createTextNode(`${text("fireNews")} `), infoElement("verified"));
+    title.append(document.createTextNode(streetDefault ? (lang === "vi" ? "Bài báo liên quan" : "Related reports") : `${text("fireNews")} `));
+    if (!streetDefault) title.append(infoElement("verified"));
     if (!detail?.news.length) {
       const empty = document.createElement("p");
       empty.dataset.testid = "fire-news-empty";
@@ -1970,7 +1976,8 @@ export function start(root: HTMLElement): void {
   function mapFires(fires: FirePoint[], source: Bundle | null): MapViewState["fires"] {
     const heatOn = Boolean(source?.truncated && source.heat?.length);
     const confirmed = (source?.verified?.length ? source.verified : fires).filter((fire) => fire.verified);
-    const shown = heatOn ? confirmed : fires;
+    const verifiedIds = new Set(confirmed.map(fire => fire.id).filter(Boolean));
+    const shown = heatOn ? confirmed : fires.map(fire => fire.id && verifiedIds.has(fire.id) ? {...fire, verified:true} : fire);
     return shown.map((fire) => ({
       lon: fire.lon,
       lat: fire.lat,
@@ -2030,6 +2037,7 @@ export function start(root: HTMLElement): void {
       forecast: forecastCells(),
       risk: riskCells(),
     };
+    newsPopup?.reconcile(view.fires);
     adapter?.setViewState(view);
   }
 

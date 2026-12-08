@@ -18,7 +18,7 @@ const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
   [102, 6.5],
   [117.5, 23.5],
 ];
-import type { CameraTarget, MapAdapterOptions, MapForecastCell, MapRiskCell, MapViewState, WildfireMapAdapter } from "./adapter.ts";
+import type { CameraTarget, MapAdapterOptions, MapForecastCell, MapRiskCell, MapViewState, WildfireMapAdapter, FireHover, SelectedFire } from "./adapter.ts";
 import { PHONE_MEDIA } from "../phone.ts";
 
 type DeckOverlay = { setProps(props: Record<string, unknown>): void };
@@ -101,6 +101,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private markers = new Map<string, maplibregl.Marker>();
   private handler: (code: string) => void = () => {};
   private fireHandler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void = () => {};
+  private hoverFire: FireHover = () => {};
   private pendingFly: CameraTarget | null = null;
   private listenersBound = false;
   private spreadMoveBound = false;
@@ -205,6 +206,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   onSelectFire(handler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void): void {
     this.fireHandler = handler;
   }
+
+  onHoverFire(handler: FireHover): void { this.hoverFire = handler; }
 
   whenReady(): Promise<void> {
     return this.ready;
@@ -686,7 +689,9 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
         getElevation: (fire: { frp: number | null }) => columnHeightMeters(fire.frp),
         getFillColor: (fire: { frp: number | null; verified?: boolean }) => this.options.streetDefault ? [...hexRgb(publicHeatColor(fire.frp)), 255] : fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
-        onClick: (info: { object?: { provinceCode?: string } }) => {
+        onHover: (info: {object?: SelectedFire; x:number; y:number}) => this.hoverFire(info.object??null,info),
+        onClick: (info: {object?: SelectedFire; x:number; y:number}) => {
+          if(this.options.streetDefault && info.object?.verified && info.object.id) { this.hoverFire(info.object,info,true); return true; }
           const code = info.object?.provinceCode;
           if (code) this.handler(code);
         },
@@ -721,8 +726,10 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       lineWidthMinPixels: 1,
       getLineWidth: (fire: { verified?: boolean }) => this.options.streetDefault && fire.verified ? 2 : 1,
       lineWidthUnits: "pixels",
-      onClick: (info: { object?: { provinceCode?: string; id?: string; lon?: number; lat?: number } }) => {
+      onHover: (info: {object?: SelectedFire; x:number; y:number}) => this.hoverFire(info.object??null,info),
+      onClick: (info: {object?: SelectedFire; x:number; y:number}) => {
         const object = info.object;
+        if (this.options.streetDefault && object?.verified && object.id) { this.hoverFire(object,info,true); return true; }
         if (object?.id && object.lon != null && object.lat != null) {
           this.fireHandler({
             id: object.id,
