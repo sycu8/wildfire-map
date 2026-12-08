@@ -5,7 +5,8 @@ import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 maplibregl.setWorkerUrl(maplibreWorkerUrl);
 import { cellRing, FWI_LEVEL_FILL, type FwiLevelName } from "../forecast.ts";
 import { RISK_BAND_FILL, type RiskBand } from "../risk.ts";
-import { frpFill, heatRange, palette } from "../brand/palette.ts";
+import { frpFill, heatRange, hexRgb, palette } from "../brand/palette.ts";
+import { publicHeatColor } from "../plain.ts";
 import { spreadCollection, spreadFronts } from "../spread/animate.ts";
 import { placeCaption } from "../spread/screen.ts";
 import { spreadSnapshot } from "../spread/state.ts";
@@ -660,7 +661,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         pickable: false,
         getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
         getFillColor: (fire: { frp: number | null }) => {
-          const [red, green, blue] = frpColor(fire.frp);
+          const [red, green, blue] = this.options.streetDefault ? hexRgb(publicHeatColor(fire.frp)) : frpColor(fire.frp);
           return [red, green, blue, 80];
         },
         getRadius: (fire: { frp: number | null }) => glowRadiusMeters(fire.frp),
@@ -679,7 +680,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         elevationScale: 1,
         getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
         getElevation: (fire: { frp: number | null }) => columnHeightMeters(fire.frp),
-        getFillColor: (fire: { frp: number | null; verified?: boolean }) => fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
+        getFillColor: (fire: { frp: number | null; verified?: boolean }) => this.options.streetDefault ? [...hexRgb(publicHeatColor(fire.frp)), 255] : fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
         onClick: (info: { object?: { provinceCode?: string } }) => {
           const code = info.object?.provinceCode;
           if (code) this.handler(code);
@@ -706,13 +707,15 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       pickable: true,
       stroked: true,
       getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
-      getFillColor: (fire: { frp: number; verified?: boolean }) => fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
-      getLineColor: [255, 252, 247, 230],
+      getFillColor: (fire: { frp: number; verified?: boolean }) => this.options.streetDefault ? [...hexRgb(publicHeatColor(fire.frp)), 255] : fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
+      getLineColor: (fire: { verified?: boolean }) => this.options.streetDefault && fire.verified ? [38, 50, 56, 255] : [255, 252, 247, 230],
       getRadius: (fire: { frp: number | null }) => 900 + (fire.frp ?? 0) * 50,
       radiusUnits: "meters",
       radiusMinPixels: zoom < 6 ? 5 : 7,
       radiusMaxPixels: 16,
       lineWidthMinPixels: 1,
+      getLineWidth: (fire: { verified?: boolean }) => this.options.streetDefault && fire.verified ? 2 : 1,
+      lineWidthUnits: "pixels",
       onClick: (info: { object?: { provinceCode?: string; id?: string; lon?: number; lat?: number } }) => {
         const object = info.object;
         if (object?.id && object.lon != null && object.lat != null) {
@@ -731,7 +734,20 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const forecast = this.forecastLayer();
     const risk = this.riskLayer();
     const under = [risk, forecast].filter((layer) => layer != null);
-    this.overlay.setProps({ layers: [...under, heatLayer, points] });
+    // A density gradient can make clustered low-FRP points red. Public markers
+    // instead encode observed intensity, and historical bins use the bin peak.
+    const publicBins = this.options.streetDefault && bins?.length ? new this.Scatter({
+      id: "fire-bins",
+      data: fires,
+      pickable: false,
+      getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
+      getFillColor: (fire: { frp: number | null }) => [...hexRgb(publicHeatColor(fire.frp)), 235],
+      getRadius: 6,
+      radiusUnits: "pixels",
+      radiusMinPixels: 4,
+      radiusMaxPixels: 10,
+    }) : null;
+    this.overlay.setProps({ layers: [...under, ...(this.options.streetDefault ? (publicBins ? [publicBins] : []) : [heatLayer]), points] });
   }
 
   private riskLayer(): unknown | null {

@@ -29,6 +29,7 @@ import { tileUrl, tileXY } from "./scene/geo.ts";
 import { islandLabel } from "./scene/labels.ts";
 import {
   HEAT_LEVELS,
+  publicHeatColor,
   heatLevel,
   rawNumber,
   relativeText,
@@ -358,10 +359,12 @@ export function start(root: HTMLElement): void {
               <p class="notice" data-testid="cursor-note" hidden></p>
             </div>
             <div class="legend" data-testid="legend">
-              ${streetDefault ? `<span class="legend-item"><span class="swatch" style="background:#f59e0b"></span><span data-i18n="suspectedFire"></span></span>` : `<span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
+              <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
+              <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
+              <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${streetDefault ? publicHeatColor(20) : HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
               <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>`}
-              <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch pulse confirmed" style="${streetDefault ? "background:#c22326" : ""}" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
+              <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch pulse confirmed" style="${streetDefault ? "background:#fff;box-shadow:0 0 0 2px #263238" : ""}" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
               ${infoButton("frp", true)}
             </div>
             <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
@@ -413,7 +416,7 @@ export function start(root: HTMLElement): void {
               ${infoButton("spread", true)}
             </fieldset>
             </details>
-            <details class="sources">
+            <details class="sources"${streetDefault ? " hidden" : ""}>
               <summary data-i18n="sources"></summary>
               <ul data-testid="sources"></ul>
               <section class="plain-answer" data-testid="plain-answer">
@@ -1066,21 +1069,18 @@ export function start(root: HTMLElement): void {
     syncPanel(fires);
 
     if (streetDefault) {
-      const active = ranked.filter(p => metrics(p.code, fires).count !== 0 || p.code === selected);
-      const quiet = ranked.filter(p => !active.includes(p));
-      const more = document.createElement("details");
-      more.open = ui.list.querySelector("details")?.open ?? false;
-      const summary = document.createElement("summary");
-      summary.textContent = lang === "vi" ? `Không có điểm nhiệt (${quiet.length})` : `No hotspots (${quiet.length})`;
-      more.append(summary, ...quiet.map(p => row(p, fires, max)));
-      ui.list.replaceChildren(...active.map(p => row(p, fires, max)), ...(quiet.length ? [more] : []));
+      const active = ranked.filter(p => (metrics(p.code, fires).count ?? 0) > 0 || p.code === selected);
+      ui.list.replaceChildren(...active.map(p => row(p, fires, max)));
+      const listTitle = root.querySelector<HTMLElement>(".list-title");
+      if (listTitle) listTitle.hidden = active.length === 0;
     } else ui.list.replaceChildren(...ranked.map((province) => row(province, fires, max)));
-    ui.islands.replaceChildren(...islands.map((province) => row(province, fires, max)));
+    const listedIslands = streetDefault ? islands.filter(p => (metrics(p.code, fires).count ?? 0) > 0 || p.code === selected) : islands;
+    ui.islands.replaceChildren(...listedIslands.map((province) => row(province, fires, max)));
     const islandPair = root.querySelector<HTMLElement>("[data-testid='island-pair']");
-    if (islandPair) islandPair.hidden = islands.length === 0;
+    if (islandPair) islandPair.hidden = listedIslands.length === 0;
     renderDetail(fires);
     syncSpread(fires);
-    renderSources();
+    if (!streetDefault) renderSources();
     renderForecast();
     if (streetDefault) {
       const available = forecastPhase === "ready" && Boolean(forecast?.days.some(day => day.available));
@@ -1234,7 +1234,7 @@ export function start(root: HTMLElement): void {
     chip.className = `level-chip level-${level}`;
     const dot = document.createElement("span");
     dot.className = "swatch";
-    dot.style.background = HEAT_LEVELS[level].color;
+    dot.style.background = streetDefault && level === "high" ? publicHeatColor(20) : HEAT_LEVELS[level].color;
     const label = document.createElement("span");
     label.textContent = text(levelKey(level));
     chip.append(dot, label);
@@ -1373,6 +1373,7 @@ export function start(root: HTMLElement): void {
     ui.detailPage.href = `/tinh/${pageSlug(province)}`;
     ui.detailPage.textContent = isIsland(province) ? text("zonePage") : text("provincePage");
     ui.detailMetrics.replaceChildren();
+    ui.detailMetrics.hidden = streetDefault && value.count == null;
     if (value.count == null) {
       ui.detailMetrics.textContent = "—";
     } else {
@@ -1419,7 +1420,7 @@ export function start(root: HTMLElement): void {
   }
 
   function renderHistorical(code: string | null): void {
-    if (code !== "14") {
+    if (streetDefault || code !== "14") {
       ui.historical.hidden = true;
       ui.historical.replaceChildren();
       return;
@@ -1483,8 +1484,8 @@ export function start(root: HTMLElement): void {
     const detail = fireDetail && fire.id && fireDetail.id === fire.id ? fireDetail : null;
     const fromApi = lang === "vi" ? detail?.labelVi : detail?.labelEn;
     const label = fire.label === "agricultural_burning" ? "" : fromApi || localLabel(fire.label, lang);
-    ui.fireLabel.textContent = label || text("noData");
-    ui.fireNote.hidden = fireNote !== "loading" && fireNote !== "missing";
+    ui.fireLabel.textContent = label || text(streetDefault ? "total" : "noData");
+    ui.fireNote.hidden = fireNote !== "loading" && (streetDefault || fireNote !== "missing");
     ui.fireNote.textContent = fireNote === "loading" ? text("loading") : fireNote === "missing" ? text("fireMissing") : "";
     const province = selectedProvince();
     const commune = communeLabel(lang, detail?.communeVi, detail?.communeEn);
@@ -1500,8 +1501,8 @@ export function start(root: HTMLElement): void {
     const sure = sureLevel(detail?.confidence || fire.confidence);
     const level = heatLevel(detail?.frp ?? fire.frp);
     const fields: HTMLDivElement[] = [
-      fireField("time", "fireTime", shortWhen, undefined, fullWhen),
-      fireField("place", "firePlace", blank(place)),
+      ...(!streetDefault || Number.isFinite(Date.parse(seenAt)) ? [fireField("time", "fireTime", shortWhen, undefined, fullWhen)] : []),
+      ...(!streetDefault || place ? [fireField("place", "firePlace", blank(place))] : []),
     ];
     if (sure) fields.push(fireField("confidence", "fireConfidence", text(sureKey(sure)), "confidence"));
     if (level) {
@@ -1509,16 +1510,19 @@ export function start(root: HTMLElement): void {
       heat.querySelector("dd")?.replaceChildren(levelChip(level));
       fields.push(heat);
     }
-    fields.push(fireField("forest", "fireForest", blank(lang === "vi" ? detail?.forestVi : detail?.forestEn), "cover"));
-    if (fire.provinceCode === "14" || detail?.susceptibility) {
-      fields.push(fireField("susceptibility", "fireSusceptibility", susceptibilityLine(detail), "susceptibility"));
+    const forest = lang === "vi" ? detail?.forestVi : detail?.forestEn;
+    if (!streetDefault || forest?.trim()) fields.push(fireField("forest", "fireForest", blank(forest), "cover"));
+    const susceptibility = susceptibilityLine(detail);
+    if ((!streetDefault && (fire.provinceCode === "14" || detail?.susceptibility)) || (streetDefault && susceptibility !== text("noData"))) {
+      fields.push(fireField("susceptibility", "fireSusceptibility", susceptibility, "susceptibility"));
     }
-    fields.push(fireField("weather", "fireWeather", weatherLine(detail), "weather"));
+    const weather = weatherLine(detail);
+    if (!streetDefault || weather !== text("noData")) fields.push(fireField("weather", "fireWeather", weather, "weather"));
     if (!streetDefault || detail?.burnedAreaHa != null) fields.push(fireField("area", "fireArea", detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), "area"));
     ui.fireFields.replaceChildren(...fields);
     ui.fireDeepDive.hidden = !detail?.verifiedFireId;
     const tech = root.querySelector<HTMLElement>("[data-testid='fire-tech']");
-    if (tech) tech.hidden = streetDefault && Boolean(detail?.verifiedFireId);
+    if (tech) tech.hidden = streetDefault;
     if (detail?.verifiedFireId) ui.fireDeepDive.href = `/fire/${detail.verifiedFireId}`;
     else ui.fireDeepDive.removeAttribute("href");
     const techRows: { key: CopyKey; value: string; testId: string }[] = [
@@ -1549,11 +1553,14 @@ export function start(root: HTMLElement): void {
     ui.firePhotos.replaceChildren(...(streetDefault
       ? [...(detail?.before ? [photoFigure(detail.before, "fireBefore")] : []), ...(detail?.after ? [photoFigure(detail.after, "fireAfter")] : [])]
       : [photoFigure(detail?.before ?? null, "fireBefore"), photoFigure(detail?.after ?? null, "fireAfter")]));
-    renderNews(detail);
+    ui.fireNews.hidden = streetDefault;
+    if (!streetDefault) renderNews(detail);
+    ui.firePhotos.hidden = streetDefault && !detail?.before && !detail?.after;
     const credits = [detail?.gibsAttribution, detail?.powerAttribution || detail?.weather?.attribution].filter(
       (line): line is string => Boolean(line),
     );
     ui.fireCredit.textContent = [...new Set(credits)].join(" ");
+    ui.fireCredit.hidden = streetDefault && credits.length === 0;
   }
 
   function susceptibilityLine(detail: FireDetail | null): string {

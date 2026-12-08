@@ -63,6 +63,7 @@ function windArrow(toDeg: number): string {
 }
 
 export function startFire(root: HTMLElement, id: string): void {
+  const diagnostic = new URLSearchParams(location.search).get("legacy3d") === "1";
   let lang = loadLang();
   let dive: DeepDive | null = null;
   let grids: SceneGrids | null = null;
@@ -128,8 +129,8 @@ export function startFire(root: HTMLElement, id: string): void {
               <section class="dive-card" data-testid="dive-origin"></section>
               <section class="dive-card" data-testid="dive-weather"></section>
               <section class="dive-card" data-testid="dive-spread"></section>
-              <section class="dive-card" data-testid="dive-articles"></section>
-              <details class="tech dive-card" data-testid="dive-tech">
+              <section class="dive-card" data-testid="dive-articles"${diagnostic ? "" : " hidden"}></section>
+              <details class="tech dive-card" data-testid="dive-tech"${diagnostic ? "" : " hidden"}>
                 <summary data-k="techDetails"></summary>
                 <div data-testid="dive-tech-body"></div>
               </details>
@@ -235,6 +236,7 @@ export function startFire(root: HTMLElement, id: string): void {
       ${d.origin.satellite ? `<p class="tech-row"><span>${escapeHtml(t("originSat"))}</span><span>${escapeHtml(d.origin.satellite)}</span></p>` : ""}`;
 
     const w = d.weather;
+    ui.weather.hidden = !diagnostic && !w;
     ui.weather.innerHTML = w
       ? `${head(t("weatherTitle"), "infoWeather")}
         <div class="dive-wind">
@@ -263,6 +265,8 @@ export function startFire(root: HTMLElement, id: string): void {
       (place) => `<li>${escapeHtml(place.name)} · ${num(place.distanceKm)} km ${escapeHtml(compass16(place.bearingDeg, lang))}${badge(place.inPath)}</li>`,
     );
     const roads = impact.roads.map((road) => `<li>${escapeHtml([road.ref, road.name].filter(Boolean).join(" · "))} · ${num(road.distanceKm)} km${badge(road.inPath)}</li>`);
+    const hasImpact = impact.status === "ok" && (communes.length > 0 || settlements.length > 0 || roads.length > 0);
+    ui.spread.hidden = !diagnostic && !p && !hasImpact;
     ui.spread.innerHTML = `${head(t("spreadTitle"), "infoSpread")}
       ${
         p
@@ -270,10 +274,13 @@ export function startFire(root: HTMLElement, id: string): void {
               <p><span>${escapeHtml(t("spreadArea"))}</span><strong data-testid="dive-area">${num(p.areaHa, 0)} ha</strong></p>
               <p><span>${escapeHtml(t("spreadHead"))}</span><strong data-testid="dive-head">${num(p.headKm)} km ${escapeHtml(compass8(p.headingDeg, lang))}</strong></p>
             </div>`
-          : `<p class="dive-muted" data-testid="dive-spread-none">${escapeHtml(t("spreadNone"))}</p>`
+          : diagnostic ? `<p class="dive-muted" data-testid="dive-spread-none">${escapeHtml(t("spreadNone"))}</p>` : ""
       }
-      <h3>${escapeHtml(t("communes"))} ${info("infoImpact", t("infoLabel"))}</h3>
-      ${impact.status === "ok" ? `<div data-testid="dive-communes">${list(communes)}</div><h3>${escapeHtml(t("settlements"))}</h3><div data-testid="dive-settlements">${list(settlements)}</div><h3>${escapeHtml(t("roads"))}</h3><div data-testid="dive-roads">${list(roads)}</div>` : `<p class="dive-muted">${escapeHtml(t("osmUnavailable"))}</p>`}`;
+      ${impact.status === "ok" ? `
+        ${diagnostic || communes.length ? `<h3>${escapeHtml(t("communes"))} ${info("infoImpact", t("infoLabel"))}</h3><div data-testid="dive-communes">${list(communes)}</div>` : ""}
+        ${diagnostic || settlements.length ? `<h3>${escapeHtml(t("settlements"))}</h3><div data-testid="dive-settlements">${list(settlements)}</div>` : ""}
+        ${diagnostic || roads.length ? `<h3>${escapeHtml(t("roads"))}</h3><div data-testid="dive-roads">${list(roads)}</div>` : ""}
+      ` : diagnostic ? `<p class="dive-muted">${escapeHtml(t("osmUnavailable"))}</p>` : ""}`;
 
     ui.articles.innerHTML = `${head(t("articlesTitle"), "infoArticles")}
       ${

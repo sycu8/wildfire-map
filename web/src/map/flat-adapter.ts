@@ -1,3 +1,5 @@
+import { publicHeatColor } from "../plain.ts";
+import { columnIntensity } from "./columns.ts";
 import { centroid } from "../parse.ts";
 import type { CameraTarget, MapAdapterOptions, MapViewState, SelectedFire, WildfireMapAdapter } from "./adapter.ts";
 
@@ -168,12 +170,12 @@ class FlatAdapter implements WildfireMapAdapter {
     this.hits = [];
     for (const bin of this.view?.heat ?? []) {
       const [x,y]=this.project(bin.lon,bin.lat);
-      ctx.fillStyle = "rgba(245,158,11,.55)"; ctx.beginPath(); ctx.arc(x,y,Math.min(13,3+Math.sqrt(bin.count)),0,Math.PI*2);ctx.fill();
+      ctx.fillStyle = publicHeatColor(columnIntensity(bin)); ctx.beginPath(); ctx.arc(x,y,Math.min(13,3+Math.sqrt(bin.count)),0,Math.PI*2);ctx.fill();
     }
     for (const fire of [...(this.view?.fires ?? [])].sort((a,b)=>Number(Boolean(a.verified))-Number(Boolean(b.verified)))) {
       const [x,y]=this.project(fire.lon,fire.lat);
       if(x<0||x>w||y<0||y>h)continue;
-      ctx.fillStyle = fire.verified ? "#c22326" : "#f59e0b"; ctx.strokeStyle="#fff";ctx.lineWidth=1;
+      ctx.fillStyle = publicHeatColor(fire.frp); ctx.strokeStyle=fire.verified ? "#263238" : "#fff";ctx.lineWidth=fire.verified?2:1;
       ctx.beginPath();ctx.arc(x,y,fire.verified?5:3.5,0,Math.PI*2);ctx.fill();ctx.stroke();
       this.hits.push({x,y,fire});
     }
