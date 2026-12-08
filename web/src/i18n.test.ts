@@ -3,19 +3,19 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { copy, type CopyKey } from "./i18n.ts";
 
-test("empty map says no news-confirmed forest fire", () => {
-  assert.equal(copy.vi.empty, "Chưa có vụ cháy rừng nào được báo chí xác nhận trong khoảng này.");
-  assert.equal(copy.en.empty, "No forest fire has been confirmed by the news in this period.");
+test("empty map says no high-confidence forest fire indications", () => {
+  assert.equal(copy.vi.empty, "Chưa có dấu hiệu cháy rừng đủ độ tin cậy trong khoảng này.");
+  assert.equal(copy.en.empty, "No high-confidence forest fire indications in this period.");
   assert.equal(
     copy.vi.infoVerified,
-    "30 ngày chỉ hiện vụ cháy rừng báo chí đã xác nhận. 1 năm và 5 năm hiện mọi điểm nhiệt trong rừng cách khu xây dựng ít nhất 5 km. Điểm nhấp nháy là điểm báo chí đã xác nhận.",
+    "Mọi khoảng thời gian chỉ hiện điểm rừng đã đối chiếu tin cháy hoặc nghi cháy được nhiều lượt vệ tinh ghi nhận. Hai nhóm không thay thế xác minh tại hiện trường.",
   );
   assert.equal(
     copy.en.infoVerified,
-    "The 30-day map shows only a forest fire the news has confirmed. One year and five years show every forest detection at least 5 km from built-up land. A pulsing mark is one the news confirmed.",
+    "All periods show forest points corroborated by news or repeat satellite observations. Neither replaces field verification.",
   );
-  assert.equal(copy.vi.confirmed, "Đã xác nhận");
-  assert.equal(copy.en.confirmed, "Confirmed");
+  assert.equal(copy.vi.confirmed, "Đối chiếu tin cháy rừng");
+  assert.equal(copy.en.confirmed, "News-corroborated fire");
 });
 
 test("the 5 km bubble is one sentence and takes the distance from the API", () => {
