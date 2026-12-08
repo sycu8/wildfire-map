@@ -641,9 +641,14 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   private syncDeck(): void {
     if (!this.overlay || !this.Scatter || !this.Heat || !this.map || !this.view) return;
+    const location = this.view.userLocation;
+    const locationLayers = location ? [
+      new this.Scatter({id:"user-radius",data:[location],getPosition:()=>[location.lon,location.lat],getRadius:5000,radiusUnits:"meters",stroked:true,getLineColor:[37,99,235,220],getFillColor:[37,99,235,25],lineWidthMinPixels:2,pickable:false}),
+      new this.Scatter({id:"user-marker",data:[location],getPosition:()=>[location.lon,location.lat],getRadius:8,radiusUnits:"pixels",stroked:true,getLineColor:[255,255,255,255],getFillColor:[37,99,235,255],lineWidthMinPixels:2,pickable:false})
+    ] : [];
     const bins = this.view.heat;
     if (this.view.layers.hotspots === false) {
-      this.overlay.setProps({ layers: [this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null) });
+      this.overlay.setProps({ layers: [...([this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null)), ...locationLayers] });
       return;
     }
     const fires = bins?.length
@@ -687,7 +692,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         },
       });
       const underColumns = [this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null);
-      this.overlay.setProps({ layers: [...underColumns, glow, columns] });
+      this.overlay.setProps({ layers: [...underColumns, glow, columns, ...locationLayers] });
       return;
     }
     const zoom = this.map.getZoom();
@@ -747,7 +752,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       radiusMinPixels: 4,
       radiusMaxPixels: 10,
     }) : null;
-    this.overlay.setProps({ layers: [...under, ...(this.options.streetDefault ? (publicBins ? [publicBins] : []) : [heatLayer]), points] });
+    this.overlay.setProps({ layers: [...under, ...(this.options.streetDefault ? (publicBins ? [publicBins] : []) : [heatLayer]), points, ...locationLayers] });
   }
 
   private riskLayer(): unknown | null {

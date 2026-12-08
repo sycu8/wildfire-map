@@ -1524,3 +1524,5 @@ body.seo-page .disclaimer {
   .simplified .emergency-compact { display:inline-flex; color:#fff; background:#a61f2a; border-color:#a61f2a; font-weight:700; }
   .simplified .call-row { display:none; }
 }
+
+.location-status{margin:0;padding:.35rem .75rem;font-size:.8rem;color:inherit}.nearby-alert{position:fixed;z-index:10000;top:1rem;left:50%;transform:translateX(-50%);width:min(92vw,28rem);padding:1rem;border:2px solid #b91c1c;background:#fff;color:#7f1d1d;border-radius:12px;box-shadow:0 8px 32px #0004}.nearby-alert h2{margin:0 0 .5rem;font-size:1.2rem}.nearby-alert p{line-height:1.5;margin:0 0 .75rem}.nearby-alert div{display:flex;gap:.5rem;align-items:center}.nearby-call{background:#b91c1c;color:white;padding:.65rem 1rem;border-radius:8px;font-weight:bold;text-decoration:none}.nearby-alert[hidden],.location-status[hidden],[data-testid="clear-location"][hidden]{display:none!important}

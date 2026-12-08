@@ -1,3 +1,5 @@
+import { mountLocation } from "./location.ts";
+import type { UserLocation } from "./nearby.ts";
 import { ApiError, fetchFire, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { callCardHtml } from "./call114.ts";
@@ -122,6 +124,8 @@ export function start(root: HTMLElement): void {
     return;
   }
   let lang = loadLang();
+  let userLocation: UserLocation | null = null;
+  let renderLocation = () => {};
   const streetDefault = new URLSearchParams(location.search).get("legacy3d") !== "1";
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   let preset: Preset = "7d";
@@ -215,6 +219,7 @@ export function start(root: HTMLElement): void {
           </p>
         </div>
         <div class="header-end">
+          ${streetDefault ? `<button type="button" class="chip" data-testid="locate-me"></button><button type="button" class="chip" data-testid="clear-location" hidden></button>` : ""}
           <div class="lang" role="group" data-tour="lang" data-i18n-aria="langLabel">
             <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
             <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
@@ -224,6 +229,7 @@ export function start(root: HTMLElement): void {
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
         </div>
       </header>
+      ${streetDefault ? `<p class="location-status" data-testid="location-status" role="status" hidden></p><section class="nearby-alert" data-testid="nearby-alert" role="alert" hidden><h2></h2><p></p><div><a class="nearby-call" href="tel:114"></a><button type="button" class="chip"></button></div></section>` : ""}
       <p class="stats-fallback" data-testid="stats-fallback" hidden></p>
       <div class="firms-row">
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
@@ -524,6 +530,11 @@ export function start(root: HTMLElement): void {
     riskStatus: must<HTMLElement>("[data-testid='risk-status']"),
   };
 
+  if (streetDefault) renderLocation = mountLocation(root, () => lang, (point, center) => {
+    userLocation = point;
+    pushMap();
+    if (point && center) flyPoint(point.lon, point.lat, 11);
+  });
   applyStatic();
   root.addEventListener("click", onClick);
   ui.cursor.addEventListener("input", () => {
@@ -703,6 +714,7 @@ export function start(root: HTMLElement): void {
   }
 
   function applyStatic(): void {
+    renderLocation();
     document.documentElement.lang = lang;
     document.title = text("pageTitle");
     for (const code of ["vi", "en"] as const) {
@@ -1993,6 +2005,7 @@ export function start(root: HTMLElement): void {
       playhead: cursor,
       preset,
       scar: null,
+      userLocation,
       provinces: {
         type: "FeatureCollection",
         features: [...main, ...islands].map((province) => ({

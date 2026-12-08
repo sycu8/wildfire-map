@@ -73,6 +73,7 @@ export type MapRiskCell = {
 };
 
 export type MapViewState = {
+  userLocation?: { lon: number; lat: number; accuracy: number } | null;
   mode: MapMode;
   flat: boolean;
   selected: string | null;

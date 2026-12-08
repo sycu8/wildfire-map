@@ -179,6 +179,14 @@ class FlatAdapter implements WildfireMapAdapter {
       ctx.beginPath();ctx.arc(x,y,fire.verified?5:3.5,0,Math.PI*2);ctx.fill();ctx.stroke();
       this.hits.push({x,y,fire});
     }
+    const location=this.view?.userLocation;
+    if(location){
+      const [x,y]=this.project(location.lon,location.lat);
+      const [edge]=this.project(location.lon+5/(111.195*Math.max(0.01,Math.cos(location.lat*Math.PI/180))),location.lat);
+      const r=Math.abs(edge-x);
+      ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle="rgba(37,99,235,.10)";ctx.fill();ctx.strokeStyle="#2563eb";ctx.lineWidth=2;ctx.stroke();
+      ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle="#2563eb";ctx.fill();ctx.strokeStyle="white";ctx.stroke();
+    }
     ctx.font="bold 12px sans-serif"; ctx.fillStyle="#34463b";
     for (const f of this.view?.provinces.features ?? []) {
       if (this.view?.labels.some(l => l.code === f.id)) continue;

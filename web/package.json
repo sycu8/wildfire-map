@@ -9,7 +9,7 @@
     "build": "npm run brand && tsc --noEmit && vite build",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit",
-    "test": "node --experimental-strip-types --test src/parse.test.ts src/plain.test.ts src/place.test.ts src/api.test.ts src/i18n.test.ts src/licence.test.ts src/forecast.test.ts src/risk.test.ts src/about.test.ts src/articles.test.ts src/map/columns.test.ts src/map/sea-level.test.ts src/brand/palette.test.ts src/scene/model.test.ts src/scene/gesture-math.test.ts src/spread/model.test.ts src/spread/animate.test.ts src/beacon.test.ts src/slug.test.ts src/sw.test.ts src/province-page.test.ts src/scene/relief.test.ts src/scene/tiles.test.ts src/deepdive/deepdive.test.ts && node --experimental-strip-types scripts/load-articles.mjs --check",
+    "test": "node --experimental-strip-types --test src/nearby.test.ts src/parse.test.ts src/plain.test.ts src/place.test.ts src/api.test.ts src/i18n.test.ts src/licence.test.ts src/forecast.test.ts src/risk.test.ts src/about.test.ts src/articles.test.ts src/map/columns.test.ts src/map/sea-level.test.ts src/brand/palette.test.ts src/scene/model.test.ts src/scene/gesture-math.test.ts src/spread/model.test.ts src/spread/animate.test.ts src/beacon.test.ts src/slug.test.ts src/sw.test.ts src/province-page.test.ts src/scene/relief.test.ts src/scene/tiles.test.ts src/deepdive/deepdive.test.ts && node --experimental-strip-types scripts/load-articles.mjs --check",
     "test:e2e": "playwright test"
   },
   "dependencies": {

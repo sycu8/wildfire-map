@@ -89,7 +89,7 @@ function hotspotItem(point: FirePoint): string {
     level ? `${HEAT_LEVELS[level].vi} / ${HEAT_LEVELS[level].en}` : "",
     sure ? `${SURE_LEVELS[sure].vi} / ${SURE_LEVELS[sure].en}` : "",
   ].filter(Boolean);
-  return `<li><div class="hotspot-main">${escapeHtml(bits.join(" · "))}</div></li>`;
+  return `<li><div class="hotspot-main"><time datetime="${escapeHtml(point.acq_datetime_utc)}">${escapeHtml(bits[0] ?? "")}</time>${bits.length > 1 ? ` · ${escapeHtml(bits.slice(1).join(" · "))}` : ""}</div></li>`;
 }
 
 function noticeItem(notice: ProvinceNotice): string {
