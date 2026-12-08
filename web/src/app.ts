@@ -142,7 +142,7 @@ export function start(root: HTMLElement): void {
     labels: true,
     hotspots: true,
     provinces: true,
-    spread: true,
+    spread: !streetDefault,
   };
   let horizonHours: 6 | 12 | 24 = 12;
   let spreadFeed: SpreadFeed = { live: false, attribution: null, run: null, cells: [] };
@@ -180,7 +180,7 @@ export function start(root: HTMLElement): void {
 
   root.innerHTML = `
     <a class="skip" data-testid="skip" href="#map" data-i18n="skip"></a>
-    <main class="shell">
+    <main class="shell${streetDefault ? " simplified" : ""}">
       <header class="topbar">
         <div class="brand">
           <h1>
@@ -219,6 +219,7 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
           </div>
           <a class="chip" href="/about" data-testid="about-link" data-i18n="aboutLink"></a>
+          ${streetDefault ? `<a href="tel:114" class="chip emergency-compact" data-testid="call-114-compact" data-i18n-aria="call114Title">114</a>` : ""}
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
         </div>
       </header>
@@ -535,7 +536,7 @@ export function start(root: HTMLElement): void {
     queueYearWindow();
   });
   ui.playhead.addEventListener("input", () => {
-    if (bundle?.truncated) {
+    if (bundle?.truncated && preset !== "5y") {
       cursor = 1;
       ui.playhead.value = "100";
       return;
@@ -544,6 +545,7 @@ export function start(root: HTMLElement): void {
     ui.cursor.value = ui.playhead.value;
     render();
     pushMap();
+    queueYearWindow();
   });
   ui.compareSlider.addEventListener("input", () => paintCompare());
   root.addEventListener("change", (event) => {
@@ -609,11 +611,11 @@ export function start(root: HTMLElement): void {
   );
 
   requestAnimationFrame(() => {
-    bootTour();
+    if (!streetDefault) bootTour();
     void (async () => {
       const satellite = satelliteView();
       const relief = reliefTiles();
-      const mounted = await createWildfireMap({
+      const options = {
         streetDefault,
         satelliteTiles: satellite.tiles,
         satelliteAttribution: satellite.attribution,
@@ -621,9 +623,19 @@ export function start(root: HTMLElement): void {
         artisticStyle: ARTISTIC_STYLE,
         terrainTiles: relief?.tiles ?? null,
         terrainMaxZoom: relief?.maxZoom ?? 6,
-      });
+      };
+      const mounted = await createWildfireMap(options);
       adapter = mounted.adapter;
-      adapter.mount(ui.map);
+      try {
+        adapter.mount(ui.map);
+      } catch (error) {
+        if (!streetDefault) throw error;
+        console.warn("Falling back to 2D", error);
+        try { adapter.destroy(); } catch { /* partial mount */ }
+        const fallback = await import("./map/flat-adapter.ts");
+        adapter = fallback.createFlatAdapter(options);
+        adapter.mount(ui.map);
+      }
       render();
       adapter.onSelectProvince((code) => {
         if (selected !== code) clearFire();
@@ -657,7 +669,7 @@ export function start(root: HTMLElement): void {
 
   void reload();
   void loadForecast();
-  void loadRisk();
+  if (!streetDefault) void loadRisk();
   void loadDem()
     .then((grid) => {
       demGrid = grid;
@@ -783,7 +795,7 @@ export function start(root: HTMLElement): void {
         ui.cursor.value = "100";
       }
       applyBundle(next, token);
-      void loadSpreadFeed(controller.signal).then((feed) => {
+      if (!streetDefault) void loadSpreadFeed(controller.signal).then((feed) => {
         if (token !== request) return;
         spreadFeed = feed;
         render();
@@ -844,6 +856,7 @@ export function start(root: HTMLElement): void {
     const view = satelliteView();
     const imagery = view.kind === "gibs" ? `${text("gibsLead")} ${view.attribution}` : view.attribution;
     if (mode === "satellite") return imagery;
+    if (streetDefault && ui.map.dataset.engine === "flat") return "© OpenStreetMap contributors · ODbL 1.0";
     if (streetDefault && ui.map.dataset.basemapFallback !== "satellite") return "© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles";
     return `${text("artisticLead")} ${imagery}`;
   }
@@ -932,6 +945,7 @@ export function start(root: HTMLElement): void {
       button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
     }
     const canRelief = adapter ? adapter.hasRelief() : webgl2Available();
+    const simplified = streetDefault;
     const flatButton = root.querySelector<HTMLButtonElement>("[data-testid='flat']");
     const raised = canRelief && !flat;
     if (flatButton) {
@@ -949,6 +963,20 @@ export function start(root: HTMLElement): void {
       viewToggle.setAttribute("aria-label", streetDefault ? (raised ? text("viewFlatLabel") : text("viewReliefLabel")) : (raised ? text("viewReliefLabel") : text("viewFlatLabel")));
     }
 
+    if (simplified) {
+      const show = (selector: string, visible: boolean) => {
+        for (const el of root.querySelectorAll<HTMLElement>(selector)) el.hidden = !visible;
+      };
+      show(".compare", false); // Only verified before/after images in the selected fire card.
+      show("[data-testid='play']", preset === "1y" || preset === "5y");
+      show("[data-testid='fire-tour']", false);
+      show("[data-testid='layer-contours']", raised);
+      show("label:has([data-testid='layer-contours'])", raised);
+      show("[data-testid='flat']", canRelief);
+      show("[data-testid='view-toggle']", false);
+      show("[data-testid='lang-vi']", lang !== "vi");
+      show("[data-testid='lang-en']", lang !== "en");
+    }
     ui.creditBody.textContent = mapCredit();
     ui.creditBody.hidden = !creditOpen;
     ui.creditToggle.setAttribute("aria-expanded", String(creditOpen));
@@ -958,7 +986,7 @@ export function start(root: HTMLElement): void {
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
     ui.total.textContent = statsDown && totalCount === 0 ? "—" : String(totalCount);
     const level = heatLevel(totalFrp);
-    ui.totalHeat.hidden = level == null;
+    ui.totalHeat.hidden = streetDefault || level == null;
     ui.totalHeat.replaceChildren(level ? levelChip(level) : "");
     const trend = bundle && !bundle.truncated ? trendOfTimes(fires.map((fire) => fire.time)) : null;
     ui.totalTrend.hidden = trend == null;
@@ -974,6 +1002,7 @@ export function start(root: HTMLElement): void {
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
     ui.play.disabled = !scrub;
+    if (streetDefault) ui.playhead.disabled = !scrub;
     if (preset === "5y" && bundle) {
       ui.cursorNote.hidden = false;
       ui.cursorNote.textContent = text("yearSlice").replaceAll("{year}", bundle.from.slice(0, 4));
@@ -1014,7 +1043,7 @@ export function start(root: HTMLElement): void {
     dock?.classList.toggle("collapsed", !dockOpen);
     const dockButton = root.querySelector<HTMLButtonElement>("[data-testid='dock-toggle']");
     if (dockButton) {
-      dockButton.textContent = dockOpen ? text("dockHide") : text("dockToggle");
+      dockButton.textContent = streetDefault ? (lang === "vi" ? (dockOpen ? "Ẩn thống kê" : "Thống kê") : (dockOpen ? "Hide statistics" : "Statistics")) : dockOpen ? text("dockHide") : text("dockToggle");
       dockButton.setAttribute("aria-expanded", String(dockOpen));
     }
     const dockHandle = root.querySelector<HTMLButtonElement>("[data-testid='dock-handle']");
@@ -1031,11 +1060,21 @@ export function start(root: HTMLElement): void {
     ui.cursor.setAttribute("aria-valuetext", fullCut);
     ui.playhead.value = String(Math.round(cursor * 100));
     ui.playhead.setAttribute("aria-valuetext", fullCut);
+    ui.playhead.setAttribute("aria-label", text("until"));
     paintCharts();
-    paintCompare();
+    if (!streetDefault) paintCompare();
     syncPanel(fires);
 
-    ui.list.replaceChildren(...ranked.map((province) => row(province, fires, max)));
+    if (streetDefault) {
+      const active = ranked.filter(p => metrics(p.code, fires).count !== 0 || p.code === selected);
+      const quiet = ranked.filter(p => !active.includes(p));
+      const more = document.createElement("details");
+      more.open = ui.list.querySelector("details")?.open ?? false;
+      const summary = document.createElement("summary");
+      summary.textContent = lang === "vi" ? `Không có điểm nhiệt (${quiet.length})` : `No hotspots (${quiet.length})`;
+      more.append(summary, ...quiet.map(p => row(p, fires, max)));
+      ui.list.replaceChildren(...active.map(p => row(p, fires, max)), ...(quiet.length ? [more] : []));
+    } else ui.list.replaceChildren(...ranked.map((province) => row(province, fires, max)));
     ui.islands.replaceChildren(...islands.map((province) => row(province, fires, max)));
     const islandPair = root.querySelector<HTMLElement>("[data-testid='island-pair']");
     if (islandPair) islandPair.hidden = islands.length === 0;
@@ -1043,7 +1082,13 @@ export function start(root: HTMLElement): void {
     syncSpread(fires);
     renderSources();
     renderForecast();
-    renderRisk();
+    if (streetDefault) {
+      const available = forecastPhase === "ready" && Boolean(forecast?.days.some(day => day.available));
+      const section = root.querySelector<HTMLElement>("[data-testid='forecast']");
+      if (section) section.hidden = !available;
+      const advanced = root.querySelector<HTMLElement>(".advanced-tools");
+      if (advanced) advanced.hidden = !available && !raised;
+    } else renderRisk();
     syncInfo();
     if (tourOpen) paintTour(false);
 
@@ -1306,7 +1351,7 @@ export function start(root: HTMLElement): void {
     const front = spreadFronts(next)[0];
     next.label = front ? mapLabel(front.simulated, text("spreadDemo"), text("spreadEstimate")) : "";
     publishSpread(next);
-    renderSpreadPanel(ui.weatherPanel, copy[lang]);
+    if (!streetDefault) renderSpreadPanel(ui.weatherPanel, copy[lang]);
   }
 
   function renderDetail(fires: FirePoint[]): void {
@@ -1469,9 +1514,11 @@ export function start(root: HTMLElement): void {
       fields.push(fireField("susceptibility", "fireSusceptibility", susceptibilityLine(detail), "susceptibility"));
     }
     fields.push(fireField("weather", "fireWeather", weatherLine(detail), "weather"));
-    fields.push(fireField("area", "fireArea", detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), "area"));
+    if (!streetDefault || detail?.burnedAreaHa != null) fields.push(fireField("area", "fireArea", detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), "area"));
     ui.fireFields.replaceChildren(...fields);
     ui.fireDeepDive.hidden = !detail?.verifiedFireId;
+    const tech = root.querySelector<HTMLElement>("[data-testid='fire-tech']");
+    if (tech) tech.hidden = streetDefault && Boolean(detail?.verifiedFireId);
     if (detail?.verifiedFireId) ui.fireDeepDive.href = `/fire/${detail.verifiedFireId}`;
     else ui.fireDeepDive.removeAttribute("href");
     const techRows: { key: CopyKey; value: string; testId: string }[] = [
@@ -1499,7 +1546,9 @@ export function start(root: HTMLElement): void {
         return line;
       }),
     );
-    ui.firePhotos.replaceChildren(photoFigure(detail?.before ?? null, "fireBefore"), photoFigure(detail?.after ?? null, "fireAfter"));
+    ui.firePhotos.replaceChildren(...(streetDefault
+      ? [...(detail?.before ? [photoFigure(detail.before, "fireBefore")] : []), ...(detail?.after ? [photoFigure(detail.after, "fireAfter")] : [])]
+      : [photoFigure(detail?.before ?? null, "fireBefore"), photoFigure(detail?.after ?? null, "fireAfter")]));
     renderNews(detail);
     const credits = [detail?.gibsAttribution, detail?.powerAttribution || detail?.weather?.attribution].filter(
       (line): line is string => Boolean(line),
@@ -2434,3 +2483,4 @@ function formatForecastDay(day: string, lang: Lang): string {
     timeZone: "UTC",
   }).format(date);
 }
+
