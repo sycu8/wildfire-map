@@ -856,7 +856,7 @@ export function start(root: HTMLElement): void {
     const view = satelliteView();
     const imagery = view.kind === "gibs" ? `${text("gibsLead")} ${view.attribution}` : view.attribution;
     if (mode === "satellite") return imagery;
-    if (streetDefault && ui.map.dataset.engine === "flat") return mode === "satellite" ? satelliteView().attribution : "© OpenStreetMap contributors · ODbL 1.0";
+    if (streetDefault && ui.map.dataset.engine === "flat") return "© OpenStreetMap contributors · ODbL 1.0";
     if (streetDefault && ui.map.dataset.basemapFallback !== "satellite") return "© OpenStreetMap contributors · OpenFreeMap · OpenMapTiles";
     return `${text("artisticLead")} ${imagery}`;
   }
