@@ -14,8 +14,10 @@ test("empty map says no high-confidence forest fire indications", () => {
     copy.en.infoVerified,
     "All periods show forest points corroborated by news or repeat satellite observations. Neither replaces field verification.",
   );
-  assert.equal(copy.vi.confirmed, "Đối chiếu tin cháy rừng");
-  assert.equal(copy.en.confirmed, "News-corroborated fire");
+  assert.equal(copy.vi.confirmed, "Điểm cháy xác nhận");
+  assert.equal(copy.en.confirmed, "Confirmed fire point");
+  assert.equal(copy.vi.suspectedFire, "Có dấu hiệu cháy (phát hiện nhiều lần)");
+  assert.equal(copy.en.suspectedFire, "Possible fire (detected repeatedly)");
 });
 
 test("the 5 km bubble is one sentence and takes the distance from the API", () => {
