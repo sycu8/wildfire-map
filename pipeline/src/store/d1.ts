@@ -251,7 +251,8 @@ export class D1FireStore implements FireStore {
     const historyEnd = utcAddMonths(pageEnd, FILTER_RULES.persistentWindowMonths - 1);
     const marked = await this.persistentMarks(historyStart, historyEnd);
     const bridge = new Date(Date.parse(page) - FILTER_RULES.corroborationHours * 3_600_000).toISOString();
-    const loaded = await this.filterRowsBetween(names, bridge, pageEnd);
+    const ahead = new Date(Date.parse(pageEnd) + FILTER_RULES.corroborationHours * 3_600_000).toISOString();
+    const loaded = await this.filterRowsBetween(names, bridge, ahead);
     const writeIds = new Set(
       loaded.filter((row) => inHalfOpen(row.acq_datetime_utc, page, pageEnd)).map((row) => String(row.id)),
     );

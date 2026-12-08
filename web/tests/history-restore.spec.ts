@@ -22,7 +22,7 @@ test("history views at 390 show forest heat and the confirmed mark", async ({ pa
   await page.screenshot({ path: `${shots}/history-5y-before-390.png` });
 
   await historyRoutes(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await dismissTour(page);
   await page.getByRole("button", { name: "1 năm" }).click();
   await expect(page.getByTestId("empty")).toBeHidden();

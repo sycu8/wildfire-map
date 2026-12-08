@@ -6,7 +6,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 async function ready(page: Page): Promise<void> {
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-engine", "three", { timeout: 20_000 });
   await expect(map).toHaveAttribute("data-relief", "ready", { timeout: 20_000 });
@@ -18,6 +18,7 @@ test("spread layer toggles on the desktop map and follows play and scrub", async
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1366, height: 768 });
   await ready(page);
+  await page.locator(".advanced-tools > summary").click();
   await expect(page.getByTestId("layer-spread")).toBeChecked();
 
   await page.getByTestId("playhead").fill("20");
@@ -73,6 +74,7 @@ test("spread layer toggles on a phone and a narrow android width", async ({ page
   ]) {
     await page.setViewportSize(size);
     await ready(page);
+    await page.locator(".advanced-tools > summary").click();
     const layer = page.getByTestId("layer-spread");
     await layer.scrollIntoViewIfNeeded();
     await expect(layer).toBeChecked();

@@ -86,7 +86,7 @@ describe("D1 verified-fire source", () => {
     const fire = await source.get("evt_0123456789abcdef");
     expect(fire).not.toBeNull();
     expect(fire!.province_code).toBe("40");
-    expect(fire!.points.map((point) => point.detection_id)).toEqual(["d-origin", "d-mid", "d-late"]);
+    expect(fire!.points.map((point) => point.detection_id)).toEqual(["d-origin", "d-mid"]);
     expect(fire!.points[0]).toMatchObject({ lat: 19.08, lon: 104.7, time_utc: "2026-10-18T00:04:56Z", frp: 11.9, satellite: "N20" });
     expect(fire!.articles.map((article) => article.url)).toEqual(["https://vnexpress.net/chay-rung-nghe-an", "http://baonghean.vn/chay-rung"]);
     expect(fire!.articles[0]).toMatchObject({ title: "Cháy rừng ở Con Cuông", source: "VnExpress" });
@@ -104,7 +104,9 @@ describe("D1 verified-fire source", () => {
 
   it("maps a member detection to its event id for the popup link", async () => {
     const source = new D1VerifiedFireSource(asD1(seed()));
-    expect(await source.idForDetection("d-late")).toBe("evt_0123456789abcdef");
+    expect(await source.idForDetection("d-mid")).toBe("evt_0123456789abcdef");
+    expect(await source.idForDetection("d-late")).toBeNull();
+    expect(await source.idForDetection("d-town")).toBeNull();
     expect(await source.idForDetection("d-weak")).toBeNull();
     expect(await source.idForDetection("d-nope")).toBeNull();
   });

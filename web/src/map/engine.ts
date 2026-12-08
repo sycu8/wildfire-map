@@ -31,6 +31,10 @@ export async function createWildfireMap(
 ): Promise<{ adapter: WildfireMapAdapter; engine: MapEngine }> {
   if (webgl2Available()) {
     try {
+      if (options.streetDefault) {
+        const module = await import("./maplibre-deck-adapter.ts");
+        return { adapter: module.createMapAdapter(options), engine: "maplibre" };
+      }
       const module = await import("./three-adapter.ts");
       return { adapter: module.createThreeAdapter(options, sceneDetail()), engine: "three" };
     } catch (error) {

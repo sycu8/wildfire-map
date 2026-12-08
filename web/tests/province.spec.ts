@@ -166,7 +166,7 @@ test("unknown province slug is a real 404", async ({ page }) => {
 
 test("fire panel links to 114 and the province page", async ({ page }) => {
   await mockHome(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("call-114")).toHaveAttribute("href", "tel:114");
   await expect(page.getByTestId("checklist-link")).toHaveAttribute("href", "/lam-gi");
   await page.getByRole("button", { name: "Đà Nẵng" }).click();

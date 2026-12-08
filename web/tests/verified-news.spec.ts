@@ -12,7 +12,7 @@ test("empty period explains that no news-confirmed fire is in range", async ({ p
   mkdirSync(shots, { recursive: true });
   await emptyRoutes(page);
   await page.setViewportSize({ width: 1366, height: 900 });
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("empty")).toBeVisible();
   await expect(page.getByTestId("empty")).toHaveText(copy.vi.empty);
   await page.getByTestId("info-verified").click();
@@ -24,7 +24,7 @@ test("empty period explains that no news-confirmed fire is in range", async ({ p
     { width: 412, height: 915, shot: "verified-empty-412.png" },
   ]) {
     await page.setViewportSize({ width: size.width, height: size.height });
-    await page.goto("/");
+    await page.goto("/?legacy3d=1");
     await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "peek");
     const empty = page.getByTestId("empty");
     await expect(empty).toBeInViewport();
@@ -117,7 +117,7 @@ test("a confirmed fire shows the outlet, the title, and a new-tab link", async (
     }),
   );
   await page.setViewportSize({ width: 1366, height: 900 });
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await page.getByRole("button", { name: "Sơn La" }).click();
   await page.getByTestId("fire-link").click();
   const news = page.getByTestId("fire-news");

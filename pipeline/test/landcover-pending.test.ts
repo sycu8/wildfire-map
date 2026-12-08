@@ -20,13 +20,15 @@ describe("landcover null share", () => {
 });
 
 describe("public read while landcover is pending", () => {
-  it("returns every other public point above 5 percent and keeps forest-only at 5 percent", async () => {
+  it("keeps forest-only even when more than 5 percent is unknown", async () => {
     const db = openDb();
     const insert = detectionInsert(db);
     const day = "2024-04-02T00:00:00Z";
     insert.run("trees", day, 16.1, 108.1, 5, "48", 10, null);
     insert.run("unknown", day, 16.2, 108.2, 8, "48", null, null);
     insert.run("field", day, 16.3, 108.3, 6, "48", 40, null);
+    insert.run("city", day, 16.31, 108.31, 10, "48", 50, null);
+    insert.run("industrial", day, 16.32, 108.32, 10, "48", 10, "industrial");
     insert.run("copy", day, 16.4, 108.4, 9, "48", null, "duplicate");
     insert.run("sea", day, 19.8, 110.3, 4, null, null, null);
     for (let i = 0; i < 15; i++) insert.run(`null-${i}`, day, 15 + i * 0.01, 107, 1, "48", null, null);
@@ -35,20 +37,22 @@ describe("public read while landcover is pending", () => {
     expect(await read.landcoverPending(window.start, window.end)).toBe(true);
     const ids = (await read.queryFires({ ...window, limit: 50 })).map((point) => point.id ?? "").sort();
     expect(ids).toContain("trees");
-    expect(ids).toContain("unknown");
-    expect(ids).toContain("field");
+    expect(ids).not.toContain("unknown");
+    expect(ids).not.toContain("field");
+    expect(ids).not.toContain("city");
+    expect(ids).not.toContain("industrial");
     expect(ids).not.toContain("copy");
     expect(ids).not.toContain("sea");
-    expect(ids.filter((id) => id.startsWith("null-"))).toHaveLength(15);
-    expect(await read.countFires(window)).toBe(18);
+    expect(ids.filter((id) => id.startsWith("null-"))).toHaveLength(0);
+    expect(await read.countFires(window)).toBe(1);
     const counts = await read.counts(window.start, window.end);
-    expect(counts).toEqual([{ province_code: "48", count: 18, frp_sum: 5 + 8 + 6 + 15, frp_max: 8 }]);
-    expect(await read.getFire("unknown")).toMatchObject({ id: "unknown" });
-    expect(await read.getFire("field")).toMatchObject({ id: "field" });
+    expect(counts).toEqual([{ province_code: "48", count: 1, frp_sum: 5, frp_max: 5 }]);
+    expect(await read.getFire("unknown")).toBeNull();
+    expect(await read.getFire("field")).toBeNull();
     expect(await read.getFire("copy")).toBeNull();
     expect(await read.getFire("sea")).toBeNull();
     const heat = await read.heat({ ...window, cell: 1 });
-    expect(heat.reduce((sum, bin) => sum + bin.count, 0)).toBe(18);
+    expect(heat.reduce((sum, bin) => sum + bin.count, 0)).toBe(1);
 
     const detections = await handleRequest(
       new Request("https://firetrace.orangecloud.vn/api/detections?from=2024-04-01&to=2024-04-02"),
@@ -72,11 +76,11 @@ describe("public read while landcover is pending", () => {
     const statsBody = (await stats.json()) as { total: number; landcoverPending: boolean; totals_from: string };
     const heatBody = (await heatResponse.json()) as { landcoverPending: boolean; bins: { count: number }[] };
     expect(detectionBody.landcoverPending).toBe(true);
-    expect(detectionBody.total).toBe(18);
-    expect(fireBody).toMatchObject({ landcoverPending: true, total: 18 });
-    expect(statsBody).toMatchObject({ landcoverPending: true, total: 18, totals_from: "detections" });
+    expect(detectionBody.total).toBe(1);
+    expect(fireBody).toMatchObject({ landcoverPending: true, total: 1 });
+    expect(statsBody).toMatchObject({ landcoverPending: true, total: 1, totals_from: "detections" });
     expect(heatBody.landcoverPending).toBe(true);
-    expect(heatBody.bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(18);
+    expect(heatBody.bins.reduce((sum, bin) => sum + bin.count, 0)).toBe(1);
 
     const labeled = "2024-05-02T00:00:00Z";
     for (let i = 0; i < 19; i++) insert.run(`forest-${i}`, labeled, 16.5, 108.5 + i * 0.01, 2, "48", 10, null);
@@ -109,7 +113,7 @@ describe("public read while landcover is pending", () => {
     const end = "2026-01-01T00:00:00Z";
     expect(await read.landcoverPending(start, end)).toBe(true);
     expect(await read.totalsFrom(start, end)).toBe("detections");
-    expect(await read.counts(start, end)).toEqual([{ province_code: "48", count: 10, frp_sum: 40, frp_max: 4 }]);
+    expect(await read.counts(start, end)).toEqual([]);
 
     for (let i = 0; i < 190; i++) {
       insert.run(`filled-${i}`, "2024-06-02T00:00:00Z", 17, 100 + i * 0.01, 1, "48", 10, null);

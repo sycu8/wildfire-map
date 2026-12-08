@@ -199,7 +199,7 @@ export class D1FireRead implements FireRead {
   }
 
   async verifiedFires(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<FirePoint[]> {
-    if (currentMapWindow(args.start, args.end) || !(await this.newsVerified())) return [];
+    if (!(await this.newsVerified())) return [];
     const cols = await this.columns();
     const binds: (string | number)[] = [args.start, args.end];
     let where = "acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2";
@@ -491,11 +491,12 @@ export class D1FireRead implements FireRead {
     if (!row) return null;
     if (cols.has("near_built_up") && Number(row.near_built_up) === 1) return null;
     const news = row.event_id ? await this.newsFor(row.event_id) : [];
+    if (await this.newsVerified() && row.label !== "likely_fire" && news.length === 0) return null;
     const input = toClassified(row, cols);
     if (cols.has("filter_reason")) {
       const stored = row.filter_reason ?? null;
       if (stored && stored !== "duplicate") return null;
-      if (cols.has("landcover_class") && !pending && !isForestClass(row.landcover_class)) return null;
+      if (cols.has("landcover_class") && !isForestClass(row.landcover_class)) return null;
       if (!stored) {
         if (cols.has("province") && row.province_code == null) return null;
         return storedFire(input, storedLabel(row.label), row, news);
@@ -732,7 +733,7 @@ export class D1FireRead implements FireRead {
     const parts = ["1=1"];
     if (cols.has("province")) parts.push(`${alias}.province IS NOT NULL`);
     if (cols.has("type")) parts.push(`(${alias}.type IS NULL OR ${alias}.type = 0)`);
-    if (cols.has("landcover_class") && !pending) parts.push(landcoverSql(alias));
+    if (cols.has("landcover_class")) parts.push(landcoverSql(alias));
     if (urban) parts.push(urban.replace(/^ AND /, ""));
     return `${parts.join(" AND ")}${gate}`;
   }
@@ -748,13 +749,13 @@ export class D1FireRead implements FireRead {
   }
 
   /**
-   * News gate for the current map only. History (longer than 31 days) and
-   * callers that pass "history" keep every forest detection.
+   * High-confidence gate for every map window: corroborated satellite detections or matched news.
    */
   private async verifiedAnd(idColumn: string, scope: { start: string; end: string } | "history"): Promise<string> {
     if (!(await this.newsVerified())) return "";
-    if (scope === "history" || !currentMapWindow(scope.start, scope.end)) return "";
-    return ` AND ${newsMatchSql(idColumn)}`;
+    void scope;
+    const labelColumn = idColumn.replace(/id$/, "label");
+    return ` AND (${labelColumn} = 'likely_fire' OR ${newsMatchSql(idColumn)})`;
   }
 
   private async verifiedSelect(): Promise<string> {
@@ -808,7 +809,9 @@ export function indexedPublicReadSql(select: string, where: string): string {
 }
 
 function forestAnd(cols: Set<string>, column = "landcover_class", pending = false): string {
-  if (pending || !cols.has("landcover_class")) return "";
+  // Missing land-cover data must never broaden the public map.
+  if (!cols.has("landcover_class")) return "";
+  void pending;
   return ` AND ${forestSql(column)}`;
 }
 

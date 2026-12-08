@@ -1479,3 +1479,11 @@ body.seo-page .disclaimer {
 }
 
 [hidden] { display: none !important; }
+
+/* Map-first layout: the province list stays above optional modelling controls. */
+.advanced-tools { margin-top: 16px; border-top: 1px solid var(--line); padding-top: 8px; }
+.advanced-tools > summary { cursor: pointer; font-weight: 600; min-height: 44px; padding: 12px 0; }
+.advanced-tools[open] > summary { margin-bottom: 8px; }
+.shell .disclaimer { background: var(--ft-tint); }
+.shell .topbar { gap: 6px 12px; }
+.shell .controls { gap: 6px; }

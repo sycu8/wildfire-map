@@ -7,10 +7,12 @@ test.beforeEach(async ({ page }) => {
 test("three scene flies, scrubs the timeline, and flattens", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-engine", "three");
   await expect(map).toHaveAttribute("data-relief", "ready", { timeout: 20_000 });
+  await page.locator(".advanced-tools > summary").click();
+  await page.getByTestId("dock-toggle").click();
   await expect(page.getByTestId("layer-burn")).toBeChecked();
   await expect(page.getByTestId("layer-contours")).toBeChecked();
   await expect(page.getByTestId("compare")).toBeVisible();
@@ -78,7 +80,7 @@ async function panMap(page: Page, fromX: number, toX: number): Promise<void> {
 test("the island inset is gone and archipelago labels stay on the map", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-engine", "three", { timeout: 20_000 });
   await expect(map).toHaveAttribute("data-relief", "ready");
@@ -98,7 +100,7 @@ test("the island inset is gone and archipelago labels stay on the map", async ({
   expect(await pillLayout(page)).toEqual({ problems: [], zones: [] });
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   await expect(map).toHaveAttribute("data-relief", "ready");
   await expect(page.getByTestId("island-inset")).toHaveCount(0);
   const chip = page.getByTestId("compare-toggle");
@@ -139,7 +141,7 @@ test("the island inset is gone and archipelago labels stay on the map", async ({
 test("desktop drag pans, the wheel zooms, and right-drag rotates", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-engine", "three");
   await expect(map).toHaveAttribute("data-relief", "ready", { timeout: 20_000 });
@@ -168,7 +170,7 @@ test("desktop drag pans, the wheel zooms, and right-drag rotates", async ({ page
 test("flat basemap switches both ways and survives the 3D toggle", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-relief", "ready", { timeout: 20_000 });
   await page.getByTestId("flat").click();

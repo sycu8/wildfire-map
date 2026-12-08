@@ -34,7 +34,7 @@ test("mobile tap targets, free map, and no overflow", async ({ page }) => {
   ];
   for (const size of sizes) {
     await page.setViewportSize(size);
-    await page.goto("/?demo=1");
+    await page.goto("/?demo=1&legacy3d=1");
     await expect(page.getByTestId("play")).toBeVisible();
     await expect(page.locator("#map")).toHaveAttribute("data-gestures", "map", { timeout: 20_000 });
     const touch = await page.locator("#map canvas").first().evaluate((element) => getComputedStyle(element).touchAction);
@@ -57,6 +57,7 @@ test("mobile tap targets, free map, and no overflow", async ({ page }) => {
     await page.getByTestId("sheet-toggle").click();
     await page.getByTestId("sheet-toggle").click();
     await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "full");
+    await page.locator(".advanced-tools > summary").click();
     await expect(page.getByTestId("layers")).toBeVisible();
     await expect(page.getByTestId("detail")).toBeHidden();
     const layers = page.locator(".layer");
@@ -94,7 +95,7 @@ test("mobile tap targets, free map, and no overflow", async ({ page }) => {
 test("desktop screenshot keeps the side sheet", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1280, height: 800 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   await expect(page.locator("#map")).toHaveAttribute("data-engine", "three", { timeout: 20_000 });
   await expect(page.getByTestId("compare")).toBeVisible();
   await expect(page.locator(".compare-title")).toBeVisible();
@@ -110,9 +111,10 @@ test("desktop screenshot keeps the side sheet", async ({ page }) => {
 test("desktop checkboxes and pills stay the original size", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 1366, height: 768 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   await expect(page.locator("#map")).toHaveAttribute("data-engine", "three", { timeout: 20_000 });
   await expect(page.getByTestId("view-toggle")).toBeHidden();
+  await page.locator(".advanced-tools > summary").click();
   const input = await page.getByTestId("layer-imagery").boundingBox();
   expect(input).toBeTruthy();
   expect(input!.width).toBeLessThanOrEqual(20);
@@ -141,7 +143,7 @@ test("mobile tour is a compact hint and stays dismissed", async ({ page }) => {
     localStorage.removeItem("firetrace-tour");
   });
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   const tour = page.getByTestId("tour");
   await expect(tour).toBeVisible();
   await expect(tour).toHaveAttribute("aria-modal", "false");
@@ -174,7 +176,7 @@ test("mobile tour is a compact hint and stays dismissed", async ({ page }) => {
 
 test("sheet drag snaps between peek, half, and full", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "peek");
   await dragHandle(page, -260);
   await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "half");
@@ -199,7 +201,7 @@ async function dragHandle(page: Page, deltaY: number): Promise<void> {
 test("pinch keeps the camera still on the opening sample", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-gestures", "map", { timeout: 20_000 });
   const canvas = await page.locator("#map canvas").first().boundingBox();
@@ -243,7 +245,7 @@ test.describe("landscape phone", () => {
   });
 
   test("landscape phones collapse the dock and sheet", async ({ page }) => {
-    await page.goto("/?demo=1");
+    await page.goto("/?demo=1&legacy3d=1");
     await expect(page.getByTestId("view-toggle")).toBeVisible();
     await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "peek");
     await expect(page.getByTestId("timeline-dock")).toHaveClass(/collapsed/);
@@ -266,7 +268,7 @@ test("tour buttons stay inside the card on a small phone", async ({ page }) => {
     { width: 360, height: 740 },
   ]) {
     await page.setViewportSize(size);
-    await page.goto("/?demo=1");
+    await page.goto("/?demo=1&legacy3d=1");
     const tour = page.getByTestId("tour");
     await expect(tour).toBeVisible();
     const box = await tour.boundingBox();
@@ -284,7 +286,7 @@ test("peek row is fully on screen", async ({ page }) => {
     { width: 360, height: 740 },
   ]) {
     await page.setViewportSize(size);
-    await page.goto("/?demo=1");
+    await page.goto("/?demo=1&legacy3d=1");
     await expect(page.getByTestId("updated")).not.toHaveText("");
     const summary = await page.locator(".summary").boundingBox();
     const sheet = await page.getByTestId("sheet").boundingBox();
@@ -300,7 +302,7 @@ test("peek row is fully on screen", async ({ page }) => {
 test("one-finger pan tracks the finger and a pinch does not jump", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-gestures", "map", { timeout: 20_000 });
   await expect.poll(async () => map.getAttribute("data-pitch")).toBe("58");
@@ -379,7 +381,7 @@ test("one-finger pan tracks the finger and a pinch does not jump", async ({ page
 test("a 3D pinch does not twist unless the fingers turn", async ({ page }) => {
   test.setTimeout(60_000);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/?demo=1");
+  await page.goto("/?demo=1&legacy3d=1");
   const map = page.locator("#map");
   await expect(map).toHaveAttribute("data-gestures", "map", { timeout: 20_000 });
   await expect.poll(async () => map.getAttribute("data-pitch"), { timeout: 8_000 }).toBe("58");

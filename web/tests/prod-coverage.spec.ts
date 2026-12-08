@@ -223,7 +223,7 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
   ]) {
     await page.setViewportSize(viewport);
     for (const preset of ["7d", "30d", "1y", "5y"] as const) {
-      await page.goto("/");
+      await page.goto("/?legacy3d=1");
       await showPreset(page, preset, true);
       const color = await paint(page);
       const line = `${viewport.width} ${preset} flat warm=${color.warm.toFixed(4)} largest=${color.largest.toFixed(4)} core=${color.coreLargest.toFixed(4)} solid=${color.solid.toFixed(4)}`;
@@ -247,9 +247,10 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
   }
   console.log(measured.join("\n"));
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   await showPreset(page, "7d", true);
   const shown = await frameCount(page);
+  await page.locator(".advanced-tools > summary").click();
   await page.getByTestId("layer-hotspots").uncheck();
   await page.waitForFunction((start) => Number(document.querySelector("#map")?.dataset.frames ?? 0) > start, shown);
   await waitSettled(page);
@@ -267,7 +268,7 @@ test("province pills keep clear space between them and islands stay put", async 
     await page.setViewportSize(viewport);
     const presets = viewport.width === 1366 ? (["7d", "30d", "1y", "5y"] as const) : (["7d", "30d"] as const);
     for (const preset of presets) {
-    await page.goto("/");
+    await page.goto("/?legacy3d=1");
     await showPreset(page, preset, false);
     const pills = page.locator("#map .pill[data-fire='1']:not([hidden])");
     const top = preset === "7d" ? "Nghệ An" : preset === "30d" ? "Đắk Lắk" : "An Giang";
@@ -337,7 +338,7 @@ test("raised columns at 1366 stay as warm as the flat discs", async ({ page }) =
   await page.setViewportSize({ width: 1366, height: 768 });
   const measured: string[] = [];
   for (const preset of ["1y", "5y"] as const) {
-    await page.goto("/");
+    await page.goto("/?legacy3d=1");
     await showPreset(page, preset, false);
     await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
     const color = await paint(page);
@@ -362,7 +363,7 @@ test("raised columns at 1366 stay as warm as the flat discs", async ({ page }) =
 test("compare title stays on one line at 390", async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await mockProd(page);
-  await page.goto("/");
+  await page.goto("/?legacy3d=1");
   const chip = page.getByTestId("compare-toggle");
   await expect(chip).toBeVisible();
   await expect(chip).toHaveText("Trước/sau");
@@ -393,7 +394,7 @@ test("the Nghệ An label stays clear of the spread caption at 1366, 390 and 412
     { width: 412, height: 915 },
   ]) {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?legacy3d=1");
     await showPreset(page, "7d", false);
     await expect(page.getByTestId("spread-label")).toBeVisible();
     await expect(page.locator("#map .pill[data-fire='1']:not([hidden])").filter({ hasText: "Nghệ An" })).toBeVisible();
@@ -430,7 +431,7 @@ test("a phone opens tilted, and fires stay flame-sized from the country view to 
     { width: 412, height: 915 },
   ]) {
     await page.setViewportSize(viewport);
-    await page.goto("/");
+    await page.goto("/?legacy3d=1");
     await expect(map).toHaveAttribute("data-relief", "ready", { timeout: 20_000 });
     await waitSettled(page);
     await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
