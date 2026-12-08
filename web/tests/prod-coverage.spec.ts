@@ -70,6 +70,8 @@ const payloads = {
 };
 
 async function mockProd(page: Page): Promise<void> {
+  // The recorded October fixture must not age out of the 7d/30d windows.
+  await page.clock.setFixedTime(new Date(meta.freshness.latest_detection_utc));
   await page.route("**/api/**", (route) => {
     const url = route.request().url();
     if (url.includes("/api/meta")) return route.fulfill({ json: meta });
