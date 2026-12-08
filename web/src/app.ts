@@ -362,8 +362,7 @@ export function start(root: HTMLElement): void {
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
               <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${streetDefault ? publicHeatColor(20) : HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>
-              <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
-              <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>`}
+
               <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch pulse confirmed" style="${streetDefault ? "background:#fff;box-shadow:0 0 0 2px #263238" : ""}" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
               ${infoButton("frp", true)}
             </div>
