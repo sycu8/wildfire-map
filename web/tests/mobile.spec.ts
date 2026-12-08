@@ -182,6 +182,10 @@ test("sheet drag snaps between peek, half, and full", async ({ page }) => {
   await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "half");
   await dragHandle(page, -360);
   await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "full");
+  const advanced = page.locator(".advanced-tools > summary");
+  await expect(advanced).toBeVisible();
+  await expect(page.getByTestId("layers")).toBeHidden();
+  await advanced.click();
   await expect(page.getByTestId("layers")).toBeVisible();
   await dragHandle(page, 520);
   await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "peek");
