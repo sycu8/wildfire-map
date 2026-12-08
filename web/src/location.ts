@@ -22,7 +22,7 @@ export function mountLocation(root: HTMLElement, lang:()=> "vi"|"en", onPosition
     call.textContent=label("Gọi 114","Call 114");
     const hits=position && feed ? nearbyFires(position,feed.fires):[];
     const hit=hits[0];
-    const key=hit ? (hit.fire.id??[hit.fire.lat,hit.fire.lon,hit.fire.time].join(":")):"";
+    const key=hit ? (hit.fire.id||[hit.fire.lat,hit.fire.lon,hit.fire.time].join(":")):"";
     status.hidden=state==="idle";
     if(state==="asking") status.textContent=label("Đang xác định vị trí…","Locating…");
     else if(state==="error") status.textContent=label("Không lấy được vị trí. Kiểm tra quyền GPS.","Location unavailable. Check GPS permissions.");
