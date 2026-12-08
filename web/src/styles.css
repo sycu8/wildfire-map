@@ -1487,3 +1487,33 @@ body.seo-page .disclaimer {
 .shell .disclaimer { background: var(--ft-tint); }
 .shell .topbar { gap: 6px 12px; }
 .shell .controls { gap: 6px; }
+
+
+/* Public map: evidence first; legacy diagnostic route remains unchanged. */
+.simplified [data-testid="help"], .simplified .topbar .info,
+.simplified .firms-tools, .simplified .summary .info,
+.simplified .legend .info, .simplified .slider, .simplified .trend,
+.simplified .bar-track, .simplified [data-testid="risk"],
+.simplified label:has([data-layer="imagery"], [data-layer="labels"], [data-layer="hotspots"], [data-layer="provinces"], [data-layer="spread"], [data-layer="burn"], [data-layer="progression"], [data-layer="front"]),
+.simplified [data-info="spread"], .simplified [data-info="layers"],
+.simplified [data-testid="weather-panel"],
+.simplified [data-testid="fire-tour"], .simplified .dock-bar .info { display: none !important; }
+.simplified .firms-row, .simplified .disclaimer { padding-block: 2px; font-size: 12px; }
+.simplified .call-card { padding: 6px 10px; }
+.simplified .call-number { font-size: 22px; }
+.simplified .province { grid-template-columns: 1fr auto; }
+.simplified .advanced-tools fieldset:has(label[hidden]) { display:none; }
+.simplified .dock-charts { display: none; }
+.simplified .dock:not(.collapsed) .dock-charts { display:grid; }
+.simplified .dock .dock-bar { gap: 4px; }
+@media (max-width: 720px) {
+  .shell.simplified .topbar { flex-wrap:wrap; overflow:visible; gap:4px; }
+  .shell.simplified .controls { order:3; flex:1 1 100%; flex-wrap:wrap; overflow:visible; gap:4px; }
+  .shell.simplified .group { flex-wrap:wrap; gap:3px; }
+  .shell.simplified .topbar .chip { min-height:36px; min-width:36px; padding:0 8px; font-size:12px; }
+  .shell.simplified .header-end { margin-left:auto; }
+}
+.flat-map { position:absolute; inset:0; overflow:hidden; background:#e3edf1; }
+.flat-map canvas { position:absolute; inset:0; }
+.flat-credit { position:absolute; left:6px; top:6px; padding:3px 5px; background:#fff; color:#374151; border-radius:3px; font-size:10px; }
+.flat-zoom { position:absolute; right:8px; top:8px; display:grid; gap:4px; z-index:1; }

@@ -20,3 +20,36 @@ test("public map defaults to flat streets and permits switching to 3D", async ({
   await toggle.click();
   await expect(toggle).toHaveAttribute("aria-pressed", "false");
 });
+
+
+test("public 2D fallback remains usable without WebGL and hides unnecessary controls", async ({ page }) => {
+  await page.addInitScript(() => {
+    const original = HTMLCanvasElement.prototype.getContext;
+    Object.defineProperty(HTMLCanvasElement.prototype, "getContext", {
+      configurable: true,
+      value: function (this: HTMLCanvasElement, kind: string, ...args: unknown[]) {
+        return kind.startsWith("webgl") ? null : Reflect.apply(original, this, [kind, ...args]);
+      },
+    });
+  });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/?demo=1");
+  const map = page.locator("#map");
+  await expect(map).toHaveAttribute("data-engine", "flat");
+  await expect(page.getByTestId("flat-map-canvas")).toBeVisible();
+  await expect(page.getByTestId("total")).not.toHaveText("");
+  await expect(page.getByTestId("tour")).toBeHidden();
+  await expect(page.getByTestId("help")).toBeHidden();
+  await expect(page.getByTestId("compare")).toBeHidden();
+  await expect(page.getByTestId("risk")).toBeHidden();
+  await expect(page.getByTestId("cursor")).toBeHidden();
+  await expect(page.getByTestId("playhead")).toBeVisible();
+  await expect(page.getByTestId("legend")).toBeAttached();
+  await expect(page.getByTestId("lang-en")).toBeVisible();
+  await expect(page.getByTestId("lang-vi")).toBeHidden();
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("lang-vi")).toBeVisible();
+  await expect(page.getByTestId("lang-en")).toBeHidden();
+  await page.getByRole("button", { name: "Zoom in / Phóng to" }).click();
+  expect(await page.locator(".controls").evaluate(el => el.scrollWidth <= el.clientWidth + 1)).toBe(true);
+});

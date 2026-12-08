@@ -1,7 +1,7 @@
 import type { MapAdapterOptions, WildfireMapAdapter } from "./adapter.ts";
 import { PHONE_MEDIA } from "../phone.ts";
 
-export type MapEngine = "three" | "maplibre" | "static";
+export type MapEngine = "three" | "maplibre" | "static" | "flat";
 export type SceneDetail = "low" | "high";
 
 /** Probe WebGL2 and release the context. WebGL1 is not enough for the terrain scene. */
@@ -47,6 +47,11 @@ export async function createWildfireMap(
       }
     }
   }
+  if (options.streetDefault) {
+    const module = await import("./flat-adapter.ts");
+    return { adapter: module.createFlatAdapter(options), engine: "flat" };
+  }
   const module = await import("./static-adapter.ts");
   return { adapter: module.createStaticAdapter(), engine: "static" };
 }
+
