@@ -12,6 +12,7 @@ import { placeCaption } from "../spread/screen.ts";
 import { spreadSnapshot } from "../spread/state.ts";
 import { SATELLITE_VIEW_MAX_ZOOM, TERRAIN_EXAGGERATION, VIEW_PITCH } from "../config.ts";
 import { columnHeightMeters, columnIntensity, glowRadiusMeters, withinColumnCap } from "./columns.ts";
+import { createUserMarker } from "./user-marker.ts";
 import { flattenTerrariumSea } from "./sea-level.ts";
 
 const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
@@ -99,6 +100,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private Heat: LayerCtor | null = null;
   private Column: LayerCtor | null = null;
   private Polygon: LayerCtor | null = null;
+  private userMarker: maplibregl.Marker | null = null;
   private markers = new Map<string, maplibregl.Marker>();
   private handler: (code: string) => void = () => {};
   private fireHandler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void = () => {};
@@ -168,6 +170,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   destroy(): void {
     window.removeEventListener("resize", this.onResize);
+    this.userMarker?.remove();
+    this.userMarker = null;
     this.markers.forEach((marker) => marker.remove());
     this.markers.clear();
     this.map?.remove();
@@ -183,6 +187,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const previous = this.view?.mode;
     this.view = state;
     this.dirty = true;
+    this.syncUserMarker();
     if (!this.map || !this.booted) return;
     this.map?.setMaxZoom(state.mode === "satellite" ? SATELLITE_VIEW_MAX_ZOOM : 16);
     if (previous && previous !== state.mode) {
@@ -653,6 +658,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     if (!map) return;
     const bounds = map.getBounds();
     const container = map.getContainer();
+    container.dataset.zoom = map.getZoom().toFixed(2);
     container.dataset.north = bounds.getNorth().toFixed(2);
     container.dataset.south = bounds.getSouth().toFixed(2);
     container.dataset.pitch = map.getPitch().toFixed(0);
@@ -672,12 +678,26 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     }
   }
 
+  private syncUserMarker(): void {
+    const location = this.view?.userLocation;
+    if (!this.map || !location) {
+      this.userMarker?.remove();
+      this.userMarker = null;
+      return;
+    }
+    if (!this.userMarker) {
+      this.userMarker = new maplibregl.Marker({ element: createUserMarker(), anchor: "center", pitchAlignment: "viewport", rotationAlignment: "viewport" })
+        .setLngLat([location.lon, location.lat]).addTo(this.map);
+    }
+    this.userMarker.setLngLat([location.lon, location.lat]);
+    this.userMarker.getElement().setAttribute("aria-label", this.view?.lang === "en" ? "My location" : "Vị trí của tôi");
+  }
+
   private syncDeck(): void {
     if (!this.overlay || !this.Scatter || !this.Heat || !this.map || !this.view) return;
     const location = this.view.userLocation;
     const locationLayers = location ? [
-      new this.Scatter({id:"user-radius",data:[location],getPosition:()=>[location.lon,location.lat],getRadius:5000,radiusUnits:"meters",stroked:true,getLineColor:[37,99,235,220],getFillColor:[37,99,235,25],lineWidthMinPixels:2,pickable:false}),
-      new this.Scatter({id:"user-marker",data:[location],getPosition:()=>[location.lon,location.lat],getRadius:8,radiusUnits:"pixels",stroked:true,getLineColor:[255,255,255,255],getFillColor:[37,99,235,255],lineWidthMinPixels:2,pickable:false})
+      new this.Scatter({id:"user-radius",data:[location],getPosition:()=>[location.lon,location.lat],getRadius:5000,radiusUnits:"meters",stroked:true,getLineColor:[37,99,235,220],getFillColor:[37,99,235,25],lineWidthMinPixels:2,pickable:false})
     ] : [];
     const bins = this.view.heat;
     if (this.view.layers.hotspots === false) {

@@ -57,26 +57,40 @@ export function mountLocation(root: HTMLElement, lang:()=> "vi"|"en", onPosition
     abort?.abort();watch=null;timer=null;position=null;feed=null;dismissed="";state="idle";
     onPosition(null,false);render();
   }
-  clear.onclick=stop;
-  button.onclick=()=>{
+  const preferenceKey="firetrace-location-preference";
+  function preference() { try { return localStorage.getItem(preferenceKey); } catch { return null; } }
+  function remember(value:string) { try { localStorage.setItem(preferenceKey,value); } catch { /* storage restricted */ } }
+  clear.onclick=()=>{ remember("off"); stop(); };
+  function start(automatic=false) {
     if(position){onPosition(position,true);void refresh();return;}
     if(watch!==null)return;
-    if(!navigator.geolocation){state="error";render();return;}
+    if(!navigator.geolocation){state=automatic?"idle":"error";render();return;}
+    remember("asked");
     state="asking";render();
     const token=++active;
     watch=navigator.geolocation.watchPosition(p=>{
       if(token!==active)return;
       const first=!position;
       position={lat:p.coords.latitude,lon:p.coords.longitude,accuracy:p.coords.accuracy};
+      remember("on");
       state="active";onPosition(position,first);render();
       if(first){void refresh();timer=window.setInterval(()=>void refresh(),300000);}
     },()=>{
       if(token!==active)return;
-      stop();state="error";render();
+      stop();state=automatic?"idle":"error";render();
     },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
     render();
-  };
+  }
+  button.onclick=()=>start();
   window.addEventListener("pagehide",stop);
   render();
+  const saved=preference();
+  if(saved===null) start(true);
+  else if(saved==="on" && navigator.permissions) {
+    // Resume only an existing browser grant; never reprompt after a denial or explicit stop.
+    void navigator.permissions.query({name:"geolocation"}).then(result=>{
+      if(result.state==="granted" && preference()==="on" && watch===null) start(true);
+    }).catch(()=>{});
+  }
   return render;
 }

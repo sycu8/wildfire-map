@@ -1,3 +1,4 @@
+import { createUserMarker } from "./user-marker.ts";
 import { publicHeatColor } from "../plain.ts";
 import { columnIntensity } from "./columns.ts";
 import { centroid } from "../parse.ts";
@@ -20,6 +21,7 @@ function decode(line: number[]): Coord[] {
 class FlatAdapter implements WildfireMapAdapter {
   private canvas = document.createElement("canvas");
   private wrapper = document.createElement("div");
+  private userMarker = createUserMarker();
   private credit = document.createElement("small");
   private view: MapViewState | null = null;
   private center: Coord = [108.6, 15.4];
@@ -51,7 +53,9 @@ class FlatAdapter implements WildfireMapAdapter {
       button.onclick = () => { this.zoomBy(delta); };
       controls.append(button);
     }
-    this.wrapper.append(this.canvas, this.credit, controls);
+    Object.assign(this.userMarker.style, { position: "absolute", transform: "translate(-50%, -50%)" });
+    this.userMarker.hidden = true;
+    this.wrapper.append(this.canvas, this.credit, controls, this.userMarker);
     container.prepend(this.wrapper);
     this.canvas.addEventListener("wheel", e => { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? .5 : -.5); }, { passive: false });
     this.canvas.addEventListener("pointerdown", e => { this.down = { x: e.clientX, y: e.clientY, center: [...this.center] }; this.canvas.setPointerCapture(e.pointerId); });
@@ -122,6 +126,7 @@ class FlatAdapter implements WildfireMapAdapter {
     void fetch(`/osm/v1/${key}.json`).then(r => r.ok ? r.json() : null).then((data: OsmTile | null) => { if (data?.roads && data.places) { this.tiles.set(key, data); this.draw(); } }).catch(() => {});
   }
   private draw() {
+    if (this.wrapper.parentElement) this.wrapper.parentElement.dataset.zoom = this.zoom.toFixed(2);
     const c = this.canvas, w = this.wrapper.clientWidth, h = this.wrapper.clientHeight;
     if (!w || !h) return;
     if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
@@ -189,12 +194,16 @@ class FlatAdapter implements WildfireMapAdapter {
       this.hits.push({x,y,fire});
     }
     const location=this.view?.userLocation;
+    this.userMarker.hidden = true;
     if(location){
       const [x,y]=this.project(location.lon,location.lat);
+      this.userMarker.style.left = `${x}px`;
+      this.userMarker.style.top = `${y}px`;
+      this.userMarker.setAttribute("aria-label", this.view?.lang === "en" ? "My location" : "Vị trí của tôi");
+      this.userMarker.hidden = x < 0 || x > w || y < 0 || y > h;
       const [edge]=this.project(location.lon+5/(111.195*Math.max(0.01,Math.cos(location.lat*Math.PI/180))),location.lat);
       const r=Math.abs(edge-x);
       ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle="rgba(37,99,235,.10)";ctx.fill();ctx.strokeStyle="#2563eb";ctx.lineWidth=2;ctx.stroke();
-      ctx.beginPath();ctx.arc(x,y,7,0,Math.PI*2);ctx.fillStyle="#2563eb";ctx.fill();ctx.strokeStyle="white";ctx.stroke();
     }
     ctx.font="bold 12px sans-serif"; ctx.fillStyle="#34463b";
     for (const f of this.view?.provinces.features ?? []) {
