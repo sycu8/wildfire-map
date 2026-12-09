@@ -99,7 +99,9 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect(page.locator("meta[name='description'][lang='vi']")).toHaveAttribute("content", copy.vi.pageDescription);
   await expect(page.locator("meta[name='description'][lang='en']")).toHaveAttribute("content", copy.en.pageDescription);
   expect(await page.locator("footer.site-footer").textContent()).toContain("Orange Cloud");
-  expect(await page.locator("footer.site-footer").textContent()).toContain("Kiểm tra phủ edge");
+  await expect(page.locator("footer.site-footer a[href='https://www.linkedin.com/in/sycule/']")).toHaveText("Lê Sỹ Cường");
+  await expect(page.locator("footer.site-footer")).toContainText("Dự án phi lợi nhuận");
+  await expect(page.locator("footer.site-footer a")).toHaveCount(2);
   await expect(page.locator("footer.site-footer a[href='https://orangecloud.vn/']")).toHaveCount(1);
   expect(await page.getByTestId("plain-answer").textContent()).toContain("chưa phải đám cháy đã có người kiểm tra");
   expect(await page.getByTestId("plain-answer").textContent()).toContain("not a fire someone has checked");
@@ -937,7 +939,11 @@ test("editorial home keeps map first and provides mobile province navigation", a
   await expect(page.locator(".home-editorial")).toBeVisible();
   await expect(page.locator("#home-hero-title")).toHaveText(copy.vi.homeMission);
   await expect(page.locator(".home-article-grid a")).toHaveCount(3);
-  await expect(page.locator(".home-footer a[href='https://buymeacoffee.com/sycule']")).toHaveCount(1);
+  const credits = page.locator(".home-footer");
+  await expect(credits).toBeVisible();
+  await expect(credits.getByRole("link", { name: "Orange Cloud" })).toHaveAttribute("href", "https://orangecloud.vn/");
+  await expect(credits.getByRole("link", { name: "Lê Sỹ Cường" })).toHaveAttribute("href", "https://www.linkedin.com/in/sycule/");
+  await expect(credits).toContainText("Dự án phi lợi nhuận");
   await expect(page.locator(".home-mobile-nav")).toBeVisible();
   await page.getByTestId("home-provinces").click();
   await expect(page.getByTestId("home-province-search")).toBeFocused();
