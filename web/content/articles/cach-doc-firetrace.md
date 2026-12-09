@@ -2,9 +2,9 @@
 slug: cach-doc-firetrace
 title_vi: "Cách đọc bản đồ FireTrace"
 title_en: "How to read the FireTrace map"
-description_vi: "Mỗi điểm là chỗ vệ tinh thấy nhiệt. Các nút thời gian, độ chắc và độ nóng không biến điểm đó thành đám cháy đã xác nhận."
-description_en: "Each dot is a place a satellite saw heat. The time buttons, certainty, and heat do not turn that dot into a confirmed fire."
-updated: 2026-10-18
+description_vi: "Nhận biết điểm nhiệt, chọn thời gian và hiểu mức độ cảnh báo."
+description_en: "Understand hotspots, time filters and warning indicators."
+updated: 2026-12-09
 schema: Article, FAQPage
 keywords: "FireTrace, cách đọc bản đồ, độ chắc, độ nóng, chỉ số mô hình"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -15,23 +15,19 @@ faq: [{"q_vi":"Một điểm trên bản đồ nghĩa là gì?","q_en":"What doe
 
 **Điểm nhiệt không phải đám cháy đã xác nhận.**
 
-Chữ trên bản đồ FireTrace nói cùng ý đó: mỗi điểm là chỗ vệ tinh thấy nhiệt, chưa phải đám cháy đã được xác nhận. Đó là câu của sản phẩm, không phải câu của một cơ quan nhà nước. Ý khoa học đứng sau câu này nằm ở trang hỏi đáp NASA FIRMS: điểm là tâm một ô ảnh bị gắn cờ vì có lửa hoặc một nguồn nhiệt khác. [firetrace] [firms-faq]
+## Bắt đầu từ bản đồ
 
-Bốn nút thời gian là 24 giờ, 7 ngày, 30 ngày và 1 năm. Bản đồ chỉ vẽ nhiệt trong khoảng nút đang chọn. [firetrace]
+Chọn khoảng thời gian để xem các quan sát vệ tinh trong giai đoạn đó. Chọn tỉnh hoặc điểm trên bản đồ để đọc thông tin chi tiết. Khi bản đồ hiển thị cụm điểm, số liệu là tổng hợp theo khoảng thời gian đã chọn. [firetrace]
 
-Khi có quá nhiều điểm để vẽ từng điểm, bản đồ chuyển sang vùng nhiệt của cả nhóm điểm đó. Khi đó thanh thời gian tắt, và số liệu là của cả khoảng thời gian đang chọn. [firetrace]
+## Hiểu màu sắc và số liệu
 
-Độ chắc trên bản đồ là mức vệ tinh chắc đã thấy nhiệt: thấp, thường, hoặc cao. Một số vệ tinh dùng phần trăm. Chữ trên bản đồ nói rõ độ chắc không xác nhận một đám cháy. FIRMS gọi mức giữa là nominal, nghĩa là mức thường, và nói không có một ngưỡng đúng cho mọi vùng. [firetrace] [firms-faq]
+Độ tin cậy phản ánh mức chắc chắn của phép phát hiện nhiệt; không xác nhận cháy. FRP là công suất bức xạ nhiệt của đám cháy, không phải nhiệt độ hay diện tích cháy. Chỉ số thời tiết cháy là kết quả mô hình, khác cấp dự báo chính thức I–V. [firms-faq] [firetrace]
 
-Độ nóng trên bản đồ có tên kỹ thuật FRP. Chữ trên bản đồ nói số càng cao thì lửa càng nóng. Đó vẫn là số đo nhiệt từ vệ tinh, không phải kết quả một người đã đến hiện trường. FIRMS ghi rằng giá trị năng lượng bức xạ của lửa được thêm vào điểm phát hiện từ bộ sưu tập số 5 của MODIS. [firetrace] [firms-faq]
+## Sử dụng có trách nhiệm
 
-Bản đồ có nhãn đồng hồ UTC+7. FIRMS giải thích UTC là giờ chuẩn khoa học, lấy mốc ở kinh tuyến gốc. Bài này không nói từng mốc giờ trên điểm đã được đổi sang UTC+7, vì nhãn đồng hồ và cột giờ của dữ liệu là hai việc khác nhau. [firetrace] [firms-faq]
+Đọc thời điểm quan sát và đối chiếu thông tin địa phương. Không suy ra cháy đang tiếp diễn chỉ từ một điểm nhiệt.
 
-Khi bản đồ ghi chỉ số thời tiết cháy của Canada, đó là chỉ số mô hình. Nó không phải cấp dự báo cháy rừng từ cấp I đến cấp V. Bài về các cấp đó nằm ở /bai-viet/cap-du-bao-chay-rung. [firetrace]
-
-Có nút đổi giữa tiếng Việt và tiếng Anh. Bấm một tỉnh trong danh sách, hoặc một điểm trên bản đồ, để xem chi tiết của điểm đó. [firetrace]
-
-Nguồn
+## Nguồn
 
 - Chữ trên bản đồ FireTrace, đọc ngày 18/10/2026: https://firetrace.orangecloud.vn [firetrace]
 - Hỏi đáp NASA FIRMS: https://www.earthdata.nasa.gov/data/tools/firms/faq [firms-faq]
@@ -40,23 +36,19 @@ Nguồn
 
 **A hotspot is not a confirmed fire.**
 
-The FireTrace map says the same thing in its own words: each dot is a place a satellite saw heat, not a confirmed fire. That sentence belongs to the product, not to a government agency. The science behind it is the NASA FIRMS FAQ: the point is the centre of a pixel flagged for a fire or another heat source. [firetrace] [firms-faq]
+## Start with the map
 
-The four time buttons are 24 hours, 7 days, 30 days, and 1 year. The map draws heat only inside the button you pick. [firetrace]
+Select a time range to view satellite observations for that period. Select a province or hotspot for more detail. When points are grouped, the numbers summarize the selected period. [firetrace]
 
-When there are too many dots to draw one by one, the map switches to heat areas for the whole set. The time bar then turns off, and the numbers cover the whole period you picked. [firetrace]
+## Understand colours and numbers
 
-Certainty on the map is how sure the satellite is that it saw heat: low, usual, or high. Some satellites use a percent. The map text says certainty does not confirm a fire. FIRMS calls the middle class nominal, and says there is no cutoff that is right for every region. [firetrace] [firms-faq]
+Confidence describes the detection, not confirmation of fire. FRP is fire radiative power, not temperature or burned area. The fire-weather model index differs from official forecast levels I–V. [firms-faq] [firetrace]
 
-Heat on the map has the technical name FRP. The map text says a higher number means a hotter fire. That is still a satellite measurement of heat, not the result of a person visiting the place. FIRMS notes that a fire radiative power value was added to detections in MODIS Collection 5. [firetrace] [firms-faq]
+## Use responsibly
 
-The map shows a clock label of UTC+7. FIRMS explains UTC as the scientific time standard, with its reference on the prime meridian. This article does not say that every time printed on a dot has been converted to UTC+7, because the clock label and the time column in the data are two different things. [firetrace] [firms-faq]
+Read the observation time and check local information. A single hotspot does not establish an ongoing fire.
 
-When the map names the Canadian fire-weather index, that figure is a model index. It is not forest-fire forecast level I through V. The article on those levels is at /bai-viet/cap-du-bao-chay-rung. [firetrace]
-
-A button switches between Vietnamese and English. Click a province in the list, or a dot on the map, to see that dot's details. [firetrace]
-
-Sources
+## Sources
 
 - Labels on the FireTrace map, read on 18 October 2026: https://firetrace.orangecloud.vn [firetrace]
 - NASA FIRMS FAQ: https://www.earthdata.nasa.gov/data/tools/firms/faq [firms-faq]
