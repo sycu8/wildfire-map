@@ -1,9 +1,12 @@
-const CACHE = "firetrace-checklist-v2";
+// Bump when the offline checklist changes so returning readers receive the new page.
+const CACHE = "firetrace-checklist-v3";
 const PRECACHE = ["/lam-gi", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE).then((cache) => cache.addAll(PRECACHE)).then(() => self.skipWaiting()),
+    caches.open(CACHE)
+      .then((cache) => cache.addAll(PRECACHE.map((path) => new Request(path, { cache: "reload" }))))
+      .then(() => self.skipWaiting()),
   );
 });
 
