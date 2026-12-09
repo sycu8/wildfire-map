@@ -3,9 +3,9 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import { copy, type CopyKey } from "./i18n.ts";
 
-test("empty map says no high-confidence forest fire indications", () => {
-  assert.equal(copy.vi.empty, "Chưa có dấu hiệu cháy rừng đủ độ tin cậy trong khoảng này.");
-  assert.equal(copy.en.empty, "No high-confidence forest fire indications in this period.");
+test("empty map describes the scope of the filters", () => {
+  assert.equal(copy.vi.empty, "Chưa có điểm nhiệt đáp ứng bộ lọc trong khoảng thời gian này.");
+  assert.equal(copy.en.empty, "No hotspots match the filters for this period.");
   assert.equal(
     copy.vi.infoVerified,
     "Mọi khoảng thời gian chỉ hiện điểm rừng đã đối chiếu tin cháy hoặc nghi cháy được nhiều lượt vệ tinh ghi nhận. Hai nhóm không thay thế xác minh tại hiện trường.",

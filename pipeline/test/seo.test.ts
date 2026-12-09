@@ -206,6 +206,7 @@ describe("public SEO files", () => {
     const season = await text("/bai-viet/mua-chay-rung");
     const seasonHtml = await season.text();
     expect(seasonHtml).toContain('href="https://doi.org/10.25073/2588-1094/vnuees.4088"');
+    expect(seasonHtml).toMatch(/href="https:\/\/doi\.org\/10\.25073\/2588-1094\/vnuees\.4088">\d+<\/a>/);
     expect(seasonHtml).toContain("Nguyễn Ngọc Thạch");
     expect(seasonHtml).toContain("Đặng Ngô Bảo Toàn");
     expect(seasonHtml).toContain("Phạm Xuân Cảnh");
@@ -240,7 +241,9 @@ describe("public SEO files", () => {
     const article = await text("/bai-viet/diem-nhiet-ve-tinh");
     expect(await article.text()).toContain('class="editorial-reading"');
     const province = await text("/tinh/lang-son");
-    expect(await province.text()).toContain('class="seo editorial-subpage"');
+    const provinceHtml = await province.text();
+    expect(provinceHtml).toContain('class="seo editorial-subpage"');
+    expect(provinceHtml).toContain('href="/?province=20"');
   });
 
   it("lists every article at /bai-viet without an Article node", async () => {

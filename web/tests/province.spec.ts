@@ -175,7 +175,7 @@ test("fire panel links to 114 and the province page", async ({ page }) => {
   await expect(page.getByTestId("checklist-link")).toHaveAttribute("href", "/lam-gi");
   await page.getByRole("button", { name: "Đà Nẵng" }).click();
   await expect(page.getByTestId("province-page")).toHaveAttribute("href", "/tinh/da-nang");
-  await expect(page.getByTestId("province-page")).toHaveText("Mở trang tỉnh");
+  await expect(page.getByTestId("province-page")).toHaveText("Giới thiệu về thành phố");
 });
 
 test("provincial profile shows sourced history and weather in both languages", async ({page})=>{

@@ -60,10 +60,17 @@ export function spreadFronts(snapshot: SpreadSnapshot, limit = 8): SpreadFront[]
   const cut = snapshot.fromMs + span * Math.min(1, Math.max(0, snapshot.cursor));
   const visible = snapshot.fires.filter((fire) => fire.time >= snapshot.fromMs && fire.time <= cut);
   const pool = snapshot.selected ? visible.filter((fire) => fire.provinceCode === snapshot.selected) : visible;
-  const ranked = (pool.length ? pool : visible).slice().sort((a, b) => (b.frp ?? 0) - (a.frp ?? 0) || a.time - b.time);
+  const ranked = pool.slice().sort((a, b) => (b.frp ?? 0) - (a.frp ?? 0) || a.time - b.time);
   const live = snapshot.live && snapshot.cells.length > 0;
+  const cycle = /^(\d{4})(\d{2})(\d{2})T(\d{2})Z$/.exec(snapshot.run ?? "");
+  const cycleMs = cycle ? Date.parse(`${cycle[1]}-${cycle[2]}-${cycle[3]}T${cycle[4]}:00:00Z`) : NaN;
   const drawn = ranked
-    .map((fire) => frontFor(fire, cut, snapshot.horizonHours, live ? nearestCell(fire.lat, fire.lon, snapshot.cells) : null))
+    .flatMap((fire) => {
+      const inCycle = Math.abs(cycleMs - fire.time) <= 6 * 3_600_000;
+      const cell = live && (snapshot.demo || inCycle) ? nearestCell(fire.lat, fire.lon, snapshot.cells) : null;
+      if (!cell && !snapshot.demo) return [];
+      return [frontFor(fire, cut, snapshot.horizonHours, cell)];
+    })
     .filter((front) => front.ring.length > 3);
   return drawn.slice(0, limit);
 }

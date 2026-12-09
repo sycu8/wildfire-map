@@ -390,6 +390,11 @@ test("compare title stays on one line at 390", async ({ page }) => {
 test("the Nghệ An label stays clear of the spread caption at 1366, 390 and 412", async ({ page }) => {
   test.setTimeout(120_000);
   await mockProd(page);
+  // A public spread caption requires a weather cell at the recorded fire location and time.
+  await page.route("**/api/spread", route => route.fulfill({ json: {
+    mode: "cache", fresh: true, source: "noaa_gfs", run: "20261018T06Z",
+    cells: [{ id: "nghe-an", lat: 19, lon: 105, temp_c: 31, rh_pct: 50, wind_kmh: 14, wind_from_deg: 85, model_index: 42 }],
+  } }));
   for (const viewport of [
     { width: 1366, height: 768 },
     { width: 390, height: 844 },

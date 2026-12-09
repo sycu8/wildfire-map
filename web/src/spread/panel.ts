@@ -62,7 +62,7 @@ export function renderSpreadPanel(host: HTMLElement, copy: Copy): void {
   if (!front) {
     const empty = document.createElement("p");
     empty.dataset.testid = "spread-empty";
-    empty.textContent = copy.spreadEmpty;
+    empty.textContent = snapshot.fires.length && !snapshot.demo ? copy.spreadNoWeather : copy.spreadEmpty;
     host.append(empty);
     return;
   }

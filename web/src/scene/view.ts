@@ -877,6 +877,9 @@ export class FireScene {
     const lift = Math.max(0.012, this.lift());
     let flame = 0;
     let widest = 0;
+    // Estimate raw-mark coverage with a typical 9 px overview symbol. Sparse views keep their glow.
+    const canvasArea = Math.max(1, this.container.clientWidth * this.container.clientHeight);
+    const crowding = this.view?.heat?.length ? 0 : Math.min(1, this.markSpots.length * 81 / canvasArea);
     this.markSpots.forEach((spot, index) => {
       const ground = this.groundAt(spot.lon, spot.lat) * EXAG * lift;
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count });
@@ -894,7 +897,10 @@ export class FireScene {
         dummy.updateMatrix();
         mesh.setMatrixAt(flame, dummy.matrix);
         mesh.setColorAt(flame, color);
-        glow = Math.max(width * 1.1, glow);
+        // In a flat overview the bright rims of strong neighbouring detections can merge.
+        // Keep the flame core intact and narrow only its surrounding halo.
+        const flatOverview = (1 - this.flatten) * (1 - near);
+        glow = Math.max(width * (1.1 - 0.24 * rank * flatOverview * crowding), glow);
         base = ground + width * 0.3;
         widest = Math.max(widest, width / mpp);
         flame += 1;

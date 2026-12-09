@@ -8,6 +8,7 @@ const hour = 3_600_000;
 function snapshot(overrides: Partial<SpreadSnapshot> = {}): SpreadSnapshot {
   return {
     enabled: true,
+    demo: true,
     lang: "vi",
     horizonHours: 12,
     cursor: 1,
@@ -114,4 +115,13 @@ test("the horizon caps an old detection", () => {
   const daNang = fronts.find((front) => front.provinceCode === "DN");
   assert.ok(daNang);
   assert.ok(daNang.shownHours <= 6.01);
+});
+
+test("real detections need a nearby weather cell from the detection period", () => {
+  const weather = { id: "local", lat: 16, lon: 108.25, tempC: 33, rhPct: 30, windKmh: 28, windFromDeg: 0, modelIndex: 70 };
+  const real = snapshot({ demo: false, live: true, cells: [weather], run: "19700101T06Z" });
+  assert.deepEqual(spreadFronts(real).map((front) => front.provinceCode), ["DN"]);
+  assert.deepEqual(spreadFronts({ ...real, live: false }), []);
+  assert.deepEqual(spreadFronts({ ...real, run: "20261209T06Z" }), []);
+  assert.deepEqual(spreadFronts({ ...real, run: null }), []);
 });

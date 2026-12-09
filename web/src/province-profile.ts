@@ -6,206 +6,206 @@ type Geo = readonly [string,string,string,Region];
 const geography: readonly Geo[] = [
   [
     "ha-noi",
-    "Đồng bằng sông Hồng, có vùng đồi núi phía Tây.",
-    "Red River Delta with western hills.",
+    "Hà Nội nằm bên sông Hồng. Từ đồng bằng quanh nội đô đi về phía tây, địa hình cao dần đến vùng núi Ba Vì.",
+    "Hanoi lies on the Red River. West of the lowlands around the city centre, the land rises towards the Ba Vì mountains.",
     "north"
   ],
   [
     "cao-bang",
-    "Miền núi biên giới Đông Bắc, địa hình đá vôi và thung lũng.",
-    "Northeastern border mountains, limestone terrain and valleys.",
+    "Cao Bằng nằm ở biên giới Đông Bắc Việt Nam. Những dãy núi đá vôi xen với thung lũng sông tạo nên cảnh quan đặc trưng của tỉnh.",
+    "Cao Bằng lies on Vietnam’s northeastern border. Limestone ridges rise between river valleys across the province.",
     "north"
   ],
   [
     "tuyen-quang",
-    "Vùng núi phía Bắc, bao gồm địa bàn Hà Giang trước sáp nhập.",
-    "Northern mountains, including former Ha Giang.",
+    "Tuyên Quang sau sắp xếp nối vùng đồi ven sông Lô với cao nguyên đá Đồng Văn và biên giới phía bắc. Phạm vi tỉnh gồm cả Hà Giang trước đây.",
+    "Tuyên Quang stretches from the hills along the Lô River to the Đồng Văn karst plateau and the northern border. Its boundaries now include the former Hà Giang province.",
     "north"
   ],
   [
     "dien-bien",
-    "Miền núi Tây Bắc, có thung lũng Điện Biên và biên giới với Lào.",
-    "Northwestern mountains, Dien Bien valley and Laos border.",
+    "Điện Biên nằm ở Tây Bắc, giáp Lào và Trung Quốc. Giữa các dãy núi là thung lũng Mường Thanh, nơi có cánh đồng lớn của vùng.",
+    "Điện Biên borders Laos and China in northwestern Vietnam. The surrounding mountains open onto the broad rice plain of the Mường Thanh valley.",
     "north"
   ],
   [
     "lai-chau",
-    "Vùng núi cao Tây Bắc, thượng nguồn sông Đà.",
-    "Northwestern highlands, upper Da River.",
+    "Lai Châu là tỉnh biên giới ở Tây Bắc. Sông Đà đi qua các thung lũng sâu giữa những dãy núi cao của tỉnh.",
+    "Lai Châu is a northwestern border province. The Đà River passes through deep valleys between its high mountain ranges.",
     "north"
   ],
   [
     "son-la",
-    "Cao nguyên và núi Tây Bắc, lưu vực sông Đà.",
-    "Northwestern plateaus and mountains in the Da River basin.",
+    "Sơn La có những cao nguyên xen giữa các thung lũng sông ở Tây Bắc. Mộc Châu và lưu vực sông Đà là hai nét địa lý dễ nhận ra trên bản đồ tỉnh.",
+    "Plateaus alternate with river valleys across Sơn La. The Mộc Châu plateau and the Đà River basin are two features to look for on the provincial map.",
     "north"
   ],
   [
     "lao-cai",
-    "Vùng núi Hoàng Liên Sơn và lưu vực sông Hồng, gồm Yên Bái trước đây.",
-    "Hoang Lien Son mountains and Red River basin, including former Yen Bai.",
+    "Lào Cai trải từ biên giới phía bắc dọc theo lưu vực sông Hồng. Địa giới sau sắp xếp bao gồm cả vùng núi Hoàng Liên Sơn và các thung lũng của Yên Bái trước đây.",
+    "Lào Cai follows the Red River basin south from the northern border. Its post-merger territory includes the Hoàng Liên Sơn mountains and valleys of the former Yên Bái province.",
     "north"
   ],
   [
     "thai-nguyen",
-    "Vùng chuyển tiếp trung du và miền núi phía Bắc, gồm Bắc Kạn trước đây; giáp Cao Bằng, Lạng Sơn, Bắc Ninh, Hà Nội, Phú Thọ và Tuyên Quang.",
-    "Northern midlands and mountains, including former Bac Kan; borders Cao Bang, Lang Son, Bac Ninh, Hanoi, Phu Tho and Tuyen Quang.",
+    "Thái Nguyên trải từ vùng trung du ở phía nam lên miền núi Bắc Kạn trước đây. Sông Cầu và vùng rừng quanh hồ Ba Bể là hai mốc để đọc bản đồ địa phương sau sắp xếp.",
+    "Thái Nguyên extends from the northern midlands into the mountains of the former Bắc Kạn province. The Cầu River and the forests around Ba Bể Lake help orient readers on the new map.",
     "north"
   ],
   [
     "lang-son",
-    "Tỉnh biên giới Đông Bắc giáp Quảng Tây (Trung Quốc), địa hình núi đá vôi và lưu vực sông Kỳ Cùng, sông Thương.",
-    "Northeastern border province facing Guangxi (China), with limestone mountains and Ky Cung and Thuong river basins.",
+    "Lạng Sơn là tỉnh biên giới Đông Bắc, tiếp giáp Quảng Tây của Trung Quốc. Sông Kỳ Cùng và sông Thương chảy qua những thung lũng xen giữa các dãy núi của tỉnh.",
+    "Lạng Sơn borders Guangxi, China, in northeastern Vietnam. The Kỳ Cùng and Thương rivers run through valleys between its mountain ranges.",
     "north"
   ],
   [
     "quang-ninh",
-    "Vùng ven biển Đông Bắc, có núi, đảo và biên giới với Trung Quốc.",
-    "Northeastern coast with mountains, islands and a border with China.",
+    "Quảng Ninh trải từ miền núi ở biên giới Việt–Trung xuống vùng biển Đông Bắc. Địa bàn tỉnh gồm cả vùng rừng trên đất liền và các đảo quanh vịnh Hạ Long, Bái Tử Long.",
+    "Quảng Ninh stretches from mountains on the Chinese border to the northeastern coast. Its territory includes mainland forests and islands around Hạ Long and Bái Tử Long bays.",
     "north"
   ],
   [
     "bac-ninh",
-    "Đồng bằng và trung du phía Bắc, gồm Bắc Giang trước đây.",
-    "Northern delta and midlands, including former Bac Giang.",
+    "Bắc Ninh sau sắp xếp gồm vùng đồng bằng ven sông Đuống và vùng đồi núi của Bắc Giang trước đây. Phía đông tỉnh có các cánh rừng thuộc sườn tây Yên Tử.",
+    "Bắc Ninh combines the Đuống River plain with the hills of the former Bắc Giang province. In the east, forests cover the western slopes of the Yên Tử range.",
     "north"
   ],
   [
     "phu-tho",
-    "Trung du và miền núi, gồm Vĩnh Phúc và Hòa Bình trước đây.",
-    "Northern midlands and mountains, including former Vinh Phuc and Hoa Binh.",
+    "Phú Thọ sau sắp xếp gồm Phú Thọ, Vĩnh Phúc và Hòa Bình trước đây. Địa hình chuyển từ vùng hợp lưu các sông ở Việt Trì đến núi Tam Đảo và thung lũng sông Đà.",
+    "Phú Thọ now spans the former Phú Thọ, Vĩnh Phúc and Hòa Bình provinces. Its landscapes range from the river confluence at Việt Trì to the Tam Đảo mountains and the Đà River valley.",
     "north"
   ],
   [
     "hai-phong",
-    "Vùng đồng bằng và ven biển cửa sông, có quần đảo Cát Bà.",
-    "Delta and coastal estuaries, including the Cat Ba islands.",
+    "Hải Phòng nối vùng đồng bằng Hải Dương trước đây với các cửa sông ven biển và quần đảo Cát Bà. Trong cùng địa giới thành phố có cả đồng ruộng, đô thị cảng và rừng trên đảo đá vôi.",
+    "Hải Phòng links the former Hải Dương plain with coastal estuaries and the Cát Bà archipelago. Farmland, the port city and forests on limestone islands all lie within its boundaries.",
     "north"
   ],
   [
     "hung-yen",
-    "Đồng bằng sông Hồng, gồm vùng ven biển Thái Bình trước đây.",
-    "Red River Delta including former coastal Thai Binh.",
+    "Hưng Yên nằm ở đồng bằng sông Hồng. Sau khi hợp nhất với Thái Bình, địa bàn tỉnh kéo dài từ các bãi bồi ven sông đến cửa sông và bờ biển.",
+    "Hưng Yên lies in the Red River Delta. Following the merger with Thái Bình, it extends from inland riverbanks to estuaries on the coast.",
     "north"
   ],
   [
     "ninh-binh",
-    "Đồng bằng, núi đá vôi và ven biển, gồm Hà Nam và Nam Định trước đây.",
-    "Delta, limestone mountains and coast, including former Ha Nam and Nam Dinh.",
+    "Ninh Bình gồm địa bàn Hà Nam, Nam Định và Ninh Bình trước sắp xếp. Từ vùng núi đá vôi Tràng An về phía biển, cảnh quan chuyển sang đồng bằng và các bãi bồi cửa sông.",
+    "Ninh Bình brings together the former Hà Nam, Nam Định and Ninh Bình provinces. From the Tràng An limestone hills towards the sea, the landscape gives way to lowland fields and tidal flats.",
     "north"
   ],
   [
     "thanh-hoa",
-    "Từ núi phía Tây đến đồng bằng và bờ biển Bắc Trung Bộ.",
-    "From western mountains to the North Central coastal plain.",
+    "Thanh Hóa trải từ biên giới với Lào đến biển. Sông Mã nối vùng núi phía tây với đồng bằng ven biển của tỉnh.",
+    "Thanh Hóa stretches from the Lao border to the sea. The Mã River connects the western mountains with the coastal plain.",
     "central"
   ],
   [
     "nghe-an",
-    "Bắc Trung Bộ, có dãy Trường Sơn và lưu vực sông Lam.",
-    "North Central region, Truong Son mountains and Lam River basin.",
+    "Nghệ An có vùng núi Trường Sơn dọc biên giới với Lào và đồng bằng ven biển về phía đông. Sông Lam là trục địa lý nối hai vùng này.",
+    "Nghệ An encompasses the Trường Sơn mountains along the Lao border and low coastal plains to the east. The Lam River links these landscapes.",
     "central"
   ],
   [
     "ha-tinh",
-    "Ven biển Bắc Trung Bộ và dãy Trường Sơn.",
-    "North Central coast and Truong Son mountains.",
+    "Hà Tĩnh nằm ở Bắc Trung Bộ, giữa dãy Trường Sơn và biển. Từ vùng rừng núi phía tây, các thung lũng sông mở ra dải đồng bằng hẹp ở phía đông.",
+    "Hà Tĩnh lies between the Trường Sơn range and the sea in north-central Vietnam. River valleys lead east from forested mountains to a narrow coastal plain.",
     "central"
   ],
   [
     "quang-tri",
-    "Trải dài từ dãy Trường Sơn đến biển, gồm Quảng Bình trước đây.",
-    "From Truong Son mountains to the coast, including former Quang Binh.",
+    "Quảng Trị sau sắp xếp gồm cả Quảng Bình trước đây. Từ rừng núi đá vôi Phong Nha – Kẻ Bàng đến các cồn cát ven biển, cảnh quan thay đổi rõ rệt theo địa hình.",
+    "Quảng Trị now includes the former Quảng Bình province. Its landscapes range from the forested limestone mountains of Phong Nha–Kẻ Bàng to coastal sand dunes.",
     "central"
   ],
   [
     "hue",
-    "Dãy Trường Sơn, đầm phá và đồng bằng ven biển.",
-    "Truong Son mountains, lagoons and coastal plains.",
+    "Huế là thành phố trực thuộc trung ương. Trong địa giới thành phố, sông Hương chảy từ vùng núi về đồng bằng, còn hệ đầm phá Tam Giang – Cầu Hai nằm dọc bờ biển.",
+    "Huế is a centrally governed city. The Hương River flows from the hills to the plain, while the Tam Giang–Cầu Hai lagoon system follows the coast.",
     "central"
   ],
   [
     "da-nang",
-    "Vùng ven biển và miền núi phía Tây, gồm Quảng Nam trước đây.",
-    "Coast and western mountains, including former Quang Nam.",
+    "Đà Nẵng sau sắp xếp gồm cả Quảng Nam trước đây. Từ bán đảo Sơn Trà và vùng cửa sông Thu Bồn, địa bàn thành phố mở rộng về phía tây đến vùng núi giáp Lào.",
+    "Đà Nẵng now includes the former Quảng Nam province. Its territory reaches from the Sơn Trà peninsula and Thu Bồn estuary west to the mountains on the Lao border.",
     "central"
   ],
   [
     "quang-ngai",
-    "Từ cao nguyên Kon Tum đến vùng ven biển Quảng Ngãi.",
-    "From the Kon Tum highlands to the Quang Ngai coast.",
+    "Quảng Ngãi nối vùng ven biển miền Trung với cao nguyên và miền núi của Kon Tum trước đây. Trên bản đồ sau sắp xếp, cùng một tỉnh có cả rừng núi nội địa và đảo Lý Sơn.",
+    "Quảng Ngãi links the central coast with the highlands of the former Kon Tum province. The same provincial map now covers inland mountain forests and Lý Sơn Island.",
     "mixed"
   ],
   [
     "gia-lai",
-    "Cao nguyên Gia Lai và vùng ven biển Bình Định trước đây.",
-    "Gia Lai highlands and former Binh Dinh coast.",
+    "Gia Lai trải từ cao nguyên Pleiku xuống vùng ven biển Bình Định trước đây. Dải địa hình này nối các lưu vực sông ở Tây Nguyên với vùng đầm phá và đồng bằng quanh Quy Nhơn.",
+    "Gia Lai stretches from the Pleiku plateau to the former Bình Định coast, linking highland river basins with the lagoons and plains around Quy Nhơn.",
     "mixed"
   ],
   [
     "khanh-hoa",
-    "Ven biển Nam Trung Bộ, gồm Ninh Thuận trước đây.",
-    "South Central coast including former Ninh Thuan.",
+    "Khánh Hòa sau sắp xếp gồm cả Ninh Thuận trước đây. Dọc bờ biển có các vịnh và đồng bằng nhỏ, còn phía trong là vùng núi và những khu rừng khô quanh Núi Chúa.",
+    "Khánh Hòa now includes the former Ninh Thuận province. Bays and small plains line the coast, with mountains inland and dry forests around Núi Chúa.",
     "central"
   ],
   [
     "dak-lak",
-    "Tây Nguyên và vùng ven biển Phú Yên trước đây.",
-    "Central Highlands and former Phu Yen coast.",
+    "Đắk Lắk nối cao nguyên Buôn Ma Thuột với vùng ven biển Phú Yên trước đây. Sông Ba chảy từ vùng cao qua các thung lũng rồi ra biển ở Tuy Hòa.",
+    "Đắk Lắk links the Buôn Ma Thuột plateau with the former Phú Yên coast. The Ba River runs from the highlands through valleys to the sea at Tuy Hòa.",
     "mixed"
   ],
   [
     "lam-dong",
-    "Cao nguyên, vùng đồi núi và ven biển Bình Thuận trước đây.",
-    "Highlands, hills and former Binh Thuan coast.",
+    "Lâm Đồng sau sắp xếp gồm Lâm Đồng, Đắk Nông và Bình Thuận trước đây. Cảnh quan trải từ rừng trên các cao nguyên xuống vùng duyên hải và những đồi cát quanh Phan Thiết.",
+    "Lâm Đồng now includes the former Lâm Đồng, Đắk Nông and Bình Thuận provinces. Its landscapes range from forested highlands to the coast and the sand dunes around Phan Thiết.",
     "mixed"
   ],
   [
     "dong-nai",
-    "Đông Nam Bộ, gồm Bình Phước trước đây và lưu vực sông Đồng Nai.",
-    "Southeastern region including former Binh Phuoc and Dong Nai River basin.",
+    "Đồng Nai gồm cả Bình Phước trước đây. Dòng Đồng Nai, hồ Trị An và các khu rừng ở phía bắc tỉnh là những mốc quan trọng khi xem bản đồ địa phương.",
+    "Đồng Nai now includes the former Bình Phước province. The Đồng Nai River, Trị An Reservoir and the forests in the north are useful landmarks on its map.",
     "south"
   ],
   [
     "ho-chi-minh",
-    "Vùng đô thị Đông Nam Bộ, ven biển và rừng ngập mặn Cần Giờ.",
-    "Southeastern urban region, coast and Can Gio mangroves.",
+    "Thành phố Hồ Chí Minh sau sắp xếp gồm Thành phố Hồ Chí Minh, Bình Dương và Bà Rịa – Vũng Tàu trước đây. Từ vùng nội địa dọc sông Sài Gòn, địa bàn thành phố trải đến rừng ngập mặn Cần Giờ, bờ biển Vũng Tàu và Côn Đảo.",
+    "Ho Chi Minh City now brings together the former city, Bình Dương and Bà Rịa–Vũng Tàu. Its territory follows the Sài Gòn River inland and reaches the Cần Giờ mangroves, the Vũng Tàu coast and the Côn Đảo islands.",
     "south"
   ],
   [
     "tay-ninh",
-    "Vùng Đông Nam Bộ và đồng bằng phía Tây, gồm Long An trước đây.",
-    "Southeastern region and western delta, including former Long An.",
+    "Tây Ninh sau sắp xếp nối vùng núi Bà Đen với miền đồng bằng của Long An trước đây. Phía tây và tây bắc tỉnh là biên giới với Campuchia.",
+    "Tây Ninh links the area around Bà Đen Mountain with the lowlands of the former Long An province. Its western and northwestern boundaries meet Cambodia.",
     "south"
   ],
   [
     "dong-thap",
-    "Đồng bằng sông Cửu Long, gồm Tiền Giang trước đây.",
-    "Mekong Delta including former Tien Giang.",
+    "Đồng Tháp gồm Đồng Tháp và Tiền Giang trước đây. Theo dòng sông Tiền về phía hạ lưu, cảnh quan chuyển từ vùng đất ngập nước và vườn cây sang các cửa sông ven biển.",
+    "Đồng Tháp combines the former Đồng Tháp and Tiền Giang provinces. Along the Tiền River, inland wetlands and orchards give way to tidal estuaries downstream.",
     "south"
   ],
   [
     "vinh-long",
-    "Đồng bằng sông Cửu Long và vùng cửa sông, gồm Bến Tre và Trà Vinh trước đây.",
-    "Mekong Delta and estuaries, including former Ben Tre and Tra Vinh.",
+    "Vĩnh Long sau sắp xếp gồm Vĩnh Long, Bến Tre và Trà Vinh trước đây. Các nhánh sông Cửu Long chia cắt những cù lao, đưa nước từ vùng vườn cây nội địa ra các cửa biển.",
+    "Vĩnh Long now includes the former Vĩnh Long, Bến Tre and Trà Vinh provinces. Branches of the Mekong wind between river islands and carry water from inland orchards to the sea.",
     "south"
   ],
   [
     "an-giang",
-    "Đồng bằng, vùng Bảy Núi, ven biển và đảo thuộc Kiên Giang trước đây.",
-    "Delta, Seven Mountains, coast and islands of former Kien Giang.",
+    "An Giang gồm An Giang và Kiên Giang trước đây. Tỉnh có đồng bằng ngập lũ, vùng Bảy Núi, bờ biển phía tây và các đảo trong vịnh Thái Lan, trong đó có Phú Quốc.",
+    "An Giang combines the former An Giang and Kiên Giang provinces. Its territory includes floodplains, the Bảy Núi hills, the western coast and Gulf of Thailand islands including Phú Quốc.",
     "south"
   ],
   [
     "can-tho",
-    "Đồng bằng sông Cửu Long, gồm Hậu Giang và Sóc Trăng trước đây.",
-    "Mekong Delta including former Hau Giang and Soc Trang.",
+    "Cần Thơ sau sắp xếp gồm thành phố Cần Thơ, Hậu Giang và Sóc Trăng trước đây. Từ đô thị bên sông Hậu, địa bàn thành phố kéo dài đến vùng cửa sông và bờ biển.",
+    "Cần Thơ now spans the former city, Hậu Giang and Sóc Trăng. From the urban centre on the Hậu River, the city extends downstream to the estuary and the coast.",
     "south"
   ],
   [
     "ca-mau",
-    "Bán đảo cực Nam, rừng ngập mặn và vùng U Minh.",
-    "Southernmost peninsula, mangroves and U Minh wetlands.",
+    "Cà Mau nằm ở cực nam của đồng bằng sông Cửu Long và gồm cả Bạc Liêu trước đây. Rừng tràm vùng U Minh và rừng ngập mặn ven biển là hai cảnh quan rừng khác nhau của tỉnh.",
+    "Cà Mau lies at the southern tip of the Mekong Delta and includes the former Bạc Liêu province. The melaleuca forests of U Minh and the coastal mangroves are two distinct forest landscapes.",
     "south"
   ]
 ];
@@ -371,7 +371,7 @@ export function profileHtml(slug:string, lang:Lang, part:"overview"|"details"="o
   const d=details[slug], forest=forest2025[slug];
   const source=(url:string)=>'<a class="profile-source" href="'+url+'">'+(vi?"Nguồn":"Source")+'</a>';
   const num=(n:number)=>n.toLocaleString(loc,{maximumFractionDigits:2});
-  if(part==="overview") return '<section class="profile-intro" data-testid="profile-intro"><span class="profile-kicker">'+(vi?"HỒ SƠ ĐỊA PHƯƠNG":"REGIONAL PROFILE")+'</span><p>'+row[vi?1:2]+'</p>'+(d?source(d.geoSource):"")+'</section>'+
+  if(part==="overview") return '<section class="profile-intro" data-testid="profile-intro"><span class="profile-kicker">'+(vi?"HỒ SƠ ĐỊA PHƯƠNG":"REGIONAL PROFILE")+'</span><p>'+row[vi?1:2]+'</p>'+(d?source(d.geoSource):'<a class="profile-source" href="https://vnsdi.monre.gov.vn/home">'+(vi?"Bản đồ hành chính quốc gia":"National administrative map")+'</a>')+'</section>'+
     (forest?'<div class="profile-metrics"><div><strong>'+num(forest[1])+'%</strong><span>'+(vi?"Độ che phủ rừng · 2025":"Forest cover · 2025")+'</span></div><div><strong>'+Math.round(forest[0]).toLocaleString(loc)+' ha</strong><span>'+(vi?"Tổng diện tích rừng · 2025":"Total forest area · 2025")+'</span></div>'+source(forestSource)+'</div>':"");
   return '<section class="profile-panel"><h2>'+(vi?"Khí hậu và gió mùa":"Climate and monsoons")+'</h2><p>'+pick(climate[row[3]])+'</p></section>'+
     (d?'<section class="profile-panel" data-testid="fire-history"><h2>'+(vi?"Lịch sử cháy rừng":"Forest fire history")+'</h2><p>'+(vi?"Số vụ theo báo cáo 6 tháng đầu năm; không phải điểm nhiệt vệ tinh.":"Reported incidents in the first six months, not satellite hotspots.")+'</p>'+d.history.map((count,i)=>'<div class="profile-bar"><span>'+String(2025+i)+'</span><div><i style="width:'+String(100*count/Math.max(...d.history))+'%"></i></div><strong>'+count+'</strong></div>').join("")+source(d.source)+'</section><section class="profile-panel"><h2>'+(vi?"Bảo vệ rừng và tin tức":"Forest protection and news")+'</h2><ul class="profile-news">'+d.news.map(n=>'<li><a href="'+n.url+'">'+(vi?n.vi:n.en)+'</a><time datetime="'+n.date+'">'+n.date+'</time></li>').join("")+'</ul></section>':"");

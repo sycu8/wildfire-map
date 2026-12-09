@@ -19,6 +19,8 @@ export type SpreadCell = {
 
 export type SpreadSnapshot = {
   enabled: boolean;
+  /** Synthetic weather is permitted only in the explicitly labelled demo dataset. */
+  demo?: boolean;
   lang: "vi" | "en";
   horizonHours: 6 | 12 | 24;
   cursor: number;
