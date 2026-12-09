@@ -33,6 +33,7 @@ export type LayerFlags = {
   provinces: boolean;
   /** Wind-driven spread estimate. Optional so other map work can omit it. */
   spread?: boolean;
+  protectedAreas?: boolean;
 };
 
 export type MapHeatBin = {
@@ -105,6 +106,7 @@ export type CameraTarget = {
 
 export type MapAdapterOptions = {
   streetDefault?: boolean;
+  provincePage?: boolean;
   satelliteTiles: string;
   satelliteAttribution: string;
   satelliteMaxZoom: number;

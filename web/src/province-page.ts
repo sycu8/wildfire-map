@@ -1,3 +1,4 @@
+import { profileHtml } from "./province-profile.ts";
 import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, reliefTiles, satelliteView } from "./config.ts";
 import { copy, loadLang, saveLang, type CopyKey, type Lang } from "./i18n.ts";
@@ -115,6 +116,9 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
   let infoKey: InfoId | null = null;
   let infoAnchor: HTMLElement | null = null;
   let adapter: WildfireMapAdapter | null = null;
+  let mapView: MapViewState | null = null;
+  let weather: CurrentWeather | null = null;
+  let weatherTimer: number | undefined;
 
   if (!hydrate || !root.querySelector("[data-province-view]")) root.innerHTML = `
     <a class="skip" href="#province-main" data-i18n="skip"></a>
@@ -144,14 +148,15 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
         <h1 data-testid="province-name"></h1>
         <p class="note" data-testid="province-note" hidden></p>
         <p class="note" data-testid="parent-row" hidden><a class="text-link" data-testid="parent-province"></a></p>
-        ${callCardHtml()}
+        <div data-testid="profile-overview"></div>
+        <section data-testid="province-weather" class="profile-panel" hidden></section>
         <section class="stat-grid" data-testid="stats">
           <h2><span data-i18n="stats7"></span> / <span data-i18n="stats30"></span> <button type="button" class="info" data-info="stats" data-i18n-aria="infoStatsLabel" aria-expanded="false" aria-haspopup="dialog" data-testid="info-stats"><span aria-hidden="true">ⓘ</span></button></h2>
           <div class="stat-card"><p data-i18n="stats7"></p><strong data-testid="stat-7"></strong><span data-testid="stat-7-window"></span></div>
           <div class="stat-card"><p data-i18n="stats30"></p><strong data-testid="stat-30"></strong><span data-testid="stat-30-window"></span></div>
         </section>
         <div class="province-layout">
-          <div id="province-map" data-testid="province-map"></div>
+          <div><div id="province-map" data-testid="province-map"></div><div data-testid="protected-controls"></div></div>
           <div>
             <section data-testid="hotspot-section" hidden>
               <h2 data-i18n="recentHotspots"></h2>
@@ -166,6 +171,8 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
             <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi" data-i18n="checklistLink"></a></p>
           </div>
         </div>
+        <div data-testid="profile-details"></div>
+        ${callCardHtml()}
       </article>
     </main>
     <div class="popover" data-testid="popover" role="dialog" hidden>
@@ -195,6 +202,7 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
   };
 
   root.addEventListener("click", onClick);
+  window.addEventListener("pagehide", () => { if(weatherTimer!==undefined) window.clearInterval(weatherTimer); }, {once:true});
   document.addEventListener("keydown", (event) => {
     if (event.key === "Escape" && infoKey) closeInfo();
   });
@@ -249,6 +257,12 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       ui.parentLink.removeAttribute("href");
       ui.parentLink.textContent = "";
     }
+    const overview=root.querySelector<HTMLElement>("[data-testid=profile-overview]");
+    const details=root.querySelector<HTMLElement>("[data-testid=profile-details]");
+    if(overview) overview.innerHTML=profileHtml(page.slug,lang);
+    if(details) details.innerHTML=profileHtml(page.slug,lang,"details");
+    renderWeather();
+    renderProtected();
     fillStat(ui.stat7, ui.stat7Window, page.days7, page.hotspots, true);
     fillStat(ui.stat30, ui.stat30Window, page.days30, page.hotspots, false);
     ui.noHotspots.hidden = true;
@@ -396,6 +410,8 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       ui.article.hidden = false;
       apply();
       void mountMap();
+      void refreshWeather();
+      weatherTimer=window.setInterval(()=>void refreshWeather(), 30*60*1000);
     } catch {
       if (hydrate) return;
       page = null;
@@ -410,6 +426,8 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
     const satellite = satelliteView();
     const relief = reliefTiles();
     adapter = module.createMapAdapter({
+      streetDefault: true,
+      provincePage: true,
       satelliteTiles: satellite.tiles,
       satelliteAttribution: satellite.attribution,
       satelliteMaxZoom: satellite.maxZoom,
@@ -419,7 +437,7 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
     });
     adapter.mount(ui.map);
     const view: MapViewState = {
-      mode: "satellite",
+      mode: "artistic",
       flat: true,
       selected: page.code,
       fires: page.hotspots.map((hotspot) => ({
@@ -452,6 +470,7 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
         labels: true,
         hotspots: true,
         provinces: true,
+        protectedAreas: true,
       },
       lang,
       playhead: 1,
@@ -459,13 +478,47 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       forecast: null,
       risk: null,
     };
+    mapView=view;
     adapter.setViewState(view);
+    renderProtected();
     if (page.center && page.zoom != null) adapter.flyTo({ center: page.center, zoom: page.zoom });
+  }
+
+  function renderProtected():void {
+    const node=root.querySelector<HTMLElement>("[data-testid=protected-controls]");
+    if(!node || !page) return;
+    const vi=lang==="vi",active=mapView?.layers.protectedAreas!==false;
+    node.innerHTML='<button type="button" class="chip" data-testid="toggle-protected" aria-pressed="'+active+'">'+(vi?"Khu vực bảo tồn":"Protected areas")+'</button>'+
+      '<div class="profile-legend" '+(active?"":"hidden")+'><span><i style="background:#15803d"></i>'+(vi?"Vườn quốc gia":"National park")+'</span><span><i style="background:#0d9488"></i>'+(vi?"Khu bảo tồn":"Nature reserve")+'</span><span><i style="background:#2563eb"></i>'+(vi?"Khu bảo vệ / rừng phòng hộ (nếu có nhãn)":"Protected areas / forests (where tagged)")+'</span></div><small>'+(vi?"Ranh giới tham khảo từ OpenStreetMap; có thể chưa đầy đủ.":"Indicative OpenStreetMap boundaries; coverage may be incomplete.")+'</small>';
+  }
+  async function refreshWeather():Promise<void>{
+    try {
+      const response=await fetch("/api/tinh/"+slug+"/weather");
+      if(!response.ok) throw new Error("weather");
+      weather=parseCurrentWeather(await response.json());
+    } catch {weather=null;}
+    renderWeather();
+  }
+  function renderWeather():void{
+    const node=root.querySelector<HTMLElement>("[data-testid=province-weather]");
+    if(!node) return;
+    node.hidden=!weather;
+    if(!weather){node.replaceChildren();return;}
+    const vi=lang==="vi",locale=vi?"vi-VN":"en-US",fmt=(n:number)=>n.toLocaleString(locale,{maximumFractionDigits:1});
+    const directions=vi?["B","ĐB","Đ","ĐN","N","TN","T","TB"]:["N","NE","E","SE","S","SW","W","NW"];
+    const time=new Date(weather.time).toLocaleString(locale,{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit",day:"2-digit",month:"2-digit"});
+    node.innerHTML='<h2>'+(vi?"Thời tiết hiện tại":"Current weather")+'</h2><div class="profile-weather-grid">'+[
+      [fmt(weather.temperature)+" °C",vi?"Nhiệt độ":"Temperature"],[fmt(weather.humidity)+"%",vi?"Độ ẩm":"Humidity"],[fmt(weather.wind)+" km/h",vi?"Tốc độ gió":"Wind speed"],[directions[Math.round(weather.direction/45)%8],vi?"Hướng gió":"Wind direction"]
+    ].map(([value,label])=>'<div><strong>'+value+'</strong><span>'+label+'</span></div>').join("")+'</div><small>'+(vi?"Ước tính tại một điểm đại diện của tỉnh · ":"Model estimate at a representative point · ")+time+' UTC+7 · '+(vi?"Làm mới mỗi 30 phút":"Refreshes every 30 minutes")+' · <a href="https://open-meteo.com/">Open-Meteo</a> (CC BY 4.0)</small>';
   }
 
   function onClick(event: Event): void {
     const target = event.target;
     if (!(target instanceof Element)) return;
+    if(target.closest("[data-testid=toggle-protected]") && mapView && adapter){
+      mapView={...mapView,layers:{...mapView.layers,protectedAreas:!mapView.layers.protectedAreas}};
+      adapter.setViewState(mapView);renderProtected();return;
+    }
     const langButton = target.closest<HTMLButtonElement>("[data-lang]");
     if (langButton?.dataset.lang === "vi" || langButton?.dataset.lang === "en") {
       lang = langButton.dataset.lang;
@@ -599,4 +652,14 @@ function formatStamp(iso: string, lang: Lang): string {
     timeStyle: "short",
     timeZone: "Asia/Ho_Chi_Minh",
   }).format(date)} ${copy[lang].utc}`;
+}
+
+export type CurrentWeather = {time:string;temperature:number;humidity:number;wind:number;direction:number};
+export function parseCurrentWeather(value:unknown):CurrentWeather|null {
+  if(!value||typeof value!=="object")return null;
+  const row=value as Record<string,unknown>;
+  if(typeof row.time!=="string"||!Number.isFinite(Date.parse(row.time)))return null;
+  const {temperature,humidity,wind,direction}=row;
+  if(typeof temperature!=="number"||typeof humidity!=="number"||typeof wind!=="number"||typeof direction!=="number"||![temperature,humidity,wind,direction].every(Number.isFinite)||humidity<0||humidity>100||wind<0||direction<0||direction>360)return null;
+  return {time:row.time,temperature,humidity,wind,direction};
 }

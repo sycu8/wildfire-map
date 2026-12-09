@@ -34,7 +34,8 @@ function tourIsOpen(): boolean {
   return tour instanceof HTMLElement && !tour.hidden;
 }
 
-function padding(): maplibregl.PaddingOptions {
+function padding(provincePage = false): maplibregl.PaddingOptions {
+  if(provincePage) return {top:16,right:16,bottom:16,left:16};
   const mobile = window.matchMedia(PHONE_MEDIA).matches;
   if (!mobile) return { top: 24, right: 16, bottom: 16, left: 12 };
   const open = document.querySelector("[data-testid='sheet']")?.classList.contains("fire-open");
@@ -131,9 +132,9 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       fadeDuration: 0,
     });
     container.dataset.engine = "maplibre";
-    this.map.setPadding(padding());
+    this.map.setPadding(padding(this.options.provincePage));
     this.map.fitBounds(VIETNAM_BOUNDS, {
-      padding: padding(),
+      padding: padding(this.options.provincePage),
       pitch: this.options.streetDefault ? 0 : this.options.terrainTiles ? VIEW_PITCH : 0,
       bearing: this.options.streetDefault ? 0 : -16,
       animate: false,
@@ -175,7 +176,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   resize(): void {
     this.map?.resize();
-    this.map?.setPadding(padding());
+    this.map?.setPadding(padding(this.options.provincePage));
   }
 
   setViewState(state: MapViewState): void {
@@ -297,7 +298,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     if (!this.options.streetDefault && (this.view?.mode ?? "satellite") === "artistic") return;
     this.introStarted = true;
     try {
-      const frame = map.cameraForBounds(VIETNAM_BOUNDS, { padding: padding(), maxZoom: 5.2 });
+      const frame = map.cameraForBounds(VIETNAM_BOUNDS, { padding: padding(this.options.provincePage), maxZoom: 5.2 });
       const center = frame?.center ?? ([108.6, 15.4] as [number, number]);
       const zoom = frame?.zoom ?? 4.7;
       map.jumpTo({ center, zoom: Math.max(3.5, zoom - 0.35), pitch: 18, bearing: -38 });
@@ -435,6 +436,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       if (this.view.flat) { this.map.dragRotate.disable(); this.map.touchZoomRotate.disableRotation(); }
       else { this.map.dragRotate.enable(); this.map.touchZoomRotate.enableRotation(); }
       this.addProvinces();
+      this.syncProtectedAreas();
       this.syncSpread();
       this.paintSelection();
       this.syncLabels();
@@ -445,6 +447,34 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       this.dirty = false;
     } catch {
       this.dirty = true;
+    }
+  }
+
+  /** Uses actual OpenMapTiles park polygons, not synthetic boundaries. */
+  private syncProtectedAreas(): void {
+    const map=this.map;
+    if(!map || this.view?.layers.protectedAreas===undefined) return;
+    const visible=this.view.layers.protectedAreas;
+    const style=map.getStyle();
+    const sourceLayer=style.layers.find(layer=>"source-layer" in layer && layer["source-layer"]==="park" && "source" in layer);
+    if(!sourceLayer || !("source" in sourceLayer) || typeof sourceLayer.source!=="string") {
+      map.getContainer().dataset.protectedAreas="unavailable";
+      return;
+    }
+    map.getContainer().dataset.protectedAreas=visible?"visible":"hidden";
+    for(const [kind,color,classes] of [
+      ["national-park","#15803d",["national_park"]],
+      ["reserve","#0d9488",["nature_reserve"]],
+      ["protected","#2563eb",["protected_area","protection_forest","protected_forest","forest_reserve"]]
+    ] as const) {
+      const id="ft-protected-"+kind;
+      if(!map.getLayer(id)) {
+        const before=style.layers.find(layer=>layer.type==="symbol")?.id;
+        map.addLayer({id,type:"fill",source:sourceLayer.source,"source-layer":"park",
+          filter:["all",["==",["geometry-type"],"Polygon"],["in",["get","class"],["literal",[...classes]]]],
+          paint:{"fill-color":color,"fill-opacity":0.48,"fill-outline-color":color},
+          layout:{visibility:visible?"visible":"none"}},before);
+      } else map.setLayoutProperty(id,"visibility",visible?"visible":"none");
     }
   }
 
@@ -461,7 +491,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     map.setPaintProperty("provinces-fill", "fill-opacity", [
       "case",
       ["==", ["get", "code"], selected],
-      0.28,
+      this.view?.layers.protectedAreas !== undefined ? 0.03 : 0.28,
       0.05,
     ]);
   }
