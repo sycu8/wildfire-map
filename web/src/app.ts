@@ -133,6 +133,7 @@ export function start(root: HTMLElement): void {
   let newsPopup: ReturnType<typeof mountFireNewsPopup> | null = null;
   const params = new URLSearchParams(location.search);
   let initialProvince = params.get("province");
+  const projectCredits = `<p><a href="https://orangecloud.vn/">Orange Cloud</a> · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span></p>`;
   const streetDefault = params.get("legacy3d") !== "1";
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   let preset: Preset = "7d";
@@ -440,19 +441,14 @@ export function start(root: HTMLElement): void {
                 <h2 lang="en">Is a hotspot a confirmed fire?</h2>
                 <p lang="en">No. A hotspot is a place a satellite saw heat, not a fire someone has checked.</p>
               </section>
-              <footer class="site-footer">
-                <p>
-                  <a href="https://orangecloud.vn/">Orange Cloud</a>
-                  · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span>
-                </p>
-              </footer>
+              ${streetDefault ? "" : `<footer class="site-footer">${projectCredits}</footer>`}
             </details>
           </div>
         </aside>
       </div>
       ${streetDefault ? `<nav class="home-mobile-nav" data-i18n-aria="homeNav"><a href="#map" data-i18n="homeMap"></a><button type="button" data-testid="home-provinces" data-i18n="list"></button><a href="#home-education" data-i18n="homeArticles"></a><a href="/about" data-i18n="aboutLink"></a></nav>` : ""}
     </main>
-    ${streetDefault ? `<section class="home-education" id="home-education" aria-labelledby="home-education-title"><div class="home-education-head"><h2 id="home-education-title" data-i18n="homeEducation"></h2><a href="/bai-viet" data-i18n="homeReadAll"></a></div><div class="home-article-grid"><a href="/bai-viet/mua-chay-rung"><span class="home-art forest" aria-hidden="true"></span><strong data-i18n="homeArticleSeason"></strong></a><a href="/bai-viet/cach-doc-firetrace"><span class="home-art satellite" aria-hidden="true"></span><strong data-i18n="homeArticleMap"></strong></a><a href="/bai-viet/khi-o-gan-chay-rung"><span class="home-art safety" aria-hidden="true"></span><strong data-i18n="homeArticleSafety"></strong></a></div><footer class="home-footer"><span data-i18n="homeNonprofit"></span><a href="/about" data-i18n="aboutLink"></a><a href="https://buymeacoffee.com/sycule" target="_blank" rel="noopener noreferrer">Buy Me a Coffee</a><a href="mailto:info@orangecloud.vn">info@orangecloud.vn</a></footer></section>` : ""}
+    ${streetDefault ? `<section class="home-education" id="home-education" aria-labelledby="home-education-title"><div class="home-education-head"><h2 id="home-education-title" data-i18n="homeEducation"></h2><a href="/bai-viet" data-i18n="homeReadAll"></a></div><div class="home-article-grid"><a href="/bai-viet/mua-chay-rung"><span class="home-art forest" aria-hidden="true"></span><strong data-i18n="homeArticleSeason"></strong></a><a href="/bai-viet/cach-doc-firetrace"><span class="home-art satellite" aria-hidden="true"></span><strong data-i18n="homeArticleMap"></strong></a><a href="/bai-viet/khi-o-gan-chay-rung"><span class="home-art safety" aria-hidden="true"></span><strong data-i18n="homeArticleSafety"></strong></a></div><footer class="home-footer site-footer">${projectCredits}</footer></section>` : ""}
     <div class="popover" id="popover" data-testid="popover" role="dialog" hidden>
       <p data-testid="popover-body"></p>
       <button type="button" class="chip" data-testid="popover-close" data-i18n="close"></button>

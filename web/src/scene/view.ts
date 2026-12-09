@@ -894,7 +894,10 @@ export class FireScene {
         dummy.updateMatrix();
         mesh.setMatrixAt(flame, dummy.matrix);
         mesh.setColorAt(flame, color);
-        glow = Math.max(width * 1.1, glow);
+        // In a flat overview the bright rims of strong neighbouring detections can merge.
+        // Keep the flame core intact and narrow only its surrounding halo.
+        const flatOverview = (1 - this.flatten) * (1 - near);
+        glow = Math.max(width * (1.1 - 0.24 * rank * flatOverview), glow);
         base = ground + width * 0.3;
         widest = Math.max(widest, width / mpp);
         flame += 1;

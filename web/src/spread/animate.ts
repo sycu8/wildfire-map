@@ -60,7 +60,7 @@ export function spreadFronts(snapshot: SpreadSnapshot, limit = 8): SpreadFront[]
   const cut = snapshot.fromMs + span * Math.min(1, Math.max(0, snapshot.cursor));
   const visible = snapshot.fires.filter((fire) => fire.time >= snapshot.fromMs && fire.time <= cut);
   const pool = snapshot.selected ? visible.filter((fire) => fire.provinceCode === snapshot.selected) : visible;
-  const ranked = (pool.length ? pool : visible).slice().sort((a, b) => (b.frp ?? 0) - (a.frp ?? 0) || a.time - b.time);
+  const ranked = pool.slice().sort((a, b) => (b.frp ?? 0) - (a.frp ?? 0) || a.time - b.time);
   const live = snapshot.live && snapshot.cells.length > 0;
   const cycle = /^(\d{4})(\d{2})(\d{2})T(\d{2})Z$/.exec(snapshot.run ?? "");
   const cycleMs = cycle ? Date.parse(`${cycle[1]}-${cycle[2]}-${cycle[3]}T${cycle[4]}:00:00Z`) : NaN;
