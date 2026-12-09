@@ -21,14 +21,14 @@ Không có lịch tháng chung cho cả nước trong văn bản năm 2018 đư�
 
 ## Ví dụ từ Sơn La
 
-Nghiên cứu năm 2017 của Nguyễn Ngọc Thạch và cộng sự mô tả mùa khô tại Sơn La với nắng nóng, gió tây, độ ẩm thấp và vật liệu thực vật khô dễ cháy. Đây là nghiên cứu địa phương, không phải lịch quốc gia; tháng 3–4 được nhắc trong bối cảnh sản xuất nông nghiệp của tỉnh. [son-la-2017]
+Nghiên cứu năm 2017 của Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn và Phạm Xuân Cảnh mô tả mùa khô tại Sơn La với nắng nóng, gió tây, độ ẩm thấp và vật liệu thực vật khô dễ cháy. Đây là nghiên cứu địa phương, không phải lịch quốc gia; tháng 3–4 được nhắc trong bối cảnh sản xuất nông nghiệp của tỉnh. [son-la-2017]
 
 Theo dõi thông báo của kiểm lâm, điều kiện thời tiết và cảnh báo địa phương thay vì dựa vào tháng cố định.
 
 ## Nguồn
 
 - Công báo, Nghị định 156/2018/NĐ-CP, file PDF số 1079 + 1080: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2018/11/27696/24514-1-20181079-1080156-2018-nd-cp.pdf [nd-156]
-- File PDF bài Sơn La: https://js.vnu.edu.vn/EES/article/view/4088/3830 [son-la-2017]
+- Nghiên cứu Sơn La (2017): https://doi.org/10.25073/2588-1094/vnuees.4088 [son-la-2017]
 
 ---en---
 
@@ -40,11 +40,11 @@ The cited 2018 legal text does not provide a national monthly calendar. Article 
 
 ## A Sơn La example
 
-A 2017 study by Nguyễn Ngọc Thạch and colleagues describes hot, dry conditions, west winds, low humidity and flammable dry vegetation in Sơn La. This is local research, not a national calendar; March–April is mentioned in the context of provincial agriculture. [son-la-2017]
+A 2017 study by Nguyễn Ngọc Thạch, Đặng Ngô Bảo Toàn and Phạm Xuân Cảnh describes hot, dry conditions, west winds, low humidity and flammable dry vegetation in Sơn La. This is local research, not a national calendar; March–April is mentioned in the context of provincial agriculture. [son-la-2017]
 
 Follow local ranger announcements, weather and warnings rather than relying on fixed months.
 
 ## Sources
 
 - Official gazette PDF of Decree 156/2018/NĐ-CP, issues 1079 + 1080: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2018/11/27696/24514-1-20181079-1080156-2018-nd-cp.pdf [nd-156]
-- PDF of the Sơn La paper: https://js.vnu.edu.vn/EES/article/view/4088/3830 [son-la-2017]
+- Sơn La study (2017): https://doi.org/10.25073/2588-1094/vnuees.4088 [son-la-2017]

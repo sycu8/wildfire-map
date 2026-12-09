@@ -21,7 +21,7 @@ Chọn khoảng thời gian để xem các quan sát vệ tinh trong giai đoạ
 
 ## Hiểu màu sắc và số liệu
 
-Độ tin cậy phản ánh mức chắc chắn của phép phát hiện nhiệt; không xác nhận cháy. FRP là công suất bức xạ nhiệt của đám cháy, không phải nhiệt độ hay diện tích cháy. Chỉ số thời tiết cháy là kết quả mô hình, khác cấp dự báo chính thức I–V. [firms-faq] [firetrace]
+Độ tin cậy phản ánh mức chắc chắn của phép phát hiện nhiệt; không xác nhận cháy. FRP là công suất bức xạ nhiệt của đám cháy, không phải nhiệt độ hay diện tích cháy. FWI là chỉ số mô hình về thời tiết cháy, khác cấp dự báo chính thức I–V. [firms-faq] [firetrace]
 
 ## Sử dụng có trách nhiệm
 
@@ -42,7 +42,7 @@ Select a time range to view satellite observations for that period. Select a pro
 
 ## Understand colours and numbers
 
-Confidence describes the detection, not confirmation of fire. FRP is fire radiative power, not temperature or burned area. The fire-weather model index differs from official forecast levels I–V. [firms-faq] [firetrace]
+Confidence describes the detection, not confirmation of fire. FRP is fire radiative power, not temperature or burned area. The Fire Weather Index (FWI) is a model index. It differs from official forecast levels I–V. [firms-faq] [firetrace]
 
 ## Use responsibly
 

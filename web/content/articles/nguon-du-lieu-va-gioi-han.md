@@ -25,13 +25,13 @@ VNDMS là hệ thống giám sát thiên tai; trang được kiểm tra ngày 18
 
 ## Giới hạn cần nhớ
 
-Chỉ số thời tiết cháy là mô hình, không phải cấp dự báo chính thức. FireTrace là công cụ hỗ trợ giáo dục và quan sát, không thay thế thông báo cơ quan chức năng. [firetrace]
+FWI là chỉ số mô hình về thời tiết cháy, không phải cấp dự báo chính thức. FireTrace là công cụ hỗ trợ giáo dục và quan sát, không thay thế thông báo cơ quan chức năng. [firetrace]
 
 ## Nguồn
 
 - Hỏi đáp NASA FIRMS: https://www.earthdata.nasa.gov/data/tools/firms/faq [firms-faq]
 - VNDMS: https://vndms.gov.vn/ [vndms]
-- File PDF bài Sơn La: https://js.vnu.edu.vn/EES/article/view/4088/3830 [son-la-2017]
+- Nghiên cứu Sơn La (2017): https://doi.org/10.25073/2588-1094/vnuees.4088 [son-la-2017]
 - Chữ trên bản đồ FireTrace: https://firetrace.orangecloud.vn [firetrace]
 
 ---en---
@@ -48,11 +48,11 @@ VNDMS is a disaster monitoring system; the page checked on 18 October 2026 did n
 
 ## Remember the limits
 
-Fire-weather indices are models, not official forecast levels. FireTrace supports education and observation; it does not replace official notices. [firetrace]
+The Fire Weather Index (FWI) is a model index. Official forecast levels are issued separately. FireTrace supports education and observation; it does not replace official notices. [firetrace]
 
 ## Sources
 
 - NASA FIRMS FAQ: https://www.earthdata.nasa.gov/data/tools/firms/faq [firms-faq]
 - VNDMS: https://vndms.gov.vn/ [vndms]
-- PDF of the Sơn La paper: https://js.vnu.edu.vn/EES/article/view/4088/3830 [son-la-2017]
+- Sơn La study (2017): https://doi.org/10.25073/2588-1094/vnuees.4088 [son-la-2017]
 - Labels on the FireTrace map: https://firetrace.orangecloud.vn [firetrace]
