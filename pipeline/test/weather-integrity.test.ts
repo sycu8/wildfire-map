@@ -45,6 +45,15 @@ describe("noon rainfall integrity", () => {
     // One of three hours from yesterday's 03–06Z total, two from today's.
     expect(extract(samples)[0]?.precip_mm).toBeCloseTo(9 / 3 + 3 * 2 / 3);
   });
+  it("uses explicitly declared six-hour IFS steps without accepting missing intervals", () => {
+    const samples = Array.from({ length: 6 }, (_, i) => ({
+      valid_time: new Date(Date.parse("2026-10-17T00:00:00Z") + i * 6 * 3_600_000).toISOString(),
+      temp_c: 30, rh_pct: 50, wind_kmh: 10,
+      precip_accum_mm: i * 6, precip_interval_hours: 6,
+    }));
+    expect(extract(samples)[0]?.precip_mm).toBeCloseTo(24);
+    expect(extract(samples.filter((_, i) => i !== 2))).toEqual([]);
+  });
   it("does not assign a six-hour accumulation difference to a three-hour interval", () => {
     const samples = Array.from({ length: 11 }, (_, i) => ({
       valid_time: new Date(Date.parse("2026-10-17T00:00:00Z") + i * 3 * 3_600_000).toISOString(),
