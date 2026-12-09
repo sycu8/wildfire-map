@@ -377,10 +377,13 @@ describe("server-rendered pages", () => {
     expect(haNoi).toContain('data-testid="stat-7"');
     expect(haNoi).toContain('data-testid="stat-30"');
     expect(haNoi).toContain('data-testid="hotspot-list"');
+    expect(haNoi).toContain('<span data-province-lang="vi" lang="vi">Bản đồ</span><span data-province-lang="en" lang="en" hidden>Map</span>');
+    expect(haNoi).toContain('<span data-province-lang="en" lang="en" hidden>A hotspot is not a confirmed fire</span>');
+    expect(haNoi).not.toContain('>Gọi cứu hỏa / Call fire and rescue<');
     expect(haNoi).toContain('data-testid="notice-list"');
     expect(haNoi).toContain("data-province-view");
     const hoangSa = await (await text("/tinh/hoang-sa")).text();
-    expect(hoangSa).toContain("<h1>Đặc khu Hoàng Sa (TP Đà Nẵng) / Hoang Sa Special Zone (Da Nang)</h1>");
+    expect(hoangSa).toContain('<h1><span data-province-lang="vi" lang="vi">Đặc khu Hoàng Sa (TP Đà Nẵng)</span><span data-province-lang="en" lang="en" hidden>Hoang Sa Special Zone (Da Nang)</span></h1>');
     expect(hoangSa).toContain("Hoang Sa Special Zone (Da Nang)");
     expect(hoangSa).toContain('href="/tinh/da-nang"');
     expect(hoangSa).toContain("Thành phố Đà Nẵng");
@@ -397,7 +400,7 @@ describe("server-rendered pages", () => {
       `${CANONICAL_ORIGIN}/tinh/hoang-sa`,
     ]);
     const truongSa = await (await text("/tinh/truong-sa")).text();
-    expect(truongSa).toContain("<h1>Đặc khu Trường Sa (tỉnh Khánh Hòa) / Truong Sa Special Zone (Khanh Hoa)</h1>");
+    expect(truongSa).toContain('<h1><span data-province-lang="vi" lang="vi">Đặc khu Trường Sa (tỉnh Khánh Hòa)</span><span data-province-lang="en" lang="en" hidden>Truong Sa Special Zone (Khanh Hoa)</span></h1>');
     expect(truongSa).toContain("Truong Sa Special Zone (Khanh Hoa)");
     expect(truongSa).toContain('href="/tinh/khanh-hoa"');
     expect(truongSa).toContain("Tỉnh Khánh Hòa");

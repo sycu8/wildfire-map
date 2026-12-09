@@ -126,14 +126,14 @@ function plainAnswer(): string {
 </section>`;
 }
 
-function siteFooter(): string {
-  const links = SITE_FOOTER.map((link) => `<a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`).join(" · ");
+function siteFooter(province = false): string {
+  const links = SITE_FOOTER.map((link) => `<a href="${escapeHtml(link.href)}">${province && link.label.includes(" / ") ? provinceLang(...(link.label.split(" / ").map(escapeHtml) as [string,string])) : escapeHtml(link.label)}</a>`).join(" · ");
   return `<footer class="site-footer"><p>${links}</p></footer>`;
 }
 
-function shell(main: string, showPlain = true): string {
+function shell(main: string, showPlain = true, province = false): string {
   const mark = `<picture><source srcset="/brand/mark-dark.svg" media="(prefers-color-scheme: dark)" /><img class="logo" src="/brand/mark.svg" alt="" width="32" height="32" /></picture>`;
-  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/bai-viet">Bài viết / Articles</a><a href="/about">Giới thiệu / About</a></nav></header>${showPlain ? plainAnswer() : ""}${main}${siteFooter()}`;
+  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">${province ? provinceLang("Bản đồ","Map") : "Bản đồ / Map"}</a><a href="/bai-viet">${province ? provinceLang("Bài viết","Articles") : "Bài viết / Articles"}</a><a href="/about">${province ? provinceLang("Giới thiệu","About") : "Giới thiệu / About"}</a></nav></header>${showPlain ? plainAnswer() : ""}${main}${siteFooter(province)}`;
 }
 
 export function homeBody(): string {
@@ -257,33 +257,49 @@ export function aboutBody(): string {
   `;
 }
 
+/** Retain both translations in the document, but show only the selected language. */
+function provinceLang(vi: string, en: string): string {
+  return `<span data-province-lang="vi" lang="vi">${vi}</span><span data-province-lang="en" lang="en" hidden>${en}</span>`;
+}
+
 export function provinceBody(page: ProvincePage, data: ProvincePageData): string {
-  const former =
-    page.oldProvinces.length > 0
-      ? `<p>Gồm các địa bàn trước đây: ${escapeHtml(page.oldProvinces.join(", "))}. / Includes the former areas: ${escapeHtml(page.oldProvinces.join(", "))}.</p>`
-      : "";
-  const parent =
-    page.kind === "archipelago" && page.parentNameVi && page.parentSlug
-      ? `<p>Thuộc <a href="/tinh/${escapeHtml(page.parentSlug)}">${escapeHtml(page.parentNameVi)}</a>. / Part of <a href="/tinh/${escapeHtml(page.parentSlug)}">${escapeHtml(page.parentNameEn ?? page.parentNameVi)}</a>.</p>`
-      : "";
-  const heading =
-    page.kind === "archipelago"
-      ? `${escapeHtml(page.fullNameVi)} / ${escapeHtml(page.fullNameEn)}`
-      : escapeHtml(page.fullNameVi);
+  const l = (vi: string, en: string) => provinceLang(escapeHtml(vi), escapeHtml(en));
+  const former = page.oldProvinces.length
+    ? `<p>${l("Gồm các địa bàn trước đây: ", "Includes the former areas: ")}${escapeHtml(page.oldProvinces.join(", "))}.</p>`
+    : "";
+  const parent = page.kind === "archipelago" && page.parentNameVi && page.parentSlug
+    ? `<p>${l("Thuộc ", "Part of ")}<a href="/tinh/${escapeHtml(page.parentSlug)}">${l(page.parentNameVi, page.parentNameEn ?? page.parentNameVi)}</a>.</p>`
+    : "";
+  const crumbList = provinceCrumbs(page).map((item,index,items) => {
+    const label = index === items.length - 1 ? l(page.fullNameVi,page.fullNameEn)
+      : index > 0 && page.parentNameEn ? l(item.name,page.parentNameEn) : escapeHtml(item.name);
+    return index === items.length - 1 ? `<li>${label}</li>` : `<li><a href="${escapeHtml(item.path)}">${label}</a></li>`;
+  }).join("");
+  const faq = [
+    [`Điểm nhiệt tại ${page.fullNameVi} có phải đám cháy đã xác nhận không?`, `Is a hotspot in ${page.fullNameEn} a confirmed fire?`,
+     "Điểm nhiệt không phải đám cháy đã xác nhận. Mỗi điểm là chỗ vệ tinh thấy nhiệt.", "A hotspot is not a confirmed fire. Each dot is a place a satellite saw heat, not a fire confirmed on the ground."],
+    [`Dữ liệu nhiệt tại ${page.fullNameVi} lấy từ đâu?`, `Where do the hotspots for ${page.fullNameEn} come from?`,
+     "Các điểm nhiệt lấy từ NASA FIRMS (MODIS và VIIRS).", "The hotspots come from NASA FIRMS (MODIS and VIIRS)."],
+    ["Tên tỉnh theo văn bản nào?", "Which documents define the province names?",
+     "Tên theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới từ OpenStreetMap, giấy phép ODbL 1.0.", "Names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are from OpenStreetMap under ODbL 1.0."],
+  ].map(([qvi,qen,avi,aen]) => `<section><h3>${l(qvi,qen)}</h3><p>${l(avi,aen)}</p></section>`).join("");
   return shell(`
-    ${crumbs(provinceCrumbs(page))}
-    <h1>${heading}</h1>
-    <details class="province-background"><summary>Thông tin hành chính / Administrative information</summary>
-    <p>${escapeHtml(page.fullNameVi)} / ${escapeHtml(page.fullNameEn)}. Mã / Code: ${escapeHtml(page.code)}.</p>
-    <p>Trang này mô tả điểm nhiệt vệ tinh trong địa bàn ${escapeHtml(page.nameVi)}. Đây chưa phải danh sách đám cháy đã kiểm tra dưới đất. This page describes satellite hotspots in ${escapeHtml(page.nameEn)}. It is not a list of fires checked on the ground.</p>
+    <nav aria-label="Breadcrumb"><ol class="crumbs">${crumbList}</ol></nav>
+    <h1>${l(page.fullNameVi,page.fullNameEn)}</h1>
+    <details class="province-background"><summary>${l("Thông tin hành chính","Administrative information")}</summary>
+    <p>${l(page.fullNameVi,page.fullNameEn)}. ${l("Mã","Code")}: ${escapeHtml(page.code)}.</p>
+    <p>${l(`Trang này mô tả điểm nhiệt vệ tinh trong địa bàn ${page.nameVi}. Đây chưa phải danh sách đám cháy đã kiểm tra dưới đất.`, `This page describes satellite hotspots in ${page.nameEn}. It is not a list of fires checked on the ground.`)}</p>
     ${former}
     ${parent}
-    <p>Tên theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under ODbL 1.0.</p>
+    <p>${l("Tên theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0.","Names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under ODbL 1.0.")}</p>
     </details>
     ${provinceViewHtml(data)}
-    <p><a href="/">Mở bản đồ / Open the map</a></p>
-    <details class="province-background"><summary>Câu hỏi thường gặp / Common questions</summary>${plainAnswer()}${faqBlock(pageFaqs(page.fullNameVi, page.fullNameEn))}</details>
-  `, false);
+    <p><a href="/">${l("Mở bản đồ","Open the map")}</a></p>
+    <details class="province-background"><summary>${l("Câu hỏi thường gặp","Common questions")}</summary>
+    <section><h2>${l(PLAIN_Q_VI,PLAIN_Q_EN)}</h2><p>${l(PLAIN_A_VI,PLAIN_A_EN)}</p></section>
+    ${faq}<p>${l("Ghi nhận dữ liệu và hình ảnh từ NASA FIRMS, thuộc NASA LANCE và NASA ESDIS.", FIRMS_ATTRIBUTION)}</p>
+    </details>
+  `, false, true);
 }
 
 /** Citation ids stay in the markdown for the publish check. The page shows links, not `[id]` or backticks. */
