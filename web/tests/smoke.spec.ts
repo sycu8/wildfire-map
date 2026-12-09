@@ -597,12 +597,22 @@ test("about is the worker page in one language at a time", async ({ page }) => {
   await expect(page.getByTestId("about-sources")).toContainText("© OpenStreetMap contributors © OpenMapTiles © OpenFreeMap");
   await expect(page.getByTestId("about-contact")).toContainText("114 (cứu hỏa)");
   await expect(page.getByTestId("about-contact")).not.toContainText(" / fire");
+  await expect(page.getByTestId("about")).toContainText("DỰ ÁN PHI LỢI NHUẬN");
+  await expect(page.getByTestId("about-donate-vi")).toBeVisible();
+  await expect(page.getByTestId("about-donate-vi")).toHaveAttribute("href", "https://buymeacoffee.com/sycule");
+  await expect(page.getByTestId("about-email-vi")).toHaveAttribute("href", "mailto:info@orangecloud.vn");
+  await expect(page.getByTestId("about-donate-en")).toBeHidden();
   await expect(page.getByTestId("home-link")).toHaveAttribute("href", "/");
   await page.getByTestId("about-lang").click();
   const english = page.locator("div[data-lang='en']");
   await expect(english).toBeVisible();
   await expect(english).toContainText("This is not an official warning service");
   await expect(english).toContainText("call 114 (fire)");
+  await expect(english).toContainText("NONPROFIT PROJECT");
+  await expect(page.getByTestId("about-donate-en")).toBeVisible();
+  await expect(page.getByTestId("about-donate-en")).toHaveAttribute("href", "https://buymeacoffee.com/sycule");
+  await expect(page.getByTestId("about-email-en")).toHaveAttribute("href", "mailto:info@orangecloud.vn");
+  await expect(page.getByTestId("about-donate-vi")).toBeHidden();
   await expect(page.getByTestId("about")).toBeHidden();
 });
 
