@@ -122,6 +122,52 @@ body.seo-page .about-switch a, body.seo-page .about-switch button {
   body.seo-page .crumbs { color: #d2c6b8; }
   body.seo-page .site-footer { border-top-color: #44403c; color: #d2c6b8; }
 }
+
+/* Shared editorial design for reading and province routes. */
+body.seo-page .seo.editorial-subpage { --editorial-green:#123e32; --editorial-muted:#477359; --editorial-line:#cbd9cb; max-width:70rem; padding:1.5rem clamp(1rem,4vw,3rem) 3rem; }
+body.seo-page .seo.editorial-subpage > header { align-items:center; border-bottom:1px solid var(--editorial-line); padding-bottom:1rem; gap:.75rem; }
+body.seo-page .editorial-subpage > header .brand { color:var(--editorial-green); text-decoration:none; font-weight:700; }
+body.seo-page .editorial-subpage > header nav { align-items:center; gap:clamp(.75rem,2vw,1.5rem); }
+body.seo-page .editorial-subpage > header nav a { font-size:.9rem; font-weight:600; text-decoration:none; }
+body.seo-page .editorial-subpage > header nav button { min-height:44px; padding:0 .85rem; border:1px solid var(--editorial-line); border-radius:999px; background:transparent; color:inherit; font:600 .85rem var(--ft-font, sans-serif); cursor:pointer; }
+body.seo-page .editorial-subpage a:not(.call-card):not(.chip) { color:var(--editorial-green); }
+body.seo-page .editorial-subpage .crumbs { font-size:.85rem; margin:1.25rem 0 .75rem; }
+body.seo-page .editorial-subpage h1 { font-size:clamp(2rem,4.5vw,3.5rem); letter-spacing:-.045em; line-height:1.15; color:var(--editorial-green); }
+body.seo-page .editorial-subpage .disclaimer { border-radius:.7rem; font-size:.9rem; }
+body.seo-page .editorial-subpage .plain-answer { max-width:48rem; margin:2rem auto; padding:1rem 1.25rem; border-top:1px solid var(--editorial-line); font-size:.9rem; }
+body.seo-page .editorial-subpage .site-footer { border-color:var(--editorial-line); font-size:.8rem; background:transparent; }
+body.seo-page .editorial-subpage .editorial-banner { background:#123e32; color:#fff; border-radius:1.2rem; padding:clamp(1.5rem,4vw,3rem); margin:1.25rem 0; }
+body.seo-page .editorial-subpage .editorial-banner h1 { color:inherit; margin:.4rem 0; }
+body.seo-page .editorial-banner p { color:#dcece2; margin:.5rem 0 0; max-width:48rem; }
+body.seo-page .editorial-kicker { font-size:.75rem; letter-spacing:.1em; font-weight:700; }
+body.seo-page .editorial-articles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.25rem; list-style:none; padding:0; margin:1.5rem 0; }
+body.seo-page .editorial-articles li { min-width:0; border-bottom:1px solid var(--editorial-line); padding-bottom:1rem; }
+body.seo-page .editorial-articles a { display:block; text-decoration:none; }
+body.seo-page .editorial-articles a:hover strong { text-decoration:underline; }
+body.seo-page .editorial-articles strong { display:block; font-size:1.15rem; line-height:1.35; margin:.8rem 0 .4rem; }
+body.seo-page .editorial-articles p { font-size:.86rem; margin:0; line-height:1.6; }
+body.seo-page .editorial-art { display:block; aspect-ratio:16/8; border-radius:.8rem; background:radial-gradient(circle at 80% 24%,#f7c36a 0 8%,transparent 8.5%),linear-gradient(145deg,transparent 40%,#8db99a 40% 65%,transparent 65.5%),linear-gradient(40deg,#123e32 0 45%,#376b61 45.5%); }
+body.seo-page .editorial-articles li:nth-child(3n+2) .editorial-art { background-color:#376b61; filter:saturate(.65); }
+body.seo-page .editorial-articles li:nth-child(3n) .editorial-art { filter:hue-rotate(20deg); }
+body.seo-page .editorial-reading { max-width:46rem; margin:auto; }
+body.seo-page .editorial-reading h1 { margin-bottom:.75rem; }
+body.seo-page .editorial-reading article time { font-size:.85rem; color:var(--editorial-muted); }
+body.seo-page .editorial-reading article p, body.seo-page .editorial-reading article li { line-height:1.75; overflow-wrap:anywhere; }
+body.seo-page .editorial-reading article h2 { font-size:1.5rem; letter-spacing:-.025em; margin-top:2rem; }
+body.seo-page .editorial-reading > section { border-top:1px solid var(--editorial-line); margin-top:2rem; padding-top:1rem; }
+body.seo-page .editorial-subpage .province-shell .profile-intro { background:#123e32; color:#fff; margin:12px 0; }
+body.seo-page .editorial-subpage .province-shell .profile-intro a { color:#e1f7e8; }
+body.seo-page .editorial-subpage .province-shell .profile-panel { border-color:var(--editorial-line); border-radius:1rem; padding:clamp(1rem,2.5vw,1.5rem); }
+body.seo-page .editorial-subpage .province-shell .profile-panel h2 { color:var(--editorial-green); font-size:clamp(1.15rem,2vw,1.5rem); letter-spacing:-.025em; }
+body.seo-page .editorial-subpage .province-shell [data-testid=province-name] { position:absolute; width:1px; height:1px; margin:0; padding:0; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
+body.seo-page .editorial-subpage .province-shell .controls { margin-bottom:.65rem; }
+body.seo-page .editorial-subpage .province-shell .controls .chip[aria-pressed=true] { background:#123e32; color:#fff; border-color:#123e32; }
+@media(max-width:760px) { body.seo-page .editorial-articles { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:480px) { body.seo-page .editorial-articles { grid-template-columns:1fr; } body.seo-page .editorial-subpage > header { align-items:flex-start; } body.seo-page .editorial-subpage > header nav { gap:.55rem; } }
+@media(prefers-color-scheme:dark) {
+body.seo-page .seo.editorial-subpage { --editorial-green:#bce4cd; --editorial-muted:#a4d4b6; --editorial-line:#466451; }
+body.seo-page .editorial-subpage .province-shell .controls .chip[aria-pressed=true] { background:#a4d4b6; color:#123e32; }
+}
 </style>`;
 
 export function extractSpaTags(html: string): SpaTags {
@@ -252,7 +298,7 @@ function localizedFooter(): string {
 
 function localizedShell(main: string): string {
   const mark = `<picture><source srcset="/brand/mark-dark.svg" media="(prefers-color-scheme: dark)" /><img class="logo" src="/brand/mark.svg" alt="" width="32" height="32" /></picture>`;
-  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav><a href="/">${pageLang("Bản đồ", "Map")}</a><a href="/bai-viet">${pageLang("Bài viết", "Articles")}</a><a href="/about">${pageLang("Giới thiệu", "About")}</a></nav></header><p class="about-switch"><button type="button" data-lang-toggle="en" data-testid="page-lang">English</button></p>${localizedPlainAnswer()}${main}${localizedFooter()}${ABOUT_LANG_SCRIPT}`;
+  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">${pageLang("Bản đồ", "Map")}</a><a href="/bai-viet">${pageLang("Bài viết", "Articles")}</a><a href="/about">${pageLang("Giới thiệu", "About")}</a><button type="button" data-lang-toggle="en" data-testid="page-lang">English</button></nav></header>${main}${localizedPlainAnswer()}${localizedFooter()}${ABOUT_LANG_SCRIPT}`;
 }
 
 /** One language on screen. The other stays in the HTML so the switcher and search engines can read it. */
@@ -458,14 +504,14 @@ export function articleBody(article: Article): string {
   const faq = article.faqs.length ? `<section><h2>${pageLang("Câu hỏi thường gặp", "Common questions")}</h2>${article.faqs.map((item) => `<section><h3>${pageLang(escapeHtml(item.qVi), escapeHtml(item.qEn))}</h3><p>${pageLang(escapeHtml(item.aVi), escapeHtml(item.aEn))}</p></section>`).join("")}</section>` : "";
   return localizedShell(`
     <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">FireTrace</a></li><li>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</li></ol></nav>
-    <article>
+    <div class="editorial-reading"><article>
       <h1>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</h1>
       <p><time datetime="${escapeHtml(article.updated)}">${escapeHtml(article.updated)}</time></p>
       ${localizedDisclaimer()}
       <div data-lang="vi" lang="vi">${paragraphs(article.bodyVi)}</div>
       <div data-lang="en" lang="en" hidden>${paragraphs(article.bodyEn)}</div>
     </article>
-    ${faq}
+    ${faq}</div>
   `);
 }
 
@@ -530,7 +576,7 @@ export function articlesIndexDocument(articles: readonly Article[], tags: SpaTag
   const items = articles
     .map(
       (article) =>
-        `<li><a href="/bai-viet/${escapeHtml(article.slug)}">${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</a></li>`,
+        `<li><a href="/bai-viet/${escapeHtml(article.slug)}"><span class="editorial-art" aria-hidden="true"></span><strong>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</strong></a><p>${pageLang(escapeHtml(article.descriptionVi),escapeHtml(article.descriptionEn))}</p></li>`,
     )
     .join("");
   return {
@@ -543,9 +589,9 @@ export function articlesIndexDocument(articles: readonly Article[], tags: SpaTag
     ogType: "website",
     body: localizedShell(`
       <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">FireTrace</a></li><li>${pageLang("Bài viết", "Articles")}</li></ol></nav>
-      <h1>${pageLang("Bài viết", "Articles")}</h1>
+      <section class="editorial-banner"><p class="editorial-kicker">${pageLang("CÙNG NHAU BẢO VỆ RỪNG", "PROTECTING FORESTS TOGETHER")}</p><h1>${pageLang("Bài viết", "Articles")}</h1><p>${pageLang("Hiểu dữ liệu vệ tinh, nhận biết nguy cơ và bảo vệ rừng.", "Understand satellite data, recognize risk and protect forests.")}</p></section>
       ${localizedDisclaimer()}
-      <ul>${items}</ul>
+      <ul class="editorial-articles">${items}</ul>
     `),
     graph: articlesIndexGraph(),
     tags,
@@ -654,7 +700,7 @@ ${CSS}
 </head>
 <body${doc.hydrate === "page" ? ' class="seo-page"' : ""}>
 <div id="app" data-hydrate="${doc.hydrate}">
-<main class="seo${doc.path === "/about" ? " about-page" : ""}">
+<main class="seo${doc.path === "/about" ? " about-page" : doc.path?.startsWith("/tinh/") || doc.path?.startsWith("/bai-viet") ? " editorial-subpage" : ""}">
 ${doc.body}
 </main>
 </div>

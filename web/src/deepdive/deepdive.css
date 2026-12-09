@@ -140,3 +140,21 @@ body:has(.dive-shell), body:has(.dive-shell) #app { height: auto; min-height: 10
 @media (prefers-reduced-motion: reduce) {
   .dive-canvas { cursor: default; }
 }
+
+/* Match the public forest-green editorial identity; preserve severity colors. */
+body:has(.dive-shell) { background:#f6f5ef; }
+.dive-shell .topbar { background:transparent; border-bottom:1px solid #cbd9cb; }
+.dive-shell .brand { color:#123e32; text-decoration:none; font-weight:700; }
+.dive-head { margin:1rem 0; padding:clamp(1rem,3vw,2rem); border-radius:1rem; background:#123e32; color:#fff; }
+.dive-head h1 { color:inherit; font-size:clamp(1.6rem,4vw,2.7rem); letter-spacing:-.035em; margin:0 0 .75rem; }
+.dive-head .dive-chip-plain { color:#e3f1e8; }
+.dive-head .dive-chips { margin-bottom:0; }
+.dive-card:not(.dive-summary) { border-color:#cbd9cb; padding:clamp(12px,2vw,20px); }
+.dive-card:not(.dive-summary) h2,.dive-scene h2 { color:#123e32; }
+.dive-shell .controls .chip[aria-pressed=true] { background:#123e32; color:#fff; border-color:#123e32; }
+@media(prefers-color-scheme:dark) {
+ body:has(.dive-shell) { background:#1c2c24; }
+ .dive-shell .topbar,.dive-card:not(.dive-summary) { border-color:#466451; }
+ .dive-shell .brand,.dive-card:not(.dive-summary) h2,.dive-scene h2 { color:#bce4cd; }
+ .dive-shell .controls .chip[aria-pressed=true] { background:#a4d4b6; color:#123e32; }
+}
