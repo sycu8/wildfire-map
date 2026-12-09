@@ -435,9 +435,7 @@ export function start(root: HTMLElement): void {
               <footer class="site-footer">
                 <p>
                   <a href="https://orangecloud.vn/">Orange Cloud</a>
-                  · <a href="https://lookup.orangecloud.vn/">Kiểm tra phủ edge / Edge coverage</a>
-                  · <a href="https://onboarding.orangecloud.vn/">Làm quen Cloudflare / Cloudflare onboarding</a>
-                  · <a href="https://ready.orangecloud.vn/">CF Ready</a>
+                  · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span>
                 </p>
               </footer>
             </details>

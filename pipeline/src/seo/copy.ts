@@ -7,12 +7,10 @@ export const CANONICAL_HOST = "firetrace.orangecloud.vn";
 /** Publisher and author on every public JSON-LD graph. Defined on the hub. */
 export const PERSON_ID = "https://orangecloud.vn/#person";
 
-/** Hub, then sibling projects that are already live. */
+/** Project identity, shared by public pages. */
 export const SITE_FOOTER = [
   { href: "https://orangecloud.vn/", label: "Orange Cloud" },
-  { href: "https://lookup.orangecloud.vn/", label: "Kiểm tra phủ edge / Edge coverage" },
-  { href: "https://onboarding.orangecloud.vn/", label: "Làm quen Cloudflare / Cloudflare onboarding" },
-  { href: "https://ready.orangecloud.vn/", label: "CF Ready" },
+  { href: "https://www.linkedin.com/in/sycule/", label: "Lê Sỹ Cường" },
 ] as const;
 
 /** Short answer shown as plain text and repeated in FAQPage JSON-LD. */

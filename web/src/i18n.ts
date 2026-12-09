@@ -37,6 +37,7 @@ export const copy = locales(
     fallbackTotals: "5 năm đếm từng điểm nhiệt trong rừng, cách khu xây dựng ít nhất 5 km.",
     disclaimer: "Đây không phải dịch vụ cảnh báo chính thức.",
     aboutLink: "Giới thiệu",
+    footerNonprofit: "Dự án phi lợi nhuận",
     aboutTitle: "Về FireTrace",
     aboutWhat:
       "FireTrace là bản đồ những nơi vệ tinh ghi nhận nhiệt tại Việt Nam. Mỗi điểm chưa phải đám cháy đã có người kiểm tra.",
@@ -391,6 +392,7 @@ export const copy = locales(
     fallbackTotals: "Five years counts each forest detection at least 5 km from built-up land.",
     disclaimer: "This is not an official warning service.",
     aboutLink: "About",
+    footerNonprofit: "Nonprofit project",
     aboutTitle: "About FireTrace",
     aboutWhat:
       "FireTrace is a map of places a satellite recorded heat in Vietnam. A dot is not a fire someone has checked.",

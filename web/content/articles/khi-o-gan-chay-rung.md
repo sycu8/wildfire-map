@@ -1,10 +1,10 @@
 ---
 slug: khi-o-gan-chay-rung
-title_vi: "Khi ở gần một đám cháy rừng"
-title_en: "When you are near a forest fire"
-description_vi: "Luật 55/2024 nói người phát hiện cháy báo ngay cho lực lượng chữa cháy, Công an hoặc UBND cấp xã. Số điện thoại thống nhất cả nước là 114."
-description_en: "Law 55/2024 says a person who finds a fire reports at once to the fire service, the police, or the commune people's committee. The nationwide number is 114."
-updated: 2026-10-18
+title_vi: "Khi phát hiện cháy rừng: cần làm gì?"
+title_en: "What to do when you discover a forest fire"
+description_vi: "Biết cách báo cháy và phân biệt dấu hiệu vệ tinh với tình huống khẩn cấp."
+description_en: "Know how to report a fire and distinguish satellite signals from emergencies."
+updated: 2026-12-09
 schema: Article, FAQPage
 keywords: "114, báo cháy, cháy rừng, Luật 55/2024/QH15"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -15,27 +15,21 @@ faq: [{"q_vi":"Thấy cháy thì gọi số nào?","q_en":"Which number do I cal
 
 **Điểm nhiệt không phải đám cháy đã xác nhận.**
 
-Một điểm trên FireTrace không thay cho việc bạn nhìn thấy lửa. Nếu bạn phát hiện cháy, hoặc một tình huống cần cứu nạn, cứu hộ, luật nói phải báo ngay.
+## Báo ngay khi phát hiện cháy
 
-Luật Phòng cháy, chữa cháy và cứu nạn, cứu hộ số 55/2024/QH15 do Quốc hội thông qua ngày 29/11/2024, có hiệu lực từ 01/7/2025. Trang văn bản của Cổng thông tin Chính phủ ghi các mốc này và tên người ký là Trần Thanh Mẫn. Công báo cũng có trang của luật này. [luat-55]
+Điều 6 Luật 55/2024/QH15 quy định báo ngay cho lực lượng phòng cháy, chữa cháy và cứu nạn, cứu hộ, Công an hoặc UBND cấp xã gần nhất. Số báo cháy và cứu nạn thống nhất là 114. [luat-55] [luat-55-pdf]
 
-Điều 6 của luật, trong bản Công báo hợp nhất đã đối chiếu ngày 18/10/2026, nói: [luat-55-pdf]
+## Thông tin cần cung cấp
 
-1. Người phát hiện cháy, tình huống cứu nạn, cứu hộ thì báo ngay cho lực lượng phòng cháy, chữa cháy và cứu nạn, cứu hộ, cơ quan Công an hoặc Ủy ban nhân dân cấp xã nơi gần nhất.
-2. Thông tin báo được thực hiện bằng hiệu lệnh, điện thoại, tín hiệu từ thiết bị truyền tin, hoặc báo trực tiếp. Số điện thoại thống nhất trong cả nước là 114.
-3. Lực lượng, cơ quan Công an hoặc Ủy ban nhân dân cấp xã nhận tin phải thông tin ngay cho lực lượng Cảnh sát phòng cháy, chữa cháy và cứu nạn, cứu hộ có thẩm quyền.
+Báo địa điểm, thời gian và tình huống mà bạn thực sự quan sát được. Không tự đến kiểm tra điểm nhiệt chỉ vì bản đồ có dấu hiệu. Xem hướng dẫn tại /lam-gi.
 
-Bản hợp nhất đó ghi luật còn được sửa bởi Luật 118/2025/QH15 và Luật Xây dựng 135/2025/QH15, cả hai có hiệu lực từ 01/7/2026. Đoạn Điều 6 trích ở trên không có chú thích sửa trong bản đã đọc. Bài này không kể hết mọi điều khác đã đổi. [luat-55-pdf]
+## Phòng ngừa
 
-Bài này không thêm các bước sơ tán, sơ cứu, hay cách chạy theo gió. Những việc đó không có trong Điều 6 của văn bản đã đọc.
+Bản Công báo 2018 của Nghị định 156/2018 quy định biện pháp an toàn khi sử dụng lửa và không đốt nương, rẫy, thực bì vào ngày dự báo IV hoặc V; cần đối chiếu văn bản hiện hành và chỉ dẫn địa phương. [nd-156]
 
-Xử phạt hành chính trong lâm nghiệp nằm ở Nghị định 35/2019/NĐ-CP ngày 25/4/2019, về xử phạt vi phạm hành chính trong lĩnh vực lâm nghiệp. Nghị định 07/2022/NĐ-CP ngày 10/1/2022 sửa đổi, bổ sung một số điều của nghị định đó. Hai trang Công báo đã mở. Bài này không chép mức tiền. [nd-35] [nd-07]
+Quy định xử phạt hành chính và trách nhiệm hình sự có thể áp dụng theo văn bản liên quan; không suy diễn mức phạt từ bài này. [nd-35] [nd-07] [blhs-243]
 
-Bộ luật Hình sự năm 2015, Điều 243 có tên Tội hủy hoại rừng, theo văn bản hợp nhất 135/VBHN-VPQH trên Công báo. Điều 240 của bộ luật này không phải điều về hủy hoại rừng. Bài này không chép khung hình phạt. [blhs-243]
-
-Một quy định khác dành cho người đang dùng lửa trong rừng, không phải cho người vừa nhìn thấy cháy từ xa. Nghị định 156/2018/NĐ-CP, Công báo số 1079 + 1080 ngày 05/12/2018, Điều 47 khoản 3 nói: khi đốt nương, rẫy, đồng ruộng, đốt thực bì để chuẩn bị đất trồng rừng hoặc để giảm vật liệu cháy, người dùng lửa phải có biện pháp an toàn; không đốt vào ngày dự báo cấp IV hoặc cấp V; trong ngày chỉ đốt lúc gió nhẹ, trước 9 giờ sáng hoặc sau 16 giờ chiều; trước khi đốt phải báo trưởng thôn, bản, tổ đội phòng cháy, chữa cháy rừng; khi đốt phải có người canh và đủ dụng cụ dập lửa nếu cháy lan; đốt xong phải dập hết tàn lửa. Khoản 4 nói lửa ở cơ sở, công trình, công trường và nhà ở được phép trong rừng phải không để cháy lan, và phải dập hết tàn lửa. Các nghị định sau có sửa nghị định năm 2018. Bài này trích file Công báo năm 2018 và không nói các câu này còn nguyên sau mọi lần sửa. [nd-156]
-
-Nguồn
+## Nguồn
 
 - Luật 55/2024/QH15 trên Cổng thông tin Chính phủ: https://vanban.chinhphu.vn/?docid=212483&pageid=27160 [luat-55]
 - Trang Công báo của cùng luật: https://congbao.chinhphu.vn/van-ban/luat-so-55-2024-qh15-43594.htm [luat-55]
@@ -51,27 +45,21 @@ Nguồn
 
 **A hotspot is not a confirmed fire.**
 
-A dot on FireTrace does not replace a fire you can see. If you find a fire, or a situation that needs rescue, the law says to report it at once.
+## Report a fire promptly
 
-The Law on Fire Prevention and Fighting and Rescue, No. 55/2024/QH15, was passed by the National Assembly on 29 November 2024 and took effect on 1 July 2025. The Government portal's document page records those dates and names the signer Trần Thanh Mẫn. The official gazette also has a page for this law. [luat-55]
+Article 6 of Law 55/2024 provides for immediate reporting to fire and rescue services, police or the nearest commune authority. The nationwide fire and rescue number is 114. [luat-55] [luat-55-pdf]
 
-Article 6, in the consolidated gazette text checked on 18 October 2026, says: [luat-55-pdf]
+## Information to share
 
-1. A person who finds a fire or a rescue situation reports at once to the fire and rescue service, the police, or the nearest commune people's committee.
-2. The report may be a signal, a telephone call, a signal from an alarm device, or a report made in person. The telephone number is the same nationwide: 114.
-3. The service, the police, or the commune people's committee that receives the report must tell the competent fire and rescue police at once.
+Report the location, time and circumstances you actually observe. Do not travel to investigate a hotspot solely because it appears on the map. See /lam-gi for reporting guidance.
 
-That consolidated text says the law is also amended by Law 118/2025/QH15 and Construction Law 135/2025/QH15, both effective 1 July 2026. The Article 6 passage quoted above has no amendment footnote in the copy that was read. This article does not list every other article that changed. [luat-55-pdf]
+## Prevention
 
-This article does not add evacuation steps, first aid, or advice about which way to run from the wind. Those steps are not in Article 6 of the text that was read.
+The 2018 gazette text of Decree 156/2018 sets safety measures for using fire and prohibits field and vegetation burning on forecast IV or V days; check current rules and local instructions. [nd-156]
 
-Administrative penalties in forestry are in Decree 35/2019/NĐ-CP of 25 April 2019, on administrative penalties in forestry. Decree 07/2022/NĐ-CP of 10 January 2022 amends that decree. Both official-gazette pages opened. This article does not copy the fine amounts. [nd-35] [nd-07]
+Administrative and criminal responsibility may apply under relevant legislation; this article does not determine penalties. [nd-35] [nd-07] [blhs-243]
 
-Article 243 of the 2015 Penal Code is titled Tội hủy hoại rừng in văn bản hợp nhất 135/VBHN-VPQH, the consolidated text on the official gazette. Article 240 of that code is not the offence of destroying forest. This article does not copy the penalty ranges. [blhs-243]
-
-A different rule is for a person who is using fire in the forest, not for someone who has just seen a fire from a distance. Decree 156/2018/NĐ-CP, official gazette issues 1079 + 1080 of 5 December 2018, Article 47 clause 3 says: when burning swidden, fields, or slash to prepare planting land or to reduce fuel, the person using fire must use fire-safety measures; must not burn on a day forecast at level IV or V; during the day may burn only in light wind, before 9 in the morning or after 4 in the afternoon; must tell the village head or the forest-fire team before lighting; must post a watcher and have tools to put out a spread; and must extinguish the embers when finished. Clause 4 says fire at a permitted base, worksite, or house inside the forest must not spread into the forest, and the embers must be put out. Later decrees amend the 2018 decree. This article quotes the 2018 gazette file and does not say these sentences survived every later amendment. [nd-156]
-
-Sources
+## Sources
 
 - Law 55/2024/QH15 on the Government portal: https://vanban.chinhphu.vn/?docid=212483&pageid=27160 [luat-55]
 - Official gazette page for the same law: https://congbao.chinhphu.vn/van-ban/luat-so-55-2024-qh15-43594.htm [luat-55]

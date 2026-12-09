@@ -282,9 +282,11 @@ describe("server-rendered pages", () => {
     expect(html).toContain('name="twitter:description" lang="vi"');
     expect(html).toContain('property="og:locale:alternate" content="en_US"');
     expect(html).toContain('href="https://orangecloud.vn/"');
-    expect(html).toContain("https://lookup.orangecloud.vn/");
-    expect(html).toContain("https://onboarding.orangecloud.vn/");
-    expect(html).toContain("https://ready.orangecloud.vn/");
+    expect(html).toContain("https://www.linkedin.com/in/sycule/");
+    expect(html).toContain("Dự án phi lợi nhuận");
+    expect(html).not.toContain("https://lookup.orangecloud.vn/");
+    expect(html).not.toContain("https://onboarding.orangecloud.vn/");
+    expect(html).not.toContain("https://ready.orangecloud.vn/");
     expect(html).toContain('"@id":"https://orangecloud.vn/#person"');
     expect(html).toContain("Không. Điểm nhiệt là chỗ vệ tinh thấy nhiệt, chưa phải đám cháy đã có người kiểm tra.");
     expect(html).toContain("No. A hotspot is a place a satellite saw heat, not a fire someone has checked.");

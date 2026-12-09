@@ -124,6 +124,10 @@ body.seo-page .about-switch a, body.seo-page .about-switch button {
 }
 
 /* Shared editorial design for reading and province routes. */
+body.seo-page .editorial-lead { font-size:1.2rem; line-height:1.6; color:var(--editorial-muted); }
+body.seo-page .editorial-reading article ul { padding-left:1.4rem; }
+body.seo-page .editorial-reading article h2 { border-top:1px solid var(--editorial-line); padding-top:1rem; }
+body.seo-page .site-footer p { line-height:1.8; overflow-wrap:anywhere; }
 body.seo-page .seo.editorial-subpage { --editorial-green:#123e32; --editorial-muted:#477359; --editorial-line:#cbd9cb; max-width:70rem; padding:1.5rem clamp(1rem,4vw,3rem) 3rem; }
 body.seo-page .seo.editorial-subpage > header { align-items:center; border-bottom:1px solid var(--editorial-line); padding-bottom:1rem; gap:.75rem; }
 body.seo-page .editorial-subpage > header .brand { color:var(--editorial-green); text-decoration:none; font-weight:700; }
@@ -209,7 +213,7 @@ function plainAnswer(): string {
 
 function siteFooter(province = false): string {
   const links = SITE_FOOTER.map((link) => `<a href="${escapeHtml(link.href)}">${province && link.label.includes(" / ") ? provinceLang(...(link.label.split(" / ").map(escapeHtml) as [string,string])) : escapeHtml(link.label)}</a>`).join(" · ");
-  return `<footer class="site-footer"><p>${links}</p></footer>`;
+  return `<footer class="site-footer"><p>${links} · ${province ? provinceLang("Dự án phi lợi nhuận","Nonprofit project") : "Dự án phi lợi nhuận"}</p></footer>`;
 }
 
 function shell(main: string, showPlain = true, province = false): string {
@@ -293,7 +297,7 @@ function localizedFooter(): string {
     const [vi, en] = link.label.split(" / ");
     return `<a href="${escapeHtml(link.href)}">${en ? pageLang(escapeHtml(vi), escapeHtml(en)) : escapeHtml(vi)}</a>`;
   }).join(" · ");
-  return `<footer class="site-footer"><p>${links}</p></footer>`;
+  return `<footer class="site-footer"><p>${links} · ${pageLang("Dự án phi lợi nhuận","Nonprofit project")}</p></footer>`;
 }
 
 function localizedShell(main: string): string {
@@ -487,6 +491,7 @@ function paragraphs(text: string): string {
 
 /** Bold and the two list shapes used in the article markdown. Everything else stays a paragraph. */
 function block(part: string): string {
+  if (/^## [^\n]+$/.test(part)) return `<h2>${inline(part.slice(3))}</h2>`;
   const lines = part
     .split("\n")
     .map((line) => line.trim())
@@ -506,7 +511,8 @@ export function articleBody(article: Article): string {
     <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">FireTrace</a></li><li>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</li></ol></nav>
     <div class="editorial-reading"><article>
       <h1>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</h1>
-      <p><time datetime="${escapeHtml(article.updated)}">${escapeHtml(article.updated)}</time></p>
+      <p class="editorial-kicker">${pageLang("Cập nhật", "Updated")} · <time datetime="${escapeHtml(article.updated)}">${escapeHtml(article.updated)}</time></p>
+      <p class="editorial-lead">${pageLang(escapeHtml(article.descriptionVi), escapeHtml(article.descriptionEn))}</p>
       ${localizedDisclaimer()}
       <div data-lang="vi" lang="vi">${paragraphs(article.bodyVi)}</div>
       <div data-lang="en" lang="en" hidden>${paragraphs(article.bodyEn)}</div>
