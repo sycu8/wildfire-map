@@ -96,6 +96,18 @@ async function text(pathname: string, init?: RequestInit): Promise<Response> {
 }
 
 describe("public SEO files", () => {
+  it("embeds bilingual map screenshots with dimensions, captions and a full-size link", async () => {
+    const html = await (await text("/bai-viet/cach-doc-firetrace")).text();
+    for (const lang of ["vi", "en"]) {
+      for (const view of ["range", "province"]) {
+        const src = `/article-media/${view}-${lang}.webp`;
+        expect(html).toContain(`<a href="${src}"><img src="${src}" width="1260" height="825"`);
+        expect(readFileSync(join(repoRoot, "web/public", src)).toString("ascii", 8, 12)).toBe("WEBP");
+      }
+    }
+    expect(html).toContain("www.openstreetmap.org/copyright");
+  });
+
   it("uses the published guide cover in search and sharing metadata", async () => {
     const response = await text("/bai-viet/mua-chay-rung");
     expect(response.status).toBe(200);

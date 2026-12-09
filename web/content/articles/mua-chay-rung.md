@@ -4,7 +4,7 @@ title_vi: "Mùa cháy rừng ở Việt Nam"
 title_en: "Forest-fire season in Vietnam"
 description_vi: "Mùa có nguy cơ cháy cao thay đổi theo địa phương. Để biết một cánh rừng có đáng lo trong tuần này hay không, hãy đọc thông báo sở tại cùng diễn biến thời tiết gần đây."
 description_en: "The months of greatest fire danger vary by locality. To judge conditions in a particular forest this week, read the current local notice alongside recent weather."
-updated: 2026-12-09
+updated: 2026-12-10
 schema: Article, FAQPage
 keywords: "mùa cháy rừng, cấp dự báo, Sơn La, Kiểm lâm"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -33,6 +33,9 @@ Bản đồ nguy cơ trong nghiên cứu Sơn La phục vụ quy hoạch phòng 
 
 Nếu muốn kể lại một vụ cháy cụ thể, tìm ngày xảy ra và địa danh trong bài báo hoặc thông báo địa phương. Nếu muốn chuẩn bị cho chuyến đi ngày mai, tìm thông báo dự báo mới nhất. Hai câu hỏi cần hai mốc thời gian khác nhau.
 
+![Đông Nam Á nhìn từ vệ tinh Aqua với khói màu xám nâu và các vị trí phát hiện nhiệt.](/article-media/aqua-20050410.webp)
+Một ngày trong mùa khô nhìn từ trên cao. Ngày 10/04/2005, Aqua/MODIS chụp khói và nhiều điểm đang cháy tại Đông Nam Á, trong đó có Việt Nam. Ảnh lưu trữ này cho thấy tình hình trong một lần bay qua; một ảnh riêng lẻ chưa cho biết mùa cháy bắt đầu hay kết thúc khi nào. [Jesse Allen, NASA Earth Observatory / MODIS Rapid Response](https://science.nasa.gov/earth/earth-observatory/fires-in-southeast-asia-2-14350/).
+
 ## Nguồn
 
 - Công báo, Nghị định 156/2018/NĐ-CP, file PDF số 1079 + 1080: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2018/11/27696/24514-1-20181079-1080156-2018-nd-cp.pdf [nd-156]
@@ -59,6 +62,9 @@ On the same afternoon, grass exposed to wind can be drier than leaf litter benea
 The Sơn La study mapped risk for prevention planning. Before interpreting a coloured area, check what its colour represents: a risk category, an observed heat signal or a measured area of damage. These are different quantities. A high-risk zone on a 2017 map does not, by itself, identify a fire this year. [son-la-2017]
 
 If you are describing a particular incident, look for its date and locality in a report. If you are planning a visit tomorrow, look for the most recent local danger notice. Those questions call for different dates and different evidence.
+
+![Aqua MODIS image of Southeast Asia with grey-brown smoke and marked heat detections.](/article-media/aqua-20050410.webp)
+A dry-season day seen from orbit. Aqua MODIS recorded smoke and active burning across Southeast Asia, including Vietnam, on 10 April 2005. An archive image records one overpass; determining the start or end of a fire season takes a series of observations. [Jesse Allen, NASA Earth Observatory / MODIS Rapid Response](https://science.nasa.gov/earth/earth-observatory/fires-in-southeast-asia-2-14350/).
 
 ## Sources
 

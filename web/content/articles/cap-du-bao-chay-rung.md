@@ -4,7 +4,7 @@ title_vi: "Hiểu 5 cấp dự báo cháy rừng"
 title_en: "Understanding the five forest-fire forecast levels"
 description_vi: "Cấp I đến V cho biết mức nguy hiểm cháy rừng tại địa phương. Khi thấy một biển dự báo, hãy kiểm tra cấp, địa bàn và ngày áp dụng trước khi lên kế hoạch vào rừng."
 description_en: "Levels I to V describe local forest-fire danger. Before a forest visit, check the rating, the area it applies to and when the notice was issued."
-updated: 2026-12-09
+updated: 2026-12-10
 schema: Article, FAQPage
 keywords: "cấp dự báo cháy rừng, cấp I, cấp V, Kiểm lâm, chỉ số mô hình"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -24,6 +24,9 @@ Cấp dự báo mô tả nguy cơ cháy rừng. Khi thấy một thông báo đ�
 ## Khi xem thêm bản đồ
 
 FireTrace hiển thị dữ liệu vệ tinh và chỉ số mô hình về thời tiết cháy. Hai nơi có cùng giá trị mô hình vẫn cần được đọc theo thông báo riêng của từng địa phương. [firetrace]
+
+![Bảng Nghệ An trên FireTrace hiển thị nhãn Vừa cạnh một quan sát.](/article-media/province-vi.webp)
+Nhãn “Vừa” bên cạnh quan sát ở Nghệ An mô tả điểm trên bản đồ. Để biết cấp dự báo cháy rừng I–V trong ngày, hãy đọc thông báo của địa phương. Ảnh giao diện ngày 10/12/2026. [Mở bản đồ FireTrace](https://firetrace.orangecloud.vn/). Nền bản đồ: OpenFreeMap, OpenMapTiles, [© OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ## Một biển cấp IV và một bản đồ trống có mâu thuẫn không?
 
@@ -52,6 +55,9 @@ Article 46 of Decree 156/2018, in the 2018 official gazette, sets out five level
 ## Where the map fits
 
 FireTrace displays satellite observations and a fire-weather model index. Even if two places have the same model value, the applicable instructions come from their respective local notices. [firetrace]
+
+![The FireTrace panel for Nghe An displays Medium beside an observation.](/article-media/province-en.webp)
+The “Medium” label describes the plotted observation. For the day’s official level I–V danger rating, read the local notice. Interface captured on 10 December 2026. [Open the FireTrace map](https://firetrace.orangecloud.vn/). Basemap: OpenFreeMap, OpenMapTiles, [© OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ## Can a level IV sign and an empty map both be right?
 

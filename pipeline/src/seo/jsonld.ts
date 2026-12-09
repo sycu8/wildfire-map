@@ -199,7 +199,7 @@ export function articleFaqs(article: Article): FaqEntry[] {
 /** Article schema text, without the citation ids and bold markers kept in the markdown. */
 export function articleSchemaBody(article: Article): string {
   const plain = (text: string) =>
-    text.replace(/`([^`]*)`/g, "$1").replace(/\s*\[[a-z0-9]+(?:-[a-z0-9]+)*\](?!\()/g, "").replace(/\*\*/g, "");
+    text.replace(/^!\[([^\]\n]+)\]\(\/article-media\/[a-z0-9-]+\.webp\)$/gm, "$1").replace(/`([^`]*)`/g, "$1").replace(/\s*\[[a-z0-9]+(?:-[a-z0-9]+)*\](?!\()/g, "").replace(/\*\*/g, "");
   return `${plain(article.bodyVi)}\n\n${plain(article.bodyEn)}`;
 }
 

@@ -28,7 +28,7 @@ export function isCanonicalHost(hostname: string): boolean {
 export type OgCard = "home" | "province" | "article";
 
 export const PROJECT_CARD_PATH = "/og/firetrace-forest.png";
-export const PROJECT_CARD_ALT = "FireTrace – Bản đồ điểm nhiệt rừng Việt Nam. Minh họa sườn núi phủ rừng.";
+export const PROJECT_CARD_ALT = "FireTrace — Vì những cánh rừng Việt Nam. Minh họa núi, rừng thông và mặt trời từ trang Giới thiệu.";
 
 export function ogImageUrl(card: OgCard): string {
   return canonicalUrl(card === "home" ? PROJECT_CARD_PATH : `/og/${card}.png`);
