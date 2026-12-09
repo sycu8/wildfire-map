@@ -1,4 +1,4 @@
-const CACHE = "firetrace-checklist-v1";
+const CACHE = "firetrace-checklist-v2";
 const PRECACHE = ["/lam-gi", "/manifest.webmanifest", "/icon.svg"];
 
 self.addEventListener("install", (event) => {
