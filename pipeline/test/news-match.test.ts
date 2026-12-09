@@ -151,6 +151,14 @@ describe("news match", () => {
     expect(decision.reasons.join(" ")).toContain("Phú Quốc");
   });
 
+  it("rejects flood headlines even when related RSS text mentions a fire", () => {
+    const decision = matchArticle(article({
+      title: "Mưa lớn gây sạt lở đường, ngập lụt ở huyện Mường La, Sơn La",
+      description: "Cháy rừng tại huyện Mường La; lực lượng đang khống chế đám cháy.",
+    }), one);
+    expect(decision.accepted).toBe(false);
+  });
+
   it("ignores a headline that is not a forest fire", () => {
     const decision = matchArticle(article({ title: "Mưa lớn tại Sơn La" }), one);
     expect(decision.accepted).toBe(false);
