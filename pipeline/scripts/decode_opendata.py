@@ -71,9 +71,9 @@ def main() -> int:
 def decode_forecast(out: Path, date: str) -> None:
     import cfgrib
 
-    for model, source in (("ifs", "ecmwf_ifs"), ("aifs-single", "ecmwf_aifs")):
+    for model, source in (("ifs", "ecmwf_ifs"),):
         cells: dict[tuple[float, float], dict] = {}
-        for step in range(0, 168, 3):
+        for step in [*range(0, 145, 3), *range(150, 193, 6)]:
             step_path = out / f"{source}-{date}-{step}.grib"
             if step_path.is_file() and step_path.stat().st_size > 0:
                 log("ecmwf_grib_cached", step=step, path=str(step_path))
@@ -208,6 +208,9 @@ def _collect(cells: dict, dataset, date: str, step: int) -> None:
             if "tp" in dataset:
                 # ECMWF total precipitation is metres since the run start.
                 sample["precip_accum_mm"] = float(dataset["tp"].values[i, j]) * 1000.0
+                # The IFS output cadence changes after +144h. Declare it explicitly;
+                # a missing intermediate step must never be treated as six-hour rain.
+                sample["precip_interval_hours"] = 6 if step > 144 else 3
             slot["samples"].append(sample)
     _ = step
 
