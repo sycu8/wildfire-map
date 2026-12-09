@@ -105,7 +105,7 @@ export function matchSitePath(pathname: string, articles: readonly Article[] = b
     return { type: "not_found" };
   }
   const stripped = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
-  if (stripped === "/og.png") return { type: "redirect", pathname: PROJECT_CARD_PATH };
+  if (stripped === "/og.png" || stripped === "/og/home.png") return { type: "redirect", pathname: PROJECT_CARD_PATH };
   const lower = stripped.toLowerCase();
   if (lower === CHECKLIST_PATH || lower === `${CHECKLIST_PATH}.html`) {
     if (pathname === CHECKLIST_PATH) return { type: "checklist" };

@@ -713,9 +713,9 @@ export function renderDocument(doc: DocumentModel): string {
   const projectCard = card === ogImageUrl("home");
   const imageAlt = projectCard ? PROJECT_CARD_ALT : doc.coverUrl ? doc.title : DISCLAIMER;
   const projectImageMeta = projectCard
-    ? `<meta property="og:image:type" content="image/png" />
-<meta property="og:image:width" content="1200" />
-<meta property="og:image:height" content="630" />`
+    ? `<meta property="og:image:type" content="image/jpeg" />
+<meta property="og:image:width" content="1179" />
+<meta property="og:image:height" content="1419" />`
     : "";
   const image =
     card == null
