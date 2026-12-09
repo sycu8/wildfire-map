@@ -27,7 +27,8 @@ test("public map defaults to flat streets and permits switching to 3D", async ({
   await expect(page.getByTestId("fire-card")).toBeVisible();
   await expect(page.getByTestId("fire-tech")).toBeHidden();
   await expect(page.getByTestId("fire-news")).toBeHidden();
-  await expect(page.getByTestId("fire-photos")).toBeHidden();
+  await expect(page.getByTestId("fire-card").locator("img")).toHaveCount(0);
+  await expect(page.getByTestId("fire-observation")).toBeHidden();
   for (const field of ["fire-forest", "fire-weather", "fire-area", "fire-susceptibility"]) {
     await expect(page.getByTestId(field)).toHaveCount(0);
   }

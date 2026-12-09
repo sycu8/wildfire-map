@@ -353,7 +353,7 @@ export function start(root: HTMLElement): void {
                   <summary data-i18n="techDetails"></summary>
                   <div data-testid="fire-tech-body"></div>
                 </details>
-                <div class="fire-photos" data-testid="fire-photos"></div>
+                <p class="fire-credit" data-testid="fire-observation" hidden></p>
                 <div data-testid="fire-news"></div>
                 <p class="fire-credit" data-testid="fire-credit"></p>
               </section>
@@ -485,7 +485,7 @@ export function start(root: HTMLElement): void {
     fireFields: must<HTMLElement>("[data-testid='fire-fields']"),
     fireDeepDive: must<HTMLAnchorElement>("[data-testid='fire-deep-dive']"),
     fireTech: must<HTMLElement>("[data-testid='fire-tech-body']"),
-    firePhotos: must<HTMLElement>("[data-testid='fire-photos']"),
+    fireObservation: must<HTMLElement>("[data-testid='fire-observation']"),
     fireNews: must<HTMLElement>("[data-testid='fire-news']"),
     fireCredit: must<HTMLElement>("[data-testid='fire-credit']"),
     list: must<HTMLElement>("[data-testid='province-list']"),
@@ -1566,17 +1566,30 @@ export function start(root: HTMLElement): void {
         return line;
       }),
     );
-    ui.firePhotos.replaceChildren(...(streetDefault
-      ? [...(detail?.before ? [photoFigure(detail.before, "fireBefore")] : []), ...(detail?.after ? [photoFigure(detail.after, "fireAfter")] : [])]
-      : [photoFigure(detail?.before ?? null, "fireBefore"), photoFigure(detail?.after ?? null, "fireAfter")]));
+    // A GIBS thumbnail can load successfully yet contain only black/no-data pixels.
+    // Report actual detection metadata instead of presenting an unverified image pair.
+    const sensor = detail?.sensor?.trim() || plainSatellite(fire.satellite);
+    ui.fireObservation.hidden = !bundle || bundle.demo || !sensor || !Number.isFinite(Date.parse(seenAt));
+    ui.fireObservation.replaceChildren();
+    if (!ui.fireObservation.hidden) {
+      const source = document.createElement("a");
+      source.href = "https://earthdata.nasa.gov/firms";
+      source.target = "_blank";
+      source.rel = "noopener noreferrer";
+      source.textContent = "NASA FIRMS";
+      ui.fireObservation.append(
+        document.createTextNode(lang === "vi" ? "Nguồn quan sát điểm nhiệt: " : "Hotspot observation source: "),
+        source,
+        document.createTextNode(` · ${sensor}. ` + (lang === "vi"
+          ? "Điểm nhiệt không tự xác nhận cháy rừng."
+          : "A hotspot alone does not confirm a forest fire.")),
+      );
+    }
     ui.fireNews.hidden = streetDefault && !detail?.news.length;
     if (!ui.fireNews.hidden) renderNews(detail);
-    ui.firePhotos.hidden = streetDefault && !detail?.before && !detail?.after;
-    const credits = [detail?.gibsAttribution, detail?.powerAttribution || detail?.weather?.attribution].filter(
-      (line): line is string => Boolean(line),
-    );
-    ui.fireCredit.textContent = [...new Set(credits)].join(" ");
-    ui.fireCredit.hidden = streetDefault && credits.length === 0;
+    const credit = weather !== text("noData") ? detail?.powerAttribution || detail?.weather?.attribution : null;
+    ui.fireCredit.textContent = credit || "";
+    ui.fireCredit.hidden = !credit;
   }
 
   function susceptibilityLine(detail: FireDetail | null): string {
@@ -1593,29 +1606,6 @@ export function start(root: HTMLElement): void {
     if (weather.windMs != null) parts.push(`${text("fireWind")} ${weather.windMs} m/s`);
     if (weather.precipMm != null) parts.push(`${text("fireRain")} ${weather.precipMm} mm`);
     return parts.length ? parts.join(" · ") : text("noData");
-  }
-
-  function photoFigure(photo: FireDetail["before"], label: "fireBefore" | "fireAfter"): HTMLElement {
-    const figure = document.createElement("figure");
-    const caption = document.createElement("figcaption");
-    caption.append(infoElement("imagery"), document.createTextNode(` ${text(label)}`));
-    if (!photo) {
-      const empty = document.createElement("p");
-      empty.textContent = text("noData");
-      figure.append(empty, caption);
-      return figure;
-    }
-    const link = document.createElement("a");
-    link.href = photo.url;
-    link.target = "_blank";
-    link.rel = "noopener noreferrer";
-    const image = document.createElement("img");
-    image.src = photo.thumbnailUrl;
-    image.alt = `${text(label)} ${photo.date}`;
-    link.append(image);
-    caption.append(document.createTextNode(` · ${photo.date} · ${photo.source === "sentinel-2" ? "Sentinel-2" : "NASA GIBS"}`));
-    figure.append(link, caption);
-    return figure;
   }
 
   function renderNews(detail: FireDetail | null): void {
