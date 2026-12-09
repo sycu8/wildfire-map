@@ -27,8 +27,11 @@ export function isCanonicalHost(hostname: string): boolean {
 /** Social cards drawn for FireTrace, one file per page type. Not a basemap tile. */
 export type OgCard = "home" | "province" | "article";
 
+export const PROJECT_CARD_PATH = "/og/firetrace-forest.png";
+export const PROJECT_CARD_ALT = "FireTrace – Bản đồ điểm nhiệt rừng Việt Nam. Minh họa sườn núi phủ rừng.";
+
 export function ogImageUrl(card: OgCard): string {
-  return `${CANONICAL_ORIGIN}/og/${card}.png`;
+  return canonicalUrl(card === "home" ? PROJECT_CARD_PATH : `/og/${card}.png`);
 }
 
 export function ogCardForPath(path: string): OgCard {

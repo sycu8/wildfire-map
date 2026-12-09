@@ -173,7 +173,7 @@ test("type is self-hosted Be Vietnam Pro with Vietnamese ranges", async () => {
   assert.equal(html.includes(googleFiles), false);
   assert.match(html, /href="\/favicon\.svg"/);
   assert.match(html, /href="\/site\.webmanifest"/);
-  assert.match(html, /og:image" content="https:\/\/firetrace\.orangecloud\.vn\/og\/home\.png"/);
+  assert.match(html, /og:image" content="https:\/\/firetrace\.orangecloud\.vn\/og\/firetrace-forest\.png"/);
   assert.equal(html.match(/name="twitter:card"/g)?.length, 1);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
 });
@@ -198,6 +198,7 @@ test("favicon, manifest icons, and OG templates are the expected sizes", async (
     assert.equal(buf.readUInt32BE(12), 0x49484452);
     return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
   };
+  assert.deepEqual(await pngSize("og/firetrace-forest.png"), { w: 1200, h: 630 });
   assert.deepEqual(await pngSize("og/home.png"), { w: 1200, h: 630 });
   assert.deepEqual(await pngSize("og/province.png"), { w: 1200, h: 630 });
   assert.deepEqual(await pngSize("og/article.png"), { w: 1200, h: 630 });

@@ -2,6 +2,7 @@ import { FIRMS_ATTRIBUTION } from "../config.ts";
 import { articleCoverUrl, type Article } from "./articles.ts";
 import {
   DISCLAIMER,
+  PROJECT_CARD_ALT,
   PLAIN_A_EN,
   PLAIN_A_VI,
   PLAIN_Q_EN,
@@ -690,12 +691,21 @@ export function renderDocument(doc: DocumentModel): string {
 <meta property="og:url" content="${escapeHtml(canonical)}" />`;
   const robots = doc.status === 404 || doc.noindex ? `<meta name="robots" content="noindex" />` : "";
   const card = doc.path == null ? null : doc.coverUrl ?? ogImageUrl(ogCardForPath(doc.path));
+  const projectCard = card === ogImageUrl("home");
+  const imageAlt = projectCard ? PROJECT_CARD_ALT : doc.coverUrl ? doc.title : DISCLAIMER;
+  const projectImageMeta = projectCard
+    ? `<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />`
+    : "";
   const image =
     card == null
       ? ""
       : `<meta property="og:image" content="${escapeHtml(card)}" />
-<meta property="og:image:alt" content="${escapeHtml(doc.coverUrl ? doc.title : DISCLAIMER)}" />
-<meta name="twitter:image" content="${escapeHtml(card)}" />`;
+${projectImageMeta}
+<meta property="og:image:alt" content="${escapeHtml(imageAlt)}" />
+<meta name="twitter:image" content="${escapeHtml(card)}" />
+<meta name="twitter:image:alt" content="${escapeHtml(imageAlt)}" />`;
   return `<!doctype html>
 <html lang="vi">
 <head>

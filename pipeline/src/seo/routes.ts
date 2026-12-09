@@ -1,4 +1,4 @@
-import { isCanonicalHost } from "./copy.ts";
+import { PROJECT_CARD_PATH, isCanonicalHost } from "./copy.ts";
 import { loadProvincePage } from "../province/page.ts";
 import type { NoticeRead } from "../province/notices.ts";
 import { EMPTY_FRESHNESS, type FireRead } from "../store/read.ts";
@@ -105,7 +105,7 @@ export function matchSitePath(pathname: string, articles: readonly Article[] = b
     return { type: "not_found" };
   }
   const stripped = decoded.length > 1 && decoded.endsWith("/") ? decoded.slice(0, -1) : decoded;
-  if (stripped === "/og.png") return { type: "redirect", pathname: "/og/home.png" };
+  if (stripped === "/og.png") return { type: "redirect", pathname: PROJECT_CARD_PATH };
   const lower = stripped.toLowerCase();
   if (lower === CHECKLIST_PATH || lower === `${CHECKLIST_PATH}.html`) {
     if (pathname === CHECKLIST_PATH) return { type: "checklist" };
