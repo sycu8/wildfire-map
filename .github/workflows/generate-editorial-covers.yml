@@ -21,16 +21,16 @@ jobs:
           url = "https://api.cloudflare.com/client/v4/accounts/4c15704ef706b9c8954cd6f9feb678d8/ai/run/@cf/black-forest-labs/flux-1-schnell"
           subjects = {
               "cach-doc-firetrace": "An unfolded contour map on a wooden lookout above green Vietnamese forest ridges.",
-              "cap-du-bao-chay-rung": "A simple windsock at a forest observation post above a Vietnamese pine forest in dry weather.",
+              "cap-du-bao-chay-rung": "Close view of a windsock billowing at a forest lookout above mist-green Vietnamese mountain ridges.",
               "diem-nhiet-ve-tinh": "Oblique view from orbit of forested mountains and scattered clouds, a corner of a satellite solar panel visible.",
               "khi-o-gan-chay-rung": "From a safe open village road a resident calls on a mobile phone, faint smoke far away beyond a forest ridge.",
-              "mua-chay-rung": "Dry season in Son La, tawny grasses on hillsides and bands of dark green forest in northwest Vietnam.",
+              "mua-chay-rung": "Low dry golden grasses in the foreground, a densely forested mountain ridge in Son La behind them, warm late-afternoon side light and a hazy continuous horizon.",
               "nguon-du-lieu-va-gioi-han": "Field notebook with a simple hand-drawn forest contour beside binoculars at the edge of a mist-covered forest."
           }
           target = pathlib.Path("covers")
           target.mkdir()
           for slug, subject in subjects.items():
-              prompt = "Wide editorial landscape illustration with subtle woodcut texture, layered natural greens, warm ochre and cream. No words, lettering, symbols, logos or borders. Main subject within central horizontal band. " + subject
+              prompt = "Create one continuous full-bleed environmental magazine cover, rich detailed gouache painting on textured paper, atmospheric perspective and realistic Vietnamese forest ecology. Horizontal environmental portrait with a strong central focal point, not a collage, no stripes, no inset panels, no text, no diagram, no borders. " + subject
               req = urllib.request.Request(url, data=json.dumps({"prompt": prompt, "steps": 4}).encode(), headers={"Authorization": "Bearer " + os.environ["CF_TOKEN"], "Content-Type":"application/json"})
               try:
                   with urllib.request.urlopen(req, timeout=120) as response:
