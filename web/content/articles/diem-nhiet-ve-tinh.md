@@ -2,8 +2,8 @@
 slug: diem-nhiet-ve-tinh
 title_vi: "Điểm nhiệt vệ tinh là gì?"
 title_en: "What is a satellite hotspot?"
-description_vi: "Vệ tinh nhìn mặt đất theo từng ô. Hiểu kích thước một ô ảnh sẽ giúp bạn biết một chấm trên bản đồ có thể cho biết đến đâu."
-description_en: "A satellite reads the ground one pixel at a time. The size of that pixel matters when you try to locate the source of a hotspot."
+description_vi: "Điểm nhiệt là vị trí một ô ảnh có tín hiệu nhiệt bất thường khi vệ tinh bay qua. Tọa độ trên bản đồ đánh dấu tâm ô, còn nguồn nhiệt có thể nằm ở chỗ khác trong ô đó."
+description_en: "A hotspot marks a pixel where a satellite detected unusual heat during a pass. Its coordinates locate the centre of the pixel; the heat source can lie elsewhere within it."
 updated: 2026-12-09
 schema: Article, FAQPage
 keywords: "điểm nhiệt, vệ tinh, FIRMS, MODIS, VIIRS"
@@ -25,6 +25,14 @@ Hãy hình dung một ô ảnh nằm vắt qua sườn đồi và thung lũng. K
 
 Vệ tinh chỉ quan sát được vào lúc bay qua. Mây, khói dày hoặc tán cây có thể che khuất nguồn nhiệt. Ngược lại, một nguồn nhiệt ngoài rừng cũng có thể tạo tín hiệu. Vì thế, cả chấm màu lẫn khoảng trống đều cần được đọc cùng thời điểm và thông tin tại chỗ. [firms-faq]
 
+## Ô ảnh rộng 375 m có phải toàn bộ diện tích đó đã cháy?
+
+Hãy hình dung một nguồn nhiệt nhỏ nằm sát mép ô ảnh. Cảm biến có thể ghi nhận tín hiệu dù phần lớn ô vẫn là rừng xanh. FireTrace hiển thị điểm ở tâm ô. Nếu phóng to đến mức nhìn rõ từng con đường, ghim vẫn là tâm ô ảnh ban đầu. Việc phóng to bản đồ không làm phép đo vệ tinh chính xác hơn. Vì thế không thể lấy cạnh ô nhân với chính nó để báo cáo số héc-ta rừng bị cháy. [firms-faq]
+
+## Hai lần vệ tinh nhìn thấy nhiệt cho biết điều gì?
+
+Nếu hai lần bay qua đều phát hiện nhiệt gần nhau, bạn có thêm hai mốc quan sát để đối chiếu. Hãy đọc giờ của từng lần và xem chúng có đến từ cùng cảm biến hay không. Khoảng thời gian giữa hai lần bay vẫn là một khoảng trống. Chỉ hai dấu chấm chưa thể cho biết ngọn lửa đã đi theo đường nào, cháy liên tục bao lâu hay lực lượng tại chỗ đã xử lý xong chưa. [firms-faq]
+
 ## Nguồn
 
 - Hỏi đáp NASA FIRMS: https://www.earthdata.nasa.gov/data/tools/firms/faq [firms-faq]
@@ -42,6 +50,14 @@ A nominal VIIRS pixel is about 375 m across. A MODIS pixel is about 1 km. Their 
 ## Why the map can be blank even when you see smoke
 
 A satellite gets a look as it passes overhead. Clouds, dense smoke or tree cover can obscure a fire. Other heat sources can also register as hotspots. Read both detections and gaps alongside the observation time and reports from the ground. [firms-faq]
+
+## Does a 375 m pixel mean that the whole area burned?
+
+Picture a small heat source near the edge of a pixel. A sensor can register its heat while most of the pixel remains green woodland. FireTrace places the pin at the centre. Zoom in until individual roads appear and the pin still represents the original pixel centre. Zooming changes the map scale, not the precision of the observation. Multiplying pixel width by pixel height is therefore not a way to estimate hectares burned. [firms-faq]
+
+## What do two detections tell us?
+
+Two nearby detections on separate passes give you two observation times to compare. Check each timestamp and whether the same sensor made both observations. There is still a gap between those moments. The two dots alone cannot trace a flame front, establish how long a fire burned continuously or tell you when crews brought it under control. [firms-faq]
 
 ## Sources
 

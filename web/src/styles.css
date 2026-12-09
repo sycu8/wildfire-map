@@ -1570,10 +1570,9 @@ body.seo-page .seo:has([data-province-view]) {max-width:70rem;}
 .home-education a { color:inherit; }
 .home-article-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; max-width:1100px; margin:auto; }
 .home-article-grid>a { display:grid; gap:12px; text-decoration:none; border-bottom:1px solid #b8c8b8; padding-bottom:16px; }
-.home-art { display:block; aspect-ratio: 16/9; border-radius:12px; background:#245c40; overflow:hidden; position:relative; }
-.home-art:before { content:""; position:absolute; inset:0; background:linear-gradient(145deg, transparent 37%,#8db99a 38% 57%,transparent 58%), linear-gradient(35deg,#123e32 0 43%,transparent 44%), radial-gradient(circle at 76% 24%,#f7c36a 0 9%,transparent 10%); }
-.home-art.satellite { background:#376b61; }
-.home-art.safety { background:#677d53; }
+.home-art { display:block; width:100%; height:auto; aspect-ratio:16/9; object-fit:cover; border-radius:12px; }
+.home-education-head a { white-space:nowrap; }
+.home-education-head h2 { min-width:0; }
 .home-footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; border-top:1px solid #b8c8b8; padding-top:16px; margin:32px auto 0; font-size:13px; max-width:1100px; }
 @media(max-width:760px) {
  .home-editorial { min-height:0; }

@@ -2,8 +2,8 @@
 slug: cach-doc-firetrace
 title_vi: "Cách đọc bản đồ FireTrace"
 title_en: "How to read the FireTrace map"
-description_vi: "Khi thấy một chấm đỏ gần nhà, hãy xem vệ tinh đi qua lúc nào. Chi tiết nhỏ đó giúp bạn đọc đúng phần còn lại của bản đồ."
-description_en: "When a red dot appears near home, check when the satellite passed overhead. That time gives the rest of the map its context."
+description_vi: "Để đọc một điểm trên FireTrace, hãy xem giờ vệ tinh bay qua, tên cảm biến và nguồn đối chiếu. Khoảng thời gian đang chọn quyết định những điểm nào xuất hiện trên bản đồ."
+description_en: "To read a FireTrace point, check the satellite pass time, sensor and supporting report. The selected time window determines which observations appear on the map."
 updated: 2026-12-09
 schema: Article, FAQPage
 keywords: "FireTrace, cách đọc bản đồ, độ chắc, độ nóng, chỉ số mô hình"
@@ -25,6 +25,14 @@ Giờ quan sát cho biết lúc vệ tinh ghi nhận tín hiệu. Độ tin cậ
 
 FWI là chỉ số mô hình về thời tiết cháy. Để biết cấp dự báo I–V đang áp dụng ở nơi mình sống, hãy xem thông báo của địa phương. Nếu thẻ điểm có bài báo, hãy đối chiếu cả địa danh lẫn ngày xảy ra vụ việc. [firetrace]
 
+## Vì sao bản đồ 7 ngày có nhiều chấm hơn bản đồ 24 giờ?
+
+Thử chọn một tỉnh và giữ nguyên mức thu phóng. Xem trong 24 giờ trước, sau đó chuyển sang 7 ngày. Nếu một chấm chỉ xuất hiện ở lần xem thứ hai, hãy mở thẻ điểm và đọc ngày quan sát. Một tín hiệu từ hôm kia vẫn thuộc khoảng 7 ngày dù khung 24 giờ đã đi qua. Nếu cùng vị trí được vệ tinh quan sát nhiều lần, số lần ghi nhận cũng có thể tăng. Đếm các chấm trên màn hình vì thế chưa cho biết tỉnh đã xảy ra bao nhiêu vụ cháy. [firetrace]
+
+## Nếu gửi bản đồ cho người khác, nên gửi kèm gì?
+
+Một ảnh chụp chỉ có chấm đỏ rất dễ bị hiểu là tin cháy vừa xảy ra. Hãy ghi tên địa phương, khoảng thời gian đang xem và giờ quan sát trên thẻ điểm. Nếu có bài báo, gửi cả đường dẫn để người nhận đọc bối cảnh. Ví dụ, một chú thích như “quan sát vệ tinh trong 7 ngày qua, chưa rõ tình trạng hiện tại” nói chính xác hơn “ở đây đang cháy”.
+
 ## Nguồn
 
 - Chữ trên bản đồ FireTrace, đọc ngày 18/10/2026: https://firetrace.orangecloud.vn [firetrace]
@@ -43,6 +51,14 @@ Choose a time window and open a point on the map. In the 30-day view, a dot you 
 The timestamp tells you when the satellite passed. Confidence describes the detection. Fire radiative power (FRP) measures the rate of radiant heat release at that moment. To find out how many hectares burned, look for a separate assessment of the area. [firms-faq]
 
 The Fire Weather Index (FWI) is a model index. Check your local notice for the official level on the I–V scale. When a point links to a news report, compare both the place and the date of the incident. [firetrace]
+
+## Why does the seven-day view show more dots than the 24-hour view?
+
+Keep the province and zoom level fixed. Start with 24 hours, switch to seven days and open a point that has just appeared. A pass from two days ago belongs in the second view even though it has dropped out of the first. Repeated passes can also record heat in the same place. Counting the marks on screen will therefore give you a different number from a count of separate fire incidents. [firetrace]
+
+## What should I include when I share the map?
+
+A screenshot of a red dot can look like breaking news. Include the locality, the selected time window and the pass time shown on the point card. Share the original report if one is linked. A caption such as “Satellite observation from the past seven days; current conditions unknown” gives the reader the information needed to interpret the image.
 
 ## Sources
 

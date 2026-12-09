@@ -1,3 +1,4 @@
+import { canonicalUrl, ogImageUrl } from "./copy.ts";
 import rawArticles from "../../../web/content/articles.json" with { type: "json" };
 
 export interface ArticleFaq {
@@ -67,6 +68,10 @@ export const bundledArticles: readonly Article[] = assertArticles(rawArticles);
 
 export function articleBySlug(slug: string, articles: readonly Article[] = bundledArticles): Article | undefined {
   return articles.find((article) => article.slug === slug);
+}
+
+export function articleCoverUrl(slug: string): string {
+  return articleBySlug(slug) ? canonicalUrl(`/article-covers/${slug}.webp`) : ogImageUrl("article");
 }
 
 interface ArticleFields {

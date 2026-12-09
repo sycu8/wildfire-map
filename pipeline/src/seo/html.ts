@@ -1,5 +1,5 @@
 import { FIRMS_ATTRIBUTION } from "../config.ts";
-import type { Article } from "./articles.ts";
+import { articleCoverUrl, type Article } from "./articles.ts";
 import {
   DISCLAIMER,
   PLAIN_A_EN,
@@ -32,6 +32,7 @@ export interface DocumentModel {
   status: 200 | 404;
   noindex?: boolean;
   ogType: "website" | "article";
+  coverUrl?: string;
   body: string;
   graph: SchemaNode[];
   tags: SpaTags;
@@ -631,6 +632,7 @@ export function articleDocument(article: Article, tags: SpaTags): DocumentModel 
     status: 200,
     ogType: "article",
     body: articleBody(article),
+    coverUrl: articleCoverUrl(article.slug),
     graph: articleGraph(article),
     tags,
   };
@@ -687,12 +689,12 @@ export function renderDocument(doc: DocumentModel): string {
 <link rel="alternate" hreflang="x-default" href="${escapeHtml(canonical)}" />
 <meta property="og:url" content="${escapeHtml(canonical)}" />`;
   const robots = doc.status === 404 || doc.noindex ? `<meta name="robots" content="noindex" />` : "";
-  const card = doc.path == null ? null : ogImageUrl(ogCardForPath(doc.path));
+  const card = doc.path == null ? null : doc.coverUrl ?? ogImageUrl(ogCardForPath(doc.path));
   const image =
     card == null
       ? ""
       : `<meta property="og:image" content="${escapeHtml(card)}" />
-<meta property="og:image:alt" content="${escapeHtml(DISCLAIMER)}" />
+<meta property="og:image:alt" content="${escapeHtml(doc.coverUrl ? doc.title : DISCLAIMER)}" />
 <meta name="twitter:image" content="${escapeHtml(card)}" />`;
   return `<!doctype html>
 <html lang="vi">

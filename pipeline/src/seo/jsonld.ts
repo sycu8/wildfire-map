@@ -1,5 +1,5 @@
 import { FIRMS_ATTRIBUTION } from "../config.ts";
-import type { Article } from "./articles.ts";
+import { articleCoverUrl, type Article } from "./articles.ts";
 import {
   CANONICAL_ORIGIN,
   DISCLAIMER,
@@ -10,7 +10,6 @@ import {
   PLAIN_A_VI,
   PLAIN_Q_EN,
   PLAIN_Q_VI,
-  ogImageUrl,
   SITE_NAME,
   canonicalUrl,
 } from "./copy.ts";
@@ -267,7 +266,7 @@ export function articleGraph(article: Article): SchemaNode[] {
     dateModified: article.updated,
     mainEntityOfPage: url,
     articleBody: articleSchemaBody(article),
-    image: ogImageUrl("article"),
+    image: articleCoverUrl(article.slug),
     author: { "@id": PERSON_ID },
     publisher: { "@id": PERSON_ID },
   };
