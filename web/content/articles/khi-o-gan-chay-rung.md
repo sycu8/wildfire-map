@@ -2,8 +2,8 @@
 slug: khi-o-gan-chay-rung
 title_vi: "Khi phát hiện cháy rừng: cần làm gì?"
 title_en: "What to do when you discover a forest fire"
-description_vi: "Biết cách báo cháy và phân biệt dấu hiệu vệ tinh với tình huống khẩn cấp."
-description_en: "Know how to report a fire and distinguish satellite signals from emergencies."
+description_vi: "Khi báo cháy, một địa điểm dễ tìm hữu ích hơn một con số diện tích ước chừng. Đây là những thông tin cần nói trước."
+description_en: "A recognisable landmark is more useful to a dispatcher than a guess at the area burned. Here is what to report first."
 updated: 2026-12-09
 schema: Article, FAQPage
 keywords: "114, báo cháy, cháy rừng, Luật 55/2024/QH15"
@@ -15,19 +15,17 @@ faq: [{"q_vi":"Thấy cháy thì gọi số nào?","q_en":"Which number do I cal
 
 **Điểm nhiệt không phải đám cháy đã xác nhận.**
 
-## Báo ngay khi phát hiện cháy
+## Nói địa điểm trước
 
-Điều 6 Luật 55/2024/QH15 quy định báo ngay cho lực lượng phòng cháy, chữa cháy và cứu nạn, cứu hộ, Công an hoặc UBND cấp xã gần nhất. Số báo cháy và cứu nạn thống nhất là 114. [luat-55] [luat-55-pdf]
+Nếu bạn trực tiếp phát hiện cháy, hãy báo ngay từ nơi an toàn. Gọi 114, nói tên xã hoặc phường và một mốc dễ nhận ra như cổng rừng, cây cầu hay con đường gần nhất. Điều 6 Luật 55/2024/QH15 cũng quy định việc báo cho Công an hoặc UBND cấp xã gần nhất. [luat-55] [luat-55-pdf]
 
-## Thông tin cần cung cấp
+## Kể những gì bạn thực sự thấy
 
-Báo địa điểm, thời gian và tình huống mà bạn thực sự quan sát được. Không tự đến kiểm tra điểm nhiệt chỉ vì bản đồ có dấu hiệu. Xem hướng dẫn tại /lam-gi.
+Bạn nhìn thấy khói hay ngọn lửa? Từ lúc nào? Có ai đang gặp nguy hiểm không? Nếu chưa rõ diện tích hoặc loại rừng, cứ nói rõ là chưa biết. Đừng tiến gần đám cháy để chụp ảnh hay kiểm tra một dấu chấm trên bản đồ.
 
-## Phòng ngừa
+## Trước khi dùng lửa gần rừng
 
-Bản Công báo 2018 của Nghị định 156/2018 quy định biện pháp an toàn khi sử dụng lửa và không đốt nương, rẫy, thực bì vào ngày dự báo IV hoặc V; cần đối chiếu văn bản hiện hành và chỉ dẫn địa phương. [nd-156]
-
-Quy định xử phạt hành chính và trách nhiệm hình sự có thể áp dụng theo văn bản liên quan; không suy diễn mức phạt từ bài này. [nd-35] [nd-07] [blhs-243]
+Hãy kiểm tra cấp dự báo và hướng dẫn của địa phương. Bản Công báo năm 2018 của Nghị định 156 nêu quy định về đốt nương, rẫy và thực bì vào ngày cấp IV hoặc V. Phần nguồn cuối bài có văn bản về phòng cháy và trách nhiệm pháp lý để tra cứu. [nd-156] [nd-35] [nd-07] [blhs-243]
 
 ## Nguồn
 
@@ -45,19 +43,17 @@ Quy định xử phạt hành chính và trách nhiệm hình sự có thể áp
 
 **A hotspot is not a confirmed fire.**
 
-## Report a fire promptly
+## Give the location first
 
-Article 6 of Law 55/2024 provides for immediate reporting to fire and rescue services, police or the nearest commune authority. The nationwide fire and rescue number is 114. [luat-55] [luat-55-pdf]
+If you see a fire, report it promptly from a safe place. Call 114 and give the commune or ward, followed by a recognisable landmark such as a forest gate, bridge or nearby road. Article 6 of Law 55/2024/QH15 also provides for notifying the nearest police or commune-level authority. [luat-55] [luat-55-pdf]
 
-## Information to share
+## Describe what you can see
 
-Report the location, time and circumstances you actually observe. Do not travel to investigate a hotspot solely because it appears on the map. See /lam-gi for reporting guidance.
+Is there smoke, or can you see flames? When did you first notice it? Is anyone in danger? Say if you do not know the area burned or the forest type. Stay clear of the fire rather than moving closer for a photograph or to investigate a map pin.
 
-## Prevention
+## Before using fire near woodland
 
-The 2018 gazette text of Decree 156/2018 sets safety measures for using fire and prohibits field and vegetation burning on forecast IV or V days; check current rules and local instructions. [nd-156]
-
-Administrative and criminal responsibility may apply under relevant legislation; this article does not determine penalties. [nd-35] [nd-07] [blhs-243]
+Check the local danger rating and instructions. The 2018 gazette text of Decree 156 addresses field and vegetation burning on level IV and V days. The sources below include the relevant fire-prevention and legal references. [nd-156] [nd-35] [nd-07] [blhs-243]
 
 ## Sources
 

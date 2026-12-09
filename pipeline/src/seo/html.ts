@@ -147,12 +147,13 @@ body.seo-page .editorial-kicker { font-size:.75rem; letter-spacing:.1em; font-we
 body.seo-page .editorial-articles { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1.25rem; list-style:none; padding:0; margin:1.5rem 0; }
 body.seo-page .editorial-articles li { min-width:0; border-bottom:1px solid var(--editorial-line); padding-bottom:1rem; }
 body.seo-page .editorial-articles a { display:block; text-decoration:none; }
+body.seo-page .article-cover { display:block; width:100%; height:auto; border-radius:.65rem; }
+body.seo-page .article-illustration { margin:1.25rem 0; }
+body.seo-page .article-illustration figcaption { color:var(--editorial-muted); font-size:.8rem; margin-top:.3rem; }
 body.seo-page .editorial-articles a:hover strong { text-decoration:underline; }
 body.seo-page .editorial-articles strong { display:block; font-size:1.15rem; line-height:1.35; margin:.8rem 0 .4rem; }
 body.seo-page .editorial-articles p { font-size:.86rem; margin:0; line-height:1.6; }
 body.seo-page .editorial-art { display:block; aspect-ratio:16/8; border-radius:.8rem; background:radial-gradient(circle at 80% 24%,#f7c36a 0 8%,transparent 8.5%),linear-gradient(145deg,transparent 40%,#8db99a 40% 65%,transparent 65.5%),linear-gradient(40deg,#123e32 0 45%,#376b61 45.5%); }
-body.seo-page .editorial-articles li:nth-child(3n+2) .editorial-art { background-color:#376b61; filter:saturate(.65); }
-body.seo-page .editorial-articles li:nth-child(3n) .editorial-art { filter:hue-rotate(20deg); }
 body.seo-page .editorial-reading { max-width:46rem; margin:auto; }
 body.seo-page .editorial-reading h1 { margin-bottom:.75rem; }
 body.seo-page .editorial-reading article time { font-size:.85rem; color:var(--editorial-muted); }
@@ -528,6 +529,7 @@ export function articleBody(article: Article): string {
       <h1>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</h1>
       <p class="editorial-kicker">${pageLang("Cập nhật", "Updated")} · <time datetime="${escapeHtml(article.updated)}">${escapeHtml(article.updated)}</time></p>
       <p class="editorial-lead">${pageLang(escapeHtml(article.descriptionVi), escapeHtml(article.descriptionEn))}</p>
+      <figure class="article-illustration"><img class="article-cover" src="/article-covers/${escapeHtml(article.slug)}.webp" width="960" height="540" alt=""><figcaption>${pageLang("Minh họa bằng Workers AI", "Illustration generated with Workers AI")}</figcaption></figure>
       ${localizedDisclaimer()}
       <div data-lang="vi" lang="vi">${paragraphs(article.bodyVi)}</div>
       <div data-lang="en" lang="en" hidden>${paragraphs(article.bodyEn)}</div>
@@ -597,7 +599,7 @@ export function articlesIndexDocument(articles: readonly Article[], tags: SpaTag
   const items = articles
     .map(
       (article) =>
-        `<li><a href="/bai-viet/${escapeHtml(article.slug)}"><span class="editorial-art" aria-hidden="true"></span><strong>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</strong></a><p>${pageLang(escapeHtml(article.descriptionVi),escapeHtml(article.descriptionEn))}</p></li>`,
+        `<li><a href="/bai-viet/${escapeHtml(article.slug)}"><img class="article-cover" src="/article-covers/${escapeHtml(article.slug)}.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</strong></a><p>${pageLang(escapeHtml(article.descriptionVi),escapeHtml(article.descriptionEn))}</p></li>`,
     )
     .join("");
   return {
@@ -610,7 +612,7 @@ export function articlesIndexDocument(articles: readonly Article[], tags: SpaTag
     ogType: "website",
     body: localizedShell(`
       <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">FireTrace</a></li><li>${pageLang("Bài viết", "Articles")}</li></ol></nav>
-      <section class="editorial-banner"><p class="editorial-kicker">${pageLang("CÙNG NHAU BẢO VỆ RỪNG", "PROTECTING FORESTS TOGETHER")}</p><h1>${pageLang("Bài viết", "Articles")}</h1><p>${pageLang("Hiểu dữ liệu vệ tinh, nhận biết nguy cơ và bảo vệ rừng.", "Understand satellite data, recognize risk and protect forests.")}</p></section>
+      <section class="editorial-banner"><p class="editorial-kicker">${pageLang("CÙNG NHAU BẢO VỆ RỪNG", "PROTECTING FORESTS TOGETHER")}</p><h1>${pageLang("Bài viết", "Articles")}</h1><p>${pageLang("Từ một chấm đỏ trên bản đồ đến câu chuyện phía sau: cách đọc dữ liệu vệ tinh, theo dõi mùa khô và báo tin khi thấy cháy.", "Follow a hotspot from the satellite pass to the report on the ground. Learn how to read the map, understand dry-season risk and report a fire.")}</p></section>
       ${localizedDisclaimer()}
       <ul class="editorial-articles">${items}</ul>
     `),

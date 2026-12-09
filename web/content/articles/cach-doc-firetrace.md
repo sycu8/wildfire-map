@@ -2,8 +2,8 @@
 slug: cach-doc-firetrace
 title_vi: "Cách đọc bản đồ FireTrace"
 title_en: "How to read the FireTrace map"
-description_vi: "Nhận biết điểm nhiệt, chọn thời gian và hiểu mức độ cảnh báo."
-description_en: "Understand hotspots, time filters and warning indicators."
+description_vi: "Khi thấy một chấm đỏ gần nhà, hãy xem vệ tinh đi qua lúc nào. Chi tiết nhỏ đó giúp bạn đọc đúng phần còn lại của bản đồ."
+description_en: "When a red dot appears near home, check when the satellite passed overhead. That time gives the rest of the map its context."
 updated: 2026-12-09
 schema: Article, FAQPage
 keywords: "FireTrace, cách đọc bản đồ, độ chắc, độ nóng, chỉ số mô hình"
@@ -15,17 +15,15 @@ faq: [{"q_vi":"Một điểm trên bản đồ nghĩa là gì?","q_en":"What doe
 
 **Điểm nhiệt không phải đám cháy đã xác nhận.**
 
-## Bắt đầu từ bản đồ
+## Bắt đầu bằng thời điểm quan sát
 
-Chọn khoảng thời gian để xem các quan sát vệ tinh trong giai đoạn đó. Chọn tỉnh hoặc điểm trên bản đồ để đọc thông tin chi tiết. Khi bản đồ hiển thị cụm điểm, số liệu là tổng hợp theo khoảng thời gian đã chọn. [firetrace]
+Chọn khoảng thời gian bạn muốn xem rồi mở một điểm trên bản đồ. Nếu chọn 30 ngày, một dấu chấm còn hiện hôm nay có thể là quan sát từ nhiều tuần trước. Khi thu nhỏ bản đồ, một cụm có thể gộp nhiều quan sát. [firetrace]
 
-## Hiểu màu sắc và số liệu
+## Ba con số kể ba chuyện khác nhau
 
-Độ tin cậy phản ánh mức chắc chắn của phép phát hiện nhiệt; không xác nhận cháy. FRP là công suất bức xạ nhiệt của đám cháy, không phải nhiệt độ hay diện tích cháy. FWI là chỉ số mô hình về thời tiết cháy, khác cấp dự báo chính thức I–V. [firms-faq] [firetrace]
+Giờ quan sát cho biết lúc vệ tinh ghi nhận tín hiệu. Độ tin cậy cho biết mức chắc chắn của phép phát hiện. FRP cho biết công suất bức xạ nhiệt tại lần quan sát đó. Muốn biết bao nhiêu héc-ta rừng bị ảnh hưởng, bạn cần số liệu diện tích từ một nguồn khác. [firms-faq]
 
-## Sử dụng có trách nhiệm
-
-Đọc thời điểm quan sát và đối chiếu thông tin địa phương. Không suy ra cháy đang tiếp diễn chỉ từ một điểm nhiệt.
+FWI là chỉ số mô hình về thời tiết cháy. Để biết cấp dự báo I–V đang áp dụng ở nơi mình sống, hãy xem thông báo của địa phương. Nếu thẻ điểm có bài báo, hãy đối chiếu cả địa danh lẫn ngày xảy ra vụ việc. [firetrace]
 
 ## Nguồn
 
@@ -36,17 +34,15 @@ Chọn khoảng thời gian để xem các quan sát vệ tinh trong giai đoạ
 
 **A hotspot is not a confirmed fire.**
 
-## Start with the map
+## Start with the observation time
 
-Select a time range to view satellite observations for that period. Select a province or hotspot for more detail. When points are grouped, the numbers summarize the selected period. [firetrace]
+Choose a time window and open a point on the map. In the 30-day view, a dot you see today may come from a pass several weeks ago. Zoom out and several observations may appear as one cluster. [firetrace]
 
-## Understand colours and numbers
+## Read each number on its own terms
 
-Confidence describes the detection, not confirmation of fire. FRP is fire radiative power, not temperature or burned area. The Fire Weather Index (FWI) is a model index. It differs from official forecast levels I–V. [firms-faq] [firetrace]
+The timestamp tells you when the satellite passed. Confidence describes the detection. Fire radiative power (FRP) measures the rate of radiant heat release at that moment. To find out how many hectares burned, look for a separate assessment of the area. [firms-faq]
 
-## Use responsibly
-
-Read the observation time and check local information. A single hotspot does not establish an ongoing fire.
+The Fire Weather Index (FWI) is a model index. Check your local notice for the official level on the I–V scale. When a point links to a news report, compare both the place and the date of the incident. [firetrace]
 
 ## Sources
 
