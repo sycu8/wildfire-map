@@ -173,7 +173,7 @@ test("type is self-hosted Be Vietnam Pro with Vietnamese ranges", async () => {
   assert.equal(html.includes(googleFiles), false);
   assert.match(html, /href="\/favicon\.svg"/);
   assert.match(html, /href="\/site\.webmanifest"/);
-  assert.match(html, /og:image" content="https:\/\/firetrace\.orangecloud\.vn\/og\/home\.png"/);
+  assert.match(html, /og:image" content="https:\/\/firetrace\.orangecloud\.vn\/og\/firetrace-about\.jpg"/);
   assert.equal(html.match(/name="twitter:card"/g)?.length, 1);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
 });
@@ -198,6 +198,11 @@ test("favicon, manifest icons, and OG templates are the expected sizes", async (
     assert.equal(buf.readUInt32BE(12), 0x49484452);
     return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
   };
+  const projectCard = await readFile(path.join(webRoot, "public/og/firetrace-about.jpg"));
+  const frame = projectCard.indexOf(Buffer.from([0xff, 0xc0]));
+  assert.ok(frame >= 0, "the supplied About card has a baseline JPEG frame");
+  assert.equal(projectCard.readUInt16BE(frame + 5), 1419);
+  assert.equal(projectCard.readUInt16BE(frame + 7), 1179);
   assert.deepEqual(await pngSize("og/home.png"), { w: 1200, h: 630 });
   assert.deepEqual(await pngSize("og/province.png"), { w: 1200, h: 630 });
   assert.deepEqual(await pngSize("og/article.png"), { w: 1200, h: 630 });

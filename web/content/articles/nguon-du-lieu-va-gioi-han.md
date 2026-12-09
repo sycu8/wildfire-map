@@ -4,7 +4,7 @@ title_vi: "FireTrace lấy dữ liệu từ đâu?"
 title_en: "Where does FireTrace get its data?"
 description_vi: "FireTrace kết hợp quan sát vệ tinh, tin đối chiếu và dữ liệu thời tiết. Trước khi trích một con số, hãy xác định nó mô tả một điểm nhiệt, cả vụ cháy hay nguy cơ tại địa phương."
 description_en: "FireTrace brings together satellite observations, reports and weather data. Before quoting a number, check whether it describes one detection, the whole incident or local fire danger."
-updated: 2026-12-09
+updated: 2026-12-10
 schema: Article, FAQPage
 keywords: "NASA FIRMS, VNDMS, giới hạn dữ liệu, chỉ số mô hình"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -18,6 +18,9 @@ faq: [{"q_vi": "FireTrace có phải danh sách cháy rừng đã xác nhận kh
 ## Muốn biết vệ tinh đã thấy gì
 
 Mở thẻ điểm và xem tên cảm biến cùng giờ quan sát. NASA FIRMS phân phối các điểm nhiệt từ MODIS và VIIRS. Tọa độ là tâm ô ảnh. Tín hiệu này giúp khoanh vùng tìm hiểu, nhưng riêng nó chưa cho biết bao nhiêu rừng đã cháy. [firms-faq]
+
+![Ảnh Terra/MODIS bao quát miền Nam Việt Nam, có dải khói xám bên bờ biển phía tây nam.](/article-media/terra-20020402.webp)
+Thử đối chiếu nguồn gốc một bức ảnh. NASA ghi ngày chụp là 02/04/2002, tên vệ tinh là Terra và cảm biến là MODIS. Ngày NASA đăng bài là 10/04/2002, muộn hơn tám ngày. Khi trích dẫn một quan sát, hãy ghi ngày vệ tinh chụp. [Jacques Descloitres, MODIS Land Rapid Response Team, NASA GSFC](https://science.nasa.gov/earth/earth-observatory/biomass-burning-in-southeast-asia-9395/).
 
 ## Muốn tìm hiểu một vụ việc
 
@@ -55,6 +58,9 @@ Kèm đường dẫn gốc, địa danh, thời điểm quan sát hoặc ngày x
 ## To see what the satellite observed
 
 Open the point and look for the sensor and observation time. NASA FIRMS distributes hotspots detected by MODIS and VIIRS. Its coordinates mark the pixel centre. The signal helps narrow down an area of interest, but cannot by itself tell you how much forest burned. [firms-faq]
+
+![Terra MODIS view of southern Vietnam with a grey smoke plume near the southwestern coast.](/article-media/terra-20020402.webp)
+Try checking this image against its original record. NASA lists 2 April 2002 as the acquisition date, Terra as the satellite and MODIS as the sensor. The article was published eight days later, on 10 April. Cite the acquisition date when describing the observation. [Jacques Descloitres, MODIS Land Rapid Response Team, NASA GSFC](https://science.nasa.gov/earth/earth-observatory/biomass-burning-in-southeast-asia-9395/).
 
 ## To understand an incident
 

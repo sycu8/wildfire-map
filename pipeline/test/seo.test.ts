@@ -1,4 +1,4 @@
-import { closeSync, mkdtempSync, openSync, readFileSync, readSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -96,6 +96,19 @@ async function text(pathname: string, init?: RequestInit): Promise<Response> {
 }
 
 describe("public SEO files", () => {
+  it("embeds bilingual map screenshots with dimensions, captions and a full-size link", async () => {
+    const html = await (await text("/bai-viet/cach-doc-firetrace")).text();
+    for (const lang of ["vi", "en"]) {
+      for (const view of ["range", "province"]) {
+        const src = `/article-media/${view}-${lang}.webp`;
+        expect(html).toContain(`<a href="${src}"><img src="${src}" width="1260" height="825"`);
+        const bytes = readFileSync(join(repoRoot, "web/public", src));
+        expect(new TextDecoder().decode(bytes.subarray(8, 12))).toBe("WEBP");
+      }
+    }
+    expect(html).toContain("www.openstreetmap.org/copyright");
+  });
+
   it("uses the published guide cover in search and sharing metadata", async () => {
     const response = await text("/bai-viet/mua-chay-rung");
     expect(response.status).toBe(200);
@@ -310,8 +323,11 @@ describe("server-rendered pages", () => {
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html.match(/name="twitter:card"/g)).toHaveLength(1);
     expect(html).toContain("a.brand { display: inline-flex; flex-direction: row;");
-    expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/home.png"');
-    expect(html).toContain('name="twitter:image" content="https://firetrace.orangecloud.vn/og/home.png"');
+    expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/firetrace-about.jpg"');
+    expect(html).toContain('name="twitter:image" content="https://firetrace.orangecloud.vn/og/firetrace-about.jpg"');
+    expect(html).toContain('property="og:image:width" content="1179"');
+    expect(html).toContain('property="og:image:height" content="1419"');
+    expect(html).toContain('property="og:image:type" content="image/jpeg"');
     expect(html).toContain('href="/favicon.svg"');
     expect(html).toContain('href="/favicon.ico"');
     expect(html).toContain('rel="apple-touch-icon" href="/apple-touch-icon.png"');
@@ -397,7 +413,7 @@ describe("server-rendered pages", () => {
     expect(idOf(about, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/about#faq`);
     expect(idOf(haNoi, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/tinh/ha-noi#faq`);
     expect(haNoi).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/province.png"');
-    expect(about).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/home.png"');
+    expect(about).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/firetrace-about.jpg"');
     expect(home).toContain("Điểm nhiệt tại Việt Nam");
     expect(about).toContain("Điểm nhiệt trên FireTrace");
     expect(about).not.toContain("tại FireTrace");
@@ -607,10 +623,10 @@ describe("server-rendered pages", () => {
 
     const legacyOg = await text("/og.png");
     expect(legacyOg.status).toBe(301);
-    expect(legacyOg.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/og/home.png`);
+    expect(legacyOg.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/og/firetrace-about.jpg`);
     const legacyOgSlash = await text("/og.png/");
     expect(legacyOgSlash.status).toBe(301);
-    expect(legacyOgSlash.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/og/home.png`);
+    expect(legacyOgSlash.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/og/firetrace-about.jpg`);
   });
 
   it("rejects a dataset graph that omits the licence", () => {
@@ -694,13 +710,12 @@ Paragraph one.
     expect(html).not.toContain("chayrung");
     expect(html).not.toContain("fonts.googleapis.com");
     expect(html).not.toContain("tiles.openfreemap.org");
-    expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/home.png"');
+    expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/firetrace-about.jpg"');
     expect(html.match(/name="twitter:card"/g)).toHaveLength(1);
     expect(html).not.toContain("data:image/svg+xml");
-    const png = openSync(join(repoRoot, "web/public/og/home.png"), "r");
-    const header = new Uint8Array(8);
-    readSync(png, header, 0, 8, 0);
-    closeSync(png);
-    expect([...header]).toEqual([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    expect(html).toContain('name="twitter:image:alt"');
+    const photo = readFileSync(join(repoRoot, "web/public/og/firetrace-about.jpg"));
+    expect([...photo.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
+    expect([...photo.subarray(-2)]).toEqual([0xff, 0xd9]);
   });
 });

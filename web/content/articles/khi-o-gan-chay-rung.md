@@ -4,7 +4,7 @@ title_vi: "Khi phát hiện cháy rừng: cần làm gì?"
 title_en: "What to do when you discover a forest fire"
 description_vi: "Nếu trực tiếp phát hiện cháy rừng, hãy báo ngay từ nơi an toàn. Bắt đầu bằng địa điểm dễ nhận ra, sau đó nói bạn thấy khói hay lửa và có ai đang gặp nguy hiểm."
 description_en: "If you see a forest fire, report it promptly from a safe place. Start with a recognisable location, then describe the smoke or flames and whether anyone is in danger."
-updated: 2026-12-09
+updated: 2026-12-10
 schema: Article, FAQPage
 keywords: "114, báo cháy, cháy rừng, Luật 55/2024/QH15"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -22,6 +22,9 @@ Nếu bạn trực tiếp phát hiện cháy, hãy báo ngay từ nơi an toàn.
 ## Kể những gì bạn thực sự thấy
 
 Bạn nhìn thấy khói hay ngọn lửa? Từ lúc nào? Có ai đang gặp nguy hiểm không? Nếu chưa rõ diện tích hoặc loại rừng, cứ nói rõ là chưa biết. Đừng tiến gần đám cháy để chụp ảnh hay kiểm tra một dấu chấm trên bản đồ.
+
+![Lửa bốc lên tán cây và khói che một phần khu rừng tại Yellowstone, Hoa Kỳ.](/article-media/yellowstone-1988.webp)
+Trong ảnh có thể thấy ngọn lửa vươn lên tán cây và khói giữa các thân cây. Đó là những chi tiết cụ thể người chứng kiến có thể mô tả từ nơi an toàn. Ảnh tư liệu gần Grant Village Junction, Yellowstone, Hoa Kỳ, khoảng 23/07/1988. [Jeff Henry / National Park Service, ảnh 12132](https://www.nps.gov/features/yell/slidefile/fire/wildfire88/crownfire/page.htm).
 
 ## Trước khi dùng lửa gần rừng
 
@@ -60,6 +63,9 @@ If you see a fire, report it promptly from a safe place. Call 114 and give the c
 ## Describe what you can see
 
 Is there smoke, or can you see flames? When did you first notice it? Is anyone in danger? Say if you do not know the area burned or the forest type. Stay clear of the fire rather than moving closer for a photograph or to investigate a map pin.
+
+![Flames reach the treetops and smoke obscures part of the forest in Yellowstone, USA.](/article-media/yellowstone-1988.webp)
+Flames reach the crowns and smoke fills the space between the trunks. These are observations a witness could describe from a safe place. Archive photograph near Grant Village Junction, Yellowstone, USA, around 23 July 1988. [Jeff Henry / National Park Service, image 12132](https://www.nps.gov/features/yell/slidefile/fire/wildfire88/crownfire/page.htm).
 
 ## Before using fire near woodland
 

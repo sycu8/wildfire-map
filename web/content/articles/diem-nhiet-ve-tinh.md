@@ -4,7 +4,7 @@ title_vi: "Điểm nhiệt vệ tinh là gì?"
 title_en: "What is a satellite hotspot?"
 description_vi: "Điểm nhiệt là vị trí một ô ảnh có tín hiệu nhiệt bất thường khi vệ tinh bay qua. Tọa độ trên bản đồ đánh dấu tâm ô, còn nguồn nhiệt có thể nằm ở chỗ khác trong ô đó."
 description_en: "A hotspot marks a pixel where a satellite detected unusual heat during a pass. Its coordinates locate the centre of the pixel; the heat source can lie elsewhere within it."
-updated: 2026-12-09
+updated: 2026-12-10
 schema: Article, FAQPage
 keywords: "điểm nhiệt, vệ tinh, FIRMS, MODIS, VIIRS"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -20,6 +20,9 @@ faq: [{"q_vi": "Điểm nhiệt có phải đám cháy đã xác nhận không?"
 Hãy hình dung một ô ảnh nằm vắt qua sườn đồi và thung lũng. Khi cảm biến ghi nhận tín hiệu nhiệt bất thường trong ô đó, NASA FIRMS cung cấp tọa độ tâm ô. Nguồn nhiệt có thể nằm lệch khỏi vị trí ghim trên bản đồ. [firms-faq]
 
 Ở độ phân giải danh định, một ô VIIRS rộng khoảng 375 m, còn một ô MODIS khoảng 1 km. Kích thước thay đổi theo góc quét. Cả ô ảnh có thể sáng lên trên bản đồ dù nguồn nhiệt chỉ chiếm một phần nhỏ bên trong. [firms-faq]
+
+![Ảnh Terra/MODIS bao quát miền Nam Việt Nam, có dải khói xám bên bờ biển phía tây nam.](/article-media/terra-20020402.webp)
+Ngày 02/04/2002, cảm biến MODIS trên vệ tinh Terra ghi nhận các điểm đỏ ở Việt Nam, Lào và Campuchia. Hãy nhìn xuống phần tây nam Việt Nam: dải khói xám trôi ra biển, còn những điểm đỏ đánh dấu vị trí cảm biến phát hiện nhiệt. [Jacques Descloitres, MODIS Land Rapid Response Team, NASA GSFC](https://science.nasa.gov/earth/earth-observatory/biomass-burning-in-southeast-asia-9395/).
 
 ## Vì sao có khói mà bản đồ vẫn trống?
 
@@ -46,6 +49,9 @@ Nếu hai lần bay qua đều phát hiện nhiệt gần nhau, bạn có thêm 
 Imagine a pixel that straddles a hillside and a valley. When a sensor picks up unusual heat within it, NASA FIRMS reports the centre of the pixel. The heat source can be some distance from the pin. [firms-faq]
 
 A nominal VIIRS pixel is about 375 m across. A MODIS pixel is about 1 km. Their footprints vary with the viewing angle, and a heat source may occupy only a small fraction of either pixel. [firms-faq]
+
+![Terra MODIS view of southern Vietnam with a grey smoke plume near the southwestern coast.](/article-media/terra-20020402.webp)
+On 2 April 2002, Terra’s MODIS sensor recorded hotspots in Vietnam, Laos and Cambodia. Look near the southwestern tip of Vietnam: a grey plume drifts out to sea, while red marks identify heat detections. [Jacques Descloitres, MODIS Land Rapid Response Team, NASA GSFC](https://science.nasa.gov/earth/earth-observatory/biomass-burning-in-southeast-asia-9395/).
 
 ## Why the map can be blank even when you see smoke
 

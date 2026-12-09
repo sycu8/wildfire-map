@@ -2,6 +2,7 @@ import { FIRMS_ATTRIBUTION } from "../config.ts";
 import { articleCoverUrl, type Article } from "./articles.ts";
 import {
   DISCLAIMER,
+  PROJECT_CARD_ALT,
   PLAIN_A_EN,
   PLAIN_A_VI,
   PLAIN_Q_EN,
@@ -149,7 +150,10 @@ body.seo-page .editorial-articles { display:grid; grid-template-columns:repeat(3
 body.seo-page .editorial-articles li { min-width:0; border-bottom:1px solid var(--editorial-line); padding-bottom:1rem; }
 body.seo-page .editorial-articles a { display:block; text-decoration:none; }
 body.seo-page .article-cover { display:block; width:100%; height:auto; border-radius:.65rem; }
-body.seo-page .article-illustration { margin:1.25rem 0; }
+body.seo-page .article-illustration, .article-evidence { margin:1.25rem 0; }
+.article-evidence a:has(>img) { display:block; }
+.article-evidence img { width:100%; max-height:36rem; object-fit:contain; display:block; height:auto; border-radius:.45rem; }
+.article-evidence figcaption { font-size:.9rem; line-height:1.5; color:var(--editorial-muted); margin-top:.5rem; }
 body.seo-page .article-illustration figcaption { color:var(--editorial-muted); font-size:.8rem; margin-top:.3rem; }
 body.seo-page .editorial-articles a:hover strong { text-decoration:underline; }
 body.seo-page .editorial-articles strong { display:block; font-size:1.15rem; line-height:1.35; margin:.8rem 0 .4rem; }
@@ -506,8 +510,24 @@ function paragraphs(text: string): string {
     .join("");
 }
 
-/** Bold and the two list shapes used in the article markdown. Everything else stays a paragraph. */
+const screenshotSize = [1260, 825] as const;
+const mediaSizes = new Map<string, readonly [number, number]>([
+  ["range-vi", screenshotSize],
+  ["range-en", screenshotSize],
+  ["province-vi", screenshotSize],
+  ["province-en", screenshotSize],
+  ["terra-20020402", [1043, 1350]],
+  ["aqua-20050410", [1400, 874]],
+  ["yellowstone-1988", [862, 1350]],
+]);
+
 function block(part: string): string {
+  const figure = /^!\[([^\]\n]+)\]\(\/article-media\/([a-z0-9-]+)\.webp\)\n([^\n]+)$/.exec(part);
+  const size = figure && mediaSizes.get(figure[2]);
+  if (figure && size) {
+    const src = `/article-media/${figure[2]}.webp`;
+    return `<figure class="article-evidence"><a href="${src}"><img src="${src}" width="${size[0]}" height="${size[1]}" alt="${escapeHtml(figure[1])}" loading="lazy" decoding="async"></a><figcaption>${inline(figure[3])}</figcaption></figure>`;
+  }
   if (/^## [^\n]+$/.test(part)) return `<h2>${inline(part.slice(3))}</h2>`;
   const lines = part
     .split("\n")
@@ -690,12 +710,21 @@ export function renderDocument(doc: DocumentModel): string {
 <meta property="og:url" content="${escapeHtml(canonical)}" />`;
   const robots = doc.status === 404 || doc.noindex ? `<meta name="robots" content="noindex" />` : "";
   const card = doc.path == null ? null : doc.coverUrl ?? ogImageUrl(ogCardForPath(doc.path));
+  const projectCard = card === ogImageUrl("home");
+  const imageAlt = projectCard ? PROJECT_CARD_ALT : doc.coverUrl ? doc.title : DISCLAIMER;
+  const projectImageMeta = projectCard
+    ? `<meta property="og:image:type" content="image/jpeg" />
+<meta property="og:image:width" content="1179" />
+<meta property="og:image:height" content="1419" />`
+    : "";
   const image =
     card == null
       ? ""
       : `<meta property="og:image" content="${escapeHtml(card)}" />
-<meta property="og:image:alt" content="${escapeHtml(doc.coverUrl ? doc.title : DISCLAIMER)}" />
-<meta name="twitter:image" content="${escapeHtml(card)}" />`;
+${projectImageMeta}
+<meta property="og:image:alt" content="${escapeHtml(imageAlt)}" />
+<meta name="twitter:image" content="${escapeHtml(card)}" />
+<meta name="twitter:image:alt" content="${escapeHtml(imageAlt)}" />`;
   return `<!doctype html>
 <html lang="vi">
 <head>
