@@ -915,3 +915,16 @@ test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await page.locator("[data-testid='province-list'] [data-code='48']").click();
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.camera)).toBe("jump");
 });
+
+test("editorial home keeps map first and provides mobile province navigation", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await mockApi(page);
+  await page.goto("/");
+  await expect(page.locator(".home-editorial")).toBeVisible();
+  await expect(page.locator("#home-hero-title")).toHaveText(copy.vi.homeMission);
+  await expect(page.locator(".home-article-grid a")).toHaveCount(3);
+  await expect(page.locator(".home-footer a[href='https://buymeacoffee.com/sycule']")).toHaveCount(1);
+  await expect(page.locator(".home-mobile-nav")).toBeVisible();
+  await page.getByTestId("home-provinces").click();
+  await expect(page.getByTestId("home-province-search")).toBeFocused();
+});
