@@ -30,10 +30,43 @@ const QUERY_BBOX = "102,6.5,117.5,23.5";
 /** Default and the cap the map asks for. The API allows 1..10000. */
 const DETECT_LIMIT = "5000";
 
+/** Short-lived, bounded memory cache; only successful public responses are reused. */
+const responseCache = new Map<string, {body: unknown; expires: number}>();
+const CACHE_TTL_MS = 60_000;
+const CACHE_LIMIT = 32;
+function cachedBody(url: string): {body: unknown} | undefined {
+  const entry = responseCache.get(url);
+  if (!entry || entry.expires <= Date.now()) {
+    responseCache.delete(url);
+    return undefined;
+  }
+  return entry;
+}
+function cacheBody(url: string, body: unknown, response: Response): void {
+  const control = response.headers.get("Cache-Control") ?? "";
+  if (/no-store|no-cache|private/i.test(control)) return;
+  const maxAge = /(?:^|,)\s*max-age=(\d+)/i.exec(control);
+  const age = Number(response.headers.get("Age") ?? 0) || 0;
+  const ttl = maxAge ? Math.min(CACHE_TTL_MS, Math.max(0, Number(maxAge[1]) - age) * 1000) : CACHE_TTL_MS;
+  if (ttl <= 0) return;
+  responseCache.delete(url);
+  responseCache.set(url, {body, expires: Date.now() + ttl});
+  while (responseCache.size > CACHE_LIMIT) {
+    const oldest = responseCache.keys().next().value;
+    if (oldest !== undefined) responseCache.delete(oldest);
+  }
+}
+
 async function readJson(url: string, signal?: AbortSignal): Promise<unknown> {
+  signal?.throwIfAborted();
+  const hit = cachedBody(url);
+  if (hit) return hit.body;
   const response = await fetch(url, { signal });
   if (!response.ok) throw new ApiError(response.status, url);
-  return response.json() as Promise<unknown>;
+  const body: unknown = await response.json();
+  signal?.throwIfAborted();
+  cacheBody(url, body, response);
+  return body;
 }
 
 /** First gaps between retries. After these, wait 60 seconds or Retry-After. */
@@ -60,9 +93,17 @@ type SoftTry = { ok: true; body: unknown } | { ok: false; retryAfterMs: number |
 
 /** One stats or meta read. A 500 or 503 can be retried. Any other status throws. */
 async function readOnce(url: string, signal?: AbortSignal): Promise<SoftTry> {
+  signal?.throwIfAborted();
+  const hit = cachedBody(url);
+  if (hit) return { ok: true, body: hit.body };
   try {
     const response = await fetch(url, { signal });
-    if (response.ok) return { ok: true, body: await response.json() };
+    if (response.ok) {
+      const body: unknown = await response.json();
+      signal?.throwIfAborted();
+      cacheBody(url, body, response);
+      return { ok: true, body };
+    }
     if (response.status !== 500 && response.status !== 503) throw new ApiError(response.status, url);
     return { ok: false, retryAfterMs: retryAfterHeader(response.headers.get("Retry-After")) };
   } catch (error) {
@@ -122,16 +163,20 @@ export async function fetchBundle(
   const statsQuery = new URLSearchParams({ from: statsRange.from, to: statsRange.to });
   const statsUrl = `/api/stats?${statsQuery}`;
   const metaUrl = "/api/meta";
-  const [detections, provinces, statsTry, metaTry] = await Promise.all([
-    readJson(`/api/detections?${detectionQuery}`, signal),
+  // Begin independent reads together; a slow aggregate must not block the map.
+  let statsBody: unknown | null = null;
+  let metaBody: unknown | null = null;
+  let softReady = false;
+  const soft = Promise.allSettled([
+    readOnce(statsUrl, signal).then(result => { if (result.ok) statsBody = result.body; return result; }),
+    readOnce(metaUrl, signal).then(result => { if (result.ok) metaBody = result.body; return result; }),
+  ]).then(results => { softReady = true; return results; });
+  const [page, provinces] = await Promise.all([
+    readJson(`/api/detections?${detectionQuery}`, signal).then(parseDetections),
     readJson("/api/provinces", signal),
-    readOnce(statsUrl, signal),
-    readOnce(metaUrl, signal),
   ]);
-  const page = parseDetections(detections);
   const heat = page.truncated ? parseHeat(await readJson(`/api/heat?${windowQuery}`, signal).catch(() => null)) : null;
-  let statsBody: unknown | null = statsTry.ok ? statsTry.body : null;
-  let metaBody: unknown | null = metaTry.ok ? metaTry.body : null;
+  const parsedProvinces = parseProvinces(provinces);
   const build = (): Bundle => {
     const stats = parseStats(statsBody);
     return {
@@ -139,7 +184,7 @@ export async function fetchBundle(
       heat: heat && heat.length ? heat : null,
       total: page.total,
       truncated: page.truncated,
-      provinces: parseProvinces(provinces),
+      provinces: parsedProvinces,
       stats,
       statsLive: statsBody != null,
       metaLive: metaBody != null,
@@ -151,6 +196,14 @@ export async function fetchBundle(
       verified: page.verified,
     };
   };
+  signal?.throwIfAborted();
+  if (!softReady && onUpdate) onUpdate(build());
+  const [statsResult, metaResult] = await soft;
+  if (statsResult.status === "rejected") throw statsResult.reason;
+  if (metaResult.status === "rejected") throw metaResult.reason;
+  const statsTry = statsResult.value;
+  const metaTry = metaResult.value;
+  signal?.throwIfAborted();
   if (signal && onUpdate) {
     if (!statsTry.ok) {
       watchSoft(statsUrl, signal, (body) => {
