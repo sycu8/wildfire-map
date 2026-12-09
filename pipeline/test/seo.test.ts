@@ -334,6 +334,11 @@ describe("server-rendered pages", () => {
       expect(validateGraph(graphs(html), false), pathname).toEqual([]);
     }
     const about = await (await text("/about")).text();
+    expect(about).toContain("DỰ ÁN PHI LỢI NHUẬN · ORANGE CLOUD");
+    expect(about).toContain("NONPROFIT PROJECT · ORANGE CLOUD");
+    expect(about.match(/href="https:\/\/buymeacoffee\.com\/sycule"/g)).toHaveLength(2);
+    expect(about.match(/href="mailto:info@orangecloud\.vn"/g)).toHaveLength(2);
+    expect(about).not.toContain("Trang này không có hộp thư riêng");
     expect(about).toContain("Đây không phải dịch vụ cảnh báo chính thức");
     expect(about).toContain("This is not an official warning service");
     expect(about).toContain("We acknowledge the use of imagery provided by services from NASA's Global Imagery Browse Services (GIBS), part of NASA's Earth Science Data and Information System (ESDIS).");
