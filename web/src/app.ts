@@ -187,7 +187,7 @@ export function start(root: HTMLElement): void {
 
   root.innerHTML = `
     <a class="skip" data-testid="skip" href="#map" data-i18n="skip"></a>
-    <main class="shell${streetDefault ? " simplified" : ""}">
+    <main class="shell${streetDefault ? " simplified home-editorial" : ""}">
       <header class="topbar">
         <div class="brand">
           <h1>
@@ -196,7 +196,7 @@ export function start(root: HTMLElement): void {
               <img class="wordmark" src="/brand/wordmark-light.svg" alt="FireTrace" width="147" height="32" />
             </picture>
           </h1>
-          <p class="subtitle" data-i18n="subtitle"></p>
+          <p class="subtitle" data-i18n="subtitle"></p>${streetDefault ? `<p class="home-identity" data-i18n="homeNonprofit"></p>` : ""}
         </div>
         <div class="controls">
           <div class="group" role="group" data-tour="mode" data-i18n-aria="modeLabel">
@@ -226,12 +226,14 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
             <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
           </div>
+          ${streetDefault ? `<a class="chip home-articles-link" href="/bai-viet" data-i18n="homeArticles"></a>` : ""}
           <a class="chip" href="/about" data-testid="about-link" data-i18n="aboutLink"></a>
           ${streetDefault ? `<a href="tel:114" class="chip emergency-compact" data-testid="call-114-compact" data-i18n-aria="call114Title">114</a>` : ""}
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
         </div>
       </header>
       ${streetDefault ? `<p class="location-status" data-testid="location-status" role="status" hidden></p><section class="nearby-alert" data-testid="nearby-alert" role="alert" hidden><h2></h2><p></p><div><a class="nearby-call" href="tel:114"></a><button type="button" class="chip"></button></div></section>` : ""}
+      ${streetDefault ? `<section class="home-hero" aria-labelledby="home-hero-title"><div><p class="home-kicker" data-i18n="homeNonprofit"></p><h2 id="home-hero-title" data-i18n="homeMission"></h2></div><p data-i18n="homeMissionText"></p></section>` : ""}
       <p class="stats-fallback" data-testid="stats-fallback" hidden></p>
       <div class="firms-row">
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
@@ -375,6 +377,7 @@ export function start(root: HTMLElement): void {
               ${infoButton("frp", true)}
             </div>
             <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
+            ${streetDefault ? `<label class="home-search"><span data-i18n="homeSearch"></span><input type="search" data-testid="home-province-search" autocomplete="off" /></label>` : ""}
             <div data-testid="province-list"></div>
             <section class="island-pair" data-testid="island-pair">
               <h2><span data-i18n="islands"></span>${infoButton("islands", true)}</h2>
@@ -444,7 +447,9 @@ export function start(root: HTMLElement): void {
           </div>
         </aside>
       </div>
+      ${streetDefault ? `<nav class="home-mobile-nav" data-i18n-aria="homeNav"><a href="#map" data-i18n="homeMap"></a><button type="button" data-testid="home-provinces" data-i18n="list"></button><a href="#home-education" data-i18n="homeArticles"></a><a href="/about" data-i18n="aboutLink"></a></nav>` : ""}
     </main>
+    ${streetDefault ? `<section class="home-education" id="home-education" aria-labelledby="home-education-title"><div class="home-education-head"><h2 id="home-education-title" data-i18n="homeEducation"></h2><a href="/bai-viet" data-i18n="homeReadAll"></a></div><div class="home-article-grid"><a href="/bai-viet/mua-chay-rung"><span class="home-art forest" aria-hidden="true"></span><strong data-i18n="homeArticleSeason"></strong></a><a href="/bai-viet/cach-doc-firetrace"><span class="home-art satellite" aria-hidden="true"></span><strong data-i18n="homeArticleMap"></strong></a><a href="/bai-viet/khi-o-gan-chay-rung"><span class="home-art safety" aria-hidden="true"></span><strong data-i18n="homeArticleSafety"></strong></a></div><footer class="home-footer"><span data-i18n="homeNonprofit"></span><a href="/about" data-i18n="aboutLink"></a><a href="https://buymeacoffee.com/sycule" target="_blank" rel="noopener noreferrer">Buy Me a Coffee</a><a href="mailto:info@orangecloud.vn">info@orangecloud.vn</a></footer></section>` : ""}
     <div class="popover" id="popover" data-testid="popover" role="dialog" hidden>
       <p data-testid="popover-body"></p>
       <button type="button" class="chip" data-testid="popover-close" data-i18n="close"></button>
@@ -532,6 +537,7 @@ export function start(root: HTMLElement): void {
     riskStatus: must<HTMLElement>("[data-testid='risk-status']"),
   };
 
+  const provinceSearch = root.querySelector<HTMLInputElement>("[data-testid=home-province-search]");
   if (streetDefault) renderLocation = mountLocation(root, () => lang, (point, center) => {
     userLocation = point;
     pushMap();
@@ -581,6 +587,8 @@ export function start(root: HTMLElement): void {
     node.addEventListener("click", () => toggleWhen(node));
   }
 
+  provinceSearch?.addEventListener("input", () => render());
+  root.querySelector("[data-testid=home-provinces]")?.addEventListener("click", () => { setSheet("half"); render(); provinceSearch?.focus(); });
   ui.sheetToggle.addEventListener("click", () => {
     if (sheetDragged) {
       sheetDragged = false;
@@ -1085,7 +1093,8 @@ export function start(root: HTMLElement): void {
     syncPanel(fires);
 
     if (streetDefault) {
-      const active = ranked.filter(p => (metrics(p.code, fires).count ?? 0) > 0 || p.code === selected);
+      const query = (provinceSearch?.value ?? "").trim().toLocaleLowerCase();
+      const active = ranked.filter(p => query ? `${p.nameVi} ${p.nameEn}`.toLocaleLowerCase().includes(query) : (metrics(p.code, fires).count ?? 0) > 0 || p.code === selected);
       ui.list.replaceChildren(...active.map(p => row(p, fires, max)));
       const listTitle = root.querySelector<HTMLElement>(".list-title");
       if (listTitle) listTitle.hidden = active.length === 0;

@@ -1546,3 +1546,47 @@ body.seo-page .seo:has([data-province-view]) {max-width:70rem;}
 @media(min-width:760px){.profile-weather-grid{grid-template-columns:repeat(4,minmax(0,1fr));}}
 
 #province-map[data-protected-areas=unavailable]+[data-testid=protected-controls]{display:none;}
+
+/* Public homepage editorial: scoped to the normal 2D entry point. */
+#app:has(.home-editorial) { overflow-y: auto; overflow-x: hidden; }
+.home-editorial { height: 100dvh; min-height: 540px; background: #f6f5ef; --home-green: #123e32; --home-line: #cbd9cb; }
+.home-editorial .topbar { background: #f6f5ef; border-color: var(--home-line); }
+.home-editorial .brand .subtitle { display:none; }
+.home-identity { margin: 0; font-size: 11px; color: #477359; }
+.home-editorial .home-hero { display:flex; align-items:center; justify-content:space-between; gap:16px; background:#123e32; color:#fff; margin:8px 12px; padding:10px 18px; border-radius:12px; flex:none; }
+.home-hero h2 { margin:2px 0 0; color:inherit; font-size:clamp(18px,2.5vw,28px); letter-spacing:-.035em; }
+.home-hero p { margin:0; font-size:13px; color:#dcece2; }
+.home-hero .home-kicker { font-size:10px; letter-spacing:.07em; color:#bce4cd; font-weight:700; }
+.home-editorial .chip[aria-pressed=true] { background:#173f35; border-color:#173f35; color:#fff; }
+.home-editorial .stage { margin:0 12px 8px; border:1px solid var(--home-line); border-radius:12px; overflow:hidden; }
+.home-editorial .panel { border-color:var(--home-line); }
+.home-editorial .summary .totals strong { color:#245c40; }
+.home-search { display:grid; gap:4px; font-size:12px; color:var(--muted); margin:8px 0; }
+.home-search input { background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:8px; min-height:44px; padding:6px 10px; min-width:0; width:100%; }
+.home-mobile-nav { display:none; }
+.home-education { background:#f6f5ef; color:#173f35; padding:clamp(20px,5vw,56px); }
+.home-education-head { display:flex; align-items:center; justify-content:space-between; gap:12px; max-width:1100px; margin:auto; }
+.home-education-head h2 { font-size:clamp(22px,3vw,36px); margin:0 0 12px; }
+.home-education a { color:inherit; }
+.home-article-grid { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:16px; max-width:1100px; margin:auto; }
+.home-article-grid>a { display:grid; gap:12px; text-decoration:none; border-bottom:1px solid #b8c8b8; padding-bottom:16px; }
+.home-art { display:block; aspect-ratio: 16/9; border-radius:12px; background:#245c40; overflow:hidden; position:relative; }
+.home-art:before { content:""; position:absolute; inset:0; background:linear-gradient(145deg, transparent 37%,#8db99a 38% 57%,transparent 58%), linear-gradient(35deg,#123e32 0 43%,transparent 44%), radial-gradient(circle at 76% 24%,#f7c36a 0 9%,transparent 10%); }
+.home-art.satellite { background:#376b61; }
+.home-art.safety { background:#677d53; }
+.home-footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; border-top:1px solid #b8c8b8; padding-top:16px; margin:32px auto 0; font-size:13px; max-width:1100px; }
+@media(max-width:760px) {
+ .home-editorial { min-height:0; }
+ .home-editorial .home-hero { margin:4px 8px; padding:8px 12px; }
+ .home-hero>p,.home-identity,.home-articles-link { display:none; }
+ .home-editorial .stage { margin:0; border-radius:0; border:0; }
+ .home-mobile-nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px)); background:#f6f5ef; border-top:1px solid var(--home-line); flex:none; }
+ .home-mobile-nav a,.home-mobile-nav button { display:grid; place-items:center; text-align:center; min-height:44px; font:600 12px/1.2 var(--ft-font); background:transparent; border:0; color:#173f35; text-decoration:none; }
+ .home-article-grid { grid-template-columns:1fr; }
+}
+@media(max-height:500px) and (orientation:landscape) and (pointer:coarse) { .home-editorial .home-hero,.home-mobile-nav,.home-identity { display:none; } }
+@media(prefers-color-scheme:dark) {
+ .home-editorial,.home-editorial .topbar,.home-mobile-nav,.home-education { background:#1c2c24; color:#edf6ef; --home-line:#466451; }
+ .home-identity,.home-editorial .summary .totals strong,.home-mobile-nav a,.home-mobile-nav button { color:#bce4cd; }
+ .home-editorial .chip[aria-pressed=true] { background:#a4d4b6; color:#123e32; border-color:#a4d4b6; }
+}
