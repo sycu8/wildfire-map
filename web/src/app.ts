@@ -57,6 +57,9 @@ import {
   type ProvinceFeature,
 } from "./parse.ts";
 
+// Centrally governed municipalities in the 1 July 2025 boundary edition.
+const CITY_SLUGS_2025 = new Set(["ha-noi", "hai-phong", "hue", "da-nang", "ho-chi-minh", "can-tho"]);
+
 const TOUR_KEY = "firetrace-tour";
 
 const INFO = {
@@ -128,7 +131,9 @@ export function start(root: HTMLElement): void {
   let userLocation: UserLocation | null = null;
   let renderLocation = () => {};
   let newsPopup: ReturnType<typeof mountFireNewsPopup> | null = null;
-  const streetDefault = new URLSearchParams(location.search).get("legacy3d") !== "1";
+  const params = new URLSearchParams(location.search);
+  let initialProvince = params.get("province");
+  const streetDefault = params.get("legacy3d") !== "1";
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   let preset: Preset = "7d";
   let cursor = 1;
@@ -349,6 +354,7 @@ export function start(root: HTMLElement): void {
                   <button type="button" class="chip" data-testid="fire-close" data-i18n="fireClose"></button>
                 </div>
                 <p class="notice" data-testid="fire-note" hidden></p>
+                <div data-testid="fire-news"></div>
                 <dl data-testid="fire-fields"></dl>
                 <p class="fire-dive"><a class="chip" data-testid="fire-deep-dive" data-i18n="fireDeepDive" hidden></a></p>
                 <details class="tech" data-testid="fire-tech">
@@ -356,7 +362,6 @@ export function start(root: HTMLElement): void {
                   <div data-testid="fire-tech-body"></div>
                 </details>
                 <p class="fire-credit" data-testid="fire-observation" hidden></p>
-                <div data-testid="fire-news"></div>
                 <p class="fire-credit" data-testid="fire-credit"></p>
               </section>
             </section>
@@ -750,6 +755,15 @@ export function start(root: HTMLElement): void {
   function applyBundle(next: Bundle, token: number): void {
     if (token !== request) return;
     bundle = next;
+    if (initialProvince && !next.demo) {
+      const province = next.provinces.find((item) => item.code === initialProvince);
+      if (province) {
+        initialProvince = null;
+        selected = province.code;
+        revealSelection();
+        fly(province);
+      }
+    }
     ui.banner.hidden = !next.demo;
     if (!next.demo && (!next.statsLive || !next.metaLive)) {
       ui.status.dataset.state = "updating";
@@ -1351,6 +1365,7 @@ export function start(root: HTMLElement): void {
     const range = cursorRange();
     const next = {
       enabled: layers.spread !== false,
+      demo: bundle?.demo === true,
       lang,
       horizonHours,
       cursor,
@@ -1394,7 +1409,7 @@ export function start(root: HTMLElement): void {
     ui.detailTitle.textContent = lang === "vi" ? province.nameVi : province.nameEn;
     ui.detailPage.hidden = false;
     ui.detailPage.href = `/tinh/${pageSlug(province)}`;
-    ui.detailPage.textContent = isIsland(province) ? text("zonePage") : text("provincePage");
+    ui.detailPage.textContent = isIsland(province) ? text("zonePage") : text(CITY_SLUGS_2025.has(pageSlug(province)) ? "cityPage" : "provincePage");
     ui.detailMetrics.replaceChildren();
     ui.detailMetrics.hidden = streetDefault && value.count == null;
     if (value.count == null) {
@@ -1515,7 +1530,9 @@ export function start(root: HTMLElement): void {
     const oldUnit = lang === "vi" ? plainAdmin(detail?.districtVi) : detail?.districtEn;
     const legacyDistrict = oldUnit ? null : detail?.district;
     const provinceName = lang === "vi" ? detail?.provinceNameVi || province?.nameVi : detail?.provinceNameEn || province?.nameEn;
-    const place = [commune, oldUnit || legacyDistrict, provinceName].filter((part) => part && part.trim()).join(", ");
+    const historicalDistrict = oldUnit || legacyDistrict;
+    const place = [commune, provinceName].filter(Boolean).join(", ") +
+      (historicalDistrict ? ` (${lang === "vi" ? "địa danh trước sắp xếp" : "former district"}: ${historicalDistrict})` : "");
     const lat = detail && Number.isFinite(detail.displayLat) ? detail.displayLat : round4(fire.lat);
     const lon = detail && Number.isFinite(detail.displayLon) ? detail.displayLon : round4(fire.lon);
     const seenAt = detail?.timeUtc7 || fire.time;
@@ -1541,7 +1558,11 @@ export function start(root: HTMLElement): void {
     }
     const weather = weatherLine(detail);
     if (!streetDefault || weather !== text("noData")) fields.push(fireField("weather", "fireWeather", weather, "weather"));
-    if (!streetDefault || detail?.burnedAreaHa != null) fields.push(fireField("area", "fireArea", detail?.burnedAreaHa == null ? text("noData") : String(detail.burnedAreaHa), "area"));
+    if (!streetDefault || detail) {
+      const hectares = detail?.burnedAreaHa;
+      const area = hectares != null && hectares >= 0 ? `${hectares.toLocaleString(lang === "vi" ? "vi-VN" : "en-GB")} ha` : text(streetDefault ? "fireAreaUnknown" : "noData");
+      fields.push(fireField("area", "fireArea", area, "area"));
+    }
     ui.fireFields.replaceChildren(...fields);
     ui.fireDeepDive.hidden = !detail?.verifiedFireId;
     const tech = root.querySelector<HTMLElement>("[data-testid='fire-tech']");
@@ -1610,7 +1631,7 @@ export function start(root: HTMLElement): void {
     const parts: string[] = [];
     if (weather.tempC != null) parts.push(`${weather.tempC}°C`);
     if (weather.rhPct != null) parts.push(`${text("fireHum")} ${weather.rhPct}%`);
-    if (weather.windMs != null) parts.push(`${text("fireWind")} ${weather.windMs} m/s`);
+    if (weather.windMs != null) parts.push(`${text("fireWind")} ${Math.round(weather.windMs * 3.6)} km/h`);
     if (weather.precipMm != null) parts.push(`${text("fireRain")} ${weather.precipMm} mm`);
     return parts.length ? parts.join(" · ") : text("noData");
   }

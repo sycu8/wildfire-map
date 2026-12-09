@@ -9,7 +9,8 @@ export type SpreadFeed = {
 };
 
 function number(value: unknown): number | null {
-  const parsed = typeof value === "number" ? value : Number(value);
+  if (typeof value !== "number" && (typeof value !== "string" || value.trim() === "")) return null;
+  const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
 
@@ -30,6 +31,7 @@ export function parseSpreadFeed(value: unknown): SpreadFeed {
     const windFromDeg = number(cell.wind_from_deg);
     const modelIndex = number(cell.model_index);
     if (lat == null || lon == null || tempC == null || rhPct == null || windKmh == null || windFromDeg == null || modelIndex == null) continue;
+    if (Math.abs(lat) > 90 || Math.abs(lon) > 180 || rhPct < 0 || rhPct > 100 || windKmh < 0 || windKmh > 200 || windFromDeg < 0 || windFromDeg > 360) continue;
     cells.push({
       id: typeof cell.id === "string" ? cell.id : `${lat},${lon}`,
       lat,

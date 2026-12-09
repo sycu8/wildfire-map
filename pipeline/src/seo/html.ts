@@ -241,7 +241,7 @@ export function homeBody(): string {
     <p>Nơi vệ tinh thấy nhiệt / Where a satellite saw heat.</p>
     ${disclaimer()}
     <p>FireTrace là bản đồ điểm nhiệt vệ tinh tại Việt Nam. Dữ liệu lấy từ NASA FIRMS. FireTrace is a map of satellite hotspots in Vietnam. The data comes from NASA FIRMS.</p>
-    <p>Tên 36 địa bàn theo Nghị quyết 202/2025/QH15, gồm Đặc khu Hoàng Sa (TP Đà Nẵng) và Đặc khu Trường Sa (tỉnh Khánh Hòa). Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names of the 36 areas follow Resolution 202/2025/QH15, including Hoang Sa Special Zone (Da Nang) and Truong Sa Special Zone (Khanh Hoa). Boundaries are OpenStreetMap under ODbL 1.0.</p>
+    <p>Địa giới ngày 01/7/2025 gồm 34 tỉnh, thành phố (28 tỉnh và 6 thành phố). Bản đồ thể hiện riêng Đặc khu Hoàng Sa (TP Đà Nẵng) và Đặc khu Trường Sa (tỉnh Khánh Hòa). Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. The 1 July 2025 map covers 34 provincial-level units (28 provinces and six cities). Separate entries identify Hoang Sa Special Zone (Da Nang) and Truong Sa Special Zone (Khanh Hoa). Boundaries are OpenStreetMap under ODbL 1.0.</p>
     ${faqBlock(pageFaqs("Việt Nam", "Vietnam"))}
     <section><h2>Tỉnh thành / Provinces</h2><ul class="seo-provinces">${links}</ul></section>
   `);
@@ -440,11 +440,13 @@ export function provinceBody(page: ProvincePage, data: ProvincePageData): string
     <p>${l(page.fullNameVi,page.fullNameEn)}. ${l("Mã","Code")}: ${escapeHtml(page.code)}.</p>
     <p>${l(`Trang này mô tả điểm nhiệt vệ tinh trong địa bàn ${page.nameVi}. Đây chưa phải danh sách đám cháy đã kiểm tra dưới đất.`, `This page describes satellite hotspots in ${page.nameEn}. It is not a list of fires checked on the ground.`)}</p>
     ${former}
+    <p>${l("Từ ngày 01/7/2025, chính quyền địa phương vận hành theo hai cấp: cấp tỉnh và cấp xã. Tại thời điểm đó, cả nước có 34 đơn vị cấp tỉnh (28 tỉnh, 6 thành phố) và 3.321 đơn vị cấp xã. Cấp huyện kết thúc hoạt động.", "On 1 July 2025, Vietnam began operating a two-tier local government system with 34 provincial-level units (28 provinces and six cities) and 3,321 commune-level units. District-level administrations ceased operating.")}</p>
+    <p><a href="https://datafiles.chinhphu.vn/cpp/files/vbpq/2025/6/202qh.signed.pdf">${l("Nghị quyết 202/2025/QH15","Resolution 202/2025/QH15")}</a> · <a href="https://datafiles.chinhphu.vn/cpp/files/vanban/sachcamnang-604212.pdf">${l("Cẩm nang chính quyền địa phương hai cấp","Two-tier local government handbook")}</a></p>
     ${parent}
     <p>${l("Tên theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0.","Names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under ODbL 1.0.")}</p>
     </details>
     ${provinceViewHtml(data)}
-    <p><a href="/">${l("Mở bản đồ","Open the map")}</a></p>
+    <p><a href="/?province=${encodeURIComponent(page.code)}">${l(`Xem ${page.nameVi} trên bản đồ`, `View ${page.nameEn} on the map`)}</a></p>
     <details class="province-background"><summary>${l("Câu hỏi thường gặp","Common questions")}</summary>
     <section><h2>${l(PLAIN_Q_VI,PLAIN_Q_EN)}</h2><p>${l(PLAIN_A_VI,PLAIN_A_EN)}</p></section>
     ${faq}<p>${l("Ghi nhận dữ liệu và hình ảnh từ NASA FIRMS, thuộc NASA LANCE và NASA ESDIS.", FIRMS_ATTRIBUTION)}</p>
@@ -481,7 +483,20 @@ function anchor(href: string, label: string): string {
 }
 
 function paragraphs(text: string): string {
-  return text
+  // Source-list entries in each language supply their own destination and label.
+  const sources = new Map<string, { url: string; number: number }>();
+  for (const line of text.split("\n")) {
+    const entry = /^- .+?(https:\/\/[^\s]+)\s+\[([a-z0-9-]+)\]\s*$/.exec(line);
+    if (entry) sources.set(entry[2], { url: entry[1], number: sources.size + 1 });
+  }
+  const cited = text.split("\n").map((line) => {
+    if (/^- .*https:\/\//.test(line)) return line;
+    return line.replace(/\[([a-z0-9-]+)\](?!\()/g, (token, id: string) => {
+      const source = sources.get(id);
+      return source ? `[${source.number}](${source.url})` : token;
+    });
+  }).join("\n");
+  return cited
     .split(/\n{2,}/)
     .map((part) => part.trim())
     .filter((part) => part !== "")
