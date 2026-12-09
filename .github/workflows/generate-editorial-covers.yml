@@ -1,0 +1,47 @@
+name: Generate FireTrace article illustrations
+on:
+  push:
+    branches: [assets/editorial-covers-dec09]
+permissions: {}
+jobs:
+  illustrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - name: Install image encoder
+        run: python -m pip install Pillow
+      - name: Render six illustrations with Workers AI
+        env:
+          CF_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        shell: python
+        run: |
+          import base64, io, json, os, pathlib, urllib.request
+          from PIL import Image, ImageOps
+          from urllib.error import HTTPError
+          url = "https://api.cloudflare.com/client/v4/accounts/4c15704ef706b9c8954cd6f9feb678d8/ai/run/@cf/black-forest-labs/flux-1-schnell"
+          subjects = {
+              "cach-doc-firetrace": "An unfolded contour map on a wooden lookout above green Vietnamese forest ridges.",
+              "cap-du-bao-chay-rung": "A simple windsock at a forest observation post above a Vietnamese pine forest in dry weather.",
+              "diem-nhiet-ve-tinh": "Oblique view from orbit of forested mountains and scattered clouds, a corner of a satellite solar panel visible.",
+              "khi-o-gan-chay-rung": "From a safe open village road a resident calls on a mobile phone, faint smoke far away beyond a forest ridge.",
+              "mua-chay-rung": "Dry season in Son La, tawny grasses on hillsides and bands of dark green forest in northwest Vietnam.",
+              "nguon-du-lieu-va-gioi-han": "Field notebook with a simple hand-drawn forest contour beside binoculars at the edge of a mist-covered forest."
+          }
+          target = pathlib.Path("covers")
+          target.mkdir()
+          for slug, subject in subjects.items():
+              prompt = "Wide editorial landscape illustration with subtle woodcut texture, layered natural greens, warm ochre and cream. No words, lettering, symbols, logos or borders. Main subject within central horizontal band. " + subject
+              req = urllib.request.Request(url, data=json.dumps({"prompt": prompt, "steps": 4}).encode(), headers={"Authorization": "Bearer " + os.environ["CF_TOKEN"], "Content-Type":"application/json"})
+              try:
+                  with urllib.request.urlopen(req, timeout=120) as response:
+                      image = json.load(response)["result"]["image"]
+              except HTTPError as exc:
+                  raise SystemExit(str(exc.code) + " " + exc.read().decode()[:450])
+              with Image.open(io.BytesIO(base64.b64decode(image))) as src:
+                  ImageOps.fit(src.convert("RGB"), (960, 540)).save(target / (slug + ".webp"), quality=83)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: firetrace-workers-ai-covers
+          path: covers/*.webp
+          if-no-files-found: error
+          retention-days: 3
