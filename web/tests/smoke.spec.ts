@@ -889,6 +889,20 @@ test("shows the forest cover note while landcover is pending", async ({ page }) 
   await expect(note).toHaveText(copy.en.landcoverPending);
 });
 
+test("about editorial layout works on a narrow mobile screen", async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto("/about");
+  await expect(page.locator("main.about-page")).toBeVisible();
+  await expect(page.getByTestId("about").locator(".about-hero")).toBeVisible();
+  await expect(page.getByTestId("about").locator(".about-features li")).toHaveCount(3);
+  await expect(page.getByTestId("about-donate-vi")).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  await page.getByTestId("about-lang").click();
+  await expect(page.getByTestId("about-donate-en")).toBeVisible();
+  await expect(page.getByTestId("about-donate-vi")).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});
+
 test("about methodology cites the paper and the holdout result", async ({ page }) => {
   await page.goto("/about");
   await expect(page.getByTestId("about")).toBeVisible();

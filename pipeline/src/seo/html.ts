@@ -65,15 +65,51 @@ body.seo-page .plain-answer p { margin: 0.25rem 0 0.75rem; }
 body.seo-page .site-footer { margin-top: 2rem; padding-top: 1rem; border-top: 1px solid #d6d3d1; color: #57534e; font-size: 0.95rem; }
 body.seo-page .site-footer p { margin: 0; }
 body.seo-page .about-switch { display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center; margin: 0.75rem 0; }
-body.seo-page .about-hero { margin: 1rem 0 1.5rem; padding: clamp(1.25rem, 4vw, 2rem); background: #173f35; color: #fff; border-radius: 1rem; }
-body.seo-page .about-hero h1 { margin: 0.5rem 0; color: inherit; }
-body.seo-page .about-kicker { margin: 0; font-size: 0.85rem; font-weight: 600; letter-spacing: 0.06em; }
-body.seo-page .about-lead { margin-bottom: 0; font-size: 1.1rem; }
-body.seo-page .about-support { margin: 1.5rem 0; padding: 1.25rem; border: 1px solid #a8a29e; border-radius: 1rem; }
-body.seo-page .about-support h2 { margin-top: 0; }
+/* Editorial layout scoped to /about; map and province pages retain their own layout. */
+body.seo-page .seo.about-page { max-width: 70rem; padding: 1.5rem clamp(1rem, 4vw, 3rem) 3rem; }
+body.seo-page .about-page .about-nav { align-items: center; padding-bottom: 1.25rem; border-bottom: 1px solid #a8a29e; }
+body.seo-page .about-nav .brand { font-weight: 700; text-decoration: none; color: inherit; }
+body.seo-page .about-nav nav { align-items: center; gap: clamp(0.65rem, 2vw, 1.5rem); }
+body.seo-page .about-nav nav a { text-decoration: none; font-size: 0.9rem; font-weight: 600; }
+body.seo-page .about-nav nav button { min-height: 44px; padding: 0 0.9rem; border: 1px solid #a8a29e; border-radius: 999px; color: inherit; background: transparent; font: inherit; font-size: 0.85rem; cursor: pointer; }
+body.seo-page .about-hero { position: relative; overflow: hidden; isolation: isolate; display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 0.85fr); align-items: center; margin: 1.5rem 0 2rem; padding: clamp(1.5rem, 5vw, 3.5rem); min-height: 20rem; background: #123e32; color: #fff; border-radius: 1.2rem; }
+body.seo-page .about-hero h1 { margin: 0.75rem 0 1rem; font-size: clamp(2rem, 4.8vw, 3.75rem); line-height: 1.12; letter-spacing: -0.045em; color: inherit; }
+body.seo-page .about-kicker { margin: 0; color: #bce4cd; font-size: 0.75rem; font-weight: 600; letter-spacing: 0.08em; }
+body.seo-page .about-lead { margin-bottom: 0; color: #e3f1e8; font-size: clamp(1rem, 2vw, 1.15rem); max-width: 36rem; }
+body.seo-page .about-art { width: 100%; height: auto; display: block; align-self: stretch; }
+body.seo-page .about-page h2 { font-size: clamp(1.4rem, 2.7vw, 2rem); line-height: 1.25; letter-spacing: -0.025em; }
+body.seo-page .about-mission { display: grid; grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr); gap: 1.25rem 2rem; padding: 1rem 0 1.5rem; align-items: start; }
+body.seo-page .about-mission h2, body.seo-page .about-mission p { margin: 0; }
+body.seo-page .about-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 1.5rem; list-style: none; padding: 0; margin: 1rem 0 2rem; }
+body.seo-page .about-features li { border-top: 3px solid #51846a; padding-top: 0.8rem; }
+body.seo-page .about-features strong { display: block; font-size: 1.05rem; margin-bottom: 0.4rem; }
+body.seo-page .about-feature-number { display: block; color: #477359; font-size: 0.8rem; font-weight: 700; margin-bottom: 0.5rem; }
+body.seo-page .about-safety { border-left: 4px solid #c2410c; border-radius: 0.65rem; background: #fff7ed; padding: 1rem 1.25rem; margin: 1.25rem 0; }
+body.seo-page .about-safety p { margin: 0.3rem 0; }
+body.seo-page .about-support { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem 2rem; margin: 2.5rem 0; padding: clamp(1.25rem, 4vw, 2.5rem); background: #e5eee4; color: #17382c; border-radius: 1rem; }
+body.seo-page .about-support h2 { margin: 0 0 0.6rem; }
+body.seo-page .about-support p { margin-top: 0; }
+body.seo-page .about-support a:not(.about-coffee) { color: #215c43; font-weight: 600; }
 body.seo-page a.about-coffee { display: inline-flex; align-items: center; gap: 0.5rem; min-height: 44px; padding: 0.5rem 1rem; background: #ffdd00; color: #171717; font-weight: 700; border-radius: 0.6rem; text-decoration: none; }
 body.seo-page a.about-coffee:hover { background: #f0c900; }
-body.seo-page a.about-coffee:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+body.seo-page .about-page a:focus-visible, body.seo-page .about-page button:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+body.seo-page .about-evidence { max-width: 48rem; margin: 2rem auto 0; font-size: 0.94rem; overflow-wrap: anywhere; }
+body.seo-page .about-evidence h2 { margin-top: 2rem; }
+body.seo-page .about-evidence h3 { font-size: 1rem; margin-bottom: 0.3rem; }
+body.seo-page .about-evidence p, body.seo-page .about-evidence li { line-height: 1.65; }
+body.seo-page .about-page .plain-answer { max-width: 48rem; margin: 1.5rem auto; }
+@media (max-width: 640px) {
+  body.seo-page .about-page .about-nav { gap: 0.5rem; }
+  body.seo-page .about-hero { grid-template-columns: minmax(0, 1fr); padding: 1.5rem; min-height: 0; }
+  body.seo-page .about-art { max-height: 12rem; margin-top: 0.75rem; }
+  body.seo-page .about-mission, body.seo-page .about-features, body.seo-page .about-support { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  body.seo-page .about-features li { padding-top: 0.65rem; }
+}
+@media (prefers-color-scheme: dark) {
+  body.seo-page .about-support { background: #223c30; color: #edf6ef; }
+  body.seo-page .about-support a:not(.about-coffee), body.seo-page .about-feature-number { color: #a4d4b6; }
+  body.seo-page .about-safety { background: #3a2c24; }
+}
 body.seo-page .about-switch a, body.seo-page .about-switch button {
   min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid #1c1917;
   background: #fff; color: #1c1917; font: 600 16px/44px "Be Vietnam Pro", "Segoe UI", sans-serif;
@@ -226,34 +262,35 @@ export function aboutBody(): string {
   const firms = escapeHtml(FIRMS_ATTRIBUTION);
   const artistic = escapeHtml(ARTISTIC_ATTRIBUTION);
   return `
-    <header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/"><span data-lang="vi">Bản đồ</span><span data-lang="en" hidden>Map</span></a><a href="/about"><span data-lang="vi">Giới thiệu</span><span data-lang="en" hidden>About</span></a></nav></header>
-    <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">FireTrace</a></li><li><span data-lang="vi">Giới thiệu</span><span data-lang="en" hidden>About</span></li></ol></nav>
-    <p class="about-switch"><a class="chip" href="/" data-testid="home-link"><span data-lang="vi">Về bản đồ</span><span data-lang="en" hidden>Back to the map</span></a> <button type="button" class="chip" data-testid="about-lang" data-lang-toggle="en">English</button></p>
+    <header class="about-nav"><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/" data-testid="home-link">${pageLang("Bản đồ", "Map")}</a><a href="/bai-viet">${pageLang("Bài viết", "Articles")}</a><button type="button" data-testid="about-lang" data-lang-toggle="en">English</button></nav></header>
     <div data-lang="vi" data-testid="about">
       <section class="about-hero" lang="vi">
+        <div>
         <p class="about-kicker">DỰ ÁN PHI LỢI NHUẬN · ORANGE CLOUD</p>
         <h1>FireTrace — Vì những cánh rừng Việt Nam</h1>
         <p class="about-lead">Kết nối dữ liệu vệ tinh với cộng đồng, để mỗi người có thể hiểu hơn về nguy cơ cháy rừng và cùng góp sức bảo vệ rừng.</p>
+        </div>
+        <svg class="about-art" viewBox="0 0 420 300" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><circle cx="310" cy="73" r="37" fill="#f7c36a"/><path fill="#306d58" d="M0 212 110 70 184 160 256 84 420 238V300H0Z"/><path fill="#44866b" d="M0 238 100 156 173 217 266 135 420 238V300H0Z"/><path fill="#0a3027" d="M0 266Q100 224 188 267T420 226V300H0Z"/><g fill="#9ac8a2"><path d="M40 253v-13H21l20-31H30l17-27 17 27H53l20 31H54v13Z"/><path d="M112 255v-9H97l15-25h-8l14-23 14 23h-8l15 25h-15v9Z"/><path d="M322 265v-13h-21l22-35h-12l18-29 18 29h-12l22 35h-21v13Z"/><path d="M376 248v-10h-16l17-27h-9l14-24 14 24h-9l17 27h-16v10Z"/></g><path d="M20 43Q168 2 392 118" fill="none" stroke="#bce4cd" stroke-width="1.5" stroke-dasharray="5 8" opacity=".7"/><circle cx="194" cy="51" r="5" fill="#f7c36a"/></svg>
       </section>
-      <h2>Vì sao FireTrace ra đời?</h2>
-      <p>Rừng bảo vệ nguồn nước, đa dạng sinh học và sinh kế của người dân. FireTrace là dự án cộng đồng phi lợi nhuận của Orange Cloud, hướng đến việc đưa dữ liệu về cháy rừng và môi trường đến mọi người một cách dễ hiểu, miễn phí và minh bạch.</p>
+      <section class="about-mission"><h2>Vì sao FireTrace ra đời?</h2>
+      <p>Rừng bảo vệ nguồn nước, đa dạng sinh học và sinh kế của người dân. FireTrace là dự án cộng đồng phi lợi nhuận của Orange Cloud, hướng đến việc đưa dữ liệu về cháy rừng và môi trường đến mọi người một cách dễ hiểu, miễn phí và minh bạch.</p></section>
       <h2>FireTrace giúp bạn làm gì?</h2>
-      <ul>
-        <li>Theo dõi điểm nhiệt vệ tinh và diễn biến theo thời gian trên bản đồ Việt Nam.</li>
-        <li>Tìm hiểu đặc điểm rừng, thời tiết và thông tin bảo vệ rừng tại các địa phương.</li>
-        <li>Hỗ trợ tuyên truyền phòng cháy, chữa cháy rừng cho người dân, cộng đồng và lực lượng làm công tác bảo vệ rừng.</li>
+      <ul class="about-features">
+        <li><span class="about-feature-number">01</span><strong>Quan sát</strong>Theo dõi điểm nhiệt vệ tinh và diễn biến theo thời gian trên bản đồ Việt Nam.</li>
+        <li><span class="about-feature-number">02</span><strong>Hiểu về rừng</strong>Tìm hiểu đặc điểm rừng, thời tiết và thông tin bảo vệ rừng tại các địa phương.</li>
+        <li><span class="about-feature-number">03</span><strong>Hành động</strong>Hỗ trợ tuyên truyền phòng cháy, chữa cháy rừng cho người dân, cộng đồng và lực lượng làm công tác bảo vệ rừng.</li>
       </ul>
-      <p class="disclaimer"><strong>Điểm nhiệt không phải đám cháy đã xác nhận.</strong> Đây không phải dịch vụ cảnh báo chính thức. Luôn đối chiếu thông tin với cơ quan chức năng.</p>
-      <p data-testid="about-contact">Khi có việc khẩn, hãy gọi 114 (cứu hỏa).</p>
+      <section class="about-safety"><p><strong>Điểm nhiệt không phải đám cháy đã xác nhận.</strong> Đây không phải dịch vụ cảnh báo chính thức. Luôn đối chiếu thông tin với cơ quan chức năng.</p>
+      <p data-testid="about-contact">Khi có việc khẩn, hãy gọi 114 (cứu hỏa).</p></section>
       <section class="about-support">
-        <h2>Cùng bảo vệ rừng</h2>
+        <div><h2>Cùng bảo vệ rừng</h2>
         <p>FireTrace được xây dựng vì cộng đồng. Nếu dự án hữu ích với bạn, một khoản ủng hộ tự nguyện sẽ giúp duy trì và phát triển công cụ, cải thiện dữ liệu và nội dung giáo dục về rừng.</p>
-        <a class="about-coffee" data-testid="about-donate-vi" href="https://buymeacoffee.com/sycule" target="_blank" rel="noopener noreferrer">☕ Buy Me a Coffee</a>
-        <h3>Hợp tác và đóng góp</h3>
+        <a class="about-coffee" data-testid="about-donate-vi" href="https://buymeacoffee.com/sycule" target="_blank" rel="noopener noreferrer">☕ Buy Me a Coffee</a></div>
+        <div><h2>Hợp tác và đóng góp</h2>
         <p>Chúng tôi chào đón sự hợp tác từ lực lượng biên phòng, kiểm lâm, nhà nghiên cứu, tổ chức bảo tồn, trường học và cộng đồng trong việc chia sẻ dữ liệu, kiến thức và sáng kiến bảo vệ rừng.</p>
-        <p>Email: <a data-testid="about-email-vi" href="mailto:info@orangecloud.vn">info@orangecloud.vn</a></p>
+        <p>Email: <a data-testid="about-email-vi" href="mailto:info@orangecloud.vn">info@orangecloud.vn</a></p></div>
       </section>
-      <h2>Nguồn dữ liệu và tính minh bạch</h2>
+      <div class="about-evidence"><h2>Nguồn dữ liệu và tính minh bạch</h2>
       <ul data-testid="about-sources">
         <li>Ảnh vệ tinh của NASA. ${gibs}</li>
         <li>${firms}</li>
@@ -268,33 +305,36 @@ export function aboutBody(): string {
         <section><h3>Điểm nhiệt trên FireTrace có phải đám cháy đã xác nhận không?</h3><p>Điểm nhiệt không phải đám cháy đã xác nhận. Mỗi điểm trên FireTrace là nơi vệ tinh ghi nhận nhiệt.</p></section>
         <section><h3>FireTrace lấy dữ liệu nhiệt từ đâu?</h3><p>FireTrace lấy điểm nhiệt từ NASA FIRMS (MODIS và VIIRS). ${firms}</p></section>
         <section><h3>Tên tỉnh trên FireTrace theo văn bản nào?</h3><p>Tên tỉnh trên FireTrace theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới là OpenStreetMap, giấy phép ODbL 1.0.</p></section>
-      </section>
+      </section></div>
     </div>
     <div data-lang="en" hidden>
       <section class="about-hero" lang="en">
+        <div>
         <p class="about-kicker">NONPROFIT PROJECT · ORANGE CLOUD</p>
         <h1>FireTrace — For Vietnam’s forests</h1>
         <p class="about-lead">Connecting satellite data with communities so everyone can better understand wildfire risks and help protect forests.</p>
+        </div>
+        <svg class="about-art" viewBox="0 0 420 300" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><circle cx="310" cy="73" r="37" fill="#f7c36a"/><path fill="#306d58" d="M0 212 110 70 184 160 256 84 420 238V300H0Z"/><path fill="#44866b" d="M0 238 100 156 173 217 266 135 420 238V300H0Z"/><path fill="#0a3027" d="M0 266Q100 224 188 267T420 226V300H0Z"/><g fill="#9ac8a2"><path d="M40 253v-13H21l20-31H30l17-27 17 27H53l20 31H54v13Z"/><path d="M112 255v-9H97l15-25h-8l14-23 14 23h-8l15 25h-15v9Z"/><path d="M322 265v-13h-21l22-35h-12l18-29 18 29h-12l22 35h-21v13Z"/><path d="M376 248v-10h-16l17-27h-9l14-24 14 24h-9l17 27h-16v10Z"/></g><path d="M20 43Q168 2 392 118" fill="none" stroke="#bce4cd" stroke-width="1.5" stroke-dasharray="5 8" opacity=".7"/><circle cx="194" cy="51" r="5" fill="#f7c36a"/></svg>
       </section>
-      <h2>Why FireTrace exists</h2>
-      <p>Forests protect water resources, biodiversity and livelihoods. FireTrace is a nonprofit community project by Orange Cloud, making wildfire and environmental information accessible, free and transparent.</p>
+      <section class="about-mission"><h2>Why FireTrace exists</h2>
+      <p>Forests protect water resources, biodiversity and livelihoods. FireTrace is a nonprofit community project by Orange Cloud, making wildfire and environmental information accessible, free and transparent.</p></section>
       <h2>What FireTrace helps you do</h2>
-      <ul>
-        <li>Explore satellite hotspots and changes over time on a map of Vietnam.</li>
-        <li>Learn about local forests, weather and forest protection.</li>
-        <li>Support wildfire prevention education for residents, communities and forest protection teams.</li>
+      <ul class="about-features">
+        <li><span class="about-feature-number">01</span><strong>Observe</strong>Explore satellite hotspots and changes over time on a map of Vietnam.</li>
+        <li><span class="about-feature-number">02</span><strong>Learn</strong>Learn about local forests, weather and forest protection.</li>
+        <li><span class="about-feature-number">03</span><strong>Act</strong>Support wildfire prevention education for residents, communities and forest protection teams.</li>
       </ul>
-      <p class="disclaimer"><strong>A hotspot is not a confirmed fire.</strong> This is not an official warning service. Always check information with the relevant authorities.</p>
-      <p>In an emergency, call 114 (fire).</p>
+      <section class="about-safety"><p><strong>A hotspot is not a confirmed fire.</strong> This is not an official warning service. Always check information with the relevant authorities.</p>
+      <p>In an emergency, call 114 (fire).</p></section>
       <section class="about-support">
-        <h2>Help protect forests</h2>
+        <div><h2>Help protect forests</h2>
         <p>FireTrace is built for the community. If you find it useful, a voluntary contribution helps maintain and develop the tools, improve data and expand forest education content.</p>
-        <a class="about-coffee" data-testid="about-donate-en" href="https://buymeacoffee.com/sycule" target="_blank" rel="noopener noreferrer">☕ Buy Me a Coffee</a>
-        <h3>Partnerships and contributions</h3>
+        <a class="about-coffee" data-testid="about-donate-en" href="https://buymeacoffee.com/sycule" target="_blank" rel="noopener noreferrer">☕ Buy Me a Coffee</a></div>
+        <div><h2>Partnerships and contributions</h2>
         <p>We welcome collaboration with border guard and forest protection teams, researchers, conservation organizations, schools and communities to share data, knowledge and forest conservation initiatives.</p>
-        <p>Email: <a data-testid="about-email-en" href="mailto:info@orangecloud.vn">info@orangecloud.vn</a></p>
+        <p>Email: <a data-testid="about-email-en" href="mailto:info@orangecloud.vn">info@orangecloud.vn</a></p></div>
       </section>
-      <h2>Data sources and transparency</h2>
+      <div class="about-evidence"><h2>Data sources and transparency</h2>
       <ul>
         <li>Satellite imagery from NASA. ${gibs}</li>
         <li>${firms}</li>
@@ -309,7 +349,7 @@ export function aboutBody(): string {
         <section><h3>Is a hotspot on FireTrace a confirmed fire?</h3><p>A hotspot is not a confirmed fire. Each dot on FireTrace is a place a satellite recorded heat.</p></section>
         <section><h3>Where does FireTrace get its hotspot data?</h3><p>FireTrace gets its hotspots from NASA FIRMS (MODIS and VIIRS). ${firms}</p></section>
         <section><h3>Which text sets the province names on FireTrace?</h3><p>Province names on FireTrace follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under the Open Database License 1.0.</p></section>
-      </section>
+      </section></div>
     </div>
     ${localizedPlainAnswer()}
     ${localizedFooter()}
@@ -614,7 +654,7 @@ ${CSS}
 </head>
 <body${doc.hydrate === "page" ? ' class="seo-page"' : ""}>
 <div id="app" data-hydrate="${doc.hydrate}">
-<main class="seo">
+<main class="seo${doc.path === "/about" ? " about-page" : ""}">
 ${doc.body}
 </main>
 </div>
