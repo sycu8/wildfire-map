@@ -175,3 +175,16 @@ test("fire panel links to 114 and the province page", async ({ page }) => {
   await expect(page.getByTestId("province-page")).toHaveAttribute("href", "/tinh/da-nang");
   await expect(page.getByTestId("province-page")).toHaveText("Mở trang tỉnh");
 });
+
+test("provincial profile shows sourced history and weather in both languages", async ({page})=>{
+  await page.route("**/api/tinh/lang-son", route=>route.fulfill({json:{...daNangPage,slug:"lang-son",code:"20",name_vi:"Lạng Sơn",name_en:"Lang Son"}}));
+  await page.route("**/api/tinh/lang-son/weather", route=>route.fulfill({json:{time:"2026-12-09T01:00:00Z",temperature:21,humidity:71,wind:12,direction:45}}));
+  await page.goto("/tinh/lang-son");
+  await expect(page.getByTestId("profile-intro")).toContainText("Quảng Tây");
+  await expect(page.getByTestId("fire-history")).toContainText("30");
+  await expect(page.getByTestId("province-weather")).toContainText("21 °C");
+  await expect(page.getByTestId("province-weather")).toContainText("30 phút");
+  await page.getByTestId("lang-en").click();
+  await expect(page.getByTestId("fire-history")).toContainText("Forest fire history");
+  await expect(page.getByTestId("province-weather")).toContainText("30 minutes");
+});

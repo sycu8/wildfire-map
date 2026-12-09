@@ -1,3 +1,4 @@
+import { profileHtml } from "../../../web/src/province-profile.ts";
 import type { FirePoint } from "../store/read.ts";
 import type { ProvinceNotice } from "../province/notices.ts";
 import type { ProvincePageData, ProvinceWindowStats } from "../province/page.ts";
@@ -30,6 +31,8 @@ export function provinceViewHtml(data: ProvincePageData): string {
     <h2 data-testid="province-name">${escapeHtml(heading)}</h2>
     ${note}
     ${parent}
+    <div data-testid="profile-overview">${profileHtml(data.slug,"vi")}</div>
+    <section data-testid="province-weather" class="profile-panel" hidden></section>
     <div class="call-row">
       <a class="call-card" data-testid="call-114" href="tel:114">
         <span class="call-number">114</span>
@@ -48,7 +51,7 @@ export function provinceViewHtml(data: ProvincePageData): string {
       <div class="stat-card"><p>30 ngày / 30 days</p><strong data-testid="stat-30">${data.stats.days_30.count}</strong>${levelChip(data.stats.days_30)}<span data-testid="stat-30-window">${windowLabel(data.stats.days_30)}</span></div>
     </section>
     <div class="province-layout">
-      <div id="province-map" data-testid="province-map"></div>
+      <div><div id="province-map" data-testid="province-map"></div><div data-testid="protected-controls"></div></div>
       <div>
         <section data-testid="hotspot-section"${data.hotspots.length ? "" : " hidden"}>
           <h2>Điểm nhiệt 7 ngày gần đây / Hotspots in the last 7 days</h2>
@@ -63,6 +66,7 @@ export function provinceViewHtml(data: ProvincePageData): string {
         <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi">Việc nên làm khi ở gần cháy rừng / What to do near a forest fire</a></p>
       </div>
     </div>
+    <div data-testid="profile-details">${profileHtml(data.slug,"vi","details")}</div>
     <div class="popover" data-testid="popover" role="dialog" hidden>
       <p data-testid="popover-body"></p>
       <button type="button" class="chip" data-testid="popover-close">Đóng / Close</button>

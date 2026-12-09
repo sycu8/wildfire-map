@@ -131,9 +131,9 @@ function siteFooter(): string {
   return `<footer class="site-footer"><p>${links}</p></footer>`;
 }
 
-function shell(main: string): string {
+function shell(main: string, showPlain = true): string {
   const mark = `<picture><source srcset="/brand/mark-dark.svg" media="(prefers-color-scheme: dark)" /><img class="logo" src="/brand/mark.svg" alt="" width="32" height="32" /></picture>`;
-  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/bai-viet">Bài viết / Articles</a><a href="/about">Giới thiệu / About</a></nav></header>${plainAnswer()}${main}${siteFooter()}`;
+  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">Bản đồ / Map</a><a href="/bai-viet">Bài viết / Articles</a><a href="/about">Giới thiệu / About</a></nav></header>${showPlain ? plainAnswer() : ""}${main}${siteFooter()}`;
 }
 
 export function homeBody(): string {
@@ -273,15 +273,17 @@ export function provinceBody(page: ProvincePage, data: ProvincePageData): string
   return shell(`
     ${crumbs(provinceCrumbs(page))}
     <h1>${heading}</h1>
+    <details class="province-background"><summary>Thông tin hành chính / Administrative information</summary>
     <p>${escapeHtml(page.fullNameVi)} / ${escapeHtml(page.fullNameEn)}. Mã / Code: ${escapeHtml(page.code)}.</p>
     <p>Trang này mô tả điểm nhiệt vệ tinh trong địa bàn ${escapeHtml(page.nameVi)}. Đây chưa phải danh sách đám cháy đã kiểm tra dưới đất. This page describes satellite hotspots in ${escapeHtml(page.nameEn)}. It is not a list of fires checked on the ground.</p>
     ${former}
     ${parent}
     <p>Tên theo Nghị quyết 202/2025/QH15 và Quyết định 19/2025/QĐ-TTg. Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. Names follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under ODbL 1.0.</p>
+    </details>
     ${provinceViewHtml(data)}
     <p><a href="/">Mở bản đồ / Open the map</a></p>
-    ${faqBlock(pageFaqs(page.fullNameVi, page.fullNameEn))}
-  `);
+    <details class="province-background"><summary>Câu hỏi thường gặp / Common questions</summary>${plainAnswer()}${faqBlock(pageFaqs(page.fullNameVi, page.fullNameEn))}</details>
+  `, false);
 }
 
 /** Citation ids stay in the markdown for the publish check. The page shows links, not `[id]` or backticks. */

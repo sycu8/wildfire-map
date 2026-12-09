@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { parseProvincePage } from "./province-page.ts";
+import { profileHtml, profileSlugs } from "./province-profile.ts";
+import { parseProvincePage, parseCurrentWeather } from "./province-page.ts";
 
 const page = {
   slug: "da-nang",
@@ -64,4 +65,22 @@ test("a changed disclaimer is rejected", () => {
     disclaimer: { vi: "Điểm nhiệt không phải đám cháy đã xác nhận", en: "maybe a fire" },
   };
   assert.equal(parseProvincePage(broken), null);
+});
+
+test("all 34 province profiles have distinct geographic content and bilingual climate",()=>{
+  assert.equal(new Set(profileSlugs).size,34);
+  for(const slug of profileSlugs){
+    assert.match(profileHtml(slug,"vi"),/HỒ SƠ ĐỊA PHƯƠNG/);
+    assert.match(profileHtml(slug,"en","details"),/Climate and monsoons/);
+    assert.match(profileHtml(slug,"vi"),/Tổng diện tích rừng/);
+  }
+  assert.match(profileHtml("lang-son","vi","details"),/Biên phòng Chi Ma/);
+  assert.match(profileHtml("thai-nguyen","en","details"),/Forest fire history/);
+  assert.doesNotMatch(profileHtml("da-nang","vi","details"),/Lịch sử cháy rừng/);
+});
+test("weather keeps genuine zero values and rejects invalid data",()=>{
+  const valid={time:"2026-12-09T00:00:00Z",temperature:0,humidity:80,wind:0,direction:0};
+  assert.deepEqual(parseCurrentWeather(valid),valid);
+  assert.equal(parseCurrentWeather({...valid,humidity:101}),null);
+  assert.equal(parseCurrentWeather({...valid,wind:null}),null);
 });

@@ -15,6 +15,7 @@ import { POWER_ATTRIBUTION, fetchPower } from "../filter/power.ts";
 import { SON_LA_HISTORY, SON_LA_PROVINCE, susceptibilityFor } from "../filter/sonla.ts";
 import { r2Keys } from "../export/keys.ts";
 import type { FirePoint, FireRead, ProvinceCount, StoredFire } from "../store/read.ts";
+import { provinceWeather, WEATHER_REFRESH_SECONDS } from "../weather/province-current.ts";
 import { buildAhpBody } from "./ahp.ts";
 import { buildFwiBody } from "./fwi.ts";
 import { buildRiskBody } from "./risk.ts";
@@ -82,6 +83,12 @@ export async function routeApi(url: URL, deps: ApiDeps): Promise<Response> {
   if (verified) return verified[2] ? verifiedSceneResponse(verified[1], deps) : verifiedFireResponse(verified[1], deps);
   const fireId = firePathId(url.pathname);
   if (fireId) return fireResponse(fireId, deps);
+  const weather = /^\/api\/tinh\/([a-z0-9]+(?:-[a-z0-9]+)*)\/weather$/.exec(url.pathname);
+  if (weather) {
+    if (url.search || !unitBySlug(weather[1])) return json({error:"not_found"},404);
+    const current = await provinceWeather(weather[1], deps.weatherFetch, deps.now);
+    return current ? json(current) : json({error:"weather_unavailable"},503);
+  }
   const provincePage = /^\/api\/tinh\/([a-z0-9]+(?:-[a-z0-9]+)*)$/.exec(url.pathname);
   if (provincePage) return provincePageResponse(provincePage[1], deps);
   return json({ error: "not_found" }, 404);
@@ -458,6 +465,7 @@ export function json(body: unknown, status = 200, extra?: HeadersInit): Response
 
 export function cacheSeconds(pathname: string): number {
   if (pathname === "/api/notices") return 0;
+  if (/^\/api\/tinh\/[^/]+\/weather$/.test(pathname)) return WEATHER_REFRESH_SECONDS;
   if (pathname.startsWith("/api/tinh/")) return 60;
   if (pathname === "/api/provinces") return 3600;
   if (pathname === "/api/meta") return 120;
