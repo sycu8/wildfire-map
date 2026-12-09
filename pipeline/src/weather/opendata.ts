@@ -86,6 +86,8 @@ export interface OpenDataSample {
   precip_mm?: number | null;
   /** Accumulated precipitation since the forecast run, millimetres. Differenced when precip_mm is absent. */
   precip_accum_mm?: number | null;
+  /** Explicit ECMWF output interval (3h or 6h); absent for legacy samples. */
+  precip_interval_hours?: number | null;
 }
 
 export interface OpenDataCell {
@@ -120,6 +122,7 @@ interface PreparedSample {
   wind: number | null;
   precip: number | null;
   accumStart: number | null;
+  intervalHours: number | null;
 }
 
 function finite(value: number | null | undefined): value is number {
@@ -170,6 +173,7 @@ const SAMPLE_FIELDS = [
   "wind_v_ms",
   "precip_mm",
   "precip_accum_mm",
+  "precip_interval_hours",
 ] as const;
 
 /**
@@ -249,6 +253,7 @@ function prepareSamples(samples: readonly OpenDataSample[]): PreparedSample[] {
       wind: windKmh(row.sample),
       precip: precip != null && precip >= 0 ? precip : null,
       accumStart,
+      intervalHours: row.sample.precip_interval_hours === 3 || row.sample.precip_interval_hours === 6 ? row.sample.precip_interval_hours : null,
     });
   }
   return prepared;
@@ -323,12 +328,13 @@ function instantAtNoon(samples: readonly PreparedSample[], noon: number): { temp
  * of the boundary hours, not a shift of the entire window to 06:00 UTC.
  */
 function precipEndingAtNoon(samples: readonly PreparedSample[], noon: number, hourly: boolean): number | null {
-  const step = (hourly ? 1 : 3) * 3_600_000;
+  const stepFor = (sample: PreparedSample) => (sample.intervalHours ?? (hourly ? 1 : 3)) * 3_600_000;
   const start = noon - 24 * 3_600_000;
-  const picked = samples.filter((sample) => sample.time > start && sample.time - step < noon);
+  const picked = samples.filter((sample) => sample.time > start && sample.time - stepFor(sample) < noon);
   let total = 0;
   let coveredUntil = start;
   for (const sample of picked) {
+    const step = stepFor(sample);
     const from = Math.max(start, sample.time - step);
     const to = Math.min(noon, sample.time);
     // Counts alone cannot detect duplicate timestamps masking missing hours.

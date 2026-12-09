@@ -105,6 +105,14 @@ describe("verified public read", () => {
     expect(province).toHaveLength(2);
   });
 
+  it("distinguishes source acquisition from publicly displayed points", async () => {
+    const db = seed();
+    db.exec("UPDATE detections SET acq_datetime_utc = '2026-10-12T02:00:00Z' WHERE id = 'edge'");
+    const freshness = await new D1FireRead(asD1(db)).freshness();
+    expect(freshness.latest_detection_utc).toBe("2026-10-10T02:00:00Z");
+    expect(freshness.latest_source_detection_utc).toBe("2026-10-12T02:00:00Z");
+  });
+
   it("applies the same confidence gate to history", async () => {
     const read = new D1FireRead(asD1(seed()));
     const start = "2026-08-01T00:00:00Z";

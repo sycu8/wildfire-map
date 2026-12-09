@@ -64,9 +64,14 @@ export function placeInHeadline(title: string, tokens: readonly string[]): boole
  * A keyword article can be stored when it reports a fire, or when the headline
  * names the place. A forecast that only mentions the place in the body cannot.
  */
+/** Do not let RSS related-story text turn a flood headline into a fire report. */
+function unrelatedDisasterHeadline(title: string): boolean {
+  return !hasFireKeyword(title) && /\b(mua lon|mua lu|lu quet|ngap lut|sat lo|bao lu)\b/.test(fold(title));
+}
+
 export function isReportableFire(article: NewsArticle, places: readonly GazetteerPlace[] = []): boolean {
   const text = `${article.title} ${articleLede(article.description)}`;
-  if (!hasFireKeyword(text)) return false;
+  if (unrelatedDisasterHeadline(article.title) || !hasFireKeyword(text)) return false;
   if (hasIncidentWording(text)) return true;
   const province = findProvince(text);
   if (!province) return false;
@@ -161,7 +166,7 @@ export function matchArticle(
   places: readonly GazetteerPlace[] = [],
 ): MatchDecision {
   const text = `${article.title} ${articleLede(article.description)}`;
-  if (!hasFireKeyword(text)) {
+  if (unrelatedDisasterHeadline(article.title) || !hasFireKeyword(text)) {
     return reject("no fire keyword");
   }
   const province = findProvince(text);

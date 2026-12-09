@@ -999,7 +999,7 @@ export function start(root: HTMLElement): void {
     ui.creditBody.textContent = mapCredit();
     ui.creditBody.hidden = !creditOpen;
     ui.creditToggle.setAttribute("aria-expanded", String(creditOpen));
-    const updatedAt = bundle?.meta.latestDetection ?? null;
+    const updatedAt = bundle?.meta.lastFirmsSuccess ?? bundle?.meta.latestDetection ?? null;
     showWhen(ui.updated, updatedAt);
     ui.updated.dateTime = updatedAt ?? "";
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);

@@ -90,6 +90,8 @@ function place(
 
 test("production api renders vietnamese satellite shell", async ({ page }) => {
   await mockApi(page);
+  // Keep relative freshness deterministic while the FIRMS sync and public hotspot dates differ.
+  await page.clock.setFixedTime(new Date("2026-12-09T08:00:00Z"));
   await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("landcover-note")).toBeHidden();
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
@@ -148,8 +150,9 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await expect(page.getByTestId("total-heat")).toContainText("Vừa");
   await expect(page.getByTestId("total-heat")).not.toContainText("FRP");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
-  await expect(page.getByTestId("updated")).toContainText("năm trước");
-  await expect(page.getByTestId("updated")).toHaveAttribute("title", /2024/);
+  await expect(page.getByTestId("updated")).toHaveText("7 tuần trước");
+  await expect(page.getByTestId("updated")).toHaveAttribute("datetime", "2026-10-18T00:05:00.000Z");
+  await expect(page.getByTestId("updated")).toHaveAttribute("title", /18.*2026/);
   await expect(page.getByTestId("updated")).toHaveAttribute("title", /UTC\+7/);
   await expect(page.locator("main")).toHaveCount(1);
   await expect(page.getByTestId("truncation")).toHaveText(copy.vi.showingColumns.replaceAll("{total}", "17764"));

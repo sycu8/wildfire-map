@@ -113,6 +113,7 @@ export type SourceLine = {
 export type Meta = {
   sources: SourceLine[];
   latestDetection: string | null;
+  lastFirmsSuccess?: string | null;
   /** Kilometres from built-up land. `/api/meta` `builtup_min_distance_km`, or 5. */
   builtUpKm: number;
 };
@@ -427,12 +428,14 @@ export function parseMeta(body: unknown): Meta {
   }
   const freshness =
     record.freshness && typeof record.freshness === "object"
-      ? (record.freshness as { latest_detection_utc?: unknown })
+      ? (record.freshness as { latest_detection_utc?: unknown; crons?: unknown })
       : {};
   const latest = freshness.latest_detection_utc;
+  const firms = Array.isArray(freshness.crons) ? freshness.crons.find((r) => r?.job === "firms" && r?.status === "ok") : null;
   return {
     sources,
     latestDetection: typeof latest === "string" ? latest : null,
+    lastFirmsSuccess: typeof firms?.finished_at === "string" ? firms.finished_at : null,
     builtUpKm: builtUpKmOf(record.builtup_min_distance_km),
   };
 }
