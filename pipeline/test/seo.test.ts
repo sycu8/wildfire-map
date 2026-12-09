@@ -232,6 +232,17 @@ describe("public SEO files", () => {
     expect(validateGraph(graph, true, false)).toEqual([]);
   });
 
+  it("renders matching editorial page layouts without removing bilingual content", async () => {
+    const index = await text("/bai-viet");
+    const listing = await index.text();
+    expect(listing).toContain('class="editorial-articles"');
+    expect(listing).toContain('class="seo editorial-subpage"');
+    const article = await text("/bai-viet/diem-nhiet-ve-tinh");
+    expect(await article.text()).toContain('class="editorial-reading"');
+    const province = await text("/tinh/lang-son");
+    expect(await province.text()).toContain('class="seo editorial-subpage"');
+  });
+
   it("lists every article at /bai-viet without an Article node", async () => {
     const response = await text("/bai-viet");
     expect(response.status).toBe(200);
