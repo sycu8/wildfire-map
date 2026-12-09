@@ -45,7 +45,8 @@
       details { margin: 8px 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; }
       summary { min-height: 44px; display: flex; align-items: center; cursor: pointer; font-weight: 600; }
       .lang-block { margin-top: 8px; }
-      .en { color: var(--muted); }
+      [hidden] { display: none !important; }
+      .lang-toggle { min-height: 44px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--ink); background: var(--card); color: var(--ink); font: inherit; cursor: pointer; }
       .sources { font-size: 14px; }
       .plain-answer h2 { font-size: 18px; }
       .site-footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid var(--line); color: var(--muted); font-size: 14px; }
@@ -83,74 +84,104 @@
         </svg>
         FireTrace
       </a>
-      <h1>Việc nên làm khi ở gần cháy rừng</h1>
-      <p class="en">What to do near a forest fire</p>
-      <p class="disclaimer" data-testid="disclaimer">Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire</p>
+      <button type="button" class="lang-toggle" data-lang-toggle="en" data-testid="page-lang">English</button>
+      <h1><span data-lang="vi" lang="vi">Việc nên làm khi ở gần cháy rừng</span><span data-lang="en" lang="en" hidden>What to do near a forest fire</span></h1>
+      <p class="disclaimer" data-testid="disclaimer"><span data-lang="vi" lang="vi">Điểm nhiệt không phải đám cháy đã xác nhận</span><span data-lang="en" lang="en" hidden>A hotspot is not a confirmed fire</span></p>
       <section class="plain-answer">
-        <h2>Khi có cháy thì gọi số nào?</h2>
-        <p lang="vi">Gọi 114. Đó là tổng đài báo cháy, cứu nạn, cứu hộ.</p>
-        <h2 lang="en">Which number do you call if there is a fire?</h2>
-        <p lang="en">Call 114. That is the fire and rescue switchboard.</p>
+        <h2 data-lang="vi">Khi có cháy thì gọi số nào?</h2>
+        <p data-lang="vi" lang="vi">Gọi 114. Đó là tổng đài báo cháy, cứu nạn, cứu hộ.</p>
+        <h2 data-lang="en" lang="en" hidden>Which number do you call if there is a fire?</h2>
+        <p data-lang="en" lang="en" hidden>Call 114. That is the fire and rescue switchboard.</p>
       </section>
 
       <a class="call-card" data-testid="call-114" href="tel:114">
         <span class="num">114</span>
         <span>
-          <strong>Gọi cứu hỏa / Call fire and rescue</strong>
-          <span>Cảnh sát phòng cháy, chữa cháy và cứu nạn, cứu hộ. Vietnam fire and rescue.</span>
+          <strong><span data-lang="vi" lang="vi">Gọi cứu hỏa</span><span data-lang="en" lang="en" hidden>Call fire and rescue</span></strong>
+          <span><span data-lang="vi" lang="vi">Cảnh sát phòng cháy, chữa cháy và cứu nạn, cứu hộ.</span><span data-lang="en" lang="en" hidden>Vietnam fire and rescue.</span></span>
         </span>
       </a>
 
-      <h2>Tiếng Việt</h2>
-      <ol>
+      <h2 data-lang="vi">Các bước cần làm</h2>
+      <ol data-lang="vi" lang="vi">
         <li>Nếu đang có cháy, nổ, tai nạn hoặc sự cố, gọi <strong>114</strong>. Đây là tổng đài báo cháy của Cảnh sát phòng cháy, chữa cháy và cứu nạn, cứu hộ.</li>
         <li>Với cháy rừng, chủ rừng hoặc kiểm lâm địa bàn thông báo ngay cho <strong>Hạt Kiểm lâm</strong>. Hạt Kiểm lâm báo Chi cục Kiểm lâm cấp tỉnh. Chi cục báo Cục Kiểm lâm.</li>
         <li>Khi báo, nói thời gian và địa điểm cháy; loại rừng và loài cây nếu biết; diễn biến và quy mô; tình huống khẩn cấp; việc chữa cháy đang làm, nếu có.</li>
         <li>Người dân có thể báo qua đường dây nóng mà cơ quan kiểm lâm, chủ rừng hoặc chính quyền địa phương đã công bố.</li>
       </ol>
 
-      <h2>English</h2>
-      <ol class="en">
+      <h2 data-lang="en" hidden>What to do</h2>
+      <ol data-lang="en" lang="en" hidden>
         <li>If there is a fire, explosion, accident, or incident, call <strong>114</strong>. That number is the fire-report switchboard of Vietnam's fire and rescue police.</li>
         <li>For a forest fire, the forest owner or the local ranger reports at once to the district forest-ranger office (Hạt Kiểm lâm). That office reports to the provincial ranger department, which reports to the national ranger department (Cục Kiểm lâm).</li>
         <li>Say when and where it is burning, the forest type and tree species if you know them, how the fire is behaving and how large it is, any urgent danger, and any firefighting already underway.</li>
         <li>Residents can also use the hotline published by the ranger office, the forest owner, or the local authority.</li>
       </ol>
 
-      <h2>Giải thích / Terms</h2>
+      <h2><span data-lang="vi" lang="vi">Giải thích</span><span data-lang="en" lang="en" hidden>Terms</span></h2>
       <details>
         <summary>114</summary>
-        <p>114 là tổng đài báo cháy, cứu nạn, cứu hộ. Chỉ gọi khi có cháy, nổ, tai nạn hoặc sự cố.</p>
-        <p class="en">114 is the fire and rescue switchboard. Call only for a fire, explosion, accident, or incident.</p>
+        <p data-lang="vi" lang="vi">114 là tổng đài báo cháy, cứu nạn, cứu hộ. Chỉ gọi khi có cháy, nổ, tai nạn hoặc sự cố.</p>
+        <p data-lang="en" lang="en" hidden>114 is the fire and rescue switchboard. Call only for a fire, explosion, accident, or incident.</p>
       </details>
       <details>
-        <summary>Kiểm lâm</summary>
-        <p>Kiểm lâm là lực lượng quản lý, bảo vệ rừng. Theo văn bản hợp nhất về phòng cháy và chữa cháy rừng, tin cháy rừng đi từ chủ rừng hoặc kiểm lâm địa bàn tới Hạt Kiểm lâm, rồi Chi cục Kiểm lâm cấp tỉnh, rồi Cục Kiểm lâm.</p>
-        <p class="en">Kiểm lâm is the forest-ranger service. Under the consolidated forest-fire circular, a forest-fire report goes from the forest owner or local ranger to the district ranger office, then the provincial department, then the national department.</p>
+        <summary><span data-lang="vi" lang="vi">Kiểm lâm</span><span data-lang="en" lang="en" hidden>Forest rangers</span></summary>
+        <p data-lang="vi" lang="vi">Kiểm lâm là lực lượng quản lý, bảo vệ rừng. Theo văn bản hợp nhất về phòng cháy và chữa cháy rừng, tin cháy rừng đi từ chủ rừng hoặc kiểm lâm địa bàn tới Hạt Kiểm lâm, rồi Chi cục Kiểm lâm cấp tỉnh, rồi Cục Kiểm lâm.</p>
+        <p data-lang="en" lang="en" hidden>Kiểm lâm is the forest-ranger service. Under the consolidated forest-fire circular, a forest-fire report goes from the forest owner or local ranger to the district ranger office, then the provincial department, then the national department.</p>
       </details>
       <details>
-        <summary>Điểm nhiệt / hotspot</summary>
-        <p>Điểm nhiệt là chỗ vệ tinh thấy nhiệt. Đó chưa phải đám cháy đã được kiểm tra dưới đất.</p>
-        <p class="en">A hotspot is a place a satellite saw heat. It is not a fire someone has confirmed on the ground.</p>
+        <summary><span data-lang="vi" lang="vi">Điểm nhiệt</span><span data-lang="en" lang="en" hidden>Hotspot</span></summary>
+        <p data-lang="vi" lang="vi">Điểm nhiệt là chỗ vệ tinh thấy nhiệt. Đó chưa phải đám cháy đã được kiểm tra dưới đất.</p>
+        <p data-lang="en" lang="en" hidden>A hotspot is a place a satellite saw heat. It is not a fire someone has confirmed on the ground.</p>
       </details>
 
-      <h2>Nguồn / Sources</h2>
-      <ul class="sources">
+      <h2><span data-lang="vi" lang="vi">Nguồn</span><span data-lang="en" lang="en" hidden>Sources</span></h2>
+      <ul class="sources" data-lang="vi" lang="vi">
         <li>Văn bản hợp nhất số 14/VBHN-BNNPTNT ngày 25/01/2024 của Bộ Nông nghiệp và Phát triển nông thôn, hợp nhất Thông tư quy định về phòng cháy và chữa cháy rừng: mục “Trách nhiệm thông báo khi có cháy rừng xảy ra” và Điều 10 về tiếp nhận tin báo.</li>
         <li><a href="https://canhsatpccc.gov.vn/vi/news/tin-tuc-pccc-va-cnch/chuyen-doi-so-trong-cong-tac-pccc-va-cnch-thong-qua-ung-dung-bao-chay-114-5342">Cục Cảnh sát PCCC và CNCH: ứng dụng Báo cháy 114</a></li>
         <li><a href="https://canhsatpccc.gov.vn/ArticlesDetail/tabid/193/cateid/1155/id/23522/language/vi-VN/Default.aspx">Cục Cảnh sát PCCC và CNCH: gọi 114 hoặc ứng dụng Báo cháy 114</a></li>
       </ul>
-      <p><a href="/">Về bản đồ / Back to the map</a></p>
+      <ul class="sources" data-lang="en" lang="en" hidden>
+        <li>Consolidated document 14/VBHN-BNNPTNT dated 25 January 2024, Ministry of Agriculture and Rural Development, on forest fire prevention and firefighting: reporting responsibilities and Article 10 on receiving reports.</li>
+        <li><a href="https://canhsatpccc.gov.vn/vi/news/tin-tuc-pccc-va-cnch/chuyen-doi-so-trong-cong-tac-pccc-va-cnch-thong-qua-ung-dung-bao-chay-114-5342">Fire and Rescue Police Department: 114 fire-reporting app</a></li>
+        <li><a href="https://canhsatpccc.gov.vn/ArticlesDetail/tabid/193/cateid/1155/id/23522/language/vi-VN/Default.aspx">Fire and Rescue Police Department: call 114 or use the 114 app</a></li>
+      </ul>
+      <p><a href="/"><span data-lang="vi" lang="vi">Về bản đồ</span><span data-lang="en" lang="en" hidden>Back to the map</span></a></p>
       <footer class="site-footer">
         <p>
           <a href="https://orangecloud.vn/">Orange Cloud</a>
-          · <a href="https://lookup.orangecloud.vn/">Kiểm tra phủ edge / Edge coverage</a>
-          · <a href="https://onboarding.orangecloud.vn/">Làm quen Cloudflare / Cloudflare onboarding</a>
+          · <a href="https://lookup.orangecloud.vn/"><span data-lang="vi" lang="vi">Kiểm tra phủ edge</span><span data-lang="en" lang="en" hidden>Edge coverage</span></a>
+          · <a href="https://onboarding.orangecloud.vn/"><span data-lang="vi" lang="vi">Làm quen Cloudflare</span><span data-lang="en" lang="en" hidden>Cloudflare onboarding</span></a>
           · <a href="https://ready.orangecloud.vn/">CF Ready</a>
         </p>
       </footer>
     </main>
     <script>
+      (function () {
+  var key = "firetrace-lang";
+  function apply(lang) {
+    document.querySelectorAll("[data-lang]").forEach(function (node) {
+      node.hidden = node.getAttribute("data-lang") !== lang;
+    });
+    document.documentElement.lang = lang;
+    var heading = Array.from(document.querySelectorAll("h1")).find(function (node) {
+      return !node.closest("[hidden]");
+    });
+    if (heading) document.title = heading.innerText.trim().replace(/\s+/g, " ") + " — FireTrace";
+    document.querySelectorAll("[data-lang-toggle]").forEach(function (button) {
+      button.setAttribute("data-lang-toggle", lang === "vi" ? "en" : "vi");
+      button.textContent = lang === "vi" ? "English" : "Tiếng Việt";
+    });
+    try { localStorage.setItem(key, lang); } catch (e) {}
+  }
+  var lang = "vi";
+  try { if (localStorage.getItem(key) === "en") lang = "en"; } catch (e) {}
+  apply(lang);
+  document.addEventListener("click", function (event) {
+    var button = event.target.closest && event.target.closest("[data-lang-toggle]");
+    if (button) apply(button.getAttribute("data-lang-toggle"));
+  });
+})();
       if ("serviceWorker" in navigator) {
         navigator.serviceWorker.register("/sw.js").catch(function () {});
       }

@@ -437,7 +437,8 @@ describe("server-rendered pages", () => {
     const html = await response.text();
     expect(html).toContain("Việc nên làm khi ở gần cháy rừng");
     expect(html).toContain('href="tel:114"');
-    expect(html).toContain(DISCLAIMER);
+    expect(html).toContain("Điểm nhiệt không phải đám cháy đã xác nhận");
+    expect(html).toContain('data-lang="en" lang="en" hidden');
     expect(html).toContain('rel="canonical" href="https://firetrace.orangecloud.vn/lam-gi"');
     expect(html).toBe(readFileSync(join(repoRoot, "web/public/lam-gi.html"), "utf8"));
     const alias = await text("/lam-gi.html");

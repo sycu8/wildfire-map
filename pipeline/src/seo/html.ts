@@ -14,7 +14,7 @@ import {
   ogImageUrl,
 } from "./copy.ts";
 import type { ProvincePageData } from "../province/page.ts";
-import { aboutGraph, articleFaqs, articleGraph, articlesIndexGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
+import { aboutGraph, articleGraph, articlesIndexGraph, homeGraph, pageFaqs, provinceGraph, type SchemaNode } from "./jsonld.ts";
 import { provinceViewHtml } from "./province-view.ts";
 import { provinceCrumbs, provinceForest, type ProvincePage } from "./provinces.ts";
 
@@ -49,6 +49,7 @@ body.seo-page { margin: 0; background: #f3f0e8; color: #1c1917; font: 18px/1.55 
 body.seo-page, body.seo-page #app { height: auto; min-height: 100%; }
 body.seo-page a { color: #9a3412; overflow-wrap: anywhere; }
 body.seo-page .seo { max-width: 46rem; margin: 0 auto; padding: 1.5rem 1.25rem 3rem; }
+body.seo-page [hidden] { display: none !important; }
 body.seo-page .seo header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; align-items: baseline; }
 body.seo-page .seo header a.brand { display: inline-flex; flex-direction: row; align-items: center; gap: 0.5rem; }
 body.seo-page .logo { width: 32px; height: 32px; display: block; }
@@ -106,17 +107,6 @@ function faqBlock(items: readonly { name: string; text: string }[]): string {
   return `<section><h2>Câu hỏi thường gặp / Common questions</h2>${rendered}</section>`;
 }
 
-function crumbs(items: readonly { name: string; path: string }[]): string {
-  const list = items
-    .map((item, index) => {
-      const label = escapeHtml(item.name);
-      if (index === items.length - 1) return `<li>${label}</li>`;
-      return `<li><a href="${escapeHtml(item.path)}">${label}</a></li>`;
-    })
-    .join("");
-  return `<nav aria-label="Breadcrumb"><ol class="crumbs">${list}</ol></nav>`;
-}
-
 function plainAnswer(): string {
   return `<section class="plain-answer">
 <h2>${escapeHtml(PLAIN_Q_VI)}</h2>
@@ -170,30 +160,55 @@ const ARTISTIC_ATTRIBUTION = "© OpenStreetMap contributors © OpenMapTiles © O
 const ABOUT_LANG_SCRIPT = `<script>
 (function () {
   var key = "firetrace-lang";
-  function stored() {
-    try { return localStorage.getItem(key) === "en" ? "en" : "vi"; }
-    catch (e) { return "vi"; }
-  }
   function apply(lang) {
-    var nodes = document.querySelectorAll("[data-lang]");
-    for (var i = 0; i < nodes.length; i++) nodes[i].hidden = nodes[i].getAttribute("data-lang") !== lang;
+    document.querySelectorAll("[data-lang]").forEach(function (node) {
+      node.hidden = node.getAttribute("data-lang") !== lang;
+    });
     document.documentElement.lang = lang;
-    document.title = lang === "en" ? "About — FireTrace" : "Giới thiệu — FireTrace";
-    var button = document.querySelector("[data-testid='about-lang']");
-    if (button) {
+    var heading = Array.from(document.querySelectorAll("h1")).find(function (node) {
+      return !node.closest("[hidden]");
+    });
+    if (heading) document.title = heading.innerText.trim().replace(/\\s+/g, " ") + " — FireTrace";
+    document.querySelectorAll("[data-lang-toggle]").forEach(function (button) {
       button.setAttribute("data-lang-toggle", lang === "vi" ? "en" : "vi");
       button.textContent = lang === "vi" ? "English" : "Tiếng Việt";
-    }
+    });
     try { localStorage.setItem(key, lang); } catch (e) {}
   }
-  apply(stored());
+  var lang = "vi";
+  try { if (localStorage.getItem(key) === "en") lang = "en"; } catch (e) {}
+  apply(lang);
   document.addEventListener("click", function (event) {
-    var node = event.target && event.target.closest ? event.target.closest("[data-lang-toggle]") : null;
-    if (!node) return;
-    apply(node.getAttribute("data-lang-toggle") === "en" ? "en" : "vi");
+    var button = event.target.closest && event.target.closest("[data-lang-toggle]");
+    if (button) apply(button.getAttribute("data-lang-toggle"));
   });
 })();
 </script>`;
+
+function pageLang(vi: string, en: string): string {
+  return `<span data-lang="vi" lang="vi">${vi}</span><span data-lang="en" lang="en" hidden>${en}</span>`;
+}
+
+function localizedDisclaimer(): string {
+  return `<p class="disclaimer"><strong>${pageLang("Điểm nhiệt không phải đám cháy đã xác nhận", "A hotspot is not a confirmed fire")}</strong></p>`;
+}
+
+function localizedPlainAnswer(): string {
+  return `<section class="plain-answer"><h2>${pageLang(escapeHtml(PLAIN_Q_VI), escapeHtml(PLAIN_Q_EN))}</h2><p>${pageLang(escapeHtml(PLAIN_A_VI), escapeHtml(PLAIN_A_EN))}</p></section>`;
+}
+
+function localizedFooter(): string {
+  const links = SITE_FOOTER.map((link) => {
+    const [vi, en] = link.label.split(" / ");
+    return `<a href="${escapeHtml(link.href)}">${en ? pageLang(escapeHtml(vi), escapeHtml(en)) : escapeHtml(vi)}</a>`;
+  }).join(" · ");
+  return `<footer class="site-footer"><p>${links}</p></footer>`;
+}
+
+function localizedShell(main: string): string {
+  const mark = `<picture><source srcset="/brand/mark-dark.svg" media="(prefers-color-scheme: dark)" /><img class="logo" src="/brand/mark.svg" alt="" width="32" height="32" /></picture>`;
+  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav><a href="/">${pageLang("Bản đồ", "Map")}</a><a href="/bai-viet">${pageLang("Bài viết", "Articles")}</a><a href="/about">${pageLang("Giới thiệu", "About")}</a></nav></header><p class="about-switch"><button type="button" data-lang-toggle="en" data-testid="page-lang">English</button></p>${localizedPlainAnswer()}${main}${localizedFooter()}${ABOUT_LANG_SCRIPT}`;
+}
 
 /** One language on screen. The other stays in the HTML so the switcher and search engines can read it. */
 export function aboutBody(): string {
@@ -251,8 +266,8 @@ export function aboutBody(): string {
         <section><h3>Which text sets the province names on FireTrace?</h3><p>Province names on FireTrace follow Resolution 202/2025/QH15 and Decision 19/2025/QĐ-TTg. Boundaries are OpenStreetMap under the Open Database License 1.0.</p></section>
       </section>
     </div>
-    ${plainAnswer()}
-    ${siteFooter()}
+    ${localizedPlainAnswer()}
+    ${localizedFooter()}
     ${ABOUT_LANG_SCRIPT}
   `;
 }
@@ -355,21 +370,17 @@ function block(part: string): string {
 }
 
 export function articleBody(article: Article): string {
-  return shell(`
-    ${crumbs([
-      { name: "FireTrace", path: "/" },
-      { name: article.titleVi, path: `/bai-viet/${article.slug}` },
-    ])}
+  const faq = article.faqs.length ? `<section><h2>${pageLang("Câu hỏi thường gặp", "Common questions")}</h2>${article.faqs.map((item) => `<section><h3>${pageLang(escapeHtml(item.qVi), escapeHtml(item.qEn))}</h3><p>${pageLang(escapeHtml(item.aVi), escapeHtml(item.aEn))}</p></section>`).join("")}</section>` : "";
+  return localizedShell(`
+    <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">FireTrace</a></li><li>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</li></ol></nav>
     <article>
-      <h1>${escapeHtml(article.titleVi)}</h1>
-      <p>${escapeHtml(article.titleEn)}</p>
+      <h1>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</h1>
       <p><time datetime="${escapeHtml(article.updated)}">${escapeHtml(article.updated)}</time></p>
-      ${disclaimer()}
-      ${paragraphs(article.bodyVi)}
-      <h2 lang="en">${escapeHtml(article.titleEn)}</h2>
-      ${paragraphs(article.bodyEn)}
+      ${localizedDisclaimer()}
+      <div data-lang="vi" lang="vi">${paragraphs(article.bodyVi)}</div>
+      <div data-lang="en" lang="en" hidden>${paragraphs(article.bodyEn)}</div>
     </article>
-    ${articleFaqs(article).length > 0 ? faqBlock(articleFaqs(article)) : ""}
+    ${faq}
   `);
 }
 
@@ -434,7 +445,7 @@ export function articlesIndexDocument(articles: readonly Article[], tags: SpaTag
   const items = articles
     .map(
       (article) =>
-        `<li><a href="/bai-viet/${escapeHtml(article.slug)}">${escapeHtml(article.titleVi)}</a> / ${escapeHtml(article.titleEn)}</li>`,
+        `<li><a href="/bai-viet/${escapeHtml(article.slug)}">${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</a></li>`,
     )
     .join("");
   return {
@@ -445,13 +456,10 @@ export function articlesIndexDocument(articles: readonly Article[], tags: SpaTag
     hydrate: "page",
     status: 200,
     ogType: "website",
-    body: shell(`
-      ${crumbs([
-        { name: "FireTrace", path: "/" },
-        { name: "Bài viết", path: "/bai-viet" },
-      ])}
-      <h1>Bài viết / Articles</h1>
-      ${disclaimer()}
+    body: localizedShell(`
+      <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">FireTrace</a></li><li>${pageLang("Bài viết", "Articles")}</li></ol></nav>
+      <h1>${pageLang("Bài viết", "Articles")}</h1>
+      ${localizedDisclaimer()}
       <ul>${items}</ul>
     `),
     graph: articlesIndexGraph(),
