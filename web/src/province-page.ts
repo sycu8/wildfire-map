@@ -6,7 +6,7 @@ import type { MapViewState, WildfireMapAdapter } from "./map/adapter.ts";
 import { HEAT_LEVELS, heatLevel, plainDay, relativeText, sureLevel, trendOfTimes, type HeatLevel, type SureLevel, type Trend } from "./plain.ts";
 import { type Geometry } from "./parse.ts";
 
-const DISCLAIMER = "Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire";
+const DISCLAIMER = { vi: "Điểm nhiệt không phải đám cháy đã xác nhận", en: "A hotspot is not a confirmed fire" };
 
 type InfoId = "hotspot" | "stats" | "call114";
 
@@ -142,7 +142,7 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
           </div>
         </div>
       </header>
-      <p class="disclaimer" data-testid="disclaimer">${DISCLAIMER} <button type="button" class="info" data-info="hotspot" data-i18n-aria="infoHotspotLabel" aria-expanded="false" aria-haspopup="dialog" data-testid="info-hotspot"><span aria-hidden="true">ⓘ</span></button></p>
+      <p class="disclaimer" data-testid="disclaimer"><span data-province-lang="vi" lang="vi">${DISCLAIMER.vi}</span><span data-province-lang="en" lang="en" hidden>${DISCLAIMER.en}</span> <button type="button" class="info" data-info="hotspot" data-i18n-aria="infoHotspotLabel" aria-expanded="false" aria-haspopup="dialog" data-testid="info-hotspot"><span aria-hidden="true">ⓘ</span></button></p>
       <p class="status" data-testid="status" role="status"></p>
       <article data-testid="province-article" data-province-view hidden>
         <h1 data-testid="province-name"></h1>
@@ -224,6 +224,9 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
 
   function apply(): void {
     document.documentElement.lang = lang;
+    for (const node of root.querySelectorAll<HTMLElement>("[data-province-lang]")) {
+      node.hidden = node.dataset.provinceLang !== lang;
+    }
     const name = page ? displayName(page, lang) : slug;
     if (page) {
       document.title = page.parentProvince
@@ -244,7 +247,15 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
     }
     if (page || !hydrate) ui.name.textContent = name;
-    if (!page) return;
+    if (!page) {
+      if (hydrate) {
+        const overview = root.querySelector<HTMLElement>("[data-testid=profile-overview]");
+        const details = root.querySelector<HTMLElement>("[data-testid=profile-details]");
+        if (overview) overview.innerHTML = profileHtml(slug,lang);
+        if (details) details.innerHTML = profileHtml(slug,lang,"details");
+      }
+      return;
+    }
     const note = lang === "vi" ? page.noteVi : page.noteEn;
     ui.note.hidden = !note;
     ui.note.textContent = note ?? "";
@@ -263,6 +274,10 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
     if(details) details.innerHTML=profileHtml(page.slug,lang,"details");
     renderWeather();
     renderProtected();
+    if (mapView && adapter) {
+      mapView = { ...mapView, lang };
+      adapter.setViewState(mapView);
+    }
     fillStat(ui.stat7, ui.stat7Window, page.days7, page.hotspots, true);
     fillStat(ui.stat30, ui.stat30Window, page.days30, page.hotspots, false);
     ui.noHotspots.hidden = true;

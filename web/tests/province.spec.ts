@@ -97,7 +97,8 @@ const daNangPage = {
 test("province page shows hotspots, windows, and the 114 card", async ({ page }) => {
   await page.route("**/api/tinh/da-nang", (route) => route.fulfill({ json: daNangPage }));
   await page.goto("/tinh/da-nang");
-  await expect(page.getByTestId("disclaimer")).toContainText(DISCLAIMER);
+  await expect(page.getByTestId("disclaimer").locator("[data-province-lang=vi]")).toBeVisible();
+  await expect(page.getByTestId("disclaimer").locator("[data-province-lang=en]")).toBeHidden();
   await expect(page.getByTestId("province-name")).toHaveText("Đà Nẵng");
   await expect(page.getByTestId("stat-7")).toHaveText("2");
   await expect(page.getByTestId("stat-30")).toHaveText("5");
@@ -115,7 +116,8 @@ test("province page shows hotspots, windows, and the 114 card", async ({ page })
   await expect(page.getByTestId("popover-body")).toContainText("chỗ vệ tinh thấy nhiệt");
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("province-name")).toHaveText("Da Nang");
-  await expect(page.getByTestId("disclaimer")).toContainText(DISCLAIMER);
+  await expect(page.getByTestId("disclaimer").locator("[data-province-lang=en]")).toBeVisible();
+  await expect(page.getByTestId("disclaimer").locator("[data-province-lang=vi]")).toBeHidden();
   await expect(page.getByTestId("popover-body")).toContainText("satellite saw heat");
 });
 
@@ -187,4 +189,30 @@ test("provincial profile shows sourced history and weather in both languages", a
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("fire-history")).toContainText("Forest fire history");
   await expect(page.getByTestId("province-weather")).toContainText("30 minutes");
+});
+
+test("province language switch localizes the whole visible page on mobile and persists", async ({page}) => {
+  await page.setViewportSize({width:390,height:844});
+  await page.route("**/api/tinh/da-nang", route => route.fulfill({json:daNangPage}));
+  await page.goto("/tinh/da-nang");
+  await expect(page.getByTestId("province-name")).toHaveText("Đà Nẵng");
+  await expect(page.locator("html")).toHaveAttribute("lang","vi");
+  await expect(page.getByRole("link",{name:"Bản đồ",exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Map",exact:true})).toHaveCount(0);
+  await expect(page.getByTestId("call-114")).toContainText("Gọi cứu hỏa");
+  await expect(page.getByTestId("hotspot-section").locator("h2")).toHaveText("Điểm nhiệt 7 ngày gần đây");
+  await page.getByTestId("lang-en").click();
+  await expect(page.locator("html")).toHaveAttribute("lang","en");
+  await expect(page.getByRole("link",{name:"Map",exact:true})).toBeVisible();
+  await expect(page.getByRole("link",{name:"Bản đồ",exact:true})).toHaveCount(0);
+  await expect(page.getByTestId("call-114")).toContainText("Call fire and rescue");
+  await expect(page.getByTestId("hotspot-section").locator("h2")).toHaveText("Hotspots in the last 7 days");
+  await expect(page.getByTestId("stat-7-window")).not.toContainText("thg");
+  await expect(page.getByTestId("stats")).not.toContainText("Cao");
+  await expect(page.getByTestId("checklist-link")).toHaveText("What to do near a forest fire");
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang","en");
+  await expect(page.getByTestId("lang-en")).toHaveAttribute("aria-pressed","true");
+  await page.getByTestId("lang-vi").click();
+  await expect(page.locator("html")).toHaveAttribute("lang","vi");
 });
