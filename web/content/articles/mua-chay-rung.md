@@ -2,8 +2,8 @@
 slug: mua-chay-rung
 title_vi: "Mùa cháy rừng ở Việt Nam"
 title_en: "Forest-fire season in Vietnam"
-description_vi: "Ở Sơn La, gió tây khô nóng là một phần câu chuyện của mùa khô. Sang một vùng rừng khác, những tháng cần đề phòng có thể khác."
-description_en: "In Sơn La, hot westerly winds are part of the dry-season story. In another forest, the months that deserve closest attention may be different."
+description_vi: "Mùa có nguy cơ cháy cao thay đổi theo địa phương. Để biết một cánh rừng có đáng lo trong tuần này hay không, hãy đọc thông báo sở tại cùng diễn biến thời tiết gần đây."
+description_en: "The months of greatest fire danger vary by locality. To judge conditions in a particular forest this week, read the current local notice alongside recent weather."
 updated: 2026-12-09
 schema: Article, FAQPage
 keywords: "mùa cháy rừng, cấp dự báo, Sơn La, Kiểm lâm"
@@ -23,6 +23,16 @@ Lá khô và cỏ dưới tán cây là vật liệu có thể bắt lửa. Tron
 
 Một nghiên cứu giúp hiểu đặc điểm lâu dài của một vùng. Để quyết định cho chuyến đi cụ thể, hãy xem thông báo kiểm lâm tại nơi đến và ngày ban hành. Theo Điều 46 của bản Công báo năm 2018, tỉnh có rừng ban hành cấp dự báo và bảng tra phù hợp với địa phương. [nd-156]
 
+## Vì sao hai sườn đồi gần nhau có thể khô khác nhau?
+
+Cùng một buổi chiều, bãi cỏ trống hứng gió có thể khô hơn lớp lá dưới một tán rừng ẩm. Khi xem bản tin, hãy để ý mưa gần đây, độ ẩm và gió, rồi đối chiếu với loại thảm thực vật ở nơi mình đến. Những yếu tố ấy giúp giải thích vì sao người địa phương chú ý đến một thời điểm cụ thể trong mùa khô. Chúng chưa đủ để khẳng định có cháy tại một tọa độ. [son-la-2017]
+
+## Đọc một bản đồ nghiên cứu như thế nào?
+
+Bản đồ nguy cơ trong nghiên cứu Sơn La phục vụ quy hoạch phòng cháy. Khi đọc một vùng được tô màu, hãy hỏi màu đó biểu thị mức nguy cơ, một lần phát hiện nhiệt hay diện tích thiệt hại đã đo. Ba ý nghĩa này rất khác nhau. Một vùng có nguy cơ cao trên bản đồ nghiên cứu năm 2017 không tự trở thành địa điểm xảy ra cháy trong năm nay. [son-la-2017]
+
+Nếu muốn kể lại một vụ cháy cụ thể, tìm ngày xảy ra và địa danh trong bài báo hoặc thông báo địa phương. Nếu muốn chuẩn bị cho chuyến đi ngày mai, tìm thông báo dự báo mới nhất. Hai câu hỏi cần hai mốc thời gian khác nhau.
+
 ## Nguồn
 
 - Công báo, Nghị định 156/2018/NĐ-CP, file PDF số 1079 + 1080: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2018/11/27696/24514-1-20181079-1080156-2018-nd-cp.pdf [nd-156]
@@ -39,6 +49,16 @@ Dry grass and leaf litter provide fuel on a forest floor. In a 2017 study of Sơ
 ## Planning a visit this week
 
 Research helps explain a region over time. For a particular trip, look up the ranger notice for your destination and check its date. Article 46 in the 2018 gazette assigns forested provinces responsibility for local danger levels and lookup tables. [nd-156]
+
+## Why can two nearby slopes dry out differently?
+
+On the same afternoon, grass exposed to wind can be drier than leaf litter beneath a damp canopy. Read recent rainfall, humidity and wind alongside the vegetation at your destination. Together they help explain why a particular part of the dry season matters locally. That information alone cannot establish that a fire is burning at a particular coordinate. [son-la-2017]
+
+## What does a research map actually show?
+
+The Sơn La study mapped risk for prevention planning. Before interpreting a coloured area, check what its colour represents: a risk category, an observed heat signal or a measured area of damage. These are different quantities. A high-risk zone on a 2017 map does not, by itself, identify a fire this year. [son-la-2017]
+
+If you are describing a particular incident, look for its date and locality in a report. If you are planning a visit tomorrow, look for the most recent local danger notice. Those questions call for different dates and different evidence.
 
 ## Sources
 

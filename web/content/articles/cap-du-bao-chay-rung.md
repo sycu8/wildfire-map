@@ -2,8 +2,8 @@
 slug: cap-du-bao-chay-rung
 title_vi: "Hiểu 5 cấp dự báo cháy rừng"
 title_en: "Understanding the five forest-fire forecast levels"
-description_vi: "Một biển báo cấp IV nói gì về cánh rừng trước mặt? Hãy đọc con số cùng với địa bàn và ngày ban hành thông báo."
-description_en: "What does a level IV sign tell you about the forest ahead? Start with the area it covers and the date the notice was issued."
+description_vi: "Cấp I đến V cho biết mức nguy hiểm cháy rừng tại địa phương. Khi thấy một biển dự báo, hãy kiểm tra cấp, địa bàn và ngày áp dụng trước khi lên kế hoạch vào rừng."
+description_en: "Levels I to V describe local forest-fire danger. Before a forest visit, check the rating, the area it applies to and when the notice was issued."
 updated: 2026-12-09
 schema: Article, FAQPage
 keywords: "cấp dự báo cháy rừng, cấp I, cấp V, Kiểm lâm, chỉ số mô hình"
@@ -25,6 +25,14 @@ Cấp dự báo mô tả nguy cơ cháy rừng. Khi thấy một thông báo đ�
 
 FireTrace hiển thị dữ liệu vệ tinh và chỉ số mô hình về thời tiết cháy. Hai nơi có cùng giá trị mô hình vẫn cần được đọc theo thông báo riêng của từng địa phương. [firetrace]
 
+## Một biển cấp IV và một bản đồ trống có mâu thuẫn không?
+
+Giả sử bạn đến bìa rừng, thấy biển dự báo cấp IV nhưng trên điện thoại chưa có chấm nào gần đó. Hai thông tin này có thể cùng đúng. Biển dự báo mô tả nguy cơ ở địa bàn đang xét. Bản đồ cho biết những lần cảm biến phát hiện nhiệt trong khoảng bạn chọn. Một nơi vẫn có thể có nguy cơ cao trước khi có đám cháy đầu tiên. Hãy làm theo hướng dẫn tại chỗ dù bản đồ đang trống. [nd-156] [firetrace]
+
+## Đọc thang cấp trước một chuyến đi
+
+Trong thang năm cấp, nguy cơ tăng dần từ I đến V. Cấp IV và V nằm ở đầu cao của thang. Đừng đọc cấp I như một giấy phép dùng lửa, hoặc lấy thông báo hôm qua của tỉnh bên cạnh áp cho hôm nay. Nếu đi qua hai địa bàn, hãy xem hướng dẫn ở từng nơi. Khi chia sẻ thông báo cho nhóm đi cùng, giữ lại tên cơ quan ban hành, ngày và phạm vi áp dụng để người khác còn kiểm tra được. [nd-156]
+
 ## Nguồn
 
 - Công báo, Nghị định 156/2018/NĐ-CP: https://congbaocdn.chinhphu.vn/CongBaoCP/VanBan/2018/11/27696/24514-1-20181079-1080156-2018-nd-cp.pdf [nd-156]
@@ -44,6 +52,14 @@ Article 46 of Decree 156/2018, in the 2018 official gazette, sets out five level
 ## Where the map fits
 
 FireTrace displays satellite observations and a fire-weather model index. Even if two places have the same model value, the applicable instructions come from their respective local notices. [firetrace]
+
+## Can a level IV sign and an empty map both be right?
+
+Imagine arriving at a forest gate with a level IV sign while your phone shows no nearby hotspots. The sign describes the danger in that area. The map shows heat detected during the time window you selected. Danger can be high before any fire starts. Follow the instructions at the gate even when the map is blank. [nd-156] [firetrace]
+
+## Reading the scale before a trip
+
+Danger increases from I to V, with IV and V at the high end. A level I notice is not permission to use fire. Yesterday’s notice for a neighbouring province may have little bearing on today’s visit. If your trip crosses administrative boundaries, check the instructions on both sides. When forwarding a notice to your group, keep the issuing authority, date and area visible so others can check it. [nd-156]
 
 ## Sources
 

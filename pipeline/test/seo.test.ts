@@ -96,6 +96,16 @@ async function text(pathname: string, init?: RequestInit): Promise<Response> {
 }
 
 describe("public SEO files", () => {
+  it("uses the published guide cover in search and sharing metadata", async () => {
+    const response = await text("/bai-viet/mua-chay-rung");
+    expect(response.status).toBe(200);
+    const html = await response.text();
+    const cover = canonicalUrl("/article-covers/mua-chay-rung.webp");
+    expect(html).toContain(`property="og:image" content="${cover}"`);
+    expect(html).toContain(`name="twitter:image" content="${cover}"`);
+    expect(graphs(html)).toContainEqual(expect.objectContaining({ "@type": "Article", image: cover }));
+  });
+
   it("reads the Vite production module and stylesheet tags", () => {
     const tags = extractSpaTags(
       '<script type="module" crossorigin src="/assets/index-CT-KMEFJ.js"></script><link rel="stylesheet" crossorigin href="/assets/index-CICQR6uN.css">',
