@@ -108,8 +108,10 @@ export interface CronSuccess {
 }
 
 export interface DataFreshness {
-  /** Newest detection time. This is the honest "Cập nhật lúc" value. */
+  /** Newest publicly displayable hotspot, not the last ingest timestamp. */
   latest_detection_utc: string | null;
+  /** Latest source acquisition, independently of the public confidence gate. */
+  latest_source_detection_utc?: string | null;
   /**
    * First and last detection dates actually stored, plus whether the area
    * catch-up left windows out. Null when D1 has no rows and no coverage row.
@@ -430,6 +432,7 @@ export class D1FireRead implements FireRead {
       .all<{ start: string | null; latest: string | null }>();
     const start = span.results?.[0]?.start ?? null;
     const latest = span.results?.[0]?.latest ?? null;
+    const sourceSpan = await this.db.prepare("SELECT MAX(acq_datetime_utc) AS latest FROM detections").all<{ latest: string | null }>();
     const crons = await this.db
       .prepare(
         `SELECT job, finished_at, status FROM pipeline_runs
@@ -454,6 +457,7 @@ export class D1FireRead implements FireRead {
     const to = latest ? latest.slice(0, 10) : gap?.to ?? null;
     return {
       latest_detection_utc: latest,
+      latest_source_detection_utc: sourceSpan.results?.[0]?.latest ?? null,
       backfill:
         from && to
           ? { from, to, partial: gap?.partial ?? false, missing: gap?.missing ?? [] }
