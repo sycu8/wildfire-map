@@ -102,7 +102,8 @@ describe("public SEO files", () => {
       for (const view of ["range", "province"]) {
         const src = `/article-media/${view}-${lang}.webp`;
         expect(html).toContain(`<a href="${src}"><img src="${src}" width="1260" height="825"`);
-        expect(readFileSync(join(repoRoot, "web/public", src)).toString("ascii", 8, 12)).toBe("WEBP");
+        const bytes = readFileSync(join(repoRoot, "web/public", src));
+        expect(new TextDecoder().decode(bytes.subarray(8, 12))).toBe("WEBP");
       }
     }
     expect(html).toContain("www.openstreetmap.org/copyright");
