@@ -72,6 +72,7 @@ test("all 34 province profiles have distinct geographic content and bilingual cl
   for(const slug of profileSlugs){
     assert.match(profileHtml(slug,"vi"),/HỒ SƠ ĐỊA PHƯƠNG/);
     assert.match(profileHtml(slug,"en","details"),/Climate and monsoons/);
+    assert.match(profileHtml(slug,"vi"),/Tổng diện tích rừng/);
   }
   assert.match(profileHtml("lang-son","vi","details"),/Biên phòng Chi Ma/);
   assert.match(profileHtml("thai-nguyen","en","details"),/Forest fire history/);

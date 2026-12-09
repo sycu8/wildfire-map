@@ -215,11 +215,151 @@ const climate: Record<Region,Pair> = {
   mixed:["Khí hậu thay đổi giữa cao nguyên và duyên hải. Mùa khô ở cao nguyên và thời kỳ khô nóng ven biển không nhất thiết trùng nhau.","Climate varies between highlands and coast. The highland dry season and coastal hot, dry periods do not necessarily coincide."],
   south:["Gió mùa Tây Nam thường mang mưa; mùa khô có thể kéo dài, làm giảm độ ẩm của thảm thực vật.","The southwest monsoon generally brings rain; extended dry periods can reduce vegetation moisture."]
 };
-const details: Record<string,{forest:number;cover:number;history:[number,number];source:string;forestSource:string;geoSource:string;news:{vi:string;en:string;date:string;url:string}[]}> = {
-  "lang-son":{forest:534260,cover:64.3,history:[30,1],source:"https://langson.gov.vn/tinchuyende/lang-son-dat-nhieu-ket-qua-tich-cuc-trong-bao-ve-va-phat-trien-rung-6-thang-dau-nam-2026.html",forestSource:"https://sonv.langson.gov.vn/upload/105373/20260305/Bao_cao_tong_hop_DC_QHT_Lang_Son_trinh_CT_2d6eb.pdf",geoSource:"https://langson.gov.vn/tong-quan/khai-quat-dac-diem",news:[
+// Ministry of Agriculture and Environment Decision 1106/QĐ-BNNMT, Appendix I, 31 Dec 2025.
+const forest2025: Record<string,readonly [number,number]> = {
+  "tuyen-quang": [
+    907406,
+    62.2
+  ],
+  "cao-bang": [
+    380781,
+    54.61
+  ],
+  "lai-chau": [
+    511510,
+    53.88
+  ],
+  "lao-cai": [
+    860494,
+    61.5
+  ],
+  "thai-nguyen": [
+    552191,
+    61.7
+  ],
+  "dien-bien": [
+    438178,
+    45.52
+  ],
+  "lang-son": [
+    603940,
+    64.31
+  ],
+  "son-la": [
+    676688,
+    47.43
+  ],
+  "phu-tho": [
+    453668,
+    43.37
+  ],
+  "bac-ninh": [
+    167657,
+    31.16
+  ],
+  "quang-ninh": [
+    368079,
+    45.8
+  ],
+  "ha-noi": [
+    18790,
+    5.33
+  ],
+  "hai-phong": [
+    22250,
+    6.44
+  ],
+  "hung-yen": [
+    4084,
+    1.54
+  ],
+  "ninh-binh": [
+    36440,
+    8.9
+  ],
+  "thanh-hoa": [
+    644797,
+    54.09
+  ],
+  "nghe-an": [
+    1065714,
+    59.16
+  ],
+  "ha-tinh": [
+    337594,
+    52
+  ],
+  "quang-tri": [
+    840376,
+    61.01
+  ],
+  "hue": [
+    305673,
+    57.15
+  ],
+  "da-nang": [
+    745027,
+    58.25
+  ],
+  "quang-ngai": [
+    966901,
+    59.45
+  ],
+  "gia-lai": [
+    1032517,
+    45.72
+  ],
+  "dak-lak": [
+    776509,
+    41.06
+  ],
+  "khanh-hoa": [
+    410750,
+    47.19
+  ],
+  "lam-dong": [
+    1128884,
+    45.91
+  ],
+  "dong-nai": [
+    335585,
+    25.25
+  ],
+  "tay-ninh": [
+    85328,
+    9.61
+  ],
+  "ho-chi-minh": [
+    72720,
+    10.74
+  ],
+  "dong-thap": [
+    7745,
+    1.23
+  ],
+  "an-giang": [
+    88392,
+    8.73
+  ],
+  "vinh-long": [
+    16122,
+    2.3
+  ],
+  "can-tho": [
+    13394,
+    1.63
+  ],
+  "ca-mau": [
+    95367,
+    9.31
+  ]
+};
+const forestSource="https://cdn.haiphong.gov.vn/gov-hpg/5892/tintuc/2026/4/lt-den-bn-2995-dd639111484895089633.pdf";
+const details: Record<string,{history:[number,number];source:string;geoSource:string;news:{vi:string;en:string;date:string;url:string}[]}> = {
+  "lang-son":{history:[30,1],source:"https://langson.gov.vn/tinchuyende/lang-son-dat-nhieu-ket-qua-tich-cuc-trong-bao-ve-va-phat-trien-rung-6-thang-dau-nam-2026.html",geoSource:"https://langson.gov.vn/tong-quan/khai-quat-dac-diem",news:[
     {vi:"Biên phòng Chi Ma, Ba Sơn và kiểm lâm phối hợp bảo vệ rừng",en:"Chi Ma and Ba Son border guards coordinate forest protection with rangers",date:"2026-07-08",url:"https://baolangson.vn/ky-ket-quy-che-phoi-hop-trong-cong-tac-quan-ly-bao-ve-rung-5098617.html"},
     {vi:"Tổ chức trực phòng cháy rừng 24/24 giờ",en:"Round-the-clock forest fire prevention duty",date:"2025-04-23",url:"https://sonnmt.langson.gov.vn/tin-tuc-su-kien/lam-nghiep-kiem-lam/nguy-co-chay-rung-cao-lang-son-to-chuc-truc-24-24-gio.html"}]},
-  "thai-nguyen":{forest:516738.82,cover:61.7,history:[12,1],source:"https://kiemlam.thainguyen.gov.vn/tin-hoat-dong/chi-cuc-kiem-lam-to-chuc-hoi-nghi-so-ket-6-thang-dau-nam-2026-ve-cong-tac-lam-nghiep-kiem-lam-273315",forestSource:"https://kiemlam.thainguyen.gov.vn/tin-hoat-dong/kiem-lam-thai-nguyen-gan-dan-de-giu-rung-265116",geoSource:"https://thainguyen.gov.vn/dieu-kien-tu-nhien/gioi-thieu-chung-ve-dieu-kien-tu-nhien-cua-tinh-thai-nguyen-257021",news:[
+  "thai-nguyen":{history:[12,1],source:"https://kiemlam.thainguyen.gov.vn/tin-hoat-dong/chi-cuc-kiem-lam-to-chuc-hoi-nghi-so-ket-6-thang-dau-nam-2026-ve-cong-tac-lam-nghiep-kiem-lam-273315",geoSource:"https://thainguyen.gov.vn/dieu-kien-tu-nhien/gioi-thieu-chung-ve-dieu-kien-tu-nhien-cua-tinh-thai-nguyen-257021",news:[
     {vi:"Kiểm lâm Thái Nguyên – Gần dân để giữ rừng",en:"Thai Nguyen rangers work with communities to protect forests",date:"2026-05-18",url:"https://kiemlam.thainguyen.gov.vn/tin-hoat-dong/kiem-lam-thai-nguyen-gan-dan-de-giu-rung-265116"},
     {vi:"Kế hoạch 178: tăng cường bảo vệ và phòng cháy rừng",en:"Plan 178: strengthening forest protection and fire prevention",date:"2026-04-23",url:"https://thainguyen.gov.vn/thong-tin-ke-hoach/ke-hoach-178-tang-cuong-cong-tac-quan-ly-bao-ve-phat-trien-rung-va-phong-chay-chua-chay-rung-tren-dia-ban-tinh-thai-nguyen-nam-2026-260815"}]}
 };
@@ -228,11 +368,11 @@ export function profileHtml(slug:string, lang:Lang, part:"overview"|"details"="o
   const row = geography.find(item=>item[0]===slug);
   if(!row) return "";
   const vi=lang==="vi", loc=vi?"vi-VN":"en-US", pick=(pair:Pair)=>pair[vi?0:1];
-  const d=details[slug];
+  const d=details[slug], forest=forest2025[slug];
   const source=(url:string)=>'<a class="profile-source" href="'+url+'">'+(vi?"Nguồn":"Source")+'</a>';
-  const num=(n:number)=>n.toLocaleString(loc,{maximumFractionDigits:1});
+  const num=(n:number)=>n.toLocaleString(loc,{maximumFractionDigits:2});
   if(part==="overview") return '<section class="profile-intro" data-testid="profile-intro"><span class="profile-kicker">'+(vi?"HỒ SƠ ĐỊA PHƯƠNG":"REGIONAL PROFILE")+'</span><p>'+row[vi?1:2]+'</p>'+(d?source(d.geoSource):"")+'</section>'+
-    (d?'<div class="profile-metrics"><div><strong>'+num(d.cover)+'%</strong><span>'+(vi?"Độ che phủ rừng · 2025":"Forest cover · 2025")+'</span></div><div><strong>'+Math.round(d.forest).toLocaleString(loc)+' ha</strong><span>'+(vi?"Diện tích rừng · 2025":"Forest area · 2025")+'</span></div>'+source(d.forestSource)+'</div>':"");
+    (forest?'<div class="profile-metrics"><div><strong>'+num(forest[1])+'%</strong><span>'+(vi?"Độ che phủ rừng · 2025":"Forest cover · 2025")+'</span></div><div><strong>'+Math.round(forest[0]).toLocaleString(loc)+' ha</strong><span>'+(vi?"Tổng diện tích rừng · 2025":"Total forest area · 2025")+'</span></div>'+source(forestSource)+'</div>':"");
   return '<section class="profile-panel"><h2>'+(vi?"Khí hậu và gió mùa":"Climate and monsoons")+'</h2><p>'+pick(climate[row[3]])+'</p></section>'+
     (d?'<section class="profile-panel" data-testid="fire-history"><h2>'+(vi?"Lịch sử cháy rừng":"Forest fire history")+'</h2><p>'+(vi?"Số vụ theo báo cáo 6 tháng đầu năm; không phải điểm nhiệt vệ tinh.":"Reported incidents in the first six months, not satellite hotspots.")+'</p>'+d.history.map((count,i)=>'<div class="profile-bar"><span>'+String(2025+i)+'</span><div><i style="width:'+String(100*count/Math.max(...d.history))+'%"></i></div><strong>'+count+'</strong></div>').join("")+source(d.source)+'</section><section class="profile-panel"><h2>'+(vi?"Bảo vệ rừng và tin tức":"Forest protection and news")+'</h2><ul class="profile-news">'+d.news.map(n=>'<li><a href="'+n.url+'">'+(vi?n.vi:n.en)+'</a><time datetime="'+n.date+'">'+n.date+'</time></li>').join("")+'</ul></section>':"");
 }
