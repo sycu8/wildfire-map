@@ -488,20 +488,23 @@ function anchor(href: string, label: string): string {
   return `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
 }
 
-function paragraphs(text: string): string {
-  // Source-list entries in each language supply their own destination and label.
-  const sources = new Map<string, { url: string; number: number }>();
-  for (const line of text.split("\n")) {
-    const entry = /^- .+?(https:\/\/[^\s]+)\s+\[([a-z0-9-]+)\]\s*$/.exec(line);
-    if (entry) sources.set(entry[2], { url: entry[1], number: sources.size + 1 });
-  }
-  const cited = text.split("\n").map((line) => {
-    if (/^- .*https:\/\//.test(line)) return line;
-    return line.replace(/\[([a-z0-9-]+)\](?!\()/g, (token, id: string) => {
-      const source = sources.get(id);
-      return source ? `[${source.number}](${source.url})` : token;
-    });
-  }).join("\n");
+function paragraphs(text: string, sourceLabel: string): string {
+  const sources = new Map<string, string>();
+  const lines = text.split("\n").map((line) => {
+    const entry = /^- (.+):\s+(https:\/\/\S+)\s+\[([a-z0-9-]+)\]\s*$/.exec(line);
+    if (!entry) return line;
+    const [, title, url, id] = entry;
+    const link = `[${title}](${url})`;
+    // The first entry is the primary document. Also list any alternate editions.
+    if (!sources.has(id)) sources.set(id, link);
+    return `- ${link}`;
+  });
+  const cited = lines.map((line) =>
+    line.replace(/\[[a-z0-9-]+\](?!\()(?:[ \t]+\[[a-z0-9-]+\](?!\())*/g, (group) => {
+      const links = Array.from(group.matchAll(/\[([a-z0-9-]+)\]/g), ([, id]) => sources.get(id)).filter(Boolean);
+      return links.length ? `${sourceLabel}: ${links.join(" · ")}` : group;
+    }),
+  ).join("\n");
   return cited
     .split(/\n{2,}/)
     .map((part) => part.trim())
@@ -552,8 +555,8 @@ export function articleBody(article: Article): string {
       <p class="editorial-lead">${pageLang(escapeHtml(article.descriptionVi), escapeHtml(article.descriptionEn))}</p>
       <figure class="article-illustration"><img class="article-cover" src="/article-covers/${escapeHtml(article.slug)}.webp" width="960" height="540" alt=""><figcaption>${pageLang("Minh họa bằng Workers AI", "Illustration generated with Workers AI")}</figcaption></figure>
       ${localizedDisclaimer()}
-      <div data-lang="vi" lang="vi">${paragraphs(article.bodyVi)}</div>
-      <div data-lang="en" lang="en" hidden>${paragraphs(article.bodyEn)}</div>
+      <div data-lang="vi" lang="vi">${paragraphs(article.bodyVi, "Nguồn")}</div>
+      <div data-lang="en" lang="en" hidden>${paragraphs(article.bodyEn, "Source")}</div>
     </article>
     ${faq}</div>
   `);

@@ -203,11 +203,16 @@ describe("public SEO files", () => {
     expect(response.status).toBe(200);
     const html = await response.text();
     expect(html).toContain("<strong>Điểm nhiệt không phải đám cháy đã xác nhận.</strong>");
-    expect(html).toContain("<li>Hỏi đáp NASA FIRMS:");
+    const faqUrl = "https://www.earthdata.nasa.gov/data/tools/firms/faq";
+    const viSource = `<a href="${faqUrl}">Hỏi đáp NASA FIRMS</a>`;
+    expect(html).toContain(`<li>${viSource}</li>`);
+    expect(html).toContain(`Nguồn: ${viSource}</p>`);
+    expect(html).toContain(`Source: <a href="${faqUrl}">NASA FIRMS FAQ</a></p>`);
     expect(html).toContain(DISCLAIMER);
     expect(html).not.toContain("[cần kiểm chứng]");
     const article = html.slice(html.indexOf("<article>"), html.indexOf("</article>"));
     expect(article).not.toContain("**");
+    expect(article).not.toMatch(/<a\b[^>]*>\s*\d+\s*<\/a>/);
     expect(article).toContain('<a href="https://www.earthdata.nasa.gov/data/tools/firms/faq">');
     expect(article).not.toMatch(/\[[a-z0-9]+(?:-[a-z0-9]+)*\]/);
     expect(article).not.toContain("`");
@@ -229,7 +234,9 @@ describe("public SEO files", () => {
     const season = await text("/bai-viet/mua-chay-rung");
     const seasonHtml = await season.text();
     expect(seasonHtml).toContain('href="https://doi.org/10.25073/2588-1094/vnuees.4088"');
-    expect(seasonHtml).toMatch(/href="https:\/\/doi\.org\/10\.25073\/2588-1094\/vnuees\.4088">\d+<\/a>/);
+    const doi = "https://doi.org/10.25073/2588-1094/vnuees.4088";
+    expect(seasonHtml).toContain(`Nguồn: <a href="${doi}">Nghiên cứu Sơn La (2017)</a>`);
+    expect(seasonHtml).toContain(`Source: <a href="${doi}">Sơn La study (2017)</a>`);
     expect(seasonHtml).toContain("Nguyễn Ngọc Thạch");
     expect(seasonHtml).toContain("Đặng Ngô Bảo Toàn");
     expect(seasonHtml).toContain("Phạm Xuân Cảnh");
