@@ -234,7 +234,9 @@ describe("public SEO files", () => {
     const season = await text("/bai-viet/mua-chay-rung");
     const seasonHtml = await season.text();
     expect(seasonHtml).toContain('href="https://doi.org/10.25073/2588-1094/vnuees.4088"');
-    expect(seasonHtml).toMatch(/href="https:\/\/doi\.org\/10\.25073\/2588-1094\/vnuees\.4088">\d+<\/a>/);
+    const doi = "https://doi.org/10.25073/2588-1094/vnuees.4088";
+    expect(seasonHtml).toContain(`Nguồn: <a href="${doi}">Nghiên cứu Sơn La (2017)</a>`);
+    expect(seasonHtml).toContain(`Source: <a href="${doi}">Sơn La study (2017)</a>`);
     expect(seasonHtml).toContain("Nguyễn Ngọc Thạch");
     expect(seasonHtml).toContain("Đặng Ngô Bảo Toàn");
     expect(seasonHtml).toContain("Phạm Xuân Cảnh");
