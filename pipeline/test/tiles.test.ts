@@ -51,7 +51,7 @@ describe("map tiles", () => {
         ["tiles/terrain/0/0/0", { body: new Uint8Array([137, 80, 78, 71]) }],
       ]),
     );
-    const jpeg = await handleRequest(new Request("https://firetrace.orangecloud.vn/tiles/sentinel/3/6/4.jpg"), {
+    const jpeg = await handleRequest(new Request("https://chayrung.vn/tiles/sentinel/3/6/4.jpg"), {
       api: emptyRead,
       tiles,
     });
@@ -60,7 +60,7 @@ describe("map tiles", () => {
     expect(jpeg.headers.get("Cache-Control")).toBe(TILE_HIT_CACHE);
     expect(new Uint8Array(await jpeg.arrayBuffer())).toEqual(new Uint8Array([0xff, 0xd8, 0xff]));
 
-    const dem = await handleRequest(new Request("https://firetrace.orangecloud.vn/tiles/terrain/0/0/0"), {
+    const dem = await handleRequest(new Request("https://chayrung.vn/tiles/terrain/0/0/0"), {
       api: emptyRead,
       tiles,
     });
@@ -71,7 +71,7 @@ describe("map tiles", () => {
 
   it("returns an empty 404 for a missing tile and does not look up an illegal z", async () => {
     const tiles = new MemoryTiles(new Map());
-    const missing = await handleRequest(new Request("https://firetrace.orangecloud.vn/tiles/terrain/3/6/4.png"), {
+    const missing = await handleRequest(new Request("https://chayrung.vn/tiles/terrain/3/6/4.png"), {
       api: emptyRead,
       tiles,
     });
@@ -79,7 +79,7 @@ describe("map tiles", () => {
     expect(await missing.text()).toBe("");
     expect(missing.headers.get("content-type")).toBeNull();
     expect(missing.headers.get("Cache-Control")).toBe(TILE_MISS_CACHE);
-    const illegal = await handleRequest(new Request("https://firetrace.orangecloud.vn/tiles/sentinel/99/0/0"), {
+    const illegal = await handleRequest(new Request("https://chayrung.vn/tiles/sentinel/99/0/0"), {
       api: emptyRead,
       tiles,
     });
