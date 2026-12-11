@@ -74,7 +74,7 @@ function grid(source: unknown, includeSource = true) {
 }
 
 async function getFwi(files: Record<string, unknown>) {
-  return handleRequest(new Request("https://chayrung.orangecloud.vn/api/fwi"), {
+  return handleRequest(new Request("https://chayrung.vn/api/fwi"), {
     api: new EmptyRead(),
     now,
     objects: new MemoryObjects(files),
