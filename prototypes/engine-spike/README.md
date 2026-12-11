@@ -35,4 +35,4 @@ npm run build
 npx wrangler deploy
 ```
 
-That publishes the Worker `firetrace-engine-spike` (`chayrung-engine-spike`) to the account's `workers.dev` subdomain. It does not attach `firetrace.orangecloud.vn`.
+That publishes the Worker `firetrace-engine-spike` (`chayrung-engine-spike`) to the account's `workers.dev` subdomain. It does not attach `chayrung.vn`.
