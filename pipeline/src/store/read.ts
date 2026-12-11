@@ -192,6 +192,9 @@ export class D1FireRead implements FireRead {
   private columnNames: Set<string> | null = null;
   private pendingByKey = new Map<string, boolean>();
   private newsGate: boolean | null = null;
+  private columnRead: Promise<Set<string>> | null = null;
+  private newsRead: Promise<boolean> | null = null;
+  private pendingReads = new Map<string, Promise<boolean>>();
 
   constructor(private readonly db: D1Database) {}
 
@@ -222,7 +225,13 @@ export class D1FireRead implements FireRead {
   }
 
   async landcoverPending(start: string, end: string): Promise<boolean> {
-    return this.pendingBetween(start, end);
+    const key = `${start}\u0000${end}`;
+    let read = this.pendingReads.get(key);
+    if (!read) {
+      read = this.pendingBetween(start, end).finally(() => this.pendingReads.delete(key));
+      this.pendingReads.set(key, read);
+    }
+    return read;
   }
 
   async queryProvinceFires(args: { province: string; start: string; end: string; limit: number }): Promise<FirePoint[]> {
@@ -664,9 +673,9 @@ export class D1FireRead implements FireRead {
 
   private async columns(): Promise<Set<string>> {
     if (this.columnNames) return this.columnNames;
-    const response = await this.db.prepare("PRAGMA table_info(detections)").all<{ name: string }>();
-    this.columnNames = new Set((response.results ?? []).map((row) => row.name));
-    return this.columnNames;
+    return this.columnRead ??= this.db.prepare("PRAGMA table_info(detections)").all<{ name: string }>()
+      .then(response => this.columnNames = new Set((response.results ?? []).map(row => row.name)))
+      .finally(() => { this.columnRead = null; });
   }
 
   private async countSql(args: { start: string; end: string; bbox: BBoxQuery | null }): Promise<number> {
@@ -747,11 +756,11 @@ export class D1FireRead implements FireRead {
   /** True once migration 0011 has created news_matches. An empty table still hides the current map. */
   private async newsVerified(): Promise<boolean> {
     if (this.newsGate != null) return this.newsGate;
-    const response = await this.db
+    return this.newsRead ??= this.db
       .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'news_matches'")
-      .all<{ ok: number }>();
-    this.newsGate = (response.results ?? []).length > 0;
-    return this.newsGate;
+      .all<{ ok: number }>()
+      .then(response => this.newsGate = (response.results ?? []).length > 0)
+      .finally(() => { this.newsRead = null; });
   }
 
   /**

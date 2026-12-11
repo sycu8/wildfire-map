@@ -73,6 +73,18 @@ function seed(): DatabaseSync {
 }
 
 describe("verified public read", () => {
+  it("shares schema and land-cover scans across concurrent history reads", async () => {
+    const queries: string[] = [];
+    const read = new D1FireRead(asD1(seed(), sql => { queries.push(sql); }));
+    const scope = {start: "2026-10-01T00:00:00Z", end: "2026-10-11T00:00:00Z", bbox: null};
+    await Promise.all([
+      read.queryFires({...scope, limit: 1}), read.countFires(scope),
+      read.verifiedFires(scope), read.landcoverPending(scope.start, scope.end),
+    ]);
+    expect(queries.filter(sql => sql.startsWith("PRAGMA table_info"))).toHaveLength(1);
+    expect(queries.filter(sql => sql.includes("AS missing"))).toHaveLength(1);
+    expect(queries.filter(sql => sql.includes("FROM sqlite_master"))).toHaveLength(1);
+  });
   it("limits rows inside SQL while retaining the exact filtered total", async () => {
     const transferred: number[] = [];
     const read = new D1FireRead(asD1(seed(), (sql, count) => {
