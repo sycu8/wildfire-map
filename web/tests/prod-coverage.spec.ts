@@ -106,7 +106,9 @@ async function showPreset(page: Page, preset: string, flat: boolean): Promise<vo
   await waitSettled(page);
   if (preset !== "7d") {
     const before = await frameCount(page);
+    const aggregate = page.waitForResponse(response => response.url().includes("/api/heat") && presetOf(response.url()) === preset);
     await page.locator(`[data-preset="${preset}"]`).click();
+    await (await aggregate).finished();
     await page.waitForFunction((start) => Number(document.querySelector("#map")?.dataset.frames ?? 0) > start, before);
     await waitSettled(page);
   }
