@@ -135,6 +135,9 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       fadeDuration: 0,
     });
     container.dataset.engine = "maplibre";
+    // Fetch the point renderer while the basemap loads; attach only in decorate.
+    if (!this.deckReady) this.deckReady = this.loadDeck();
+    void this.deckReady.catch(() => undefined); // ensureDeck reports failures on attachment.
     this.map.setPadding(padding(this.options.provincePage));
     this.map.fitBounds(VIETNAM_BOUNDS, {
       padding: padding(this.options.provincePage),
