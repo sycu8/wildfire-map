@@ -18,8 +18,8 @@ describe("wrangler config", () => {
     expect(text).toContain('"name": "vn-wildfire"');
     expect(text).toContain('"workers_dev": false');
     expect(text).toContain('"pattern": "chayrung.vn"');
-    expect(text).not.toContain("firetrace.orangecloud.vn");
-    expect(text).not.toContain("chayrung.orangecloud.vn");
+    expect(text).not.toContain("chayrung.vn");
+    expect(text).not.toContain("chayrung.vn");
     expect(text).toContain('"custom_domain": true');
     expect(text).toContain('"directory": "../web/dist"');
     expect(text).toContain('"binding": "WEB"');
