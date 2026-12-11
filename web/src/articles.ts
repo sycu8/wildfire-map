@@ -10,7 +10,7 @@
 export const UNVERIFIED_MARK = "[cần kiểm chứng]";
 export const DISCLAIMER_VI = "Điểm nhiệt không phải đám cháy đã xác nhận";
 export const DISCLAIMER_EN = "A hotspot is not a confirmed fire.";
-export const CANONICAL_ORIGIN = "https://firetrace.orangecloud.vn";
+export const CANONICAL_ORIGIN = "https://chayrung.vn";
 
 export interface ArticleSource {
   id: string;
