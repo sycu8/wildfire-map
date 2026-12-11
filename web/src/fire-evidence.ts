@@ -55,4 +55,27 @@ export function renderFireEvidence(target: HTMLElement, point: EvidencePoint, de
   section(vi ? "Giải thích" : "Explanation", model.explanation, "explanation");
   section(vi ? "Đánh giá" : "Assessment", [model.assessment], "assessment");
   section(vi ? "Điểm lưu ý" : "Limitations", model.cautions, "cautions");
+  if (state === "demo") return;
+  const reports = detail?.news ?? [];
+  if (!reports.length) {
+    section(vi ? "Nguồn báo chí" : "News sources", [state === "loading"
+      ? (vi ? "Đang tải nguồn báo chí…" : "Loading news sources…")
+      : state === "missing" || !detail
+        ? (vi ? "Chưa tải được nguồn báo chí." : "News sources could not be loaded.")
+        : (vi ? "Chưa có bài báo liên kết với điểm này." : "No news reports are linked to this point.")], "news");
+    return;
+  }
+  const sources = document.createElement("section"), heading = document.createElement("h4");
+  sources.dataset.testid = "evidence-news";
+  heading.textContent = vi ? "Nguồn báo chí" : "News sources";
+  sources.append(heading);
+  for (const report of reports) {
+    const link = document.createElement("a");
+    link.href = report.url;
+    link.textContent = [report.summary, report.sourceName, report.publishedAt?.slice(0, 10)].filter(Boolean).join(" · ");
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    sources.append(link);
+  }
+  target.append(sources);
 }
