@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { D1FireRead } from "../src/store/read.ts";
 import { fixturePath } from "./helpers.ts";
 
-function asD1(db: DatabaseSync): D1Database {
+function asD1(db: DatabaseSync, onRows?: (sql: string, count: number) => void): D1Database {
   return {
     prepare(sql: string) {
       const query = async (args: unknown[]) => {
@@ -13,7 +13,9 @@ function asD1(db: DatabaseSync): D1Database {
           values.push(args[Number(index) - 1]);
           return "?";
         });
-        return { results: db.prepare(rewritten).all(...(values as never[])) as Record<string, unknown>[] };
+        const results = db.prepare(rewritten).all(...(values as never[])) as Record<string, unknown>[];
+        onRows?.(sql, results.length);
+        return { results };
       };
       return {
         bind(...args: unknown[]) {
@@ -71,6 +73,16 @@ function seed(): DatabaseSync {
 }
 
 describe("verified public read", () => {
+  it("limits rows inside SQL while retaining the exact filtered total", async () => {
+    const transferred: number[] = [];
+    const read = new D1FireRead(asD1(seed(), (sql, count) => {
+      if (sql.startsWith("SELECT * FROM (")) transferred.push(count);
+    }));
+    const scope = {start: "2026-10-01T00:00:00Z", end: "2026-10-11T00:00:00Z", bbox: null};
+    expect((await read.queryFires({...scope, limit: 1})).map(row => row.id)).toEqual(["yes"]);
+    expect(transferred).toEqual([1]);
+    expect(await read.countFires(scope)).toBe(2);
+  });
   it("shows corroborated news and high-confidence satellite fires", async () => {
     const read = new D1FireRead(asD1(seed()));
     const fires = await read.queryFires({

@@ -603,8 +603,10 @@ export class D1FireRead implements FireRead {
       ? `SELECT * FROM (${indexedPublicReadSql(
           `${selectList(cols)}, ${flag}`,
           `${where}${cols.has("province") ? " AND province IS NOT NULL" : ""}${forestAnd(cols, "landcover_class", pending)}${urban}${gate}`,
-        )}) ORDER BY acq_datetime_utc DESC, id DESC`
+        )}) ORDER BY acq_datetime_utc DESC, id DESC LIMIT ?${binds.length + 1}`
       : `SELECT ${selectList(cols)}, ${flag} FROM detections WHERE ${where} AND ${await this.publicClause("detections", pending, args)} ORDER BY acq_datetime_utc DESC, id DESC`;
+    // Legacy schemas still need the full set for deduplication; persisted filters do not.
+    if (cols.has("filter_reason")) binds.push(args.limit);
     const response = await this.db.prepare(sql).bind(...binds).all<FireSqlRow>();
     const results = response.results ?? [];
     // Stored filter_reason is the only persistent test. Do not walk the table here.
