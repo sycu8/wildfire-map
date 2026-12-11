@@ -562,7 +562,7 @@ test("guided tour walks the vietnamese steps once", async ({ page }) => {
   await expect(tour).toBeHidden();
 });
 
-test("five year preset rolls forward from today and the disclaimer is on the map", async ({ page }) => {
+test("five year preset loads the full calendar period and the disclaimer is on the map", async ({ page }) => {
   await mockApi(page);
   await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.vi.disclaimer);
@@ -575,7 +575,7 @@ test("five year preset rolls forward from today and the disclaimer is on the map
   await expect.poll(() => statsUrl).toContain(`to=${history.to}`);
   await expect.poll(() => detectionUrl).toContain(`from=${newest.from}`);
   await expect.poll(() => detectionUrl).toContain(`to=${newest.to}`);
-  await expect(page.getByTestId("cursor-note")).toContainText(newest.from.slice(0, 4));
+  await expect(page.getByTestId("cursor-note")).toBeHidden();
   await page.getByTestId("cursor").evaluate((element) => {
     const input = element as HTMLInputElement;
     input.value = "0";
@@ -583,7 +583,7 @@ test("five year preset rolls forward from today and the disclaimer is on the map
   });
   await expect.poll(() => detectionUrl).toContain(`from=${oldest.from}`);
   await expect.poll(() => detectionUrl).toContain(`to=${oldest.to}`);
-  await expect(page.getByTestId("cursor-note")).toContainText(oldest.from.slice(0, 4));
+  await expect(page.getByTestId("cursor-note")).toBeHidden();
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
 });

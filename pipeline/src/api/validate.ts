@@ -29,7 +29,7 @@ export interface DateWindow {
 export type QueryError = { error: string; param: string };
 
 export function parseFireQuery(params: URLSearchParams): { ok: true; query: FireQuery } | { ok: false; error: QueryError } {
-  const dates = parseDateWindow(params);
+  const dates = parseDateWindow(params, API_MAX_STATS_RANGE_DAYS);
   if (!dates.ok) return dates;
   const bbox = parseBBox(params.get("bbox"));
   if (!bbox.ok) return { ok: false, error: bbox.error };
@@ -45,7 +45,7 @@ export function parseStatsQuery(params: URLSearchParams): { ok: true; window: Da
 export function parseHeatQuery(
   params: URLSearchParams,
 ): { ok: true; window: DateWindow; bbox: BBoxQuery | null; cell: number } | { ok: false; error: QueryError } {
-  const dates = parseDateWindow(params);
+  const dates = parseDateWindow(params, API_MAX_STATS_RANGE_DAYS);
   if (!dates.ok) return dates;
   const bbox = parseBBox(params.get("bbox"));
   if (!bbox.ok) return { ok: false, error: bbox.error };
