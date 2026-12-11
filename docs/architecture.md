@@ -1,6 +1,6 @@
 # Architecture
 
-One Cloudflare Worker, `vn-wildfire`, built from `pipeline/`. Account `4c15704ef706b9c8954cd6f9feb678d8` (Cloudspace). The canonical hostname is `https://firetrace.orangecloud.vn`. The hostname `firetrace.orangecloud.vn` is a Worker custom domain on the zone `orangecloud.vn`. The site is public: there is no Cloudflare Access application. The Worker route in `wrangler.jsonc` is left as published; this repo does not change the zone or the custom domain.
+One Cloudflare Worker, `vn-wildfire`, built from `pipeline/`. Account `4c15704ef706b9c8954cd6f9feb678d8` (Cloudspace). The canonical hostname is `https://chayrung.vn`. The hostname `chayrung.vn` is a Worker custom domain on the zone `orangecloud.vn`. The site is public: there is no Cloudflare Access application. The Worker route in `wrangler.jsonc` is left as published; this repo does not change the zone or the custom domain.
 
 This Worker sits on the data-pipeline branch. It does not replace that pipeline's province file, FIRMS backfill, or ECMWF/ERA5 FWI path.
 
