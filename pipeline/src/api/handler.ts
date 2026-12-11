@@ -20,6 +20,7 @@ import { buildAhpBody } from "./ahp.ts";
 import { buildFwiBody } from "./fwi.ts";
 import { buildRiskBody } from "./risk.ts";
 import { dataSources } from "./meta.ts";
+import { dataHealth } from "./data-health.ts";
 import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
 import { unitByCode, unitBySlug } from "../province/units.ts";
 import type { ObjectStore } from "../store/types.ts";
@@ -157,13 +158,18 @@ async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     bbox: parsed.query.bbox,
     limit: parsed.query.limit,
   };
-  const page = deps.api.queryFires({...query, limit: query.limit + 1});
-  const [points, total, highlights, landcoverPending] = await Promise.all([
-    page.then(rows => rows.slice(0, query.limit)),
-    page.then(rows => rows.length > query.limit ? deps.api.countFires(query) : rows.length),
-    deps.api.verifiedFires ? deps.api.verifiedFires(query) : Promise.resolve([]),
-    landcoverFlag(deps.api, bounds.start, bounds.end),
-  ]);
+  const loaded = await readOrRetry(async () => {
+    const page = deps.api.queryFires({...query, limit: query.limit + 1});
+    return Promise.all([
+      page.then(rows => rows.slice(0, query.limit)),
+      page.then(rows => rows.length > query.limit ? deps.api.countFires(query) : rows.length),
+      page.then(rows => rows.length <= query.limit ? rows.filter(row => row.verified)
+        : deps.api.verifiedFires?.(query) ?? []),
+      landcoverFlag(deps.api, bounds.start, bounds.end),
+    ]);
+  });
+  if (loaded === "unavailable") return unavailable("detections_unavailable");
+  const [points, total, highlights, landcoverPending] = loaded;
   return json({
     cols: FIRE_COLUMNS,
     rows: points.map((point) => fireRow(point)),
@@ -206,7 +212,7 @@ async function provincesResponse(deps: ApiDeps): Promise<Response> {
 /** Seconds a client should wait before calling again while D1 is mid-import. */
 const IMPORT_RETRY_AFTER = "30";
 
-function unavailable(error: "stats_unavailable" | "meta_unavailable"): Response {
+function unavailable(error: "stats_unavailable" | "meta_unavailable" | "detections_unavailable"): Response {
   return json({ error }, 503, { "Retry-After": IMPORT_RETRY_AFTER });
 }
 
@@ -338,9 +344,9 @@ function ahpResponse(url: URL): Response {
 
 async function metaResponse(deps: ApiDeps): Promise<Response> {
   const sources = dataSources();
-  const loaded = await readOrRetry(() => Promise.all([deps.api.lastRuns(), deps.api.freshness()]));
+  const loaded = await readOrRetry(() => Promise.all([deps.api.lastRuns(), deps.api.freshness(), deps.api.sourceRuns?.() ?? []]));
   if (loaded === "unavailable") return unavailable("meta_unavailable");
-  const [runs, freshness] = loaded;
+  const [runs, freshness, sourceRuns] = loaded;
   return json({
     service: "vn-wildfire",
     runs: runs
@@ -355,6 +361,7 @@ async function metaResponse(deps: ApiDeps): Promise<Response> {
         detail: run.detail ?? null,
       })),
     freshness,
+    health: dataHealth(runs, freshness, sourceRuns, deps.now),
     sources,
     attribution: sources.map((source) => source.attribution),
     province_scope: `A province is in_scope when it has at least one detection in the last ${PROVINCE_SCOPE_YEARS} years.`,

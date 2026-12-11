@@ -153,6 +153,7 @@ export interface FireRead {
   lastUpdated(): Promise<string | null>;
   provincesSince(start: string): Promise<string[]>;
   lastRuns(): Promise<PipelineRunRow[]>;
+  sourceRuns?(): Promise<PipelineRunRow[]>;
   freshness(): Promise<DataFreshness>;
   /** Present when the read model can load one public fire. Absent means 404. */
   getFire?(id: string): Promise<StoredFire | null>;
@@ -419,11 +420,18 @@ export class D1FireRead implements FireRead {
       .prepare(
         `SELECT job, source, started_at, finished_at, status, detail
          FROM pipeline_runs
-         WHERE instr(source, '/') = 0
+         WHERE instr(source, '/') = 0 AND job != 'firms_source'
          ORDER BY id DESC
-         LIMIT 10`,
+         LIMIT 40`,
       )
       .all<PipelineRunRow>();
+    return response.results ?? [];
+  }
+
+  async sourceRuns(): Promise<PipelineRunRow[]> {
+    const response = await this.db.prepare(`SELECT job, source, started_at, finished_at, status, detail
+      FROM (SELECT *, ROW_NUMBER() OVER (PARTITION BY source ORDER BY id DESC) AS position
+        FROM pipeline_runs WHERE job = 'firms_source') WHERE position <= 3 ORDER BY started_at DESC`).all<PipelineRunRow>();
     return response.results ?? [];
   }
 
@@ -441,7 +449,9 @@ export class D1FireRead implements FireRead {
       .all<{ start: string | null; latest: string | null }>();
     const start = span.results?.[0]?.start ?? null;
     const latest = span.results?.[0]?.latest ?? null;
-    const sourceSpan = await this.db.prepare("SELECT MAX(acq_datetime_utc) AS latest FROM detections").all<{ latest: string | null }>();
+    const sourceSpan = await this.db.prepare(`SELECT
+      (SELECT MIN(acq_datetime_utc) FROM detections) AS earliest,
+      (SELECT MAX(acq_datetime_utc) FROM detections) AS latest`).all<{ earliest: string | null; latest: string | null }>();
     const crons = await this.db
       .prepare(
         `SELECT job, finished_at, status FROM pipeline_runs
@@ -462,8 +472,8 @@ export class D1FireRead implements FireRead {
       )
       .all<{ status: string; detail: string | null }>();
     const gap = parseCoverage(coverage.results?.[0]?.status, coverage.results?.[0]?.detail ?? null);
-    const from = start ? start.slice(0, 10) : gap?.from ?? null;
-    const to = latest ? latest.slice(0, 10) : gap?.to ?? null;
+    const from = sourceSpan.results?.[0]?.earliest?.slice(0, 10) ?? start?.slice(0, 10) ?? gap?.from ?? null;
+    const to = sourceSpan.results?.[0]?.latest?.slice(0, 10) ?? latest?.slice(0, 10) ?? gap?.to ?? null;
     return {
       latest_detection_utc: latest,
       latest_source_detection_utc: sourceSpan.results?.[0]?.latest ?? null,

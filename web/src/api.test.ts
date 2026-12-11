@@ -53,6 +53,23 @@ test("history publishes points before slow heat and retains aggregate totals", a
   }
 });
 
+test("a transient detection error is retried once and never cached as an empty map", async () => {
+  const previous = globalThis.fetch;
+  let attempts = 0;
+  const response = (body: unknown) => new Response(JSON.stringify(body), {headers:{"Cache-Control":"no-store"}});
+  globalThis.fetch = async input => {
+    const url = String(input);
+    if (url.startsWith("/api/detections?")) {
+      if (++attempts === 1) return new Response("busy", {status:503});
+      return response({cols:[], rows:[], total:0});
+    }
+    if (url === "/api/provinces") return response({type:"FeatureCollection",features:[]});
+    return response({});
+  };
+  try { const result = await fetchBundle("7d"); assert.equal(attempts, 2); assert.equal(result.total, 0); }
+  finally { globalThis.fetch = previous; }
+});
+
 test("map publishes before slow statistics and period revisits reuse successful responses", async () => {
   const previous = globalThis.fetch;
   const urls: string[] = [];
