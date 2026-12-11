@@ -230,7 +230,7 @@ describe("province pages", () => {
       },
       now: new Date("2026-10-18T00:00:00.000Z"),
     };
-    const page = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/tinh/da-nang"), deps);
+    const page = await handleRequest(new Request("https://chayrung.vn/api/tinh/da-nang"), deps);
     expect(page.status).toBe(200);
     expect(page.headers.get("Cache-Control")).toBe("public, max-age=60");
     const body = (await page.json()) as { slug: string; disclaimer: { vi: string; en: string } };
@@ -238,13 +238,13 @@ describe("province pages", () => {
     expect(`${body.disclaimer.vi} / ${body.disclaimer.en}`).toBe(
       "Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire",
     );
-    const missing = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/tinh/nope"), deps);
+    const missing = await handleRequest(new Request("https://chayrung.vn/api/tinh/nope"), deps);
     expect(missing.status).toBe(404);
-    const notices = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/notices?province=da-nang"), deps);
+    const notices = await handleRequest(new Request("https://chayrung.vn/api/notices?province=da-nang"), deps);
     expect(notices.status).toBe(200);
     expect(notices.headers.get("Cache-Control")).toBe("no-store");
     expect(await notices.json()).toMatchObject({ province_slug: "da-nang", notices: [{ id: 4 }] });
-    const html = await handleRequest(new Request("https://firetrace.orangecloud.vn/tinh/da-nang"), deps);
+    const html = await handleRequest(new Request("https://chayrung.vn/tinh/da-nang"), deps);
     expect(html.status).toBe(200);
     const markup = await html.text();
     expect(markup).toContain('href="tel:114"');
@@ -255,7 +255,7 @@ describe("province pages", () => {
     expect(markup).toContain('data-testid="notice-list"');
     expect(markup).toContain(">A<");
     expect(markup).toContain("data-province-view");
-    const bad = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/notices?province=nope"), deps);
+    const bad = await handleRequest(new Request("https://chayrung.vn/api/notices?province=nope"), deps);
     expect(bad.status).toBe(400);
     expect(await bad.json()).toEqual({ error: "invalid_province", param: "province" });
   });
