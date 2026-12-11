@@ -97,6 +97,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private overlayAttached = false;
   private deckReady: Promise<void> | null = null;
   private Scatter: LayerCtor | null = null;
+  private Icon: LayerCtor | null = null;
   private Heat: LayerCtor | null = null;
   private Column: LayerCtor | null = null;
   private Polygon: LayerCtor | null = null;
@@ -621,6 +622,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       import("@deck.gl/aggregation-layers"),
     ]);
     this.Scatter = layers.ScatterplotLayer as unknown as LayerCtor;
+    this.Icon = layers.IconLayer as unknown as LayerCtor;
     this.Heat = heat.HeatmapLayer as unknown as LayerCtor;
     this.Column = layers.ColumnLayer as unknown as LayerCtor;
     this.Polygon = layers.PolygonLayer as unknown as LayerCtor;
@@ -738,7 +740,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         elevationScale: 1,
         getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
         getElevation: (fire: { frp: number | null }) => columnHeightMeters(fire.frp),
-        getFillColor: (fire: { frp: number | null; verified?: boolean }) => this.options.streetDefault ? [...hexRgb(publicHeatColor(fire.frp)), 255] : fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
+        getFillColor: (fire: { frp: number | null; verified?: boolean }) => [...hexRgb(publicHeatColor(fire.frp)), 255],
         onHover: (info: {object?: SelectedFire; x:number; y:number}) => this.hoverFire(info.object??null,info),
         onClick: (info: {object?: SelectedFire; x:number; y:number}) => {
           if(this.options.streetDefault && info.object) { this.hoverFire(info.object,info,true); return true; }
@@ -747,7 +749,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         },
       });
       const underColumns = [this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null);
-      this.overlay.setProps({ layers: [...underColumns, glow, columns, ...locationLayers] });
+      this.overlay.setProps({ layers: [...underColumns, glow, columns, ...this.reportLayers(), ...locationLayers] });
       return;
     }
     const zoom = this.map.getZoom();
@@ -767,7 +769,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       pickable: true,
       stroked: true,
       getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
-      getFillColor: (fire: { frp: number; verified?: boolean }) => this.options.streetDefault ? [...hexRgb(publicHeatColor(fire.frp)), 255] : fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
+      getFillColor: (fire: { frp: number; verified?: boolean }) => [...hexRgb(publicHeatColor(fire.frp)), 255],
       getLineColor: (fire: { verified?: boolean }) => this.options.streetDefault && fire.verified ? [38, 50, 56, 255] : [255, 252, 247, 230],
       getRadius: (fire: { frp: number | null }) => 900 + (fire.frp ?? 0) * 50,
       radiusUnits: "meters",
@@ -809,7 +811,25 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       radiusMinPixels: 4,
       radiusMaxPixels: 10,
     }) : null;
-    this.overlay.setProps({ layers: [...under, ...(this.options.streetDefault ? (publicBins ? [publicBins] : []) : [heatLayer]), points, ...locationLayers] });
+    this.overlay.setProps({ layers: [...under, ...(this.options.streetDefault ? (publicBins ? [publicBins] : []) : [heatLayer]), points, ...this.reportLayers(), ...locationLayers] });
+  }
+
+  private reportLayers(): unknown[] {
+    if (!this.Icon) return [];
+    const data = this.view?.fires.filter(fire => fire.verified) ?? [];
+    if (!data.length) return [];
+    const url = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M12 1L23 12 12 23 1 12Z" fill="#0072b2" stroke="white" stroke-width="2"/></svg>');
+    return [new this.Icon({
+      id: "fire-report-badges", data, pickable: true,
+      getIcon: () => ({url, width:24, height:24, anchorY:12}),
+      getSize: 20, sizeUnits: "pixels", getPixelOffset: [12, -12],
+      getPosition: (fire: {lon:number; lat:number; frp:number|null}) => [fire.lon, fire.lat,
+        this.raised() && !this.view?.heat?.length && withinColumnCap(this.view?.fires.length ?? 0) ? columnHeightMeters(fire.frp) : 0],
+      onHover: (info: {object?: SelectedFire; x:number; y:number}) => this.hoverFire(info.object ?? null, info),
+      onClick: (info: {object?: SelectedFire; x:number; y:number}) => {
+        if (info.object) { this.hoverFire(info.object, info, true); return true; }
+      },
+    })];
   }
 
   private riskLayer(): unknown | null {

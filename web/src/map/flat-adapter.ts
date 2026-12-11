@@ -191,6 +191,12 @@ class FlatAdapter implements WildfireMapAdapter {
       if(x<0||x>w||y<0||y>h)continue;
       ctx.fillStyle = publicHeatColor(fire.frp); ctx.strokeStyle=fire.verified ? "#263238" : "#fff";ctx.lineWidth=fire.verified?2:1;
       ctx.beginPath();ctx.arc(x,y,fire.verified?5:3.5,0,Math.PI*2);ctx.fill();ctx.stroke();
+      if (fire.verified) {
+        ctx.fillStyle = "#0072b2"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.moveTo(x+6,y-14); ctx.lineTo(x+13,y-7);
+        ctx.lineTo(x+6,y); ctx.lineTo(x-1,y-7); ctx.closePath(); ctx.fill(); ctx.stroke();
+        this.hits.push({x:x+6,y:y-7,fire});
+      }
       this.hits.push({x,y,fire});
     }
     const location=this.view?.userLocation;

@@ -380,9 +380,10 @@ export function start(root: HTMLElement): void {
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
               <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${streetDefault ? publicHeatColor(20) : HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>
 
-              <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch pulse confirmed" style="${streetDefault ? "background:#fff;box-shadow:0 0 0 2px #263238" : ""}" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
+              <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch confirmed" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
               ${infoButton("frp", true)}
             </div>
+            <p class="evidence-legend-note" data-i18n="evidenceLegend"></p>
             <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
             ${streetDefault ? `<label class="home-search"><span data-i18n="homeSearch"></span><input type="search" data-testid="home-province-search" autocomplete="off" /></label>` : ""}
             <div data-testid="province-list"></div>
@@ -1020,7 +1021,7 @@ export function start(root: HTMLElement): void {
     ui.empty.textContent = text("empty");
     const currentMap = preset === "24h" || preset === "7d" || preset === "30d";
     ui.empty.hidden = !(currentMap && bundle && ui.status.dataset.state === "" && totalCount === 0);
-    ui.legendVerified.hidden = !streetDefault && currentMap;
+    ui.legendVerified.hidden = false;
     const scrub = !bundle?.truncated;
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
@@ -1425,9 +1426,14 @@ export function start(root: HTMLElement): void {
         if (sure) {
           const certainty = document.createElement("span");
           certainty.className = "sure";
-          certainty.textContent = text(sureKey(sure));
+          certainty.textContent = `${text("sensorConfidence")}: ${text(sureKey(sure))}`;
           button.append(certainty);
         }
+        const evidence = document.createElement("span");
+        const hasReport = fire.verified || bundle?.verified?.some(point => point.id && point.id === fire.id);
+        evidence.className = hasReport ? "report-badge" : "report-status";
+        evidence.textContent = `${hasReport ? "◆ " : ""}${text(hasReport ? "confirmed" : "noLinkedReport")}`;
+        button.append(evidence);
         button.addEventListener("click", () => chooseFire(fire));
         item.append(button);
         return item;

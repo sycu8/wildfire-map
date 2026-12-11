@@ -8,7 +8,7 @@ export type MapFire = {
   /** ISO time, when the detection row has one. Heat bins omit it. */
   time?: string;
   id?: string;
-  /** Drawn on top of history heat when a news report confirms this point. */
+  /** Related news matched by the system; not field verification of this pixel. */
   verified?: boolean;
 };
 

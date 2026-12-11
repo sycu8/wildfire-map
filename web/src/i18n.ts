@@ -177,7 +177,10 @@ export const copy = locales(
     infoBuiltup: "Điểm trong rừng chỉ hiện khi cách khu dân cư, khu công nghiệp hoặc nhà máy ít nhất {km} km.",
     infoVerified:
       "Mọi khoảng thời gian chỉ hiện điểm rừng đã đối chiếu tin cháy hoặc nghi cháy được nhiều lượt vệ tinh ghi nhận. Hai nhóm không thay thế xác minh tại hiện trường.",
-    confirmed: "Điểm cháy xác nhận",
+    confirmed: "Có tin báo liên quan",
+    evidenceLegend: "Màu tròn = mức nhiệt. Hình thoi xanh = có tin báo liên quan, chưa xác minh riêng điểm này. Đỏ không có nghĩa là cháy đã xác nhận.",
+    noLinkedReport: "Chưa có tin báo liên quan",
+    sensorConfidence: "Tin cậy cảm biến",
     suspectedFire: "Có dấu hiệu cháy (phát hiện nhiều lần)",
     fireMissing: "Chưa có hồ sơ thêm cho điểm này.",
     fireHum: "ẩm",
@@ -547,7 +550,10 @@ export const copy = locales(
     infoBuiltup: "A forest point is shown only when it is at least {km} km from housing, an industrial area, or a factory.",
     infoVerified:
       "All periods show forest points corroborated by news or repeat satellite observations. Neither replaces field verification.",
-    confirmed: "Confirmed fire point",
+    confirmed: "Related news report",
+    evidenceLegend: "Circle colour = heat level. Blue diamond = related reporting, not field verification of this point. Red does not mean a confirmed fire.",
+    noLinkedReport: "No related report",
+    sensorConfidence: "Sensor confidence",
     suspectedFire: "Possible fire (detected repeatedly)",
     fireMissing: "No extra record for this detection.",
     fireHum: "humidity",
