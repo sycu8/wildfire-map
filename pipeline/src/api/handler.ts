@@ -157,9 +157,10 @@ async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     bbox: parsed.query.bbox,
     limit: parsed.query.limit,
   };
+  const page = deps.api.queryFires({...query, limit: query.limit + 1});
   const [points, total, highlights, landcoverPending] = await Promise.all([
-    deps.api.queryFires(query),
-    deps.api.countFires(query),
+    page.then(rows => rows.slice(0, query.limit)),
+    page.then(rows => rows.length > query.limit ? deps.api.countFires(query) : rows.length),
     deps.api.verifiedFires ? deps.api.verifiedFires(query) : Promise.resolve([]),
     landcoverFlag(deps.api, bounds.start, bounds.end),
   ]);
