@@ -27,13 +27,13 @@ The Worker was renamed from `vn-wildfire-pipeline` to `vn-wildfire`. If a Worker
 
 Deploy and the remote backfill share the concurrency group `vn-wildfire-remote` with `cancel-in-progress: false` and `queue: max`. A migration does not overlap a backfill. Up to 100 pending runs stay queued, so a newer deploy does not cancel a backfill that is already waiting. An in-progress backfill still holds the group until it finishes. GitHub documents `queue` at <https://docs.github.com/en/actions/using-jobs/using-concurrency>. Tracing is off on this Worker (`observability.traces.enabled` is false) because FIRMS puts the map key in the request path and Workers traces record that URL. Logs stay on. The pipeline logger redacts a FIRMS key path segment before it writes a line.
 
-D1 database id: `347ebc72-fd60-4ae8-b782-5ba604f5d4d3` (`vn_wildfire`). R2 binding `ASSETS` is the existing bucket `vn-wildfire-assets`. The canonical public host is `https://chayrung.vn`. The Worker is attached to both public hostnames. `chayrung.vn` stays so the zone 301 still has a Worker route:
+D1 database id: `347ebc72-fd60-4ae8-b782-5ba604f5d4d3` (`vn_wildfire`). R2 binding `ASSETS` is the existing bucket `vn-wildfire-assets`. The canonical public host is `https://chayrung.vn`. Keep the legacy Worker custom domains attached until their zone-level 301 redirects are verified:
 
 ```json
-[{ "pattern": "chayrung.vn", "custom_domain": true }, { "pattern": "chayrung.vn", "custom_domain": true }]
+[{ "pattern": "chayrung.vn", "custom_domain": true }, { "pattern": "chayrung.vn", "custom_domain": true }, { "pattern": "chayrung.vn", "custom_domain": true }]
 ```
 
-`https://chayrung.vn` is the canonical public URL. The previous hostname returns HTTP 301 to it, and it stays on this Worker so that zone redirect still has a route. This file records the routes. It does not deploy them.
+`https://chayrung.vn` is the canonical public URL. Configure and verify Cloudflare zone-level HTTP 301 redirects from `chayrung.vn/*` and `chayrung.vn/*` to `https://chayrung.vn/$1`, preserving the query string. Keep both legacy custom domains attached until those redirects are confirmed. This file records Worker routes; it does not configure zone redirects or deploy them.
 
 `./build.sh` builds `web/` and then runs `wrangler deploy`. It does not apply migrations or set the secret, and it stops when `web/package.json` is missing. Use it only when the frontend, the migrations, and the Worker secret are already in place. Pull requests must not deploy.
 
