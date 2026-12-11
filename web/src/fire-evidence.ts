@@ -57,18 +57,27 @@ export function renderFireEvidence(target: HTMLElement, point: EvidencePoint, de
   section(vi ? "Điểm lưu ý" : "Limitations", model.cautions, "cautions");
   if (state === "demo") return;
   const reports = detail?.news ?? [];
+  const sources = document.createElement("section"), heading = document.createElement("h4");
+  sources.dataset.testid = "evidence-sources";
+  heading.textContent = vi ? "Nguồn để kiểm tra" : "Sources to inspect";
+  sources.append(heading);
+  if (model.worldview) {
+    const link = document.createElement("a");
+    link.href = model.worldview;
+    link.textContent = vi ? "NASA Worldview — khu vực và ngày quan sát (UTC)" : "NASA Worldview — observation area and date (UTC)";
+    link.target = "_blank";
+    link.rel = "noopener noreferrer";
+    sources.append(link);
+  }
   if (!reports.length) {
-    section(vi ? "Nguồn báo chí" : "News sources", [state === "loading"
+    const message = document.createElement("p");
+    message.textContent = state === "loading"
       ? (vi ? "Đang tải nguồn báo chí…" : "Loading news sources…")
       : state === "missing" || !detail
         ? (vi ? "Chưa tải được nguồn báo chí." : "News sources could not be loaded.")
-        : (vi ? "Chưa có bài báo liên kết với điểm này." : "No news reports are linked to this point.")], "news");
-    return;
+        : (vi ? "Chưa có bài báo liên kết với điểm này." : "No news reports are linked to this point.");
+    sources.append(message);
   }
-  const sources = document.createElement("section"), heading = document.createElement("h4");
-  sources.dataset.testid = "evidence-news";
-  heading.textContent = vi ? "Nguồn báo chí" : "News sources";
-  sources.append(heading);
   for (const report of reports) {
     const link = document.createElement("a");
     link.href = report.url;
