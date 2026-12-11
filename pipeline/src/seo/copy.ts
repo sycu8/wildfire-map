@@ -1,8 +1,8 @@
 /** Canonical public origin. The previous hostname redirects here at the zone. */
-export const CANONICAL_ORIGIN = "https://firetrace.orangecloud.vn";
+export const CANONICAL_ORIGIN = "https://chayrung.vn";
 
 /** Hostname that may be indexed. workers.dev, preview, and the old hostname are not. */
-export const CANONICAL_HOST = "firetrace.orangecloud.vn";
+export const CANONICAL_HOST = "chayrung.vn";
 
 /** Publisher and author on every public JSON-LD graph. Defined on the hub. */
 export const PERSON_ID = "https://orangecloud.vn/#person";
