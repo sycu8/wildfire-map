@@ -74,7 +74,7 @@ describe("FWI grid parse", () => {
 
 describe("GET /api/fwi", () => {
   it("says the grids are missing and still carries the warning", async () => {
-    const response = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/fwi"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/fwi"), {
       api: new EmptyRead(),
       now,
     });
@@ -105,7 +105,7 @@ describe("GET /api/fwi", () => {
 
   it("returns one cell from the R2 grid and rejects a day outside the week", async () => {
     const objects = new MemoryObjects({ "fwi/grids/2026-10-19.json": grid("2026-10-19") });
-    const response = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/fwi"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/fwi"), {
       api: new EmptyRead(),
       now,
       objects,
@@ -125,7 +125,7 @@ describe("GET /api/fwi", () => {
     expect(tomorrow).toMatchObject({ available: true, spin_up: true, cells: [[108, 16, 18.2, "very_high"]] });
     expect(body.days.filter((day) => day.available)).toHaveLength(1);
 
-    const built = await buildFwiBody(new URL("https://chayrung.orangecloud.vn/api/fwi?day=2026-11-01"), { now, objects });
+    const built = await buildFwiBody(new URL("https://chayrung.vn/api/fwi?day=2026-11-01"), { now, objects });
     expect(built.status).toBe(400);
   });
 });
