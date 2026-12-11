@@ -17,8 +17,9 @@ describe("wrangler config", () => {
     expect(text).toContain('"account_id": "4c15704ef706b9c8954cd6f9feb678d8"');
     expect(text).toContain('"name": "vn-wildfire"');
     expect(text).toContain('"workers_dev": false');
-    expect(text).toContain('"pattern": "firetrace.orangecloud.vn"');
-    expect(text).toContain('"pattern": "chayrung.orangecloud.vn"');
+    expect(text).toContain('"pattern": "chayrung.vn"');
+    expect(text).not.toContain("firetrace.orangecloud.vn");
+    expect(text).not.toContain("chayrung.orangecloud.vn");
     expect(text).toContain('"custom_domain": true');
     expect(text).toContain('"directory": "../web/dist"');
     expect(text).toContain('"binding": "WEB"');
