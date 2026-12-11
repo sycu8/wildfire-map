@@ -350,7 +350,7 @@ describe("server-rendered pages", () => {
     expect(html).not.toContain('class="seo-page"');
     expect(html).toContain('src="/assets/index-abc.js"');
     expect(html).toContain('href="/tinh/ha-noi"');
-    expect(html).not.toContain("firetrace.orangecloud.vn");
+    expect(html).not.toContain("chayrung.vn");
     expect(html).not.toContain('id="app"></div>');
     expect(validateGraph(graphs(html), false)).toEqual([]);
   });
@@ -624,7 +624,7 @@ describe("server-rendered pages", () => {
     const index = await text("/index.html");
     expect(index.status).toBe(301);
     expect(index.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/`);
-    const oldHost = await handleRequest(new Request("https://firetrace.orangecloud.vn/index.html"), { ...emptyRead, assets });
+    const oldHost = await handleRequest(new Request("https://chayrung.vn/index.html"), { ...emptyRead, assets });
     expect(oldHost.status).toBe(301);
     expect(oldHost.headers.get("Location")).toBe("https://chayrung.vn/");
 
@@ -714,7 +714,7 @@ Paragraph one.
     expect(html).toContain(DISCLAIMER);
     expect(html).toContain('data-hydrate="map"');
     expect(html).not.toContain("<div id=\"app\"></div>");
-    expect(html).not.toContain("firetrace.orangecloud.vn");
+    expect(html).not.toContain("chayrung.vn");
     expect(html).not.toContain("fonts.googleapis.com");
     expect(html).not.toContain("tiles.openfreemap.org");
     expect(html).toContain('property="og:image" content="https://chayrung.vn/og/firetrace-about.jpg"');
