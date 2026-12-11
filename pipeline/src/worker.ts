@@ -23,7 +23,7 @@ import { loadProvincePage } from "./province/page.ts";
 import { D1FireStore } from "./store/d1.ts";
 import { D1FireRead, EMPTY_FRESHNESS, type FireRead } from "./store/read.ts";
 import { R2ObjectStore } from "./store/r2.ts";
-import { beginCronRun, finishCronRun, notePipelineRun, pipelineRunOutcome } from "./store/runs.ts";
+import { beginCronRun, finishCronRun, noteCronProgress, notePipelineRun, pipelineRunOutcome } from "./store/runs.ts";
 
 installBoundaryText({
   "vietnam_provinces_34.geojson": provincesText,
@@ -104,6 +104,7 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
     if (cron === CRON_FIRMS) await finishCronRun(env.DB, job, row);
     else await notePipelineRun(env.DB, row);
   };
+  let lastStage: string | undefined;
   try {
     const result =
       cron === CRON_FIRMS
@@ -115,6 +116,10 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
             includeNoaa: firmsIncludeNoaa(env.FIRMS_INCLUDE_NOAA),
             now,
             builtUpKm,
+            onProgress: async (stage) => {
+              lastStage = stage;
+              await noteCronProgress(env.DB, job, started, stage);
+            },
           })
         : cron === CRON_NEWS
           ? await runNewsMatch({ db: env.DB, fetch, now })
@@ -130,7 +135,7 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
     await record(outcome.status, outcome.detail);
     return result;
   } catch (error) {
-    await record("failed", "cron failed");
+    await record("failed", lastStage ? `cron failed; stage=${lastStage}` : "cron failed");
     throw error;
   }
 }

@@ -19,6 +19,7 @@ export function pipelineRunOutcome(result: unknown): { status: string; detail: s
     skipped_gap?: number;
     deferred?: number;
     budgetHit?: boolean;
+    stage?: string;
     fetched?: number;
     matched?: number;
     stored?: number;
@@ -30,7 +31,7 @@ export function pipelineRunOutcome(result: unknown): { status: string; detail: s
   if (record.sourcesFailed?.length) parts.push(`incomplete FIRMS sources: ${record.sourcesFailed.join(", ")}`);
   if (record.skipped_gap) parts.push(`FWI cells skipped: ${record.skipped_gap}`);
   if ((record.deferred ?? 0) > 0) parts.push(`deferred ${record.deferred} detections`);
-  if (record.budgetHit) parts.push("stopped before the cron budget");
+  if (record.budgetHit) parts.push(`stopped before the cron budget${record.stage ? `; stage=${record.stage}` : ""}`);
   if (parts.length > 0) return { status: "partial", detail: parts.join("; ") };
   if (typeof record.fetched === "number" && typeof record.matched === "number" && typeof record.stored === "number") {
     const detail = [`fetched=${record.fetched}`, `matched=${record.matched}`, `stored=${record.stored}`];
@@ -110,7 +111,9 @@ export async function beginCronRun(
     if (open) {
       await db
         .prepare(
-          `UPDATE pipeline_runs SET status = 'expired', finished_at = ?1, detail = 'previous run did not finish' WHERE id = ?2 AND status = 'running'`,
+          `UPDATE pipeline_runs SET status = 'expired', finished_at = ?1,
+           detail = 'previous run did not finish' || CASE WHEN detail IS NULL THEN '' ELSE '; ' || detail END
+           WHERE id = ?2 AND status = 'running'`,
         )
         .bind(new Date(nowMs).toISOString(), open.id)
         .run();
@@ -129,6 +132,18 @@ export async function beginCronRun(
       message: error instanceof Error ? error.message : "begin failed",
     });
     return "started";
+  }
+}
+
+/** Keep the last phase on the exact invocation, including after an isolate kill. */
+export async function noteCronProgress(db: unknown, job: string, startedAt: string, stage: string): Promise<void> {
+  if (!isRunDb(db)) return;
+  try {
+    await db.prepare(`UPDATE pipeline_runs SET detail = ?1
+      WHERE job = ?2 AND started_at = ?3 AND status = 'running'`)
+      .bind(`stage=${stage}`, job, startedAt).run();
+  } catch {
+    log("warn", "pipeline_progress_not_recorded", { job, stage });
   }
 }
 
