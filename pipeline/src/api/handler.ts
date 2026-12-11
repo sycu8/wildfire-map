@@ -157,19 +157,20 @@ async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     bbox: parsed.query.bbox,
     limit: parsed.query.limit,
   };
-  const all = await deps.api.queryFires({ ...query, limit: Number.MAX_SAFE_INTEGER });
-  const points = all.slice(0, parsed.query.limit);
-  const highlights = deps.api.verifiedFires
-    ? await deps.api.verifiedFires({ start: bounds.start, end: bounds.end, bbox: parsed.query.bbox })
-    : [];
+  const [points, total, highlights, landcoverPending] = await Promise.all([
+    deps.api.queryFires(query),
+    deps.api.countFires(query),
+    deps.api.verifiedFires ? deps.api.verifiedFires(query) : Promise.resolve([]),
+    landcoverFlag(deps.api, bounds.start, bounds.end),
+  ]);
   return json({
     cols: FIRE_COLUMNS,
     rows: points.map((point) => fireRow(point)),
     verified: highlights.map((point) => fireRow(point)),
-    total: all.length,
-    truncated: all.length > points.length,
+    total,
+    truncated: total > points.length,
     limit: parsed.query.limit,
-    landcoverPending: await landcoverFlag(deps.api, bounds.start, bounds.end),
+    landcoverPending,
   });
 }
 

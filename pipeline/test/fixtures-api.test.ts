@@ -46,7 +46,7 @@ class FixtureRead implements FireRead {
   }
 
   async countFires() {
-    return 17764;
+    return 2;
   }
 
   async heat(): Promise<HeatBin[]> {

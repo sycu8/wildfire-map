@@ -13,6 +13,46 @@ test("stats retries wait 2, 4, 8, 16 seconds, then 60 or Retry-After", () => {
   assert.equal(nextSoftDelay(5, 120_000), 120_000);
 });
 
+test("history publishes points before slow heat and retains aggregate totals", async () => {
+  const previous = globalThis.fetch;
+  const started: string[] = [];
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const response = (body: unknown) => new Response(JSON.stringify(body), {headers: {"Cache-Control":"no-store"}});
+  globalThis.fetch = async input => {
+    const url = String(input);
+    started.push(url);
+    if (url.startsWith("/api/detections?")) {
+      return response({cols:[], rows:[], total:9000, truncated:true});
+    }
+    if (url.startsWith("/api/heat?")) {
+      await gate;
+      return response({bins:[{lat:16,lon:108,count:9000,frp_sum:12,frp_max:4}]});
+    }
+    if (url === "/api/provinces") return response({type:"FeatureCollection",features:[]});
+    return response({});
+  };
+  try {
+    let preview!: () => void;
+    const painted = new Promise<void>(resolve => { preview = resolve; });
+    const load = fetchBundle("1y", 1, bundle => {
+      assert.equal(bundle.heat, null);
+      assert.equal(bundle.total, 9000);
+      preview();
+    });
+    await painted;
+    assert.ok(started.some(url => url.startsWith("/api/heat?")));
+    release();
+    const result = await load;
+    assert.equal(result.total, 9000);
+    assert.equal(result.truncated, true);
+    assert.equal(result.heat?.[0]?.count, 9000);
+  } finally {
+    release();
+    globalThis.fetch = previous;
+  }
+});
+
 test("map publishes before slow statistics and period revisits reuse successful responses", async () => {
   const previous = globalThis.fetch;
   const urls: string[] = [];

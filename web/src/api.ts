@@ -32,7 +32,7 @@ const DETECT_LIMIT = "5000";
 
 /** Short-lived, bounded memory cache; only successful public responses are reused. */
 const responseCache = new Map<string, {body: unknown; expires: number}>();
-const CACHE_TTL_MS = 60_000;
+const CACHE_TTL_MS = 300_000;
 const CACHE_LIMIT = 32;
 function cachedBody(url: string): {body: unknown} | undefined {
   const entry = responseCache.get(url);
@@ -175,7 +175,10 @@ export async function fetchBundle(
     readJson(`/api/detections?${detectionQuery}`, signal).then(parseDetections),
     readJson("/api/provinces", signal),
   ]);
-  const heat = page.truncated ? parseHeat(await readJson(`/api/heat?${windowQuery}`, signal).catch(() => null)) : null;
+  // Publish usable points while the aggregate loads. Small responses never
+  // need an extra heat query, even for a multi-year history preset.
+  const heatRequest = page.truncated ? readJson(`/api/heat?${windowQuery}`, signal).catch(() => null) : null;
+  let heat: ReturnType<typeof parseHeat> | null = null;
   const parsedProvinces = parseProvinces(provinces);
   const build = (): Bundle => {
     const stats = parseStats(statsBody);
@@ -197,6 +200,11 @@ export async function fetchBundle(
     };
   };
   signal?.throwIfAborted();
+  if (heatRequest) {
+    onUpdate?.(build());
+    heat = parseHeat(await heatRequest);
+    signal?.throwIfAborted();
+  }
   if (!softReady && onUpdate) onUpdate(build());
   const [statsResult, metaResult] = await soft;
   if (statsResult.status === "rejected") throw statsResult.reason;
