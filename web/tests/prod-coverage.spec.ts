@@ -58,8 +58,8 @@ function presetOf(url: string): "24h" | "7d" | "30d" | "1y" | "5y" {
   if (days <= 2) return "24h";
   if (days <= 10) return "7d";
   if (days <= 40) return "30d";
-  if (days <= 330) return "5y";
-  return "1y";
+  if (days <= 731) return "1y";
+  return "5y";
 }
 
 const payloads = {
