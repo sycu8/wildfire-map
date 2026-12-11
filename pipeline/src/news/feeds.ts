@@ -38,7 +38,7 @@ export const NEWS_FEEDS: readonly NewsSource[] = [
 
 export const NEWS_FETCH_HEADERS = {
   accept: "application/rss+xml, application/xml, text/xml, text/html;q=0.9",
-  "user-agent": "FireTrace/1.0 (forest-fire verification; +https://firetrace.orangecloud.vn)",
+  "user-agent": "FireTrace/1.0 (forest-fire verification; +https://chayrung.vn)",
 };
 
 /** Minimum gap between requests to one host. robots.txt Crawl-delay can raise it. */
