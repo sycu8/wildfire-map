@@ -575,15 +575,9 @@ test("five year preset loads the full calendar period and the disclaimer is on t
   await expect.poll(() => statsUrl).toContain(`to=${history.to}`);
   await expect.poll(() => detectionUrl).toContain(`from=${newest.from}`);
   await expect.poll(() => detectionUrl).toContain(`to=${newest.to}`);
-  await expect(page.getByTestId("cursor-note")).toBeHidden();
-  await page.getByTestId("cursor").evaluate((element) => {
-    const input = element as HTMLInputElement;
-    input.value = "0";
-    input.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-  await expect.poll(() => detectionUrl).toContain(`from=${oldest.from}`);
-  await expect.poll(() => detectionUrl).toContain(`to=${oldest.to}`);
-  await expect(page.getByTestId("cursor-note")).toBeHidden();
+  await expect(page.getByTestId("cursor-note")).toHaveText(copy.vi.cursorOff);
+  await expect(page.getByTestId("cursor")).toBeDisabled();
+  await expect(page.getByTestId("play")).toBeDisabled();
   await page.getByTestId("lang-en").click();
   await expect(page.getByTestId("disclaimer")).toHaveText(copy.en.disclaimer);
 });
