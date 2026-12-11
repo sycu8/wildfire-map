@@ -153,13 +153,13 @@ class BusyMeta extends MemoryRead {
 }
 
 describe("fire query validation", () => {
-  it("rejects a bad date, an inverted range, a span over a year, and a bad bbox", () => {
+  it("rejects a bad date, an inverted range, a span over the history limit, and a bad bbox", () => {
     expect(parseFireQuery(new URLSearchParams("from=2024-13-01&to=2024-01-02")).ok).toBe(false);
     expect(parseFireQuery(new URLSearchParams("from=2024-02-01&to=2024-01-01"))).toMatchObject({
       ok: false,
       error: { error: "invalid_range", param: "from" },
     });
-    expect(parseFireQuery(new URLSearchParams("from=2024-01-01&to=2025-01-03"))).toMatchObject({
+    expect(parseFireQuery(new URLSearchParams("from=2024-01-01&to=2031-01-03"))).toMatchObject({
       ok: false,
       error: { error: "invalid_range" },
     });
@@ -169,13 +169,13 @@ describe("fire query validation", () => {
     expect(parseLimit("10000")).toMatchObject({ ok: true, limit: 10000 });
   });
 
-  it("accepts about five years of stats and still rejects that span for detections", async () => {
+  it("accepts the full calendar history for stats and detections", async () => {
     const long = new URLSearchParams("from=2021-01-01&to=2026-10-18");
     const span = dateSpanDays("2021-01-01", "2026-10-18");
     expect(span).toBeGreaterThan(366);
     expect(span).toBeLessThanOrEqual(2200);
     expect(parseStatsQuery(long).ok).toBe(true);
-    expect(parseFireQuery(long).ok).toBe(false);
+    expect(parseFireQuery(long).ok).toBe(true);
     expect(parseStatsQuery(new URLSearchParams("from=2021-01-01&to=2027-01-11")).ok).toBe(false);
     const response = await handleRequest(
       new Request("https://firetrace.orangecloud.vn/api/stats?from=2021-01-01&to=2026-10-18"),
@@ -187,8 +187,8 @@ describe("fire query validation", () => {
       new Request("https://firetrace.orangecloud.vn/api/detections?from=2021-01-01&to=2026-10-18"),
       deps(),
     );
-    expect(detections.status).toBe(400);
-    expect(await detections.json()).toMatchObject({ error: "invalid_range", param: "to" });
+    expect(detections.status).toBe(200);
+    expect(await detections.json()).toHaveProperty("rows");
   });
 
   it("retries a stats read once, then returns 503 without caching empty totals", async () => {

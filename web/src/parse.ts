@@ -471,37 +471,22 @@ export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: 
   return { from: shiftDay(to, -back), to };
 }
 
-/**
- * Window drawn on the map. Every preset except five years uses `rangeFor`.
- * Five years never asks for the whole span: the scrubber picks one calendar year.
- */
-export function mapWindow(preset: Preset, cursor = 1, now = Date.now()): { from: string; to: string } {
-  if (preset !== "5y") return rangeFor(preset, now);
-  const span = rangeMillis("5y", now);
-  const clamped = Math.min(1, Math.max(0, cursor));
-  const at = span.fromMs + (span.toMs - span.fromMs) * clamped;
-  const day = vietnamDay(at);
-  const year = day.slice(0, 4);
-  const today = vietnamDay(now);
-  const opened = vietnamDay(span.fromMs);
-  let from = `${year}-01-01`;
-  if (from < opened) from = opened;
-  let to = `${year}-12-31`;
-  if (to > today) to = today;
-  if (to < from) to = from;
-  return { from, to };
+/** Fetch the whole selected period; the slider filters it locally. */
+export function mapWindow(preset: Preset, _cursor = 1, now = Date.now()): { from: string; to: string } {
+  return rangeFor(preset, now);
 }
 
-/** Cursor window in milliseconds. `toMs` is now, so the last day is not clipped at midnight. */
+/** Match calendar history boundaries used by the API, rather than a rolling year. */
 export function rangeMillis(preset: Preset, now = Date.now()): { fromMs: number; toMs: number } {
-  if (preset === "5y") return { fromMs: Date.parse(`${yearsBack(now, 5)}T00:00:00Z`), toMs: now };
+  if (preset === "5y" || preset === "1y") {
+    return { fromMs: Date.parse(`${rangeFor(preset, now).from}T00:00:00Z`), toMs: now };
+  }
   return { fromMs: now - presetSpan(preset), toMs: now };
 }
 
-/** Vietnam calendar day `years` before `now`. A 29 February target becomes 1 March. */
+/** January 1 of the Vietnam calendar year, offset by the selected number of years. */
 function yearsBack(now: number, years: number): string {
-  const [year, month, date] = vietnamDay(now).split("-").map(Number);
-  return new Date(Date.UTC(year - years, month - 1, date)).toISOString().slice(0, 10);
+  return `${Number(vietnamDay(now).slice(0, 4)) - years}-01-01`;
 }
 
 export function filterByCursor(fires: FirePoint[], fromMs: number, toMs: number, cursor: number): FirePoint[] {

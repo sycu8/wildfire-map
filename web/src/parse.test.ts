@@ -5,8 +5,8 @@ import test from "node:test";
 import { fileURLToPath } from "node:url";
 import { GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION, sentinelAttribution } from "./attribution.ts";
 import { AWS_TERRAIN_TILES, SATELLITE_VIEW_MAX_ZOOM, TERRAIN_MAX_ZOOM, isAwsTerrain, resolveRelief, resolveSatellite, showsCopernicusDem } from "./config.ts";
-import { dateSpanDays, parseFireQuery, parseStatsQuery } from "../../pipeline/src/api/validate.ts";
-import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, mapWindow, parseDetections, parseFireDetail, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, splitProvinces, type FirePoint, type Preset, type ProvinceFeature } from "./parse.ts";
+import { dateSpanDays, parseFireQuery, parseHeatQuery, parseStatsQuery } from "../../pipeline/src/api/validate.ts";
+import { HEAT_CELL, HEAT_CELLS, centroid, filterByCursor, mapWindow, parseDetections, parseFireDetail, parseFires, parseHeat, parseMeta, parseStats, plainConfidence, plainSatellite, rangeFor, rangeMillis, splitProvinces, type FirePoint, type Preset, type ProvinceFeature } from "./parse.ts";
 import { formatSource, sourceLicence, sourceName, sourceShown } from "./i18n.ts";
 
 const fixtureDir = join(dirname(fileURLToPath(import.meta.url)), "../tests/fixtures/api");
@@ -81,25 +81,26 @@ test("ranges are calendar days the API accepts", () => {
   assert.match(day.from, /^\d{4}-\d{2}-\d{2}$/);
   const year = rangeFor("1y", now);
   const span = (Date.parse(`${year.to}T00:00:00Z`) - Date.parse(`${year.from}T00:00:00Z`)) / 86_400_000;
-  assert.ok(span <= 366 && span >= 364);
+  assert.equal(year.from, "2025-01-01");
+  assert.ok(span > 366);
   const history = rangeFor("5y", now);
-  assert.equal(history.from, "2021-10-18");
+  assert.equal(history.from, "2021-01-01");
   assert.equal(history.to, "2026-10-18");
   const later = rangeFor("5y", Date.parse("2027-01-11T00:00:00Z"));
-  assert.equal(later.from, "2022-01-11");
+  assert.equal(later.from, "2022-01-01");
   assert.equal(later.to, "2027-01-11");
   const evening = Date.parse("2026-10-18T17:30:00Z");
   const vietnam = rangeFor("5y", evening);
-  assert.equal(vietnam.from, "2021-10-19");
+  assert.equal(vietnam.from, "2021-01-01");
   assert.equal(vietnam.to, "2026-10-19");
-  assert.equal(rangeFor("5y", Date.parse("2024-02-29T02:00:00Z")).from, "2019-03-01");
+  assert.equal(rangeFor("5y", Date.parse("2024-02-29T02:00:00Z")).from, "2019-01-01");
   assert.equal(rangeFor("24h", evening).from, "2026-10-18");
   assert.equal(rangeFor("24h", evening).to, "2026-10-19");
   assert.equal(rangeFor("7d", evening).from, "2026-10-12");
   assert.equal(rangeFor("7d", evening).to, "2026-10-19");
   assert.equal(rangeFor("30d", evening).from, "2026-09-19");
   assert.equal(rangeFor("30d", evening).to, "2026-10-19");
-  assert.equal(rangeFor("1y", evening).from, "2025-10-19");
+  assert.equal(rangeFor("1y", evening).from, "2025-01-01");
   assert.equal(rangeFor("1y", evening).to, "2026-10-19");
   assert.deepEqual(mapWindow("7d", 1, evening), rangeFor("7d", evening));
   assert.equal(parseStatsQuery(new URLSearchParams(later)).ok, true);
@@ -116,23 +117,24 @@ test("presets pass the real date validator", () => {
       const points = mapWindow(preset, cursor, now);
       const fires = parseFireQuery(new URLSearchParams(points));
       assert.equal(fires.ok, true, `${preset} detections at ${cursor}`);
-      assert.ok(dateSpanDays(points.from, points.to) <= 366, `${preset} map span`);
+      assert.deepEqual(points, stats);
+      assert.equal(parseHeatQuery(new URLSearchParams(points)).ok, true);
     }
   }
   const whole = rangeFor("5y", now);
-  assert.equal(parseFireQuery(new URLSearchParams(whole)).ok, false);
+  assert.equal(parseFireQuery(new URLSearchParams(whole)).ok, true);
   assert.ok(dateSpanDays(whole.from, whole.to) > 366);
   assert.ok(dateSpanDays(whole.from, whole.to) <= 2200);
   const end = mapWindow("5y", 1, now);
-  assert.equal(end.from, "2026-01-01");
+  assert.equal(end.from, "2021-01-01");
   assert.equal(end.to, "2026-10-18");
   const start = mapWindow("5y", 0, now);
-  assert.equal(start.from, "2021-10-18");
-  assert.equal(start.to, "2021-12-31");
+  assert.equal(start.from, "2021-01-01");
+  assert.equal(start.to, "2026-10-18");
   const rolled = Date.parse("2027-01-11T00:00:00Z");
   const rolledStart = mapWindow("5y", 0, rolled);
-  assert.equal(rolledStart.from, "2022-01-11");
-  assert.equal(rolledStart.to, "2022-12-31");
+  assert.equal(rolledStart.from, "2022-01-01");
+  assert.equal(rolledStart.to, "2027-01-11");
   assert.ok(dateSpanDays(rangeFor("5y", rolled).from, rangeFor("5y", rolled).to) <= 2200);
 });
 
@@ -391,3 +393,13 @@ test("missing islands are not replaced with boxes", () => {
 function fire(time: string): FirePoint {
   return { lat: 16, lon: 108, frp: 1, confidence: "nominal", satellite: "VIIRS", time, provinceCode: "DN" };
 }
+
+test("five-year default includes the Giang Thanh detection from 2024", () => {
+  const now = Date.parse("2026-12-11T12:00:00Z");
+  assert.deepEqual(mapWindow("5y", 1, now), {from:"2021-01-01",to:"2026-12-11"});
+  assert.deepEqual(mapWindow("1y", 1, now), {from:"2025-01-01",to:"2026-12-11"});
+  const point = {lat:10.3843,lon:104.766,time:"2024-04-28T07:25:00Z"} as FirePoint;
+  const range = rangeMillis("5y", now);
+  assert.deepEqual(filterByCursor([point], range.fromMs, range.toMs, 1), [point]);
+  assert.equal(parseFireQuery(new URLSearchParams({from:"2010-01-01",to:"2026-12-11"})).ok, false);
+});

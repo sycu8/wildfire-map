@@ -49,7 +49,6 @@ import {
   filterByCursor,
   isIsland,
   plainSatellite,
-  mapWindow,
   rangeMillis,
   splitProvinces,
   type FireDetail,
@@ -548,7 +547,7 @@ export function start(root: HTMLElement): void {
   applyStatic();
   root.addEventListener("click", onClick);
   ui.cursor.addEventListener("input", () => {
-    if (bundle?.truncated && preset !== "5y") {
+    if (bundle?.truncated) {
       cursor = 1;
       ui.cursor.value = "100";
       return;
@@ -556,10 +555,9 @@ export function start(root: HTMLElement): void {
     cursor = Number(ui.cursor.value) / 100;
     render();
     pushMap();
-    queueYearWindow();
   });
   ui.playhead.addEventListener("input", () => {
-    if (bundle?.truncated && preset !== "5y") {
+    if (bundle?.truncated) {
       cursor = 1;
       ui.playhead.value = "100";
       return;
@@ -568,7 +566,6 @@ export function start(root: HTMLElement): void {
     ui.cursor.value = ui.playhead.value;
     render();
     pushMap();
-    queueYearWindow();
   });
   ui.compareSlider.addEventListener("input", () => paintCompare());
   root.addEventListener("change", (event) => {
@@ -828,7 +825,7 @@ export function start(root: HTMLElement): void {
         controller.signal,
       );
       if (token !== request) return;
-      if (next.truncated && preset !== "5y") {
+      if (next.truncated) {
         cursor = 1;
         ui.cursor.value = "100";
       }
@@ -848,18 +845,6 @@ export function start(root: HTMLElement): void {
       render();
       pushMap();
     }
-  }
-
-  let windowTimer = 0;
-
-  function queueYearWindow(): void {
-    if (preset !== "5y" || isDemoMode()) return;
-    window.clearTimeout(windowTimer);
-    windowTimer = window.setTimeout(() => {
-      const next = mapWindow(preset, cursor);
-      if (bundle && next.from === bundle.from && next.to === bundle.to) return;
-      void reload();
-    }, 250);
   }
 
   function cursorRange(): { fromMs: number; toMs: number } {
@@ -1036,18 +1021,13 @@ export function start(root: HTMLElement): void {
     const currentMap = preset === "24h" || preset === "7d" || preset === "30d";
     ui.empty.hidden = !(currentMap && bundle && ui.status.dataset.state === "" && totalCount === 0);
     ui.legendVerified.hidden = !streetDefault && currentMap;
-    const scrub = preset === "5y" || !bundle?.truncated;
+    const scrub = !bundle?.truncated;
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
     ui.play.disabled = !scrub;
     if (streetDefault) ui.playhead.disabled = !scrub;
-    if (preset === "5y" && bundle) {
-      ui.cursorNote.hidden = false;
-      ui.cursorNote.textContent = text("yearSlice").replaceAll("{year}", bundle.from.slice(0, 4));
-    } else {
-      ui.cursorNote.hidden = scrub;
-      ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
-    }
+    ui.cursorNote.hidden = scrub;
+    ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
     ui.play.textContent = playing ? text("pause") : text("play");
     const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
     if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
@@ -1481,6 +1461,7 @@ export function start(root: HTMLElement): void {
   }
 
   function chooseFire(fire: FirePoint): void {
+    flyPoint(fire.lon, fire.lat, 11);
     openFire = fire;
     fireDetail = null;
     collapsed = false;
