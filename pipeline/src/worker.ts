@@ -120,6 +120,10 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
               lastStage = stage;
               await noteCronProgress(env.DB, job, started, stage);
             },
+            onSource: async (source, status, detail) => {
+              await notePipelineRun(env.DB, { job: "firms_source", source, status, detail: JSON.stringify(detail),
+                started_at: started, finished_at: new Date().toISOString() });
+            },
           })
         : cron === CRON_NEWS
           ? await runNewsMatch({ db: env.DB, fetch, now })

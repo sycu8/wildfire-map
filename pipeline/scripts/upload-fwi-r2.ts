@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { readdir } from "node:fs/promises";
 import { join, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
 import { r2Keys } from "../src/export/keys.ts";
 
 /**
@@ -46,16 +47,18 @@ if (!armed) {
   process.exit(0);
 }
 
-if (!process.env.CLOUDFLARE_API_TOKEN) {
-  console.error(JSON.stringify({ level: "error", event: "fwi_upload_refused", reason: "CLOUDFLARE_API_TOKEN is not set" }));
+if (!process.env.CLOUDFLARE_API_TOKEN && process.env.FWI_WRANGLER_OAUTH !== "1") {
+  console.error(JSON.stringify({ level: "error", event: "fwi_upload_refused", reason: "Use CLOUDFLARE_API_TOKEN or set FWI_WRANGLER_OAUTH=1 for an existing Wrangler login" }));
   process.exit(1);
 }
 
+// Publish weather inputs before the derived forecast objects.
+selected.sort((a, b) => Number(!a.key.startsWith("weather/")) - Number(!b.key.startsWith("weather/")) || a.key.localeCompare(b.key));
 for (const item of selected) {
   const destination = `${bucket}/${item.key}`;
   console.log(JSON.stringify({ level: "info", event: "fwi_upload_put", key: item.key }));
-  await run("npx", [
-    "wrangler",
+  await run(process.execPath, [
+    fileURLToPath(new URL("../node_modules/wrangler/bin/wrangler.js", import.meta.url)),
     "r2",
     "object",
     "put",

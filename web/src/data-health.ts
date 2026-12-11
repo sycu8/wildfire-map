@@ -1,0 +1,65 @@
+export type DataHealth = {
+  status: string;
+  checked_at: string;
+  latest_observation_utc: string | null;
+  last_complete_refresh_at: string | null;
+  jobs: HealthItem[];
+  sources: (HealthItem & { received_at?: string | null; latest_observation_utc?: string | null })[];
+};
+type HealthItem = { id: string; status: string; alert?: boolean; consecutive_failures?: number; last_success_at?: string | null };
+
+export function parseHealth(value: unknown): DataHealth | null {
+  if (!value || typeof value !== "object") return null;
+  const item = value as DataHealth;
+  if (!Array.isArray(item.jobs) || !Array.isArray(item.sources) || typeof item.checked_at !== "string") return null;
+  if (![...item.jobs, ...item.sources].every((row) => row && typeof row.id === "string" && typeof row.status === "string")) return null;
+  return item;
+}
+
+/** Compact disclosure keeps operational detail out of the map toolbar. */
+export function renderHealth(root: HTMLElement, health: DataHealth | null | undefined, english: boolean): void {
+  const signature = JSON.stringify([health, english]);
+  if (root.dataset.signature === signature) return;
+  root.dataset.signature = signature;
+  const wasOpen = root.querySelector("details")?.open ?? false;
+  root.replaceChildren();
+  if (!health) {
+    root.textContent = english ? "Data status unavailable" : "Chưa có trạng thái cập nhật dữ liệu";
+    return;
+  }
+  const details = document.createElement("details");
+  details.open = wasOpen;
+  const summary = document.createElement("summary");
+  summary.textContent = health.status === "ok"
+    ? (english ? "Data status: up to date" : "Tình trạng dữ liệu: cập nhật bình thường")
+    : (english ? "Data status: needs attention" : "Tình trạng dữ liệu: cần kiểm tra");
+  root.dataset.state = health.status;
+  details.append(summary);
+  const body = document.createElement("div");
+  body.className = "data-health-content";
+  details.append(body);
+  const stamp = (value?: string | null) => value && Number.isFinite(Date.parse(value))
+    ? new Date(value).toLocaleString(english ? "en-GB" : "vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }) + " (UTC+7)"
+    : (english ? "not available" : "chưa có");
+  const line = (text: string) => { const p = document.createElement("p"); p.textContent = text; body.append(p); };
+  line(`${english ? "Latest source observation" : "Quan sát vệ tinh mới nhất"}: ${stamp(health.latest_observation_utc)}`);
+  line(`${english ? "Last complete refresh" : "Lần cập nhật hoàn tất"}: ${stamp(health.last_complete_refresh_at)}`);
+  const labels: Record<string, string> = english
+    ? { ok: "up to date", running: "updating", delayed: "delayed", partial: "incomplete", failed: "failed", missing: "unavailable" }
+    : { ok: "đã cập nhật", running: "đang cập nhật", delayed: "trễ cập nhật", partial: "chưa đầy đủ", failed: "lỗi cập nhật", missing: "thiếu dữ liệu" };
+  const names: Record<string, string> = { firms: "NASA FIRMS", fwi: "FWI", spread: english ? "Fire spread" : "Lan truyền", news: english ? "Related news" : "Tin liên quan" };
+  const list = document.createElement("ul");
+  for (const job of health.jobs) {
+    const item = document.createElement("li");
+    item.textContent = `${names[job.id] ?? job.id}: ${labels[job.status] ?? job.status}`;
+    if ((job.consecutive_failures ?? 0) >= 2) item.textContent += english ? " — repeated failures" : " — nhiều lượt liên tiếp không hoàn tất";
+    list.append(item);
+  }
+  body.append(list);
+  for (const source of health.sources) {
+    line(`${source.id}: ${labels[source.status] ?? source.status}. ${english ? "Received" : "Nhận dữ liệu"}: ${stamp(source.received_at)}`);
+  }
+  line(english ? "Historical completeness is not yet verified. An empty map does not establish safety."
+    : "Chưa xác minh độ đầy đủ của dữ liệu lịch sử. Bản đồ trống không có nghĩa là không có cháy.");
+  root.append(details);
+}

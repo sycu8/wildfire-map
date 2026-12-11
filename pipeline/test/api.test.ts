@@ -191,6 +191,26 @@ describe("fire query validation", () => {
     expect(await detections.json()).toHaveProperty("rows");
   });
 
+  it("retries a detection read once and returns uncached 503 when both attempts fail", async () => {
+    const api = new MemoryRead(points);
+    const original = api.queryFires.bind(api);
+    let calls = 0;
+    api.queryFires = async (args) => {
+      if (++calls === 1) throw new Error("busy");
+      return original(args);
+    };
+    const url = "https://firetrace.orangecloud.vn/api/detections?from=2026-10-01&to=2026-10-18";
+    expect((await handleRequest(new Request(url), deps(undefined, api))).status).toBe(200);
+    expect(calls).toBe(2);
+    api.queryFires = async () => { throw new Error("busy"); };
+    const cache = new MapCache();
+    const failed = await handleRequest(new Request(url), deps(cache, api));
+    expect(failed.status).toBe(503);
+    expect(failed.headers.get("Cache-Control")).toBe("no-store");
+    expect(failed.headers.get("Retry-After")).toBe("30");
+    expect(cache.puts).toBe(0);
+  });
+
   it("retries a stats read once, then returns 503 without caching empty totals", async () => {
     const once = new BusyStats(1);
     const recovered = await handleRequest(

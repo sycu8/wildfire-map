@@ -84,6 +84,15 @@ describe("D1 reads", () => {
     expect(await read.lastUpdated()).toBe("2026-01-02T00:05:00Z");
     db.exec("DELETE FROM pipeline_runs WHERE status = 'ok' AND job != 'fwi'");
     expect(await read.lastUpdated()).toBeNull();
+    // Public filtering must not change the raw observation span.
+    db.exec("UPDATE detections SET acq_datetime_utc='2021-01-01T01:00:00Z' WHERE id='china'");
+    expect((await read.freshness()).backfill?.from).toBe("2021-01-01");
+    expect((await read.freshness()).latest_detection_utc).toBe("2024-02-10T00:00:00Z");
+    db.exec(`INSERT INTO pipeline_runs (job,source,started_at,finished_at,status) VALUES
+      ('firms_source','VIIRS_SNPP_NRT','2026-12-11T00:00:00Z','2026-12-11T00:01:00Z','ok'),
+      ('firms_source','MODIS_NRT','2026-12-11T00:00:00Z','2026-12-11T00:02:00Z','failed')`);
+    expect((await read.sourceRuns()).map(row => row.source).sort()).toEqual(["MODIS_NRT", "VIIRS_SNPP_NRT"]);
+    expect((await read.lastRuns()).some(row => row.job === "firms_source")).toBe(false);
   });
 
   it("attributes a long window to the detection province, using the day index", async () => {

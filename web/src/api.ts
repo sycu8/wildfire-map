@@ -61,7 +61,14 @@ async function readJson(url: string, signal?: AbortSignal): Promise<unknown> {
   signal?.throwIfAborted();
   const hit = cachedBody(url);
   if (hit) return hit.body;
-  const response = await fetch(url, { signal });
+  let response = await fetch(url, { signal });
+  // A short, bounded retry covers transient 5xx reads without hiding permanent errors.
+  if (response.status >= 500 && response.status <= 599) {
+    await response.body?.cancel();
+    await wait(250, signal);
+    signal?.throwIfAborted();
+    response = await fetch(url, { signal });
+  }
   if (!response.ok) throw new ApiError(response.status, url);
   const body: unknown = await response.json();
   signal?.throwIfAborted();

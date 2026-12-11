@@ -62,6 +62,7 @@ interface FirmsJobArgs {
   /** Forest points closer than this are `near_built_up`. The Worker reads it once from env. */
   builtUpKm?: number;
   onProgress?: (stage: string) => Promise<void>;
+  onSource?: (source: string, status: string, detail: { observations: number; latest_observation_utc: string | null }) => Promise<void>;
 }
 
 export async function runFirmsIncremental(args: FirmsJobArgs): Promise<FirmsJobResult> {
@@ -125,6 +126,10 @@ async function runWithinBudget(args: FirmsJobArgs): Promise<FirmsJobResult> {
       base.droppedNonVegetation += parsed.droppedNonVegetation;
       base.duplicates += parsed.duplicates;
       base.rejected += parsed.rejected.length;
+      await args.onSource?.(source, parsed.rejected.length ? "partial" : "ok", {
+        observations: parsed.detections.length,
+        latest_observation_utc: parsed.detections.reduce<string | null>((latest, row) => !latest || row.acq_datetime_utc > latest ? row.acq_datetime_utc : latest, null),
+      });
       if (parsed.rejected.length > 0) {
         base.sourcesFailed.push(source);
         log("warn", "firms_rejected_rows", { source, count: parsed.rejected.length });
@@ -132,6 +137,7 @@ async function runWithinBudget(args: FirmsJobArgs): Promise<FirmsJobResult> {
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown error";
       base.sourcesFailed.push(source);
+      await args.onSource?.(source, "failed", { observations: 0, latest_observation_utc: null });
       log("error", "firms_source_failed", { source, message });
     }
   }
@@ -146,11 +152,13 @@ async function runWithinBudget(args: FirmsJobArgs): Promise<FirmsJobResult> {
 
   const ingestedAt = now.toISOString();
   if (!(await stage("landcover"))) return base;
-  const pending = await labelNewDetections(args, fresh, maxNew, over, base);
-  // Persist the completed chunk even if the network deadline just elapsed.
-  base.stage = "persist_detections";
-  await args.onProgress?.(base.stage);
-  base.inserted = pending.length > 0 ? await args.store.upsertDetections(pending, ingestedAt, builtUpKm) : 0;
+  await labelNewDetections(args, fresh, maxNew, over, base, async (chunk) => {
+    // Commit each completed chunk. A later timeout/crash cannot lose earlier chunks.
+    base.stage = "persist_detections";
+    await args.onProgress?.(base.stage);
+    base.inserted += await args.store.upsertDetections(chunk, ingestedAt, builtUpKm);
+    if (!over()) await stage("landcover");
+  });
   if (over()) {
     base.budgetHit = true;
     log("warn", "firms_budget", { deferred: base.deferred, inserted: base.inserted, parsed: base.parsed });
@@ -250,6 +258,7 @@ async function labelNewDetections(
   maxNew: number,
   over: () => boolean,
   base: FirmsJobResult,
+  persist: (chunk: Detection[]) => Promise<void>,
 ): Promise<Detection[]> {
   if (fresh.length === 0) return [];
   const earliest = fresh.reduce((min, row) => (row.acq_datetime_utc < min ? row.acq_datetime_utc : min), fresh[0].acq_datetime_utc);
@@ -294,6 +303,7 @@ async function labelNewDetections(
         log("error", "firms_landcover_failed", { message });
       }
     }
+    await persist(chunk);
     accepted.push(...chunk);
   }
   deferred += selected.pending.length - accepted.length;
