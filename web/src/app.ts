@@ -1461,7 +1461,6 @@ export function start(root: HTMLElement): void {
   }
 
   function chooseFire(fire: FirePoint): void {
-    flyPoint(fire.lon, fire.lat, 11);
     openFire = fire;
     fireDetail = null;
     collapsed = false;
@@ -1476,6 +1475,7 @@ export function start(root: HTMLElement): void {
         fireNote = detail ? "ready" : "missing";
         render();
         adapter?.resize();
+        flyPoint(fire.lon, fire.lat, 11);
       }).catch(() => {
         if (token !== fireToken) return;
         fireNote = "missing"; render();
@@ -1486,6 +1486,7 @@ export function start(root: HTMLElement): void {
     }
     render();
     adapter?.resize();
+    flyPoint(fire.lon, fire.lat, 11);
   }
 
   function blank(value: string | null | undefined): string {
