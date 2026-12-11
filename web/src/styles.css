@@ -1589,3 +1589,14 @@ body.seo-page .seo:has([data-province-view]) {max-width:70rem;}
  .home-identity,.home-editorial .summary .totals strong,.home-mobile-nav a,.home-mobile-nav button { color:#bce4cd; }
  .home-editorial .chip[aria-pressed=true] { background:#a4d4b6; color:#123e32; border-color:#a4d4b6; }
 }
+/* Evidence stays alongside the map on desktop and becomes a scrollable sheet on phones. */
+.map-news-popup{left:auto;right:12px;top:64px;width:390px;max-width:calc(100% - 24px);max-height:calc(100% - 80px);padding:0 16px 16px;overscroll-behavior:contain;touch-action:pan-y;font-size:14px;line-height:1.55}
+.map-news-head{position:sticky;top:0;background:#fff;z-index:1;padding:12px 0;border-bottom:1px solid #e5e7eb;font-size:16px}
+.map-news-popup button{min-height:44px;min-width:44px}
+.map-news-popup [role=status]:empty{display:none}
+.fire-evidence section{padding:12px 0;border-bottom:1px solid #e5e7eb}
+.fire-evidence h4{margin:0 0 6px;font-size:14px;font-weight:700}
+.fire-evidence p{margin:6px 0;line-height:1.6;overflow-wrap:anywhere}
+.fire-evidence [data-testid=evidence-assessment]{border-left:3px solid #b7791f;padding-left:12px;background:#fffbeb;color:#49370d}
+.fire-evidence a{display:block;margin:8px 0;overflow-wrap:anywhere;text-decoration:underline;font-size:13px}
+@media(max-width:650px){.map-news-popup{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-width:none;max-height:62%;border-radius:16px 16px 8px 8px;padding-bottom:max(16px,env(safe-area-inset-bottom))}}

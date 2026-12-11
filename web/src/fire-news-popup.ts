@@ -1,59 +1,71 @@
 import { fetchFire } from "./api.ts";
-import type { FireNews } from "./parse.ts";
-import type { FireHover, MapFire } from "./map/adapter.ts";
+import type { FireDetail } from "./parse.ts";
+import type { FireHover, MapFire, SelectedFire } from "./map/adapter.ts";
+import { renderFireEvidence, type EvidencePoint, type EvidenceState } from "./fire-evidence.ts";
 
-/** Only matched, verified detections get article links; never infer links from vicinity. */
-export function mountFireNewsPopup(map:HTMLElement, lang:()=>"vi"|"en"): {show:FireHover; hide:()=>void; reconcile:(fires:MapFire[])=>void} {
-  const box=document.createElement("section");
-  box.className="map-news-popup";box.dataset.testid="map-news-popup";box.hidden=true;
-  box.setAttribute("aria-label","Fire news / Tin cháy rừng");
-  const heading=document.createElement("strong");
-  const close=document.createElement("button");close.type="button";close.className="chip";close.textContent="×";close.setAttribute("aria-label","Đóng / Close");
-  const head=document.createElement("div");head.className="map-news-head";head.append(heading,close);
-  const list=document.createElement("ul");box.append(head,list);map.append(box);
-  let current="", token=0, pinned=false, timer=0;
-  const cache=new Map<string,FireNews[]>();
-  function hide(){window.clearTimeout(timer);current="";pinned=false;token++;box.hidden=true;list.replaceChildren();}
-  close.onclick=hide;
-  box.addEventListener("pointerenter",()=>window.clearTimeout(timer));
-  box.addEventListener("pointerleave",()=>{if(!pinned)timer=window.setTimeout(hide,400);});
-  box.addEventListener("keydown",e=>{if(e.key==="Escape")hide();});
-  function render(news:FireNews[],point:{x:number;y:number}) {
-    if(!news.length){hide();return;}
-    heading.textContent=lang()==="vi"?"Điểm cháy xác nhận":"Confirmed fire point";
-    list.replaceChildren(...news.map(item=>{
-      const li=document.createElement("li"), link=document.createElement("a");
-      link.href=item.url;link.target="_blank";link.rel="noopener noreferrer";link.textContent=item.summary;
-      li.append(link);
-      if(item.sourceName||item.publishedAt){
-        const meta=document.createElement("small");
-        const date=item.publishedAt?new Date(item.publishedAt):null;
-        meta.textContent=[item.sourceName,date&&Number.isFinite(date.getTime())?new Intl.DateTimeFormat(lang()==="vi"?"vi-VN":"en-GB",{dateStyle:"medium",timeZone:"Asia/Ho_Chi_Minh"}).format(date):null].filter(Boolean).join(" · ");
-        li.append(meta);
-      }
-      return li;
-    }));
-    box.hidden=false;
-    const maxX=Math.max(8,map.clientWidth-box.offsetWidth-8);
-    const x=Math.max(8,Math.min(point.x+10,maxX));
-    const maxY=Math.max(8,map.clientHeight-box.offsetHeight-8);
-    const y=map.clientWidth<650?8:Math.max(8,Math.min(point.y+10,maxY));
-    box.style.left=x+"px";box.style.top=y+"px";
+/** Every detection is inspectable. News matching never confirms a forest fire. */
+export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", demo: () => boolean = () => false) {
+  const box = document.createElement("section");
+  box.className = "map-news-popup"; box.dataset.testid = "map-news-popup"; box.hidden = true;
+  box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Chi tiết điểm nhiệt / Hotspot details");
+  const heading = document.createElement("strong"), close = document.createElement("button"), head = document.createElement("div");
+  close.type = "button"; close.className = "chip"; close.textContent = "×"; close.setAttribute("aria-label", "Đóng / Close");
+  head.className = "map-news-head"; head.append(heading, close);
+  const body = document.createElement("div");
+  const status = document.createElement("p"); status.setAttribute("role", "status");
+  const retry = document.createElement("button"); retry.type = "button"; retry.className = "chip"; retry.hidden = true;
+  box.append(head, status, retry, body); map.append(box);
+  let current: SelectedFire | null = null, token = 0, pinned = false, timer = 0;
+  let detail: FireDetail | null = null, state: EvidenceState = "loading", lastLang = lang();
+  const cache = new Map<string, FireDetail>();
+  let previousFocus: HTMLElement | null = null;
+  function hide() {
+    window.clearTimeout(timer); token++; current = null; pinned = false; box.hidden = true;
+    if (box.contains(document.activeElement)) previousFocus?.focus();
   }
-  const show:FireHover=(fire,point,lock=false)=>{
-    if(pinned&&!lock)return;
-    if(!fire?.verified||!fire.id){if(!pinned){window.clearTimeout(timer); timer=window.setTimeout(hide,400);}return;}
+  function render() {
+    if (!current) return;
+    heading.textContent = lang() === "vi" ? "Chi tiết điểm nhiệt" : "Hotspot details";
+    status.textContent = state === "loading" ? (lang() === "vi" ? "Đang tải bằng chứng…" : "Loading evidence…") : state === "missing" ? (lang() === "vi" ? "Không tải được hồ sơ chi tiết." : "Detailed record unavailable.") : "";
+    retry.hidden = state !== "missing" || !current.id;
+    retry.textContent = lang() === "vi" ? "Thử lại" : "Retry";
+    renderFireEvidence(body, current as EvidencePoint, detail, lang(), state);
+    lastLang = lang(); box.hidden = false;
+  }
+  async function load() {
+    if (!current) return;
+    const id = current.id, request = ++token;
+    detail = null; state = demo() ? "demo" : id ? "loading" : "missing";
+    render();
+    if (demo() || !id) return;
+    try {
+      const result = cache.get(id) ?? await fetchFire(id);
+      if (request !== token || current?.id !== id) return;
+      detail = result?.id === id ? result : null; state = detail ? "ready" : "missing";
+      if (detail) { if (cache.size >= 100) cache.delete(cache.keys().next().value!); cache.set(id, detail); }
+    } catch { if (request !== token) return; state = "missing"; }
+    render();
+  }
+  close.onclick = hide; retry.onclick = () => void load();
+  box.addEventListener("pointerenter", () => window.clearTimeout(timer));
+  box.addEventListener("pointerleave", () => { if (!pinned) timer = window.setTimeout(hide, 400); });
+  document.addEventListener("keydown", event => { if (!box.hidden && event.key === "Escape") { event.stopPropagation(); hide(); } });
+  map.addEventListener("pointerdown", event => { if (!box.contains(event.target as Node)) hide(); });
+  const show: FireHover = (fire, _point, lock = false) => {
+    if (pinned && !lock) return;
+    if (!fire || (!lock && !fire.verified)) { if (!pinned) { window.clearTimeout(timer); timer = window.setTimeout(hide, 400); } return; }
     window.clearTimeout(timer);
-    if(current===fire.id){if(lock)pinned=true;return;}
-    current=fire.id;pinned=lock;box.hidden=true;
-    const request=++token,id=fire.id;
-    const cached=cache.get(id);
-    if(cached){render(cached,point);return;}
-    void fetchFire(id).then(detail=>{
-      const news=detail?.news??[];
-      if(detail) { if(cache.size>=100)cache.delete(cache.keys().next().value!);cache.set(id,news); }
-      if(request===token&&current===id)render(news,point);
-    }).catch(()=>{if(request===token)hide();});
+    if (current && current.id === fire.id && current.lat === fire.lat && current.lon === fire.lon) {
+      if (lock) { pinned = true; close.focus({preventScroll: true}); }
+      return;
+    }
+    previousFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    current = fire; pinned = lock; box.scrollTop = 0;
+    void load();
+    if (lock) close.focus({preventScroll: true});
   };
-  return {show,hide,reconcile:fires=>{if(current&&!fires.some(fire=>fire.id===current&&fire.verified))hide();}};
+  return {show, hide, reconcile(fires: MapFire[]) {
+    if (current && !fires.some(fire => current?.id ? fire.id === current.id : fire.lat === current?.lat && fire.lon === current?.lon)) hide();
+    else if (lastLang !== lang()) render();
+  }};
 }
