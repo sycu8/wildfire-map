@@ -1,6 +1,6 @@
 # wildfire-map
 
-Vietnam wildfire 3D map. Live site: [https://firetrace.orangecloud.vn](https://firetrace.orangecloud.vn) (`firetrace.orangecloud.vn`). There is no login and no Cloudflare Access. The hub is [https://orangecloud.vn](https://orangecloud.vn).
+Vietnam wildfire 3D map. Live site: [https://chayrung.vn](https://chayrung.vn) (`chayrung.vn`). There is no login and no Cloudflare Access. The hub is [https://orangecloud.vn](https://orangecloud.vn).
 
 The data pipeline (NASA FIRMS, Canadian FWI from ECMWF and ERA5, Sentinel-2 lookups, province boundaries, D1 migrations) lives in [`pipeline/`](pipeline/README.md). Licences: [`docs/LICENSES.md`](docs/LICENSES.md). The HTTP API and map tiles: [`docs/api.md`](docs/api.md).
 
