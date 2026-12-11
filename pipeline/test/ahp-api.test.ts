@@ -36,7 +36,7 @@ class EmptyRead implements FireRead {
 
 describe("GET /api/ahp", () => {
   it("stays hidden unless debug=1", async () => {
-    const hidden = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/ahp"), {
+    const hidden = await handleRequest(new Request("https://chayrung.vn/api/ahp"), {
       api: new EmptyRead(),
     });
     expect(hidden.status).toBe(404);
@@ -44,7 +44,7 @@ describe("GET /api/ahp", () => {
   });
 
   it("serves the experimental Thạch 2017 index for debug=1", async () => {
-    const response = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/ahp?debug=1"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/ahp?debug=1"), {
       api: new EmptyRead(),
     });
     expect(response.status).toBe(200);
