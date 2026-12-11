@@ -1,3 +1,4 @@
+import { renderFireEvidence } from "./fire-evidence.ts";
 import { mountFireNewsPopup } from "./fire-news-popup.ts";
 import { mountLocation } from "./location.ts";
 import type { UserLocation } from "./nearby.ts";
@@ -355,6 +356,7 @@ export function start(root: HTMLElement): void {
                   <button type="button" class="chip" data-testid="fire-close" data-i18n="fireClose"></button>
                 </div>
                 <p class="notice" data-testid="fire-note" hidden></p>
+                <div data-testid="fire-evidence"></div>
                 <div data-testid="fire-news"></div>
                 <dl data-testid="fire-fields"></dl>
                 <p class="fire-dive"><a class="chip" data-testid="fire-deep-dive" data-i18n="fireDeepDive" hidden></a></p>
@@ -483,6 +485,7 @@ export function start(root: HTMLElement): void {
     historical: must<HTMLElement>("[data-testid='historical-note']"),
     detailPage: must<HTMLAnchorElement>("[data-testid='province-page']"),
     detailFires: must<HTMLElement>("[data-testid='detail-fires']"),
+    fireEvidence: must<HTMLElement>("[data-testid='fire-evidence']"),
     fireCard: must<HTMLElement>("[data-testid='fire-card']"),
     fireLabel: must<HTMLElement>("[data-testid='fire-label']"),
     fireNote: must<HTMLElement>("[data-testid='fire-note']"),
@@ -659,7 +662,7 @@ export function start(root: HTMLElement): void {
         adapter.mount(ui.map);
       }
       render();
-      newsPopup = streetDefault ? mountFireNewsPopup(ui.map, () => lang) : null;
+      newsPopup = streetDefault ? mountFireNewsPopup(ui.map, () => lang, () => Boolean(bundle?.demo)) : null;
       if (newsPopup) adapter.onHoverFire?.(newsPopup.show);
       adapter.onSelectProvince((code) => {
         if (selected !== code) clearFire();
@@ -1492,6 +1495,9 @@ export function start(root: HTMLElement): void {
         fireNote = detail ? "ready" : "missing";
         render();
         adapter?.resize();
+      }).catch(() => {
+        if (token !== fireToken) return;
+        fireNote = "missing"; render();
       });
     } else {
       fireNote = "local";
@@ -1517,7 +1523,7 @@ export function start(root: HTMLElement): void {
     ui.sheet.classList.add("fire-open");
     const detail = fireDetail && fire.id && fireDetail.id === fire.id ? fireDetail : null;
     const fromApi = lang === "vi" ? detail?.labelVi : detail?.labelEn;
-    const label = streetDefault && (fire.verified || detail?.news.length) ? text("confirmed") : streetDefault && fire.label === "likely_fire" ? text("suspectedFire") : fire.label === "agricultural_burning" ? "" : fromApi || localLabel(fire.label, lang);
+    const label = streetDefault && (fire.verified || detail?.news.length) ? (lang === "vi" ? "Điểm nhiệt có tin liên quan" : "Hotspot with related reports") : streetDefault && fire.label === "likely_fire" ? text("suspectedFire") : fire.label === "agricultural_burning" ? "" : fromApi || localLabel(fire.label, lang);
     ui.fireLabel.textContent = label || text(streetDefault ? "total" : "noData");
     ui.fireNote.hidden = fireNote !== "loading" && (streetDefault || fireNote !== "missing");
     ui.fireNote.textContent = fireNote === "loading" ? text("loading") : fireNote === "missing" ? text("fireMissing") : "";
@@ -1560,6 +1566,7 @@ export function start(root: HTMLElement): void {
       fields.push(fireField("area", "fireArea", area, "area"));
     }
     ui.fireFields.replaceChildren(...fields);
+    renderFireEvidence(ui.fireEvidence, fire, detail, lang, bundle?.demo ? "demo" : fireNote === "loading" ? "loading" : detail ? "ready" : "missing");
     ui.fireDeepDive.hidden = !detail?.verifiedFireId;
     const tech = root.querySelector<HTMLElement>("[data-testid='fire-tech']");
     if (tech) tech.hidden = streetDefault;

@@ -78,7 +78,7 @@ class FlatAdapter implements WildfireMapAdapter {
       const rect = this.canvas.getBoundingClientRect();
       const x = e.clientX - rect.left, y = e.clientY - rect.top;
       const hit = [...this.hits].reverse().find(h => Math.hypot(h.x - x, h.y - y) < 10);
-      if (hit?.fire.verified && hit.fire.id) this.hoverFire(hit.fire,{x,y},true);
+      if (hit && this.options.streetDefault) this.hoverFire(hit.fire,{x,y},true);
       else if (hit) this.fireHandler(hit.fire);
       else {
         const ctx = this.canvas.getContext("2d");

@@ -741,7 +741,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
         getFillColor: (fire: { frp: number | null; verified?: boolean }) => this.options.streetDefault ? [...hexRgb(publicHeatColor(fire.frp)), 255] : fire.verified ? [194, 35, 38, 255] : [245, 158, 11, 235],
         onHover: (info: {object?: SelectedFire; x:number; y:number}) => this.hoverFire(info.object??null,info),
         onClick: (info: {object?: SelectedFire; x:number; y:number}) => {
-          if(this.options.streetDefault && info.object?.verified && info.object.id) { this.hoverFire(info.object,info,true); return true; }
+          if(this.options.streetDefault && info.object) { this.hoverFire(info.object,info,true); return true; }
           const code = info.object?.provinceCode;
           if (code) this.handler(code);
         },
@@ -779,7 +779,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       onHover: (info: {object?: SelectedFire; x:number; y:number}) => this.hoverFire(info.object??null,info),
       onClick: (info: {object?: SelectedFire; x:number; y:number}) => {
         const object = info.object;
-        if (this.options.streetDefault && object?.verified && object.id) { this.hoverFire(object,info,true); return true; }
+        if (this.options.streetDefault && object) { this.hoverFire(object,info,true); return true; }
         if (object?.id && object.lon != null && object.lat != null) {
           this.fireHandler({
             id: object.id,
