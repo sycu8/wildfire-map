@@ -772,9 +772,15 @@ h2 { margin: 12px 0 8px; font-size: 16px; }
 .legend-item[hidden] { display: none; }
 
 .swatch.confirmed {
-  background: #fff7ed;
-  box-shadow: 0 0 0 2px #c2410c;
+  background: #0072b2;
+  border: 2px solid #fff;
+  border-radius: 1px;
+  transform: rotate(45deg);
+  box-shadow: 0 0 0 1px #0072b2;
 }
+.evidence-legend-note { font-size: 13px; line-height: 1.5; margin: 0 0 16px; }
+.report-badge, .report-status { flex-basis: 100%; font-size: 12px; }
+.report-badge { color: #fff; background: #0072b2; border-radius: 4px; padding: 3px 6px; }
 
 .chart-meta,
 [data-testid="detail-metrics"] {

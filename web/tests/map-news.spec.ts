@@ -21,7 +21,7 @@ test("verified map point reveals its matched article on hover and tap; outside c
   await page.goto("/");
   const canvas=page.getByTestId("flat-map-canvas");
   await expect(canvas).toBeVisible();
-  await expect(page.getByTestId("legend-verified")).toContainText("Điểm cháy xác nhận");
+  await expect(page.getByTestId("legend-verified")).toContainText("Có tin báo liên quan");
   await expect(page.getByTestId("total")).toContainText("1");
   const bounds=(await canvas.boundingBox())!;
   const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
