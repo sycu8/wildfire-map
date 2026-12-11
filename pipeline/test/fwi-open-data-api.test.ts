@@ -115,7 +115,7 @@ function objectsFrom(files: { relativePath: string; contents: string }[]): Recor
 }
 
 async function getFwi(files: Record<string, unknown>, when = now) {
-  return handleRequest(new Request("https://chayrung.orangecloud.vn/api/fwi"), {
+  return handleRequest(new Request("https://chayrung.vn/api/fwi"), {
     api: new EmptyRead(),
     now: when,
     objects: new MemoryObjects(files),
@@ -251,7 +251,7 @@ describe("open-data writer and GET /api/fwi", () => {
     for (const entry of body.days.filter((item) => !dates.includes(item.day))) {
       expect(entry).toMatchObject({ available: false, spin_up: false, source: null, cells: [] });
     }
-    const outside = await buildFwiBody(new URL("https://chayrung.orangecloud.vn/api/fwi?day=2026-11-01"), {
+    const outside = await buildFwiBody(new URL("https://chayrung.vn/api/fwi?day=2026-11-01"), {
       now,
       objects: new MemoryObjects(store),
     });
