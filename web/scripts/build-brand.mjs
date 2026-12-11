@@ -217,7 +217,7 @@ function ogDocument({ kicker, title, lines, fonts }) {
   <rect width="1200" height="630" fill="${palette.bg}"/>
   <g transform="translate(72 64) scale(1.375)">${symbol(lightMark)}</g>
   <text x="184" y="124" fill="${palette.ink}" font-family="Be Vietnam Pro" font-weight="600" font-size="48">FireTrace</text>
-  <text x="1128" y="116" fill="${palette.muted}" font-family="Be Vietnam Pro" font-size="20" text-anchor="end">firetrace.orangecloud.vn</text>
+  <text x="1128" y="116" fill="${palette.muted}" font-family="Be Vietnam Pro" font-size="20" text-anchor="end">chayrung.vn</text>
   <text x="72" y="248" fill="${palette.accent}" font-family="Be Vietnam Pro" font-weight="600" font-size="20" letter-spacing="3">${escapeXml(kicker)}</text>
   <text x="72" y="${titleY}" fill="${palette.ink}" font-family="Be Vietnam Pro" font-weight="600" font-size="${titleSize}">${escapeXml(title)}</text>
   ${body}
