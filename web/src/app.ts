@@ -633,6 +633,29 @@ export function start(root: HTMLElement): void {
     true,
   );
 
+  // Keep existing control handlers while moving public map controls off the header.
+  if (streetDefault) {
+    const controls = document.createElement("div");
+    controls.className = "map-layer-control";
+    const toggle = document.createElement("button");
+    toggle.type = "button"; toggle.className = "layers-toggle";
+    toggle.textContent = "▱ Layers"; toggle.setAttribute("aria-label", "Lớp bản đồ / Map layers");
+    toggle.setAttribute("aria-expanded", "false");
+    const panel = document.createElement("div"); panel.className = "map-layer-panel";
+    panel.id = "map-layer-panel"; panel.hidden = true;
+    toggle.setAttribute("aria-controls", panel.id);
+    for (const selector of ['[data-tour="mode"]', '[data-tour="relief"]']) {
+      const group = root.querySelector(selector); if (group) panel.append(group);
+    }
+    function closeLayers() { panel.hidden = true; toggle.setAttribute("aria-expanded", "false"); }
+    toggle.onclick = () => { panel.hidden = !panel.hidden; toggle.setAttribute("aria-expanded", String(!panel.hidden)); };
+    document.addEventListener("click", event => { if (!controls.contains(event.target as Node)) closeLayers(); });
+    controls.addEventListener("keydown", event => { if (event.key === "Escape") { closeLayers(); toggle.focus(); } });
+    controls.append(toggle, panel);
+    ui.map.append(controls);
+    const locate = root.querySelector<HTMLElement>('[data-testid="locate-me"]');
+    if (locate) { locate.classList.add("map-locate-control"); ui.map.append(locate); }
+  }
   requestAnimationFrame(() => {
     if (!streetDefault) bootTour();
     void (async () => {

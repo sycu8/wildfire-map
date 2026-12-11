@@ -15,9 +15,15 @@ export function mountLocation(root: HTMLElement, lang:()=> "vi"|"en", onPosition
   const vi=()=>lang()==="vi";
   const label=(v:string,e:string)=>vi()?v:e;
   function render() {
-    button.textContent=label("Vị trí của tôi","My location");
+    const enabled = position !== null;
+    button.innerHTML='<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="12" cy="12" r="6"/><path d="M12 2v4m0 12v4M2 12h4m12 0h4"/>'+(enabled?'<circle cx="12" cy="12" r="2" fill="currentColor"/>':'<path d="M3 3l18 18"/>')+'</svg>';
+    button.setAttribute('aria-label',label(enabled?"Tắt định vị":"Bật định vị",enabled?"Stop location":"Enable location"));
+    button.title=button.getAttribute('aria-label')!;
+    button.dataset.active=String(enabled);
+    button.setAttribute('aria-pressed',String(enabled));
+    button.setAttribute('aria-busy',String(state==='asking'));
     clear.textContent=label("Tắt định vị","Stop location");
-    clear.hidden=watch===null;
+    clear.hidden=true;
     close.textContent=label("Đóng","Close");
     call.textContent=label("Gọi 114","Call 114");
     const hits=position && feed ? nearbyFires(position,feed.fires):[];
@@ -81,7 +87,7 @@ export function mountLocation(root: HTMLElement, lang:()=> "vi"|"en", onPosition
     },{enableHighAccuracy:true,maximumAge:0,timeout:15000});
     render();
   }
-  button.onclick=()=>start();
+  button.onclick=()=>{if(watch!==null){remember("off");stop();}else start();};
   window.addEventListener("pagehide",stop);
   render();
   const saved=preference();
