@@ -55,19 +55,4 @@ export function renderFireEvidence(target: HTMLElement, point: EvidencePoint, de
   section(vi ? "Giải thích" : "Explanation", model.explanation, "explanation");
   section(vi ? "Đánh giá" : "Assessment", [model.assessment], "assessment");
   section(vi ? "Điểm lưu ý" : "Limitations", model.cautions, "cautions");
-  const sources = document.createElement("section"), heading = document.createElement("h4");
-  heading.textContent = vi ? "Nguồn để kiểm tra" : "Sources to inspect";
-  sources.append(heading);
-  function link(url: string, label: string) {
-    const a = document.createElement("a"); a.href = url; a.textContent = label; a.target = "_blank"; a.rel = "noopener noreferrer"; sources.append(a);
-  }
-  if (model.worldview) link(model.worldview, vi ? "Mở NASA Worldview đúng khu vực/ngày UTC" : "Open NASA Worldview for this area / UTC date");
-  link("https://firms.modaps.eosdis.nasa.gov/alerts/notes.php", vi ? "NASA: cách hiểu dữ liệu điểm nhiệt" : "NASA: interpreting thermal detections");
-  if (state !== "demo") {
-    for (const [label, photo] of [[vi ? "Ảnh trước" : "Before image",detail?.before],[vi ? "Ảnh sau" : "After image",detail?.after]] as const) {
-      if (photo) link(photo.url, `${label} · ${photo.source} · ${photo.date} (${vi ? "chưa kiểm chứng ảnh" : "image not verified"})`);
-    }
-    for (const news of detail?.news ?? []) link(news.url, [news.summary,news.sourceName,news.publishedAt?.slice(0,10)].filter(Boolean).join(" · "));
-  }
-  target.append(sources);
 }
