@@ -1,4 +1,5 @@
 import { BUILT_UP_BUFFER_M, USER_AGENT } from "../config.ts";
+import { withDeadline } from "../net/deadline.ts";
 import type { Detection } from "../types.ts";
 import { coordKey, nearestClassMetres, sampleImageClasses, type ClassImage } from "./cog.ts";
 import { worldcoverHttpUrl, worldcoverPixel } from "./sample.ts";
@@ -77,7 +78,7 @@ export async function openRemoteTiff<Image>(
 }
 
 /** geotiff's client shape. Requests stay on the URL passed in. */
-class WorldcoverClient {
+export class WorldcoverClient {
   constructor(
     readonly url: string,
     private readonly fetchImpl: typeof fetch,
@@ -93,17 +94,22 @@ class WorldcoverClient {
     if (!headers.has("user-agent")) headers.set("user-agent", USER_AGENT);
     // Called as a method, the Workers runtime's fetch throws "Illegal invocation".
     const fetchImpl = this.fetchImpl;
-    const response = await fetchImpl(this.url, {
-      headers,
-      signal: options?.signal,
-    });
+    const { response, data } = await withDeadline(async (signal) => {
+      const response = await fetchImpl(this.url, { headers, signal });
+      if (!response.ok || (headers.has("range") && response.status !== 206)) {
+        await response.body?.cancel();
+        throw new Error(`WorldCover range request failed: HTTP ${response.status}`);
+      }
+      const data = await response.arrayBuffer();
+      return { response, data };
+    }, 20_000, options?.signal);
     return {
       status: response.status,
       get ok() {
         return response.ok;
       },
       getHeader: (name: string) => response.headers.get(name),
-      getData: () => response.arrayBuffer(),
+      getData: async () => data,
     };
   }
 }

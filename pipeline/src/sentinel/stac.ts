@@ -1,6 +1,7 @@
 import { STAC_CLOUD_COVER_MAX, STAC_COLLECTION, STAC_SEARCH_URL, STAC_WINDOW_DAYS, USER_AGENT } from "../config.ts";
 import type { BeforeAfterImagery, BBox, FireEvent, SentinelScene } from "../types.ts";
 import { addDays } from "../fwi/series.ts";
+import { withDeadline } from "../net/deadline.ts";
 
 export interface StacWindows {
   before: [string, string];
@@ -117,17 +118,21 @@ async function search(
   window: [string, string],
   cloudCoverMax: number,
 ): Promise<SentinelScene[]> {
-  const response = await fetchImpl(STAC_SEARCH_URL, {
-    method: "POST",
-    headers: {
-      "user-agent": USER_AGENT,
-      "content-type": "application/json",
-      accept: "application/geo+json",
-    },
-    body: JSON.stringify(stacSearchBody(bbox, window[0], window[1], cloudCoverMax)),
-  });
-  if (!response.ok) throw new Error(`Sentinel-2 STAC search failed: HTTP ${response.status}`);
-  return scenesFromStac(await response.json()).filter((scene) => {
+  const body = await withDeadline(async (signal) => {
+    const response = await fetchImpl(STAC_SEARCH_URL, {
+      signal,
+      method: "POST",
+      headers: {
+        "user-agent": USER_AGENT,
+        "content-type": "application/json",
+        accept: "application/geo+json",
+      },
+      body: JSON.stringify(stacSearchBody(bbox, window[0], window[1], cloudCoverMax)),
+    });
+    if (!response.ok) throw new Error(`Sentinel-2 STAC search failed: HTTP ${response.status}`);
+    return response.json();
+  }, 20_000);
+  return scenesFromStac(body).filter((scene) => {
     const day = scene.datetime.slice(0, 10);
     return scene.cloud_cover <= cloudCoverMax && day >= window[0] && day <= window[1];
   });

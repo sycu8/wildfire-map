@@ -4,6 +4,7 @@ import { pendingDetections, runFirmsIncremental } from "../src/jobs/firms.ts";
 import { pipelineRunOutcome } from "../src/store/runs.ts";
 import { MemoryFireStore, MemoryObjectStore } from "../src/store/memory.ts";
 import { detection, readFixture } from "./helpers.ts";
+import { r2Keys } from "../src/export/keys.ts";
 
 const csv = readFixture("fixtures/firms/viirs-snpp_2024_Vietnam.csv");
 
@@ -16,7 +17,49 @@ function firmsFetch(): typeof fetch {
   };
 }
 
-describe("FIRMS CPU budget", () => {
+describe("FIRMS wall-time budget", () => {
+  it("keeps inserted detections when filtering spends the remaining budget, and the next run completes", async () => {
+    let elapsed = 0;
+    const store = Object.assign(new MemoryFireStore(), {
+      recomputeIngestedFilter: vi.fn(async () => { elapsed = 100; return 1; }),
+    });
+    const objects = new MemoryObjectStore();
+    const cluster = vi.spyOn(store, "loadClusterInputs");
+    const args = { store, objects, fetch: firmsFetch(), mapKey: "test", includeNoaa: false,
+      now: new Date("2024-01-02T00:00:00Z"), clock: () => elapsed, budgetMs: 100 };
+    const first = await runFirmsIncremental(args);
+    expect(first.inserted).toBeGreaterThan(0);
+    expect(first).toMatchObject({ budgetHit: true, stage: "filter" });
+    expect(cluster).not.toHaveBeenCalled();
+    expect(objects.objects.has(r2Keys.manifest())).toBe(false);
+    const count = store.detections.size;
+    store.recomputeIngestedFilter.mockResolvedValue(0);
+    const second = await runFirmsIncremental(args);
+    expect(second.budgetHit).toBe(false);
+    expect(second.inserted).toBe(0);
+    expect(second.events).toBeGreaterThan(0);
+    expect(store.detections.size).toBe(count);
+    expect(objects.objects.has(r2Keys.manifest())).toBe(true);
+  });
+
+  it("stops a partially written export without publishing its manifest or starting imagery", async () => {
+    let elapsed = 0;
+    const store = new MemoryFireStore();
+    const objects = new MemoryObjectStore();
+    const put = objects.putJson.bind(objects);
+    vi.spyOn(objects, "putJson").mockImplementation(async (key, value) => {
+      await put(key, value);
+      elapsed = 100;
+    });
+    const imagery = vi.spyOn(store, "listEventsMissingImagery");
+    const result = await runFirmsIncremental({ store, objects, fetch: firmsFetch(), mapKey: "test",
+      includeNoaa: false, clock: () => elapsed, budgetMs: 100 });
+    expect(result).toMatchObject({ budgetHit: true, stage: "exports" });
+    expect(objects.objects.size).toBe(1);
+    expect(objects.objects.has(r2Keys.manifest())).toBe(false);
+    expect(imagery).not.toHaveBeenCalled();
+  });
+
   it("labels the oldest new rows and leaves the rest for the next cron", () => {
     const rows = [
       detection({ id: "new-late", acq_datetime_utc: "2026-10-20T06:00:00Z", lat: 16, lon: 108 }),

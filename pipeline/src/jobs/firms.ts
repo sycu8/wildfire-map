@@ -16,6 +16,7 @@ import { r2Keys } from "../export/keys.ts";
 import { fetchFirmsAreaCsv } from "../firms/fetch.ts";
 import { parseFirmsCsv } from "../firms/parse.ts";
 import { log } from "../log.ts";
+import { withDeadline } from "../net/deadline.ts";
 import { lookupBeforeAfter } from "../sentinel/stac.ts";
 import type { ObjectStore, FireStore } from "../store/types.ts";
 import type { Detection, FireEvent } from "../types.ts";
@@ -41,11 +42,12 @@ export interface FirmsJobResult {
   imageryLookups: number;
   /** Rows left for a later cron: already past FIRMS_MAX_NEW_ROWS, or the budget ran out. */
   deferred: number;
-  /** True when this invocation returned before the platform CPU or wall limit. */
+  /** Cooperative wall-time budget reached; synchronous work cannot be preempted. */
   budgetHit: boolean;
+  stage?: string;
 }
 
-export async function runFirmsIncremental(args: {
+interface FirmsJobArgs {
   store: FireStore;
   objects: ObjectStore;
   fetch: typeof fetch;
@@ -59,7 +61,21 @@ export async function runFirmsIncremental(args: {
   maxNewRows?: number;
   /** Forest points closer than this are `near_built_up`. The Worker reads it once from env. */
   builtUpKm?: number;
-}): Promise<FirmsJobResult> {
+  onProgress?: (stage: string) => Promise<void>;
+}
+
+export async function runFirmsIncremental(args: FirmsJobArgs): Promise<FirmsJobResult> {
+  return withDeadline(async (signal) => {
+    const fetchImpl = args.fetch;
+    const boundedFetch: typeof fetch = (input, init) => {
+      const parent = init?.signal ?? (input instanceof Request ? input.signal : undefined);
+      return fetchImpl(input, { ...init, signal: parent ? AbortSignal.any([signal, parent]) : signal });
+    };
+    return runWithinBudget({ ...args, fetch: boundedFetch });
+  }, args.budgetMs ?? FIRMS_BUDGET_MS);
+}
+
+async function runWithinBudget(args: FirmsJobArgs): Promise<FirmsJobResult> {
   const now = args.now ?? new Date();
   const sources = nrtSources(args.includeNoaa !== false);
   const base: FirmsJobResult = {
@@ -83,6 +99,16 @@ export async function runFirmsIncremental(args: {
   const maxNew = args.maxNewRows ?? FIRMS_MAX_NEW_ROWS;
   const builtUpKm = args.builtUpKm ?? BUILTUP_MIN_DISTANCE_KM;
   const over = (): boolean => clock() - startedMs >= budgetMs;
+  const stop = (): boolean => {
+    if (over()) base.budgetHit = true;
+    return base.budgetHit;
+  };
+  const stage = async (name: string): Promise<boolean> => {
+    if (stop()) return false;
+    base.stage = name;
+    await args.onProgress?.(name);
+    return !stop();
+  };
   if (!args.mapKey) {
     log("error", "firms_skipped", { reason: "missing_FIRMS_MAP_KEY" });
     return { ...base, skipped: true, reason: "missing_FIRMS_MAP_KEY", sourcesAttempted: 0 };
@@ -90,10 +116,7 @@ export async function runFirmsIncremental(args: {
 
   const fresh: Detection[] = [];
   for (const source of sources) {
-    if (over()) {
-      base.budgetHit = true;
-      break;
-    }
+    if (!(await stage(`fetch:${source}`))) break;
     try {
       const csv = await fetchFirmsAreaCsv(args.fetch, args.mapKey, source, FIRMS_DAY_RANGE);
       const parsed = parseFirmsCsv(csv, source, { vegetationOnly: true });
@@ -112,6 +135,7 @@ export async function runFirmsIncremental(args: {
       log("error", "firms_source_failed", { source, message });
     }
   }
+  if (over()) base.budgetHit = true;
   if (sources.length > 0 && base.sourcesFailed.length === sources.length && fresh.length === 0 && !base.budgetHit) {
     throw new Error("all FIRMS sources failed");
   }
@@ -121,7 +145,11 @@ export async function runFirmsIncremental(args: {
   }
 
   const ingestedAt = now.toISOString();
+  if (!(await stage("landcover"))) return base;
   const pending = await labelNewDetections(args, fresh, maxNew, over, base);
+  // Persist the completed chunk even if the network deadline just elapsed.
+  base.stage = "persist_detections";
+  await args.onProgress?.(base.stage);
   base.inserted = pending.length > 0 ? await args.store.upsertDetections(pending, ingestedAt, builtUpKm) : 0;
   if (over()) {
     base.budgetHit = true;
@@ -131,6 +159,7 @@ export async function runFirmsIncremental(args: {
   // Only this run's new rows, plus current-window cells whose month stats changed.
   // A miss here must not skip clustering or the R2 export.
   if (base.inserted > 0 && args.store.recomputeIngestedFilter) {
+    if (!(await stage("filter"))) return base;
     try {
       await args.store.recomputeIngestedFilter(ingestedAt, ingestedAt, builtUpKm);
     } catch (error) {
@@ -144,7 +173,9 @@ export async function runFirmsIncremental(args: {
     return min;
   }, null);
   const since = earliest ? new Date(Date.parse(earliest) - 36 * 3_600_000).toISOString() : new Date(now.getTime() - 36 * 3_600_000).toISOString();
+  if (!(await stage("load_clusters"))) return base;
   const loaded = await args.store.loadClusterInputs(since);
+  if (!(await stage("cluster"))) return base;
   const clustered = clusterDetections(loaded.detections, {
     previousEventId: (id) => loaded.eventIdByDetection.get(id),
   });
@@ -159,6 +190,7 @@ export async function runFirmsIncremental(args: {
       members.filter((member) => member.province != null),
     );
   });
+  if (!(await stage("persist_events"))) return base;
   await args.store.replaceEvents({
     events: clustered.events,
     daily,
@@ -168,8 +200,11 @@ export async function runFirmsIncremental(args: {
   });
   base.events = clustered.events.length;
 
-  await writeFireExports(args.objects, args.store, clustered.events, membersByEvent, fresh, ingestedAt);
-  base.imageryLookups = await writeImagery(args.store, args.objects, args.fetch, ingestedAt);
+  if (!(await stage("exports"))) return base;
+  await writeFireExports(args.objects, args.store, clustered.events, membersByEvent, fresh, ingestedAt, stop);
+  if (!(await stage("imagery"))) return base;
+  base.imageryLookups = await writeImagery(args.store, args.objects, args.fetch, ingestedAt, stop);
+  stop();
 
   log("info", "firms_incremental_done", {
     inserted: base.inserted,
@@ -273,18 +308,23 @@ async function writeFireExports(
   membersByEvent: ReadonlyMap<string, Detection[]>,
   fresh: readonly Detection[],
   generatedAt: string,
+  stop: () => boolean,
 ): Promise<void> {
   const years = new Set<number>();
   for (const event of touched) years.add(Number(event.start.slice(0, 4)));
   for (const year of years) {
+    if (stop()) return;
     const events = await store.listEventsOverlappingYear(year);
+    if (stop()) return;
     await objects.putJson(r2Keys.yearEvents(year), eventsToGeoJson(events));
   }
   for (const event of touched) {
+    if (stop()) return;
     const members = membersByEvent.get(event.id) ?? [];
     await objects.putJson(r2Keys.event(event.id), eventDetailGeoJson(event, members));
   }
   const day = generatedAt.slice(0, 10);
+  if (stop()) return;
   await objects.putJson(r2Keys.dailyDelta(day), {
     format: "vn-wildfire-delta-v1",
     day,
@@ -299,6 +339,7 @@ async function writeFireExports(
     ]),
     fields: ["lon", "lat", "frp", "acq_datetime_utc", "satellite", "id"],
   });
+  if (stop()) return;
   await objects.putJson(r2Keys.manifest(), {
     mode: "incremental",
     generated_at: generatedAt,
@@ -313,12 +354,15 @@ async function writeImagery(
   objects: ObjectStore,
   fetchImpl: typeof fetch,
   updatedAt: string,
+  stop: () => boolean,
 ): Promise<number> {
   const events = await store.listEventsMissingImagery(STAC_EVENTS_PER_RUN);
   let written = 0;
   for (const event of events) {
+    if (stop()) break;
     try {
       const imagery = await lookupBeforeAfter(fetchImpl, event);
+      if (stop()) break;
       await store.saveImagery(imagery, updatedAt);
       await objects.putJson(r2Keys.stac(event.id), imagery);
       written++;
