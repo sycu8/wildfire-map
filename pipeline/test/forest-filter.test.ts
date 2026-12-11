@@ -446,9 +446,9 @@ describe("public D1 filter", () => {
     expect(await read.countFires(window)).toBe(1);
     expect(await read.getFire("grass")).toBeNull();
     expect(await read.getFire("unknown")).toBeNull();
-    const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/unknown"), { api: read });
+    const response = await handleRequest(new Request("https://chayrung.vn/api/fire/unknown"), { api: read });
     expect(response.status).toBe(404);
-    const trees = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/trees"), { api: read });
+    const trees = await handleRequest(new Request("https://chayrung.vn/api/fire/trees"), { api: read });
     expect(trees.status).toBe(200);
     const body = (await trees.json()) as { label: string; label_vi: string; label_en: string; landcover_class: number };
     expect(body.label).toBe("heat");
@@ -516,7 +516,7 @@ describe("public D1 filter", () => {
     expect(await read.getFire("hainan")).toBeNull();
     expect(await read.getFire("missing")).toBeNull();
 
-    const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/forest"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/fire/forest"), {
       api: read,
       weatherFetch: async () =>
         new Response(
@@ -553,11 +553,11 @@ describe("public D1 filter", () => {
     expect(body.burned_area_ha).toBeNull();
     expect(body.news).toEqual([]);
     expect(body.district).toBeNull();
-    const swiddenResponse = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/swidden-again"), {
+    const swiddenResponse = await handleRequest(new Request("https://chayrung.vn/api/fire/swidden-again"), {
       api: read,
     });
     expect(swiddenResponse.status).toBe(404);
-    const sonlaResponse = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/sonla-forest"), {
+    const sonlaResponse = await handleRequest(new Request("https://chayrung.vn/api/fire/sonla-forest"), {
       api: read,
     });
     expect(sonlaResponse.status).toBe(200);
@@ -592,13 +592,13 @@ describe("public D1 filter", () => {
     expect(JSON.stringify(swidden.historical_record)).not.toMatch(paperCounts);
     expect(JSON.stringify(swidden.forest_susceptibility)).not.toMatch(paperCounts);
     expect(JSON.stringify(swidden.historical_record)).not.toMatch(/"lat"|"lon"/);
-    const metaResponse = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), { api: read });
+    const metaResponse = await handleRequest(new Request("https://chayrung.vn/api/meta"), { api: read });
     expect(metaResponse.status).toBe(200);
     const meta = await metaResponse.json();
     expect(JSON.stringify(meta)).not.toMatch(paperCounts);
-    const hidden = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/hainan"), { api: read });
+    const hidden = await handleRequest(new Request("https://chayrung.vn/api/fire/hainan"), { api: read });
     expect(hidden.status).toBe(404);
-    const missing = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/nope"), { api: read });
+    const missing = await handleRequest(new Request("https://chayrung.vn/api/nope"), { api: read });
     expect(missing.status).toBe(404);
   });
 
@@ -645,7 +645,7 @@ describe("public D1 filter", () => {
       `INSERT INTO news_links (id, event_id, url, summary, source_name, published_at) VALUES ('n1', 'evt1', 'https://kiemlam.org.vn/example', 'Báo cáo ngắn', 'Kiểm lâm', '2024-03-02T00:00:00Z')`,
     ).run();
     const read = new D1FireRead(asD1(db));
-    const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/one"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/fire/one"), {
       api: read,
       objects: { async getJson() { return null; } },
     });
@@ -745,7 +745,7 @@ describe("public D1 filter", () => {
       return original(args);
     };
     const response = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/detections?from=2024-03-01&to=2024-03-31&limit=1"),
+      new Request("https://chayrung.vn/api/detections?from=2024-03-01&to=2024-03-31&limit=1"),
       { api: read },
     );
     expect(scans).toBe(1);
@@ -777,7 +777,7 @@ describe("public D1 filter", () => {
     expect(all.counts.not_forest).toBe(1);
     expect(all.counts.public).toBe(1);
     const summary = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/filter-summary?from=2024-03-01&to=2024-03-31"),
+      new Request("https://chayrung.vn/api/filter-summary?from=2024-03-01&to=2024-03-31"),
       { api: read },
     );
     const summaryBody = (await summary.json()) as { counts: { outside_vn: number; public: number }; truncated: boolean };
@@ -871,7 +871,7 @@ describe("public D1 filter", () => {
     expect(await read.getFire("unknown")).toBeNull();
     expect(await read.getFire("swidden")).toBeNull();
     db.prepare("UPDATE detections SET label = 'agricultural_burning' WHERE id = 'trees'").run();
-    const stale = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/fire/trees"), { api: read });
+    const stale = await handleRequest(new Request("https://chayrung.vn/api/fire/trees"), { api: read });
     expect(stale.status).toBe(200);
     const staleBody = (await stale.json()) as { label: string; label_vi: string; label_en: string };
     expect(staleBody.label).toBe("heat");
