@@ -32,7 +32,9 @@ function demoTerrain(): Plugin {
 export default defineConfig({
   plugins: [demoTerrain()],
   build: {
-    modulePreload: false,
+    // Preload dynamic-import dependencies together instead of discovering each
+    // graphics chunk only after its parent has downloaded.
+    modulePreload: true,
     target: "es2022",
     chunkSizeWarningLimit: 1200,
   },
