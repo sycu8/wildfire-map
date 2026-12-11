@@ -61,7 +61,7 @@ function grid(day: string, source = "ecmwf_ifs") {
 
 describe("GET /api/risk", () => {
   it("keeps the experimental name and the 2025 holdout numbers", async () => {
-    const response = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/risk"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/risk"), {
       api: new EmptyRead(),
       now,
     });
@@ -98,7 +98,7 @@ describe("GET /api/risk", () => {
   it("scores a stored noon grid and ignores Open-Meteo", async () => {
     expect(scoreGrid(grid("2026-10-19", "open_meteo"))).toBeNull();
     const objects = new MemoryObjects({ "fwi/grids/2026-10-19.json": grid("2026-10-19") });
-    const response = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/risk"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/risk"), {
       api: new EmptyRead(),
       now,
       objects,
@@ -117,7 +117,7 @@ describe("GET /api/risk", () => {
     expect(tomorrow?.cells[0][2]).toBeLessThanOrEqual(1);
     expect(tomorrow?.cells[0][3]).toBeGreaterThanOrEqual(1);
     expect(tomorrow?.cells[0][3]).toBeLessThanOrEqual(5);
-    const outside = await handleRequest(new Request("https://chayrung.orangecloud.vn/api/risk?day=2026-11-01"), {
+    const outside = await handleRequest(new Request("https://chayrung.vn/api/risk?day=2026-11-01"), {
       api: new EmptyRead(),
       now,
       objects,
