@@ -1,0 +1,137 @@
+import { el,link,button,field,select,json,shell,time } from "../incidents/ui.ts";
+import { renderDetail,badge } from "../incidents/page.ts";
+import type { IncidentDetail,IncidentSummary } from "../../../shared/incidents.ts";
+import "../incidents/style.css";
+type Membership={email:string;province_code:string;role:string;unit:string;active?:number};
+type Me={email:string;memberships:Membership[]};
+type OpsDetail=IncidentDetail&{is_public:number;assignee_id:string|null;actions:{action:string;actor_id:string;reason:string;created_at:string}[]};
+const pending=new Map<string,string>();
+export async function post<T>(path:string,data:Record<string,unknown>) {
+  const key=path+JSON.stringify(data),id=pending.get(key)??crypto.randomUUID();pending.set(key,id);
+  const result=await json<T>(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({...data,request_id:id})});
+  pending.delete(key);return result;
+}
+export async function startOps(root:HTMLElement) {
+  const {main,message}=shell(root,"Không gian kiểm lâm");
+  const content=el("div");main.append(content);message.textContent="Đang kiểm tra quyền truy cập…";
+  let me:Me;
+  try{me=await json<Me>("/api/ops/me");}catch(error){message.textContent=(error as Error).message;return;}
+  message.textContent="Đăng nhập: "+me.email;
+  const provinces=[...new Set(me.memberships.map(m=>m.province_code))];
+  const labels=await json<{provinces:{code:string;name:string}[]}>("/api/incidents/options").catch(()=>({provinces:[]}));
+  const province=select("Địa bàn",provinces.map(p=>[p,labels.provinces.find(x=>x.code===p)?.name??p]),provinces[0]);
+  main.insertBefore(province.wrap,content);
+  function can(role:string) {return me.memberships.some(m=>m.province_code===province.input.value&&m.role===role);}
+  function form(title:string,fields:HTMLElement[],submitText:string,run:()=>Promise<void>) {
+    const block=el("details",undefined,"case-card"),summary=el("summary",title),form=el("form",undefined,"case-form"),submit=el("button",submitText),status=el("p");
+    submit.type="submit";status.setAttribute("role","status");form.append(...fields,submit,status);block.append(summary,form);
+    form.addEventListener("submit",async event=>{event.preventDefault();submit.disabled=true;try{await run();status.textContent="Đã lưu.";}catch(error){status.textContent=(error as Error).message;}finally{submit.disabled=false;}});
+    return block;
+  }
+  async function list() {
+    content.replaceChildren();const scope=province.input.value;
+    const header=el("div",undefined,"case-actions");header.append(button("Tải lại",list),link("Xuất CSV","/api/ops/export?province="+scope));
+    content.append(header);
+    if(can("reviewer")) {
+      const {moderationPanel}=await import("../reports/moderation.ts");
+      await moderationPanel(content,scope);
+    }
+    if(can("admin")){
+      content.append(el("p","Thí điểm chỉ mở đăng nhập cho quản trị đã chỉ định. Thành viên mới cần được thêm vào danh sách đăng nhập trước khi sử dụng quyền nội bộ.","case-muted"));
+      const email=field("Email thành viên","email","email"),role=select("Vai trò",[["officer","Cán bộ"],["reviewer","Người duyệt"],["admin","Quản trị"]]);
+      const unit=field("Tên đơn vị chịu trách nhiệm","unit","text",me.memberships.find(m=>m.province_code===scope)?.unit??"");
+      const active=select("Quyền truy cập",[["1","Cấp quyền"],["0","Thu hồi quyền"]]);
+      content.append(form("Quản lý thành viên",[email.wrap,role.wrap,unit.wrap,active.wrap],"Lưu quyền",async()=>{
+        await post("/api/ops/memberships",{province_code:scope,email:email.input.value,role:role.input.value,unit:unit.input.value,active:active.input.value==="1"});
+        me=await json<Me>("/api/ops/me");await list();
+      }));
+      const memberships=await json<Membership[]>("/api/ops/memberships?province="+scope);
+      const people=el("details",undefined,"case-card");people.append(el("summary","Thành viên và quyền"));
+      for(const m of memberships)people.append(el("p",m.email+" · "+m.role+" · "+(m.active?"Đang có quyền":"Đã thu hồi")));
+      content.append(people);
+      if(!can("reviewer")&&!can("officer"))content.append(el("p","Quản trị chỉ quản lý thành viên. Để thử quy trình vụ việc, hãy cấp thêm vai trò Người duyệt cho tài khoản phù hợp."));
+    }
+    if(can("officer")||can("reviewer")){
+      const title=field("Tên hồ sơ","title"),lat=field("Vĩ độ","lat","number"),lon=field("Kinh độ","lon","number");
+      lat.input.step=lon.input.step="any";
+      const observed=field("Thời gian quan sát (giờ Việt Nam)","observed","datetime-local"),reason=field("Lý do mở hồ sơ","reason");
+      const selected=new Set<string>(),picks=el("details");picks.append(el("summary","Chọn nhiều quan sát vệ tinh để gom vào hồ sơ"));
+      const points=await json<{items:{id:string;time:string;lat:number;lon:number;confidence:string}[]}>("/api/ops/observations?province="+scope);
+      const clusters=await json<{items:{id:string;start:string;detection_count:number}[]}>("/api/ops/clusters?province="+scope);
+      const cluster=select("Gom theo cụm vệ tinh gợi ý",[["","Chọn quan sát thủ công"],...clusters.items.map(c=>[c.id,time(c.start)+" · "+c.detection_count+" quan sát"] as [string,string])]);
+      const clusterStatus=el("p");clusterStatus.setAttribute("role","status");
+      cluster.input.addEventListener("change",async()=>{
+        try{
+          const grouped=cluster.input.value?await json<typeof points>("/api/ops/clusters/"+encodeURIComponent(cluster.input.value)+"?province="+scope):points;
+          selected.clear();picks.replaceChildren(el("summary","Chọn nhiều quan sát vệ tinh để gom vào hồ sơ"));
+          for(const p of grouped.items){
+            const label=el("label"),check=el("input");check.type="checkbox";check.checked=!!cluster.input.value;if(check.checked)selected.add(p.id);
+            check.addEventListener("change",()=>check.checked?selected.add(p.id):selected.delete(p.id));label.append(check,document.createTextNode(time(p.time)+" · "+p.lat.toFixed(4)+", "+p.lon.toFixed(4)));picks.append(label);
+          }
+          clusterStatus.textContent=selected.size+" quan sát được chọn; đây là gợi ý gom cụm, chưa xác minh có cháy.";
+        }catch(error){selected.clear();clusterStatus.textContent=(error as Error).message;}
+      });
+      const prefill=new URLSearchParams(location.search).get("observation");
+      for(const p of points.items){const label=el("label"),check=el("input");check.type="checkbox";check.value=p.id;check.style.width="auto";check.checked=p.id===prefill;if(check.checked)selected.add(p.id);
+        check.addEventListener("change",()=>check.checked?selected.add(p.id):selected.delete(p.id));label.append(check,document.createTextNode(time(p.time)+" · "+p.lat.toFixed(4)+", "+p.lon.toFixed(4)));picks.append(label);}
+      picks.append(el("p","50 quan sát mới nhất của địa bàn; chưa được xác minh.","case-muted"));
+      content.append(form("Mở hồ sơ nghi vấn",[title.wrap,lat.wrap,lon.wrap,observed.wrap,reason.wrap,cluster.wrap,clusterStatus,picks],"Tạo hồ sơ",async()=>{
+        if(!selected.size&&!observed.input.value)throw new Error("Hãy nhập thời gian quan sát hiện trường.");
+        const instant=observed.input.value?new Date(observed.input.value+":00+07:00").toISOString():new Date().toISOString();
+        const item=await post<{id:string}>("/api/ops/incidents",{province_code:scope,title:title.input.value,lat:Number(lat.input.value),lon:Number(lon.input.value),observed_from:instant,observed_to:instant,reason:reason.input.value,observation_ids:[...selected]});
+        await detail(item.id);
+      }));
+    }
+    const cards=el("section"),more=button("Xem thêm",()=>load());content.append(cards,more);let cursor:string|null=null;
+    async function load() {more.disabled=true;try{
+      const params=new URLSearchParams({province:scope});if(cursor)params.set("cursor",cursor);
+      const data=await json<{items:IncidentSummary[];next_cursor:string|null}>("/api/ops/incidents?"+params);
+      for(const item of data.items){const card=el("article",undefined,"case-card");card.append(button(item.title,()=>detail(item.id)),badge(item),el("p",item.observation_count+" quan sát · "+item.work_status));cards.append(card);}
+      if(!cards.childElementCount)cards.append(el("p","Chưa có hồ sơ trong địa bàn này."));cursor=data.next_cursor;more.hidden=!cursor;
+    }finally{more.disabled=false;}}
+    await load();
+  }
+  async function detail(id:string) {
+    const item=await json<OpsDetail>("/api/ops/incidents/"+id);
+    content.replaceChildren(button("← Danh sách",list));renderDetail(content,item);
+    const reviewer=me.memberships.some(m=>m.province_code===item.province_code&&m.role==="reviewer");
+    const officer=reviewer||me.memberships.some(m=>m.province_code===item.province_code&&m.role==="officer");
+    content.append(el("p",(item.is_public?"Hồ sơ đang công khai":"Hồ sơ chỉ nội bộ")+" · Phụ trách: "+(item.assignee_id??"Chưa nhận việc")));
+    if(officer){
+      const reason=field("Ghi chú hoặc lý do thao tác (nội bộ)","reason");
+      const choice=select("Thao tác",[
+        ["note","Thêm ghi chú"],["claim","Nhận việc"],["close","Đóng công việc"],
+        ...(reviewer?[["verify","Xác minh có cháy"],["not_fire","Kết luận không phải cháy"],["insufficient","Chưa đủ căn cứ"],["revoke","Thu hồi xác minh"],["publish","Công khai hồ sơ"],["unpublish","Ẩn hồ sơ công khai"]] as [string,string][]:[])
+      ]);
+      const kind=select("Loại cháy khi xác minh",[["unknown","Chưa rõ loại"],["forest","Cháy rừng"],["other","Cháy khác"]]);
+      const refs=el("fieldset"),legend=el("legend","Chọn căn cứ cho kết luận");refs.append(legend);const checked=new Set<string>();
+      for(const evidence of item.evidence){const l=el("label",evidence.title),input=el("input");input.type="checkbox";input.addEventListener("change",()=>input.checked?checked.add(evidence.id):checked.delete(evidence.id));l.append(input);refs.append(l);}
+      content.append(form("Cập nhật hồ sơ",[choice.wrap,kind.wrap,reason.wrap,refs],"Lưu thay đổi",async()=>{
+        await post("/api/ops/incidents/"+id+"/actions",{action:choice.input.value,version:item.version,reason:reason.input.value,fire_kind:kind.input.value,evidence_refs:[...checked]});await detail(id);
+      }));
+      const title=field("Mô tả căn cứ","title"),url=field("Liên kết HTTPS (nếu có)","url","url");
+      const sourceKind=select("Loại căn cứ",[["field","Ghi nhận hiện trường"],["document","Biên bản/tài liệu"],["news","Tin báo"]]);
+      const publish=select("Phạm vi căn cứ",reviewer?[["0","Nội bộ"],["1","Công khai — đã rà thông tin riêng tư"]]:[["0","Nội bộ"]]);
+      content.append(form("Thêm căn cứ",[title.wrap,url.wrap,sourceKind.wrap,publish.wrap],"Lưu căn cứ",async()=>{
+        await post("/api/ops/incidents/"+id+"/actions",{action:"evidence",version:item.version,reason:"Bổ sung căn cứ",title:title.input.value,url:url.input.value,kind:sourceKind.input.value,public:publish.input.value==="1"});await detail(id);
+      }));
+    }
+    if(reviewer){
+      const target=field("Mã hồ sơ đích khi gộp","target"),title=field("Tên hồ sơ mới khi tách","title"),reason=field("Lý do tách/gộp","reason");
+      const operation=select("Thao tác",[["split","Tách các quan sát đã chọn"],["merge","Gộp toàn bộ vào hồ sơ đích"]]),pick=el("fieldset"),selected=new Set<string>();
+      pick.append(el("legend","Quan sát cần tách"));
+      for(const p of item.observations){const l=el("label",time(p.time)+" · "+p.lat+", "+p.lon),input=el("input");input.type="checkbox";input.addEventListener("change",()=>input.checked?selected.add(p.id):selected.delete(p.id));l.append(input);pick.append(l);}
+      const preview=el("p");const refreshPreview=()=>{preview.textContent=operation.input.value==="merge"?"Sẽ chuyển toàn bộ "+item.observation_count+" quan sát sang hồ sơ đích. Cả hai kết luận sẽ cần xem xét lại.":"Sẽ tách "+selected.size+" quan sát. Hồ sơ gốc và hồ sơ mới cần xem xét lại.";};
+      operation.input.addEventListener("change",refreshPreview);pick.addEventListener("change",refreshPreview);refreshPreview();
+      content.append(form("Tách/gộp hồ sơ",[operation.wrap,target.wrap,title.wrap,reason.wrap,pick,preview],"Áp dụng tách/gộp",async()=>{
+        const action=operation.input.value;
+        const dest=action==="merge"?await json<OpsDetail>("/api/ops/incidents/"+encodeURIComponent(target.input.value)):null;
+        await post("/api/ops/incidents/"+id+"/actions",{action,version:item.version,target_id:target.input.value,target_version:dest?.version,title:title.input.value,reason:reason.input.value,observation_ids:[...selected]});await detail(id);
+      }));
+    }
+    const audit=el("section",undefined,"case-card");audit.append(el("h2","Nhật ký nội bộ"));
+    for(const a of item.actions)audit.append(el("p",time(a.created_at)+" · "+a.actor_id+" · "+a.action+" · "+a.reason));content.append(audit);
+  }
+  province.input.addEventListener("change",()=>void list().catch(e=>message.textContent=e.message));
+  await list().catch(e=>message.textContent=e.message);
+}

@@ -11,7 +11,15 @@ if (root instanceof HTMLElement) {
   const fireId = FIRE_PATH.exec(location.pathname)?.[1];
   // The Worker owns /about and article HTML. A province page hydrates the server-rendered view.
   // A /tinh path on the map shell (no server page) still opens the province view.
-  if (fireId) {
+  if (location.pathname==="/theo-doi") {
+    void import("./notifications/panel.ts").then(module=>module.startNotifications(root));
+  } else if (/^\/ghi-nhan(?:\/[a-f0-9-]{36})?$/.test(location.pathname)) {
+    void import("./reports/form.ts").then(module=>module.startReport(root,location.pathname.split("/")[2]));
+  } else if (location.pathname==="/kiem-lam") {
+    void import("./ops/page.ts").then(module=>module.startOps(root));
+  } else if (/^\/vu-viec(?:\/[A-Za-z0-9_-]{1,96})?\/?$/.test(location.pathname)) {
+    void import("./incidents/page.ts").then(module => module.startIncidents(root, location.pathname.split("/")[2]));
+  } else if (fireId) {
     void import("./deepdive/page.ts").then((module) => module.startFire(root, fireId));
   } else if (root.dataset.hydrate === "page") {
     const slug = slugFromPath(location.pathname);

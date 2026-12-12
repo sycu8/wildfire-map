@@ -1,5 +1,7 @@
 # Runbook
 
+P1 cases, community reports, staff access and the Gia Lai pilot: see [P1 pilot runbook](p1-pilot.md). This distinguishes delivered software from the remaining human/data acceptance checks.
+
 Nothing here creates Cloudflare resources. The database and the bucket already exist.
 
 ## Daily operation

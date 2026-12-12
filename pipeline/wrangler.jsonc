@@ -31,13 +31,19 @@
   },
   "vars": {
     "FIRMS_INCLUDE_NOAA": "true",
-    "BUILTUP_MIN_DISTANCE_KM": "5"
+    "BUILTUP_MIN_DISTANCE_KM": "5",
+    "P1_ENABLED": "true",
+    "REPORTS_ENABLED": "true",
+    "ACCESS_TEAM_DOMAIN": "cloudspacevn.cloudflareaccess.com",
+    "ACCESS_AUD": "87eac087647e3b8b055322e09eb0a1f6e8f3ee76956e56abf2a0cbab98bea7da",
+    "TURNSTILE_SITE_KEY": "0x4AAAAAAGr9XXW5PxMYlfiy"
   },
   // Each deploy gets a new version id. The API cache key includes it.
   "version_metadata": {
     "binding": "CF_VERSION_METADATA"
   },
-  // Public site. No Cloudflare Access in front of this hostname.
+  "images": { "binding": "IMAGES" },
+  // Public site; Access protects only /kiem-lam* and /api/ops/*.
   "routes": [{ "pattern": "firetrace.orangecloud.vn", "custom_domain": true }, { "pattern": "chayrung.orangecloud.vn", "custom_domain": true }],
   // Frontend build from web/. Binding is WEB because R2 already uses ASSETS.
   // "/*" runs the Worker first for the API, tiles, /data, HTML routes,
@@ -66,6 +72,10 @@
     {
       "binding": "ASSETS",
       "bucket_name": "vn-wildfire-assets"
+    },
+    {
+      "binding": "REPORT_MEDIA",
+      "bucket_name": "vn-wildfire-reports"
     }
   ]
 }

@@ -1,0 +1,48 @@
+import {body,CaseError,response,text} from "../incidents/model.ts";
+import {digest} from "../incidents/actions.ts";
+import {sameOriginWrite} from "../ops/auth.ts";
+import {rate,type ReportEnv} from "../reports/api.ts";
+import {PROVINCE_CATALOG} from "../admin/provinces.ts";
+const COOKIE="__Host-FireTraceFollow";
+export async function subscriptionApi(request:Request,env:ReportEnv) {
+ try{
+  const cookie=request.headers.get("Cookie")??"";
+  const raw=cookie.split(";").map(x=>x.trim()).find(x=>x.startsWith(COOKIE+"="))?.slice(COOKIE.length+1);
+  const valid=raw&&/^[a-f0-9]{64}$/.test(raw)?raw:null;
+  let hash=valid?await digest(valid):null;
+  const now=new Date().toISOString(),expiry=new Date(Date.now()+90*86400000).toISOString();
+  if(hash&&!await env.DB.prepare("SELECT token_hash FROM subscriber_sessions WHERE token_hash=? AND expires_at>?").bind(hash,now).first())hash=null;
+  if(request.method==="GET"){
+   if(!hash)return response({subscriptions:[],items:[]});
+   const subscriptions=await env.DB.prepare("SELECT id,province_code,include_suspected,active FROM subscriptions WHERE token_hash=? AND active=1").bind(hash).all();
+   const feed=await env.DB.prepare(`SELECT e.id,e.incident_id,e.kind,e.evidence_state,e.fire_kind,e.created_at,i.title,s.id AS subscription_id
+     FROM subscriptions s JOIN notification_outbox e ON e.province_code=s.province_code JOIN incidents i ON i.id=e.incident_id
+     WHERE s.token_hash=? AND s.active=1 AND i.is_public=1 AND e.created_at>=s.created_at AND e.available_at<=?
+     AND (s.include_suspected=1 OR e.kind IN ('verified','revoked'))
+     AND NOT EXISTS(SELECT 1 FROM notification_outbox newer WHERE newer.incident_id=e.incident_id AND newer.revision>e.revision AND newer.available_at<=?)
+     ORDER BY e.created_at DESC LIMIT 50`).bind(hash,now,now).all<{id:string;subscription_id:string;[key:string]:unknown}>();
+   if(feed.results.length)await env.DB.batch(feed.results.map(e=>env.DB.prepare("INSERT OR IGNORE INTO notification_deliveries(subscription_id,event_id,delivered_at) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM subscriptions WHERE id=? AND active=1 AND token_hash=?)").bind(e.subscription_id,e.id,now,e.subscription_id,hash)));
+   return response({subscriptions:subscriptions.results,items:feed.results.map(({subscription_id:_,...e})=>e)});
+  }
+  if(request.method!=="POST")throw new CaseError(405,"method_not_allowed");
+  sameOriginWrite(request);
+  const input=await body(request),province=text(input.province_code,2);
+  if(!PROVINCE_CATALOG.some(p=>p.code===province)||typeof input.active!=="boolean"||typeof input.include_suspected!=="boolean")throw new CaseError(400,"invalid_subscription");
+  if(input.active&&input.consent!==true)throw new CaseError(400,"consent_required");
+  let setCookie:string|null=null;
+  if(!hash){
+    if(!input.active)return response({ok:true});
+    if(!env.TURNSTILE_SECRET)throw new CaseError(503,"subscriptions_unavailable");
+    const day=now.slice(0,10),ip=await digest([request.headers.get("CF-Connecting-IP")??"unknown",day,env.TURNSTILE_SECRET]);
+    await rate(env.DB,"followers:"+day+":"+ip,10,expiry);
+    const token=[...crypto.getRandomValues(new Uint8Array(32))].map(x=>x.toString(16).padStart(2,"0")).join("");
+    hash=await digest(token);
+    await env.DB.prepare("INSERT INTO subscriber_sessions VALUES(?,?,?)").bind(hash,now,expiry).run();
+    setCookie=COOKIE+"="+token+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=7776000";
+  }
+  // Fixed catalog bounds each device to at most 34 province subscriptions.
+  await env.DB.prepare("INSERT INTO subscriptions(id,token_hash,province_code,include_suspected,active,created_at) VALUES(?,?,?,?,?,?) ON CONFLICT(token_hash,province_code) DO UPDATE SET include_suspected=excluded.include_suspected,active=excluded.active,created_at=CASE WHEN subscriptions.active=0 OR subscriptions.include_suspected<>excluded.include_suspected THEN excluded.created_at ELSE subscriptions.created_at END")
+    .bind(crypto.randomUUID(),hash,province,input.include_suspected?1:0,input.active?1:0,now).run();
+  const result=response({ok:true});if(setCookie)result.headers.set("Set-Cookie",setCookie);return result;
+ }catch(error){return error instanceof CaseError?response({error:error.code},error.status):response({error:"subscriptions_unavailable"},503);}
+}

@@ -1,4 +1,5 @@
 import firesText from "../boundaries/provinces_with_fires.geojson";
+import { communityRoutes, type P1Env } from "./incidents/routes.ts";
 import provincesText from "../boundaries/vietnam_provinces_34.geojson";
 import { handleRequest, type ResponseCache } from "./api/http.ts";
 import { installBoundaryText } from "./boundaries/geojson-file.ts";
@@ -167,7 +168,9 @@ function fireRead(db: D1Database | undefined): FireRead {
 export { loadProvincePage };
 
 export default {
-  async fetch(request: Request, env?: EnvWithDemo & { REGROUP_TOKEN?: string }): Promise<Response> {
+  async fetch(request: Request, env?: EnvWithDemo & { REGROUP_TOKEN?: string } & Partial<P1Env>): Promise<Response> {
+    const community = await communityRoutes(request, env);
+    if (community) return community;
     const builtUpKm = builtUpDistanceKm(env?.BUILTUP_MIN_DISTANCE_KM);
     const url = new URL(request.url);
     if (url.pathname === REGROUP_PATH || url.pathname === BUILTUP_BACKFILL_PATH) {

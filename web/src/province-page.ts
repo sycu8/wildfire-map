@@ -247,6 +247,11 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
     }
     if (page || !hydrate) ui.name.textContent = name;
+    if(page&&!root.querySelector("[data-case-link]")){
+      const cases=document.createElement("a");cases.dataset.caseLink="true";cases.href="/vu-viec?province="+page.code;
+      cases.textContent=lang==="vi"?"Hồ sơ vụ việc tại địa phương":"Local incident records";
+      ui.name.insertAdjacentElement("afterend",cases);
+    }
     if (!page) {
       if (hydrate) {
         const overview = root.querySelector<HTMLElement>("[data-testid=profile-overview]");
