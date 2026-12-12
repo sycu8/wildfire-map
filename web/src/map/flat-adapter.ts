@@ -198,6 +198,10 @@ class FlatAdapter implements WildfireMapAdapter {
         this.hits.push({x:x+6,y:y-7,fire});
       }
       this.hits.push({x,y,fire});
+      if(fire.incidentId){
+        ctx.fillStyle=fire.incidentState==="confirmed"?"#125336":"#6b4a00";ctx.fillRect(x-10,y-10,20,20);
+        ctx.fillStyle="#fff";ctx.font="bold 17px sans-serif";ctx.textAlign="center";ctx.fillText(fire.incidentState==="confirmed"?"✓":fire.incidentState==="not_fire"?"×":fire.incidentState==="insufficient"?"…":"?",x,y+6);
+      }
     }
     const location=this.view?.userLocation;
     this.userMarker.hidden = true;

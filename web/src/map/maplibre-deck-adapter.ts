@@ -1,4 +1,5 @@
 import * as maplibregl from "maplibre-gl";
+import type { MapFire } from "./adapter.ts";
 import "maplibre-gl/dist/maplibre-gl.css";
 import maplibreWorkerUrl from "maplibre-gl/dist/maplibre-gl-worker.mjs?url";
 
@@ -819,12 +820,12 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   private reportLayers(): unknown[] {
     if (!this.Icon) return [];
-    const data = this.view?.fires.filter(fire => fire.verified) ?? [];
+    const data = this.view?.fires.filter(fire => fire.verified || fire.incidentId) ?? [];
     if (!data.length) return [];
     const url = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M12 1L23 12 12 23 1 12Z" fill="#0072b2" stroke="white" stroke-width="2"/></svg>');
     return [new this.Icon({
       id: "fire-report-badges", data, pickable: true,
-      getIcon: () => ({url, width:24, height:24, anchorY:12}),
+      getIcon: (fire: MapFire) => ({url: fire.incidentId ? "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect x="1" y="1" width="22" height="22" rx="5" fill="'+(fire.incidentState==="confirmed"?"#125336":"#6b4a00")+'" stroke="white" stroke-width="2"/><text x="12" y="18" text-anchor="middle" font-family="sans-serif" font-size="19" font-weight="bold" fill="white">'+(fire.incidentState==="confirmed"?"✓":fire.incidentState==="not_fire"?"×":fire.incidentState==="insufficient"?"…":"?")+'</text></svg>') : url, width:24, height:24, anchorY:12}),
       getSize: 20, sizeUnits: "pixels", getPixelOffset: [12, -12],
       getPosition: (fire: {lon:number; lat:number; frp:number|null}) => [fire.lon, fire.lat,
         this.raised() && !this.view?.heat?.length && withinColumnCap(this.view?.fires.length ?? 0) ? columnHeightMeters(fire.frp) : 0],

@@ -1,4 +1,13 @@
 import type { FireDetail, FirePoint } from "./parse.ts";
+import { pointStatus } from "./incidents/status.ts";
+const caseLinks=new Map<string,{expires:number;value:Promise<string|null>}>();
+function caseForObservation(id:string) {
+  const cached=caseLinks.get(id);if(cached&&cached.expires>Date.now())return cached.value;
+  const value=fetch("/api/incidents/observation/"+encodeURIComponent(id),{cache:"no-store"})
+    .then(async response=>response.ok?(await response.json() as {incident:{id:string}|null}).incident?.id??null:null).catch(()=>null);
+  if(caseLinks.size>=100)caseLinks.delete(caseLinks.keys().next().value!);
+  caseLinks.set(id,{expires:Date.now()+30000,value});return value;
+}
 
 export type EvidencePoint = Pick<FirePoint, "lat" | "lon"> & Partial<FirePoint>;
 export type EvidenceState = "loading" | "ready" | "missing" | "demo";
@@ -17,6 +26,7 @@ export function fireEvidence(point: EvidencePoint, detail: FireDetail | null, la
   const coords = `${point.lat.toFixed(5)}, ${point.lon.toFixed(5)}`;
   const when = validTime ? new Intl.DateTimeFormat(vi ? "vi-VN" : "en-GB", {dateStyle:"medium",timeStyle:"short",timeZone:"Asia/Ho_Chi_Minh"}).format(new Date(time)) + " (UTC+7)" : say("Chưa có thời gian quan sát", "Observation time unavailable");
   const explanation = [
+    pointStatus(point, lang).label,
     state === "demo" ? say("Dữ liệu minh họa, không phải bằng chứng cháy thực tế.", "Demo data, not evidence of an actual fire.") : say(`Vệ tinh ghi nhận bất thường nhiệt tại tọa độ này. Cảm biến: ${sensor}.`, `A satellite recorded a thermal anomaly at this location. Sensor: ${sensor}.`),
     frp != null && Number.isFinite(frp) ? say(`Công suất bức xạ nhiệt (FRP): ${frp} MW; không phải diện tích cháy.`, `Fire radiative power (FRP): ${frp} MW; this is not burned area.`) : say("Chưa có số đo FRP.", "FRP is unavailable."),
     confidence ? say(`Độ tin cậy phát hiện của cảm biến: ${confidence === "n" ? "nominal (danh định)" : confidence === "h" ? "high (cao)" : confidence === "l" ? "low (thấp)" : confidence}.`, `Sensor detection confidence: ${confidence === "n" ? "nominal" : confidence === "h" ? "high" : confidence === "l" ? "low" : confidence}.`) : say("Chưa có độ tin cậy của cảm biến.", "Sensor confidence is unavailable."),
@@ -87,4 +97,12 @@ export function renderFireEvidence(target: HTMLElement, point: EvidencePoint, de
     sources.append(link);
   }
   target.append(sources);
+  if(point.id){
+    const related=document.createElement("p");target.append(related);
+    void caseForObservation(point.id).then(id=>{
+      if(!id||!related.isConnected)return;
+      const link=document.createElement("a");link.href="/vu-viec/"+encodeURIComponent(id);
+      link.textContent=vi?"Xem hồ sơ vụ việc và lịch sử xác minh":"View case and verification history";related.append(link);
+    }).catch(()=>{});
+  }
 }

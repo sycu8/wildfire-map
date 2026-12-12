@@ -10,7 +10,7 @@ export type FirePoint = {
   provinceCode: string;
   id?: string;
   label?: string;
-  /** 1 when a news report confirms this detection. */
+  /** Related news only; never human verification. */
   verified?: boolean;
 };
 

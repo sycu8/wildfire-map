@@ -1,6 +1,9 @@
 export type MapMode = "satellite" | "artistic";
 
 export type MapFire = {
+  incidentId?: string;
+  incidentState?: import("../../../shared/incidents.ts").EvidenceState;
+  fireKind?: import("../../../shared/incidents.ts").FireKind;
   lon: number;
   lat: number;
   frp: number | null;
@@ -13,6 +16,9 @@ export type MapFire = {
 };
 
 export type SelectedFire = {
+  incidentId?: string;
+  incidentState?: import("../../../shared/incidents.ts").EvidenceState;
+  fireKind?: import("../../../shared/incidents.ts").FireKind;
   lon: number;
   lat: number;
   provinceCode: string;

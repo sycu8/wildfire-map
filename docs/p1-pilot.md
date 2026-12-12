@@ -1,0 +1,69 @@
+# FireTrace P1 — Thí điểm Gia Lai
+
+Phạm vi ngày 12/12/2026: tỉnh Gia Lai mới, mã `52` trong danh mục của dự án (gồm địa bàn Gia Lai và Bình Định trước sắp xếp). Tên đơn vị thử là **Thí điểm FireTrace — Gia Lai**, không đại diện cho một cơ quan nhà nước đã tham gia.
+
+## Sử dụng
+
+- `/vu-viec?province=52`: tra cứu hồ sơ công khai, lọc trạng thái/thời gian, mở và chia sẻ từng hồ sơ.
+- `/kiem-lam`: đăng nhập Cloudflare Access, xem địa bàn được cấp quyền, quản lý hồ sơ và thành viên.
+- `/ghi-nhan`: gửi tọa độ, thời gian, mô tả và tối đa 3 ảnh; nội dung chờ duyệt mặc định riêng tư.
+- `/theo-doi`: chủ động theo dõi tỉnh trên thiết bị hiện tại; cập nhật xuất hiện khi mở trang này. Chưa có email, Telegram hoặc thông báo đẩy nền.
+
+Điểm nhiệt vệ tinh dùng hình tròn. Hồ sơ có dấu `?` (nghi vấn), `✓` (đã xác minh), `×` (không phải cháy), `…` (chưa đủ căn cứ). Chỉ hiện “cháy rừng đã xác minh” khi người duyệt chọn kết luận cháy và loại rừng, kèm căn cứ đã lưu. Tin báo liên quan không tự tạo kết luận xác minh.
+
+## Quyền và mở thử
+
+Tài khoản được chủ dự án chỉ định được khởi tạo **chỉ vai trò quản trị** tại mã `52`; email được lưu trong D1 và chính sách Access, không đưa vào mã nguồn. Quản trị không mặc nhiên được xác minh. Trong mục thành viên, quản trị có thể cấp thêm vai trò người duyệt cho tài khoản phụ trách thí điểm, kể cả chính mình nếu chủ động quyết định.
+
+| Vai trò | Quyền |
+| --- | --- |
+| Cán bộ | Tạo hồ sơ trong địa bàn, nhận việc, ghi chú, bổ sung căn cứ, đóng công việc |
+| Người duyệt | Các quyền cán bộ, kết luận/thu hồi, công khai, tách/gộp, duyệt ghi nhận |
+| Quản trị | Xem hồ sơ và quản lý thành viên trong địa bàn; muốn thực hiện nghiệp vụ cần vai trò tương ứng |
+
+Thêm người mới cần cả **chính sách đăng nhập Access** lẫn **thành viên địa bàn trong ứng dụng**. Chính sách Access hiện dùng lại một chính sách email của chủ dự án; không mở rộng chính sách dùng chung nếu chưa rà ảnh hưởng tới các ứng dụng khác. Nên tạo chính sách riêng cho nhóm thí điểm khi bổ sung người. Thu hồi membership có hiệu lực ở yêu cầu tiếp theo dù phiên đăng nhập còn hạn.
+
+API kiểm tra chữ ký JWT, issuer, audience, hạn dùng và quyền D1; không tin header email do trình duyệt tự gửi. Ghi dữ liệu kiểm tra cùng nguồn. Dữ liệu nghiệp vụ, ảnh và API P1 dùng `no-store`.
+
+## Hồ sơ và căn cứ
+
+Hồ sơ có ID riêng, không phụ thuộc ID cụm vệ tinh được tính lại. Tạo theo nhu cầu từ quan sát/cụm được chọn hoặc vị trí nhập tay; không tự tạo hồ sơ cho toàn bộ lịch sử. Một quan sát chỉ thuộc một hồ sơ hiện hành. Tách/gộp giữ liên kết, nhật ký và ID cũ, đồng thời đưa các hồ sơ bị thay đổi phạm vi về nghi vấn.
+
+Mỗi thay đổi kiểm tra phiên bản và mã yêu cầu, ghi nhật ký cùng thay đổi trong một D1 batch. Xung đột trả `409`; gửi lại cùng nội dung và mã yêu cầu không tạo hành động trùng. Nhật ký lưu người thực hiện, đơn vị, lý do và căn cứ; API công khai chỉ trả phần được phép công khai. Đây là nhật ký ở tầng ứng dụng, không phải cơ chế chống sửa bởi quản trị cơ sở dữ liệu.
+
+## Ảnh và ghi nhận
+
+R2 `vn-wildfire-reports` riêng tư, r2.dev tắt. Chỉ nhận JPEG/PNG/WebP, tối đa 5 MB/ảnh, 32 triệu pixel và 16.000 pixel mỗi chiều. Images binding mã hóa lại tối đa 1.600 × 1.600; máy chủ loại bỏ APP/COM trong JPEG, bao gồm EXIF. Người duyệt vẫn phải kiểm tra mặt người, biển số và thông tin riêng tư trong nội dung ảnh.
+
+Ảnh công khai phải đồng thời thuộc ghi nhận được duyệt và hồ sơ công khai. Thu hồi ghi nhận chặn truy cập ảnh; nếu hồ sơ liên quan đã xác minh thì đưa về nghi vấn để đánh giá lại. Duyệt nội dung không xác minh có cháy.
+
+Turnstile kiểm tra tại máy chủ, đúng hostname/action. Giới hạn thử: 5 lần gửi/IP/giờ, 100 ghi nhận/ngày, 150/tháng, tối đa 3 ảnh/ghi nhận; lần thử lỗi có thể tiêu thụ hạn mức. Không tự mở gói trả phí. Mã tra cứu trạng thái lưu trên trình duyệt của người gửi; hiện nút tra cứu sau khi gửi, chưa có trang khôi phục danh sách biên nhận sau khi đóng trang.
+
+Nếu lưu ảnh thành công nhưng kết quả ghi D1 không chắc chắn, giữ ảnh trong bucket riêng tư để tránh xóa ảnh của bản ghi đã commit. Chưa có tác vụ tự dọn ảnh mồ côi, token/rate-limit hết hạn hoặc chính sách lưu trữ ảnh gốc: cần chốt và bổ sung trước khi mở rộng quy mô. Không xóa dữ liệu hồ sơ/nhật ký để dọn dung lượng.
+
+## Giới hạn bản đầu
+
+- Theo dõi ở cấp tỉnh, chưa có cấp xã/vùng tự vẽ hoặc đồng bộ nhiều thiết bị. Cookie đăng ký hết hạn sau 90 ngày.
+- Danh sách mặc định 50/tối đa 100 hồ sơ mỗi trang; bản đồ tối đa 100 hồ sơ theo bộ lọc. Chi tiết hiện 100 quan sát mới nhất và báo khi còn thêm; tách/gộp tối đa 500 quan sát. Xuất CSV tối đa 10.000 hồ sơ/lần.
+- Chưa có giao việc cho người khác; cán bộ tự nhận việc. Danh sách gợi ý giới hạn 50 quan sát và 20 cụm gần nhất.
+- Thông báo trong ứng dụng gộp cập nhật thường trong 15 phút, thu hồi có hiệu lực ngay. Không tạo cảnh báo mới cho hồ sơ lịch sử quá 7 ngày. Chưa triển khai adapter gửi ngoài ứng dụng; chưa chọn nguồn gửi/kênh.
+- P0 về độ mới FIRMS, thời tiết và độ phủ lịch sử vẫn cần nghiệm thu riêng. Các trang P1 hiển thị tình trạng nguồn. Triển khai phần mềm phục vụ thử nghiệp vụ thủ công; **chưa nghiệm thu hệ thống cảnh báo cháy thời gian thực**.
+
+## Kiểm tra đã thực hiện
+
+- 35 kiểm thử backend: quyền/JWT thật bằng khóa thử, phiên bản/xung đột và rollback SQL, idempotency, tách/gộp, riêng tư/duyệt ảnh, thu hồi, đăng ký và chống trùng; kiểm tra hồi quy API/job liên quan.
+- 34 kiểm thử web liên quan: nhãn trạng thái, giải thích điểm nhiệt, đọc dữ liệu và trang nguồn tin.
+- TypeScript/build, ba migration `0016`–`0018` trên D1 cục bộ tách biệt.
+- Trình duyệt desktop và 390 × 844: tra cứu/mở hồ sơ, màn hình thao tác thu hồi với API danh tính mô phỏng; không tràn ngang hoặc lỗi JavaScript. Dữ liệu mẫu có nhãn **DỮ LIỆU THỬ**, chỉ ở máy cục bộ.
+
+Chưa nghiệm thu: đăng nhập bằng người dùng thật, ảnh thực đi qua Turnstile/Images trên production, toàn bộ chuỗi gửi → duyệt → nhận việc → xác minh → chia sẻ → thu hồi → thông báo với 2–5 cán bộ. Không dùng kết quả browser mô phỏng thay cho các bước này. Không tạo hồ sơ cháy giả trên production để kiểm tra.
+
+## Phát hành và quay lại bản trước
+
+Sao lưu D1 trước migration. Chỉ áp dụng `0016`–`0018` sau khi mã lên `main`; khởi tạo tài khoản quản trị và nhật ký cấp quyền, không nạp fixture. Triển khai bằng `pipeline/scripts/deploy-direct.ps1 -ExpectedCommit <SHA> -UseOAuth`. Script kiểm tra mã đã commit, types, build và đóng gói trước khi deploy.
+
+Phiên bản Worker trước phát hành P1 (đã có secret Turnstile): `f790e0c7-c272-4096-a5a7-02f8a339ae5d`. Backup D1 được giữ ngoài repository. Ghi phiên bản mới và kết quả kiểm tra live vào biên bản phát hành.
+
+Khi có lỗi gửi ghi nhận, đặt `REPORTS_ENABLED=false` và triển khai để dừng ghi nhận mới; ảnh đã công khai vẫn tuân theo trạng thái duyệt. Khi cần dừng toàn bộ P1, đặt `P1_ENABLED=false` và triển khai. Có thể rollback Worker về phiên bản tương thích đã ghi; kiểm tra hạn chế rollback tài nguyên/binding trước khi thực hiện. **Giữ nguyên bảng, ảnh và nhật ký**, không chạy migration ngược hoặc xóa dữ liệu. Sau rollback kiểm tra trang chủ, `/health`, `/api/meta` và quyền truy cập.
+
+Nghiệm thu tiếp theo: quản trị đăng nhập, cấp người duyệt chủ động, chọn người phụ trách và 2–5 tài khoản thật, kiểm tra chuỗi nghiệp vụ bằng một ghi nhận thử có kiểm soát; đồng thời đóng các mục P0 trước vận hành cảnh báo.

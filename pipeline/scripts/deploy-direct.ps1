@@ -14,7 +14,7 @@ try {
   $head = (git rev-parse HEAD).Trim()
   Assert-Exit 'Read commit'
   if ($head -ne $ExpectedCommit) { throw 'Checkout does not match ExpectedCommit' }
-  $sourceChanges = git status --porcelain -- pipeline/src pipeline/wrangler.jsonc web/src web/index.html
+  $sourceChanges = git status --porcelain -- shared pipeline/src pipeline/migrations pipeline/wrangler.jsonc web/src web/index.html
   if ($sourceChanges) { throw 'Commit source changes before deployment' }
   if ($UseOAuth) {
     Remove-Item Env:CLOUDFLARE_API_TOKEN -ErrorAction SilentlyContinue

@@ -1,0 +1,43 @@
+import { publicIncidents } from "./public-api.ts";
+import { response } from "./model.ts";
+import { IncidentStore } from "./store.ts";
+import { opsApi } from "../ops/api.ts";
+import { authenticate,type AuthEnv } from "../ops/auth.ts";
+import { reportApi,type ReportEnv } from "../reports/api.ts";
+import { subscriptionApi } from "../notifications/api.ts";
+export interface P1Env extends AuthEnv, ReportEnv {
+  DB: D1Database; WEB: {fetch(request:Request):Promise<Response>};
+  P1_ENABLED?: string;
+}
+export async function communityRoutes(request: Request, env?: P1Env): Promise<Response|null> {
+  const url=new URL(request.url);
+  if(url.pathname==="/theo-doi"||url.pathname==="/api/subscriptions"){
+    if(env?.P1_ENABLED!=="true")return response({error:"subscriptions_unavailable"},503);
+    return url.pathname==="/theo-doi"?appShell(request,env):subscriptionApi(request,env);
+  }
+  if(/^\/ghi-nhan(?:\/[a-f0-9-]{36})?$/.test(url.pathname)||url.pathname==="/api/reports"||url.pathname.startsWith("/api/reports/")||url.pathname.startsWith("/api/report-media/")){
+    if(env?.P1_ENABLED!=="true")return response({error:"reports_unavailable"},503);
+    if(url.pathname.startsWith("/ghi-nhan"))return appShell(request,env);
+    return reportApi(request,env);
+  }
+  if(url.pathname==="/kiem-lam"||url.pathname.startsWith("/api/ops/")){
+    if(env?.P1_ENABLED!=="true")return response({error:"ops_unavailable"},503);
+    if(url.pathname.startsWith("/api/ops/"))return opsApi(request,env);
+    try {await authenticate(request,env);return appShell(request,env);}catch{return response({error:"login_required"},401);}
+  }
+  const api=url.pathname==="/api/incidents"||url.pathname.startsWith("/api/incidents/");
+  const page=/^\/vu-viec(?:\/[A-Za-z0-9_-]{1,96})?\/?$/.test(url.pathname);
+  if(!api&&!page)return null;
+  if(env?.P1_ENABLED!=="true")return response({error:"incidents_unavailable"},503);
+  if(request.headers.get("Origin") && request.headers.get("Origin")!==url.origin)return response({error:"cross_origin"},403);
+  if(api)return publicIncidents(request,env.DB);
+  if(request.method!=="GET" && request.method!=="HEAD")return response({error:"method_not_allowed"},405);
+  const id=url.pathname.split("/")[2];
+  if(id) {try {if(!await new IncidentStore(env.DB).detail(id))return response({error:"not_found"},404);}catch{return response({error:"incidents_unavailable"},503);}}
+  return appShell(request,env);
+}
+export async function appShell(request: Request, env: Pick<P1Env,"WEB">) {
+  const asset=await env.WEB.fetch(new Request(new URL("/index.html",request.url),{method:"GET"}));
+  const headers=new Headers(asset.headers);headers.set("Cache-Control","no-store");headers.set("X-Robots-Tag","noindex");
+  return new Response(request.method==="HEAD"?null:asset.body,{status:asset.status,headers});
+}

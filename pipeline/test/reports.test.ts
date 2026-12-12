@@ -1,0 +1,44 @@
+import {it,expect} from "vitest";
+import {testDb,seed,reviewer} from "./incidents-helpers.ts";
+import {reportOps} from "../src/reports/moderation.ts";
+import {reportApi,verifyTurnstile,rate} from "../src/reports/api.ts";
+import {imageKind,stripJpegMetadata,cleanPhoto,type ImageService} from "../src/reports/media.ts";
+import {mutate} from "../src/incidents/actions.ts";
+it("does not trust extension, rejects oversized images, removes metadata including after scan",async()=>{
+ expect(()=>imageKind(new TextEncoder().encode("<svg></svg>"))).toThrow("unsupported_image");
+ const jpeg=new Uint8Array([255,216,255,225,0,5,71,80,83,255,218,0,2,1,255,0,2,255,225,0,5,71,80,83,255,217]);
+ expect(new TextDecoder().decode(stripJpegMetadata(jpeg))).not.toContain("GPS");
+ expect(()=>stripJpegMetadata(jpeg.slice(0,-2))).toThrow("invalid_jpeg");
+ const images={info:async()=>({width:20000,height:20000})} as unknown as ImageService;
+ await expect(cleanPhoto(new File([jpeg],"photo.jpg",{type:"image/jpeg"}),images)).rejects.toMatchObject({code:"image_dimensions"});
+ await expect(cleanPhoto(new File([jpeg],"photo.png",{type:"image/png"}),images)).rejects.toMatchObject({code:"image_type_mismatch"});
+});
+it("validates Turnstile action and host on server and caps submissions",async()=>{
+ const fake=(result:unknown)=>async()=>Response.json(result);
+ await expect(verifyTurnstile("token","secret","test",fake({success:true,hostname:"evil",action:"firetrace_report"}) as typeof fetch)).rejects.toMatchObject({status:400});
+ await expect(verifyTurnstile("token","secret","test",fake({success:true,hostname:"test",action:"wrong"}) as typeof fetch)).rejects.toMatchObject({status:400});
+ const {db}=testDb();await rate(db,"key",1,"2099");await expect(rate(db,"key",1,"2099")).rejects.toMatchObject({status:429});
+});
+it("keeps pending photos private, moderation is not verification, withdrawal revokes a dependent confirmation",async()=>{
+ const {db,sqlite}=testDb();seed(sqlite);
+ const id="11111111-1111-4111-8111-111111111111",media="22222222-2222-4222-8222-222222222222";
+ sqlite.prepare("INSERT INTO reports(id,request_id,receipt_hash,payload_hash,province_code,lat,lon,observed_at,description,created_at) VALUES(?,?,'receipt','hash','52',14,108,'2026-12-01','internal description','2026-12-01')").run(id,id);
+ sqlite.prepare("INSERT INTO report_media VALUES(?,?,'original','clean','sha',10,10)").run(media,id);
+ let reads=0;const bucket={get:async()=>{reads++;return {body:new Blob(["jpeg"]).stream()};}} as unknown as R2Bucket;
+ const env={DB:db,REPORT_MEDIA:bucket};
+ expect((await reportApi(new Request("https://test/api/report-media/"+media),env)).status).toBe(404);expect(reads).toBe(0);
+ const data={action:"approve",version:1,request_id:"approve",reason:"Reviewed",incident_id:"case-a",incident_version:1,privacy_reviewed:true,public_description:"Safe caption"};
+ const request=()=>new Request("https://test/api/ops/reports/"+id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(data)});
+ expect((await reportOps(request(),env,reviewer))?.status).toBe(200);
+ expect((await reportOps(request(),env,reviewer))?.status).toBe(200);
+ expect(sqlite.prepare("SELECT evidence_state FROM incidents").get()?.evidence_state).toBe("suspected");
+ expect((await reportApi(new Request("https://test/api/report-media/"+media),env)).status).toBe(200);
+ const publicBody=await (await reportApi(new Request("https://test/api/reports/"+id),env)).text();
+ expect(publicBody).toContain("Safe caption");expect(publicBody).not.toContain("internal description");
+ await mutate(db,reviewer,"case-a",{action:"verify",version:2,request_id:"verify",reason:"Checked",evidence_refs:["report-"+id],fire_kind:"forest"});
+ const withdraw=new Request("https://test/api/ops/reports/"+id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"withdraw",version:2,request_id:"withdraw",reason:"Incorrect photo"})});
+ await reportOps(withdraw,env,reviewer);
+ expect((await reportApi(new Request("https://test/api/report-media/"+media),env)).status).toBe(404);
+ expect(sqlite.prepare("SELECT evidence_state FROM incidents").get()?.evidence_state).toBe("suspected");
+ expect(sqlite.prepare("SELECT COUNT(*) AS n FROM report_actions").get()?.n).toBe(2);
+});

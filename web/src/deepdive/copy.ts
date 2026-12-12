@@ -5,7 +5,7 @@ const vi = {
   langLabel: "Ngôn ngữ",
   demo: "Dữ liệu minh hoạ: đám cháy, điểm nhiệt và bài báo trên trang này không có thật. Địa hình, ảnh vệ tinh, gió và OSM là thật.",
   loading: "Đang tải chi tiết đám cháy…",
-  missing: "Không tìm thấy đám cháy này. Có thể nó chưa được báo chí xác nhận hoặc đường dẫn đã cũ.",
+  missing: "Không tìm thấy hồ sơ nguồn tin này. Đường dẫn có thể đã cũ hoặc dữ liệu chưa có.",
   titleIn: "Cháy rừng ở {place}",
   titleBare: "Cháy rừng",
   estimateTag: "Ước tính",
@@ -61,7 +61,7 @@ const vi = {
   containsOrigin: "nơi khởi phát",
   noneNearby: "Không có trong {km} km",
   osmUnavailable: "Chưa đọc được dữ liệu OpenStreetMap.",
-  articlesTitle: "Tin báo xác nhận",
+  articlesTitle: "Tin báo liên quan",
   articlesNone: "Chưa có bài báo.",
   techDetails: "Chi tiết kỹ thuật",
   techPoints: "Các điểm nhiệt (giờ UTC, vĩ độ, kinh độ, FRP MW, vệ tinh)",
@@ -76,7 +76,7 @@ const vi = {
   infoWeather: "Gió, độ ẩm và nhiệt độ lấy từ mô hình dự báo NOAA GFS (ô lưới 0,25°, khoảng 28 km), không phải trạm đo tại chỗ. Trong thung lũng và sườn núi, gió thật có thể khác nhiều.",
   infoSpread: "Vùng có nguy cơ là hình elip lan theo gió trong 24 giờ, từ mô hình đơn giản của FireTrace, không phải mô hình hành vi lửa. Mô hình chưa tính địa hình, loại nhiên liệu và lực lượng chữa cháy.",
   infoImpact: "Xã, khu dân cư và đường lấy từ OpenStreetMap (bản trích lưu sẵn trên FireTrace). OSM có thể thiếu thôn bản nhỏ hoặc đường mòn.",
-  infoArticles: "Đám cháy này được đối chiếu với tin báo. Bài báo là nguồn xác nhận; FireTrace không tự xác nhận đám cháy.",
+  infoArticles: "Tin báo được liên kết theo vị trí và thời gian để tham khảo. Liên kết này không xác minh từng điểm nhiệt hay thay thế kết luận có căn cứ của người duyệt hồ sơ.",
   infoScene: "Cảnh dựng từ dữ liệu thật: địa hình Copernicus DEM 30 m, ảnh Landsat (NASA GIBS) và loại phủ đất ESA WorldCover. Cây mọc theo loại phủ đất. Lửa, khói, vùng cháy đen, chim và thú là hình minh hoạ theo diễn biến ước tính, không đúng từng vị trí.",
 };
 
@@ -87,7 +87,7 @@ const en: DiveCopy = {
   langLabel: "Language",
   demo: "Demo data: the fire, hotspots, and articles on this page are made up. The terrain, imagery, wind, and OSM data are real.",
   loading: "Loading fire details…",
-  missing: "This fire was not found. It may not be verified by news yet, or the link is old.",
+  missing: "This source record was not found. The link may be old or the data unavailable.",
   titleIn: "Forest fire in {place}",
   titleBare: "Forest fire",
   estimateTag: "Estimate",
@@ -143,7 +143,7 @@ const en: DiveCopy = {
   containsOrigin: "where it started",
   noneNearby: "None within {km} km",
   osmUnavailable: "OpenStreetMap data could not be read.",
-  articlesTitle: "News that verified it",
+  articlesTitle: "Related news",
   articlesNone: "No articles yet.",
   techDetails: "Technical details",
   techPoints: "Hotspots (UTC time, latitude, longitude, FRP MW, satellite)",
@@ -158,7 +158,7 @@ const en: DiveCopy = {
   infoWeather: "Wind, humidity, and temperature come from the NOAA GFS forecast model (0.25° grid, about 28 km), not a station on the ground. In valleys and on slopes the real wind can differ a lot.",
   infoSpread: "The area at risk is a wind-driven ellipse for 24 hours from FireTrace's simple model, not a fire behaviour model. It does not account for terrain, fuel type, or firefighting.",
   infoImpact: "Communes, settlements, and roads come from OpenStreetMap (an extract stored on FireTrace). OSM can miss small hamlets or tracks.",
-  infoArticles: "This fire was matched to news reports. The articles are the verification; FireTrace does not verify fires itself.",
+  infoArticles: "News is linked by location and time for reference. This does not verify individual hotspots or replace an evidence-based case review.",
   infoScene: "Built from real data: Copernicus DEM 30 m terrain, Landsat imagery (NASA GIBS), and ESA WorldCover land cover. Trees follow the land cover. Flames, smoke, the burnt area, birds, and animals illustrate the estimated timeline, not exact positions.",
 };
 

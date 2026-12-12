@@ -1,4 +1,5 @@
 import { fetchFire } from "./api.ts";
+import {incidentLabel,statusSymbol} from "./incidents/status.ts";
 import type { FireDetail } from "./parse.ts";
 import type { FireHover, MapFire, SelectedFire } from "./map/adapter.ts";
 import { renderFireEvidence, type EvidencePoint, type EvidenceState } from "./fire-evidence.ts";
@@ -25,6 +26,7 @@ export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", de
   }
   function render() {
     if (!current) return;
+    if(current.incidentId){void load();return;}
     heading.textContent = lang() === "vi" ? "Chi tiết điểm nhiệt" : "Hotspot details";
     status.textContent = state === "loading" ? (lang() === "vi" ? "Đang tải bằng chứng…" : "Loading evidence…") : state === "missing" ? (lang() === "vi" ? "Không tải được hồ sơ chi tiết." : "Detailed record unavailable.") : "";
     retry.hidden = state !== "missing" || !current.id;
@@ -35,6 +37,19 @@ export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", de
   async function load() {
     if (!current) return;
     const id = current.id, request = ++token;
+    if(current.incidentId){
+      const caseId=current.incidentId;box.hidden=false;status.textContent="Đang tải hồ sơ…";body.replaceChildren();retry.hidden=true;
+      try{
+        const response=await fetch("/api/incidents/"+caseId,{cache:"no-store"});
+        if(!response.ok)throw new Error();
+        const item=await response.json() as import("../../shared/incidents.ts").IncidentSummary;
+        if(request!==token)return;
+        lastLang=lang();heading.textContent=item.title;status.textContent=statusSymbol(item.evidence_state)+" "+incidentLabel(item.evidence_state,item.fire_kind,lang());
+        const note=document.createElement("p");note.textContent=item.observation_count+" quan sát vệ tinh · "+item.lat.toFixed(5)+", "+item.lon.toFixed(5);
+        const link=document.createElement("a");link.href="/vu-viec/"+caseId;link.textContent="Xem hồ sơ và căn cứ";body.append(note,link);
+      }catch{if(request===token)status.textContent="Không tải được hồ sơ. Chưa thể kiểm tra kết luận mới nhất.";}
+      return;
+    }
     detail = null; state = demo() ? "demo" : id ? "loading" : "missing";
     render();
     if (demo() || !id) return;
@@ -53,7 +68,7 @@ export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", de
   map.addEventListener("pointerdown", event => { if (!box.contains(event.target as Node)) hide(); });
   const show: FireHover = (fire, _point, lock = false) => {
     if (pinned && !lock) return;
-    if (!fire || (!lock && !fire.verified)) { if (!pinned) { window.clearTimeout(timer); timer = window.setTimeout(hide, 400); } return; }
+    if (!fire || (!lock && !fire.verified && !fire.incidentId)) { if (!pinned) { window.clearTimeout(timer); timer = window.setTimeout(hide, 400); } return; }
     window.clearTimeout(timer);
     if (current && current.id === fire.id && current.lat === fire.lat && current.lon === fire.lon) {
       if (lock) { pinned = true; close.focus({preventScroll: true}); }

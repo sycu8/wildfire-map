@@ -1,4 +1,7 @@
 import { renderFireEvidence } from "./fire-evidence.ts";
+import { pointStatus } from "./incidents/status.ts";
+import { rangeFor } from "./parse.ts";
+import type { IncidentSummary } from "../../shared/incidents.ts";
 import { renderHealth } from "./data-health.ts";
 import { mountFireNewsPopup } from "./fire-news-popup.ts";
 import { mountLocation } from "./location.ts";
@@ -134,7 +137,7 @@ export function start(root: HTMLElement): void {
   let newsPopup: ReturnType<typeof mountFireNewsPopup> | null = null;
   const params = new URLSearchParams(location.search);
   let initialProvince = params.get("province");
-  const projectCredits = `<p><a href="https://orangecloud.vn/">Orange Cloud</a> · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span></p>`;
+  const projectCredits = `<p><a href="/vu-viec">Tra cứu vụ việc</a> · <a href="/ghi-nhan">Gửi ghi nhận</a> · <a href="/theo-doi">Theo dõi địa bàn</a></p><p><a href="https://orangecloud.vn/">Orange Cloud</a> · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span></p>`;
   const streetDefault = params.get("legacy3d") !== "1";
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   let preset: Preset = "7d";
@@ -172,6 +175,8 @@ export function start(root: HTMLElement): void {
   let sheetDragged = false;
   let dockOpen = false;
   let bundle: Bundle | null = null;
+  let cases: IncidentSummary[] = [];
+  let casesRequest = -1;
   let request = 0;
   let live: AbortController | null = null;
   let adapter: WildfireMapAdapter | null = null;
@@ -698,6 +703,7 @@ export function start(root: HTMLElement): void {
         pushMap();
       });
       adapter.onSelectFire?.((fire) => {
+        if(fire.incidentId){location.href="/vu-viec/"+fire.incidentId;return;}
         if (fire.provinceCode) selected = fire.provinceCode;
         moveFocus = true;
         revealSelection();
@@ -777,6 +783,13 @@ export function start(root: HTMLElement): void {
   function applyBundle(next: Bundle, token: number): void {
     if (token !== request) return;
     bundle = next;
+    if(!next.demo && casesRequest!==token){
+      casesRequest=token; cases=[];
+      const range=rangeFor(preset);
+      void fetch("/api/incidents?"+new URLSearchParams({from:range.from+"T00:00:00+07:00",to:range.to+"T23:59:59.999+07:00",limit:"100"}),{cache:"no-store",signal:live?.signal})
+        .then(async response=>{if(!response.ok)return;const page=await response.json() as {items:IncidentSummary[]};if(token!==request)return;cases=page.items;pushMap();})
+        .catch(()=>{if(token===request){cases=[];pushMap();}});
+    }
     if (initialProvince && !next.demo) {
       const province = next.provinces.find((item) => item.code === initialProvince);
       if (province) {
@@ -1538,7 +1551,7 @@ export function start(root: HTMLElement): void {
     const detail = fireDetail && fire.id && fireDetail.id === fire.id ? fireDetail : null;
     const fromApi = lang === "vi" ? detail?.labelVi : detail?.labelEn;
     const label = streetDefault && (fire.verified || detail?.news.length) ? (lang === "vi" ? "Điểm nhiệt có tin liên quan" : "Hotspot with related reports") : streetDefault && fire.label === "likely_fire" ? text("suspectedFire") : fire.label === "agricultural_burning" ? "" : fromApi || localLabel(fire.label, lang);
-    ui.fireLabel.textContent = label || text(streetDefault ? "total" : "noData");
+    ui.fireLabel.textContent = pointStatus(fire,lang).symbol + " " + pointStatus(fire,lang).label + (label ? " · " + label : "");
     ui.fireNote.hidden = fireNote !== "loading" && (streetDefault || fireNote !== "missing");
     ui.fireNote.textContent = fireNote === "loading" ? text("loading") : fireNote === "missing" ? text("fireMissing") : "";
     const province = selectedProvince();
@@ -2041,7 +2054,7 @@ export function start(root: HTMLElement): void {
               frpMax: bin.frpMax,
             }))
           : null,
-      fires: mapFires(fires, bundle),
+      fires: [...mapFires(fires, bundle),...cases.filter(item=>!selected||item.province_code===selected).map(item=>({id:"case-"+item.id,incidentId:item.id,incidentState:item.evidence_state,fireKind:item.fire_kind,lat:item.lat,lon:item.lon,frp:null,provinceCode:item.province_code}))],
       layers,
       lang,
       playhead: cursor,

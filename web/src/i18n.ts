@@ -140,7 +140,7 @@ export const copy = locales(
       "Độ chắc chắn cho biết vệ tinh chắc đến mức nào rằng mình đã phát hiện nhiệt: Chưa chắc, Khá chắc hoặc Rất chắc. Điểm nhiệt chưa phải là đám cháy đã được xác nhận. Mã gốc nằm trong Chi tiết kỹ thuật.",
     infoLabelLabel: "Giải thích nhãn điểm nóng",
     infoLabel:
-      "Chỉ hiện điểm có lớp phủ WorldCover là rừng cây (10) hoặc rừng ngập mặn (95). Điểm chưa có lớp phủ, đất trồng kể cả Sơn La, đất xây dựng, và lớp khác bị ẩn. 'Điểm nhiệt trong vùng rừng' khi lớp phủ là rừng, độ tin cậy không thấp, và có thêm một lần vệ tinh thấy nhiệt trong 24 giờ, cách dưới 1 km. Điểm rừng chưa được báo chí xác nhận thì không hiện. Nhiệt quanh năm (ít nhất 8 tháng trong 12 tháng, không dồn vào tháng 2–4) bị ẩn. Cháy lặp theo mùa vẫn hiện. Giờ lưu ở UTC và hiện theo UTC+7. Điểm trong rừng cách khu dân cư, khu công nghiệp hoặc nhà máy dưới 5 km thì không hiện.",
+      "Chỉ hiện điểm có lớp phủ WorldCover là rừng cây (10) hoặc rừng ngập mặn (95). Điểm chưa có lớp phủ, đất trồng kể cả Sơn La, đất xây dựng, và lớp khác bị ẩn. 'Điểm nhiệt trong vùng rừng' khi lớp phủ là rừng, độ tin cậy không thấp, và có thêm một lần vệ tinh thấy nhiệt trong 24 giờ, cách dưới 1 km. Điểm rừng chưa có tin báo được liên kết thì không hiện. Nhiệt quanh năm (ít nhất 8 tháng trong 12 tháng, không dồn vào tháng 2–4) bị ẩn. Cháy lặp theo mùa vẫn hiện. Giờ lưu ở UTC và hiện theo UTC+7. Điểm trong rừng cách khu dân cư, khu công nghiệp hoặc nhà máy dưới 5 km thì không hiện.",
     infoCoverLabel: "Giải thích loại rừng",
     infoCover: "Loại rừng lấy từ bản đồ ESA WorldCover. Đó không phải kiểm tra dưới đất.",
     infoWeatherLabel: "Giải thích thời tiết",
@@ -178,7 +178,7 @@ export const copy = locales(
     infoVerified:
       "Mọi khoảng thời gian chỉ hiện điểm rừng đã đối chiếu tin cháy hoặc nghi cháy được nhiều lượt vệ tinh ghi nhận. Hai nhóm không thay thế xác minh tại hiện trường.",
     confirmed: "Có tin báo liên quan",
-    evidenceLegend: "Màu tròn = mức nhiệt. Hình thoi xanh = có tin báo liên quan, chưa xác minh riêng điểm này. Đỏ không có nghĩa là cháy đã xác nhận.",
+    evidenceLegend: "○ Điểm nhiệt: màu chỉ mức nhiệt. ? Hồ sơ nghi vấn. ✓ Hồ sơ đã xác minh — mở để xem loại cháy và căn cứ. Hình thoi xanh: có tin báo liên quan. Bản đồ hiển thị tối đa 100 hồ sơ cập nhật gần nhất; xem đầy đủ tại Tra cứu vụ việc.",
     noLinkedReport: "Chưa có tin báo liên quan",
     sensorConfidence: "Tin cậy cảm biến",
     suspectedFire: "Có dấu hiệu cháy (phát hiện nhiều lần)",
@@ -551,7 +551,7 @@ export const copy = locales(
     infoVerified:
       "All periods show forest points corroborated by news or repeat satellite observations. Neither replaces field verification.",
     confirmed: "Related news report",
-    evidenceLegend: "Circle colour = heat level. Blue diamond = related reporting, not field verification of this point. Red does not mean a confirmed fire.",
+    evidenceLegend: "○ Hotspot colour shows heat. ? Suspected case. ✓ Verified case — open for fire type and evidence. Blue diamond: related news. Map shows up to 100 recently updated cases; browse the case list for more.",
     noLinkedReport: "No related report",
     sensorConfidence: "Sensor confidence",
     suspectedFire: "Possible fire (detected repeatedly)",
