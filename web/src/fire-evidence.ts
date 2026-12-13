@@ -1,10 +1,37 @@
 import type { FireDetail, FirePoint } from "./parse.ts";
 import { pointStatus } from "./incidents/status.ts";
-const caseLinks=new Map<string,{expires:number;value:Promise<string|null>}>();
+import {decisionLabel,type IncidentSummary} from "../../shared/incidents.ts";
+// Never infer permissions from storage, URL parameters or the presence of a login cookie.
+// Coalesce simultaneous requests from the map popup and the side panel.
+type Scope={province_code:string;role:string};
+let checking:Promise<Scope[]>|undefined;
+function currentScopes(){
+  return checking??=fetch("/api/ops/me",{cache:"no-store",redirect:"manual",credentials:"same-origin"})
+    .then(async r=>{
+      if(!r.ok||r.redirected)return [];
+      const me=await r.json() as {memberships?:Scope[]};
+      return Array.isArray(me.memberships)?me.memberships:[];
+    }).catch(()=>[]).finally(()=>{checking=undefined;});
+}
+function observationAction(id:string,province:string|undefined,vi:boolean){
+  const a=document.createElement("a");
+  a.className="observation-action";
+  a.href="/ghi-nhan?"+new URLSearchParams({observation:id});
+  a.textContent=vi?"Xác minh":"Verify";
+  a.title=vi?"Gửi thông tin về điểm nhiệt để kiểm duyệt":"Send information for review";
+  if(province)void currentScopes().then(scopes=>{
+    if(!a.isConnected||!scopes.some(s=>s.province_code===province&&(s.role==="officer"||s.role==="reviewer")))return;
+    a.href="/kiem-lam?"+new URLSearchParams({observation:id,province});
+    a.textContent=vi?"Kiểm lâm · Xem xét điểm này":"Ranger review";
+    a.removeAttribute("title");
+  });
+  return a;
+}
+const caseLinks=new Map<string,{expires:number;value:Promise<IncidentSummary|null>}>();
 function caseForObservation(id:string) {
   const cached=caseLinks.get(id);if(cached&&cached.expires>Date.now())return cached.value;
   const value=fetch("/api/incidents/observation/"+encodeURIComponent(id),{cache:"no-store"})
-    .then(async response=>response.ok?(await response.json() as {incident:{id:string}|null}).incident?.id??null:null).catch(()=>null);
+    .then(async response=>response.ok?(await response.json() as {incident:IncidentSummary|null}).incident??null:null).catch(()=>null);
   if(caseLinks.size>=100)caseLinks.delete(caseLinks.keys().next().value!);
   caseLinks.set(id,{expires:Date.now()+30000,value});return value;
 }
@@ -75,6 +102,7 @@ export function renderFireEvidence(target: HTMLElement, point: EvidencePoint, de
     if (collapsible && keepFocus) heading.focus({preventScroll: true});
   }
   section(vi ? "Tọa độ & thời gian" : "Coordinates & time", [model.coords + (vi ? " (vĩ độ, kinh độ)" : " (latitude, longitude)"), model.when], "coordinates");
+  if(point.id&&state!=="demo")target.append(observationAction(point.id,point.provinceCode,vi));
   section(vi ? "Giải thích" : "Explanation", model.explanation, "explanation");
   section(vi ? "Đánh giá" : "Assessment", [model.assessment], "assessment");
   section(vi ? "Điểm lưu ý" : "Limitations", model.cautions, "cautions");
@@ -112,10 +140,16 @@ export function renderFireEvidence(target: HTMLElement, point: EvidencePoint, de
   target.append(sources);
   if(point.id){
     const related=document.createElement("p");target.append(related);
-    void caseForObservation(point.id).then(id=>{
+    void caseForObservation(point.id).then(item=>{
+      const id=item?.id;
       if(!id||!related.isConnected)return;
       const link=document.createElement("a");link.href="/vu-viec/"+encodeURIComponent(id);
-      link.textContent=vi?"Xem hồ sơ vụ việc và lịch sử xác minh":"View case and verification history";related.append(link);
+      link.textContent=decisionLabel(item,lang)+" · "+(vi?"Xem hồ sơ":"View case");related.append(link);
+      target.prepend(related);
+      if(item.evidence_state==="confirmed"||item.evidence_state==="not_fire"){
+        target.querySelector('[data-testid="evidence-assessment"]')?.remove();
+        target.querySelector('[data-testid="evidence-explanation"] p')?.remove();
+      }
     }).catch(()=>{});
   }
 }

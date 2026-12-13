@@ -1,3 +1,4 @@
+import {reviewQueue,reviewSelection} from "../incidents/review.ts";
 import { dataHealth } from "../api/data-health.ts";
 import { D1FireRead } from "../store/read.ts";
 import { body, CaseError, response, text } from "../incidents/model.ts";
@@ -6,13 +7,15 @@ import { createIncident } from "../incidents/create.ts";
 import { mutate,type CaseRow } from "../incidents/actions.ts";
 import { restructure } from "../incidents/restructure.ts";
 import { reportOps } from "../reports/moderation.ts";
-import type { ReportEnv } from "../reports/api.ts";
+import {reviewAlerts} from "../notifications/review.ts";
+import type {PushEnv} from "../notifications/push.ts";
 import { authenticate,sameOriginWrite,type AuthEnv } from "./auth.ts";
 import { requireRole,scopes,type Actor } from "./permissions.ts";
-export async function opsApi(request:Request,env:AuthEnv & Partial<ReportEnv>) {
+export async function opsApi(request:Request,env:AuthEnv & Partial<PushEnv>) {
   try {
     const actor=await authenticate(request,env);
     if(request.method!=="GET")sameOriginWrite(request);
+    if(new URL(request.url).pathname==="/api/ops/notifications")return await reviewAlerts(request,env,actor);
     const report = await reportOps(request,env,actor);
     return report ?? await dispatchOps(request,env.DB,actor);
   }catch(error){return error instanceof CaseError?response({error:error.code},error.status):response({error:"ops_unavailable"},503);}
@@ -35,6 +38,12 @@ export async function dispatchOps(request:Request,db:D1Database,actor:Actor):Pro
     if(path==="/api/ops/assignees"){
       const province=url.searchParams.get("province")??"";requireRole(actor,province,["reviewer"]);
       return response((await db.prepare("SELECT DISTINCT email FROM ops_memberships WHERE province_code=? AND active=1 AND role IN ('officer','reviewer') ORDER BY email").bind(province).all()).results);
+    }
+    if(path==="/api/ops/review"){
+      const province=url.searchParams.get("province")??"";
+      requireRole(actor,province,["officer","reviewer"]);
+      const observation=url.searchParams.get("observation"),event=url.searchParams.get("event");
+      return response(observation||event?await reviewSelection(db,province,observation,event):{items:await reviewQueue(db,province)});
     }
     if(path==="/api/ops/observations"){
       const province=url.searchParams.get("province")??"";requireRole(actor,province,["officer","reviewer"]);
@@ -59,12 +68,12 @@ export async function dispatchOps(request:Request,db:D1Database,actor:Actor):Pro
     }
     if(path==="/api/ops/export"){
       const params=new URLSearchParams(url.search);params.set("limit","100");let cursor:string|null=null;
-      const rows=[["Mã vụ việc","Tiêu đề","Địa bàn","Trạng thái","Quan sát","Vĩ độ","Kinh độ","Cập nhật"]];let total=0;
+      const rows=[["Mã vụ việc","Tiêu đề","Địa bàn","Trạng thái","Phân loại","Gợi ý","Quan sát","Vĩ độ","Kinh độ","Cập nhật"]];let total=0;
       do {
         if(cursor)params.set("cursor",cursor);
         const page=await store.list(params,scopes(actor));
         total+=page.items.length;if(total>10000)throw new CaseError(400,"narrow_export_filters");
-        for(const item of page.items)rows.push([item.id,item.title,item.province_code,item.evidence_state,String(item.observation_count),String(item.lat),String(item.lon),item.updated_at]);
+        for(const item of page.items)rows.push([item.id,item.title,item.province_code,item.evidence_state,item.incident_type??"unknown",item.suggested_type??"unknown",String(item.observation_count),String(item.lat),String(item.lon),item.updated_at]);
         cursor=page.next_cursor;
       }while(cursor);
       const csv="\uFEFF"+rows.map(row=>row.map(csvCell).join(",")).join("\r\n");

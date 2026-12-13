@@ -35,7 +35,8 @@ it("keeps pending photos private, moderation is not verification, withdrawal rev
  expect((await reportApi(new Request("https://test/api/report-media/"+media),env)).status).toBe(200);
  const publicBody=await (await reportApi(new Request("https://test/api/reports/"+id),env)).text();
  expect(publicBody).toContain("Safe caption");expect(publicBody).not.toContain("internal description");
- await mutate(db,reviewer,"case-a",{action:"verify",version:2,request_id:"verify",reason:"Checked",evidence_refs:["report-"+id],fire_kind:"forest"});
+ sqlite.exec("INSERT INTO incident_evidence VALUES('news','case-a','news','Local news','https://news.example/story',NULL,'officer',0,'2026-12-01')");
+ await mutate(db,reviewer,"case-a",{action:"verify",version:2,request_id:"verify",reason:"Checked",evidence_refs:["report-"+id,"news"],incident_type:"forest",reviewed_sources:true});
  const withdraw=new Request("https://test/api/ops/reports/"+id,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({action:"withdraw",version:2,request_id:"withdraw",reason:"Incorrect photo"})});
  await reportOps(withdraw,env,reviewer);
  expect((await reportApi(new Request("https://test/api/report-media/"+media),env)).status).toBe(404);

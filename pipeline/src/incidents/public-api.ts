@@ -8,7 +8,7 @@ export async function publicIncidents(request: Request, db: D1Database): Promise
     if(url.pathname.startsWith("/api/incidents/observation/")){
       const detection=decodeURIComponent(url.pathname.slice("/api/incidents/observation/".length));
       if(!detection||detection.length>160)return response({error:"invalid_id"},400);
-      const item=await db.prepare("SELECT i.id,i.evidence_state,i.fire_kind FROM incident_observations o JOIN incidents i ON i.id=o.incident_id WHERE o.detection_id=? AND i.is_public=1").bind(detection).first();
+      const item=await db.prepare("SELECT i.id,i.evidence_state,i.fire_kind,i.incident_type,i.suggested_type FROM incident_observations o JOIN incidents i ON i.id=o.incident_id WHERE o.detection_id=? AND i.is_public=1").bind(detection).first();
       return response({incident:item??null});
     }
     if(url.pathname==="/api/incidents/options") return response({provinces: PROVINCE_CATALOG.map(p=>({code:p.code,name:p.name_vi}))});

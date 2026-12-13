@@ -355,7 +355,7 @@ export async function mapCases(preset: Preset, suspects: boolean, verified: bool
     if (!response.ok) throw new ApiError(response.status, response.url);
     const page = await response.json() as {items: IncidentSummary[]; next_cursor?: string | null};
     for (const item of page.items) {
-      if ((suspects && item.evidence_state === "suspected") ||
+      if ((suspects && item.evidence_state === "suspected" && (!item.suggested_type || ["unknown","forest"].includes(item.suggested_type))) ||
           (verified && item.evidence_state === "confirmed" && item.fire_kind === "forest")) cases.set(item.id, item);
     }
     if (!page.next_cursor) break;

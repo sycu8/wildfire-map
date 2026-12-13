@@ -76,7 +76,8 @@ export async function handleRequest(request: Request, deps: HttpDeps): Promise<R
 
   if (url.pathname === "/api/spread") return withCors(await spreadCached(request, deps), cors);
 
-  const seconds = cacheSeconds(url.pathname);
+  // Public case decisions immediately supersede raw observations in selected views.
+  const seconds = url.searchParams.get("filter")==="selected" ? 0 : cacheSeconds(url.pathname);
   const response = await cached(
     request,
     seconds > 0 ? (deps.cache ?? null) : null,

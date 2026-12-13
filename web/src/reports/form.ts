@@ -1,9 +1,11 @@
 import {el,field,button,json,shell,time,link} from "../incidents/ui.ts";
+import {categoryPicker} from "./categories.ts";
 import "../incidents/style.css";
 type Turnstile={render(node:HTMLElement,options:Record<string,unknown>):string;reset(id:string):void};
 declare global {interface Window {turnstile?:Turnstile}}
 export async function startReport(root:HTMLElement,id?:string) {
- const {main,message}=shell(root,id?"Ghi nhận đã duyệt":"Gửi ghi nhận hiện trường");
+ const observation=id?null:new URLSearchParams(location.search).get("observation");
+ const {main,message}=shell(root,id?"Ghi nhận đã duyệt":observation!==null?"Xác minh điểm nhiệt":"Gửi ghi nhận hiện trường");
  if(id){
   try{
    const data=await json<{description:string;observed_at:string;lat:number;lon:number;incident_id:string;media:{id:string}[]}>("/api/reports/"+id);
@@ -49,7 +51,7 @@ export async function startReport(root:HTMLElement,id?:string) {
  const place=section("1","Vị trí và thời gian"),pair=el("div",undefined,"report-pair"),feedback=el("p",undefined,"case-muted");
  feedback.setAttribute("role","status");
  lat.input.placeholder="Ví dụ 13.9833";lon.input.placeholder="Ví dụ 108.0000";
- observed.input.value=new Date(Date.now()+7*3600000).toISOString().slice(0,16);
+ if(observation===null)observed.input.value=new Date(Date.now()+7*3600000).toISOString().slice(0,16);
  const locate=button("Dùng vị trí hiện tại",()=>{
   const failed=()=>{feedback.textContent="Không lấy được vị trí. Bạn có thể nhập tọa độ bên dưới.";locate.disabled=false;};
   if(!navigator.geolocation)return failed();
@@ -59,8 +61,25 @@ export async function startReport(root:HTMLElement,id?:string) {
    feedback.textContent="Độ chính xác khoảng "+Math.round(p.coords.accuracy)+" m. Hãy sửa nếu đây không phải nơi bạn quan sát.";locate.disabled=false;
   },failed,{timeout:10000});
  });
- pair.append(lat.wrap,lon.wrap);place.append(el("p","Nhập tọa độ nơi xảy ra sự việc hoặc dùng GPS nếu bạn đang ở đó.","case-muted"),locate,feedback,pair,observed.wrap);
- const details=section("2","Mô tả và hình ảnh"),count=el("small","0 / 2.000","case-muted");
+ pair.append(lat.wrap,lon.wrap);
+ if(observation!==null){
+  message.textContent="Đang lấy tọa độ điểm nhiệt…";
+  try{
+   if(!/^[a-zA-Z0-9_-]{1,160}$/.test(observation))throw Error();
+   const point=await json<{id:string;lat:number;lon:number;time_utc:string}>("/api/fire/"+encodeURIComponent(observation));
+   if(point.id!==observation||!Number.isFinite(point.lat)||!Number.isFinite(point.lon))throw Error();
+   lat.input.value=String(point.lat);lon.input.value=String(point.lon);
+   lat.input.readOnly=lon.input.readOnly=true;
+   message.textContent="";
+   place.append(el("p","Tọa độ lấy từ điểm bạn đã chọn. Vệ tinh ghi nhận lúc "+time(point.time_utc)+".","case-muted"),
+     pair,link("Ghi nhận tại vị trí khác","/ghi-nhan"),observed.wrap);
+   observed.wrap.firstChild!.textContent="Bạn quan sát lúc nào? (giờ Việt Nam)";
+  }catch{
+   message.textContent="Không lấy được tọa độ điểm nhiệt. Hãy chọn lại điểm trên bản đồ hoặc gửi ghi nhận riêng.";
+   main.insertBefore(link("Gửi ghi nhận riêng","/ghi-nhan"),history);return;
+  }
+ }else place.append(el("p","Nhập tọa độ nơi xảy ra sự việc hoặc dùng GPS nếu bạn đang ở đó.","case-muted"),locate,feedback,pair,observed.wrap);
+ const details=section("2","Thông tin hiện trường"),count=el("small","0 / 2.000","case-muted");
  description.placeholder="Ví dụ, có khói xám phía sau đồi, gần đường vào làng…";
  description.oninput=()=>count.textContent=description.value.length+" / 2.000";
  photo.wrap.firstChild!.textContent="Ảnh hiện trường (không bắt buộc)";
@@ -80,7 +99,7 @@ export async function startReport(root:HTMLElement,id?:string) {
   }
   files=next;warn.textContent="";preview();
  };
- details.append(desc,count,photo.wrap,el("p","Tối đa 3 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB. Tránh để lộ khuôn mặt, biển số và thông tin cá nhân.","case-muted"),warn,previews);
+ details.append(categoryPicker(),desc,count,photo.wrap,el("p","Tối đa 3 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB. Tránh để lộ khuôn mặt, biển số và thông tin cá nhân.","case-muted"),warn,previews);
  const footer=section("3","Kiểm tra và gửi");footer.className="report-footer";
  const hint=el("p","Hoàn tất xác thực để mở nút gửi.","case-muted");
  footer.append(el("p","Sau khi duyệt và công khai hồ sơ, người khác có thể xem vị trí, thời gian, mô tả và ảnh đã duyệt."),turn,hint,message,submit);
@@ -91,7 +110,7 @@ export async function startReport(root:HTMLElement,id?:string) {
  form.addEventListener("submit",async event=>{
   event.preventDefault();submit.disabled=true;message.textContent="Đang gửi ghi nhận…";
   try{
-   const data=new FormData(form);data.delete("photos");files.forEach(f=>data.append("photos",f));data.set("observed_at",new Date(observed.input.value+":00+07:00").toISOString());
+   const data=new FormData(form);if(observation)data.set("observation_id",observation);data.delete("photos");files.forEach(f=>data.append("photos",f));data.set("observed_at",new Date(observed.input.value+":00+07:00").toISOString());
    data.set("cf-turnstile-response",token);data.set("request_id",requestId);data.set("receipt_token",receipt);
    const result=await json<{id:string}>("/api/reports",{method:"POST",body:data});
    let saved=true;

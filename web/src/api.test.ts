@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { rangeFor } from "./parse.ts";
 import { fetchBundle, nextSoftDelay } from "./api.ts";
 
 test("stats retries wait 2, 4, 8, 16 seconds, then 60 or Retry-After", () => {
@@ -25,7 +26,8 @@ test("the public history map uses real observations, splits large windows and ne
     assert.equal(url.searchParams.get("format"),"points");
     if (!split) { split=true; return response({},413); }
     const from=url.searchParams.get("from")!;
-    return response({points:from.endsWith("-01-01") ? [[108.95428,14.21384,5.36,from,"52"]] : []});
+    const range=rangeFor("1y");
+    return response({points:(from===range.from || from===range.to.slice(0,4)+"-01-01") ? [[108.95428,14.21384,5.36,from,"52"]] : []});
   };
   try {
     const result = await fetchBundle("1y",1,undefined,undefined,false,true);

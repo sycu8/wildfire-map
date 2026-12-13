@@ -2,10 +2,32 @@
 export const EVIDENCE_STATES = ["suspected", "confirmed", "not_fire", "insufficient"] as const;
 export type EvidenceState = typeof EVIDENCE_STATES[number];
 export type FireKind = "forest" | "other" | "unknown";
+export const incidentTypes = {
+  unknown: ["Chưa xác định", "Unknown"],
+  forest: ["Cháy rừng", "Forest fire"],
+  crop: ["Đốt ruộng, rơm rạ", "Crop residue burning"],
+  clearing: ["Đốt nương, thực bì", "Vegetation clearing"],
+  waste: ["Đốt rác", "Waste burning"],
+  building: ["Cháy nhà, công trình", "Structure fire"],
+  industrial: ["Nhiệt công nghiệp", "Industrial heat"],
+  other: ["Cháy khác", "Other fire"],
+} as const;
+export type IncidentType = keyof typeof incidentTypes;
+export function validIncidentType(value: unknown): value is IncidentType {
+  return typeof value === "string" && Object.prototype.hasOwnProperty.call(incidentTypes,value);
+}
+export function decisionLabel(item:Pick<IncidentSummary,"evidence_state"|"fire_kind"|"incident_type">,lang:"vi"|"en"="vi") {
+  const type=item.incident_type;
+  if(type && validIncidentType(type) && type!=="unknown" && type!=="forest" && (item.evidence_state==="confirmed"||item.evidence_state==="not_fire")){
+    return (lang==="vi"?"Nguồn nhiệt khác · ":"Other heat source · ")+incidentTypes[type][lang==="vi"?0:1];
+  }
+  return incidentLabel(item.evidence_state,item.fire_kind,lang);
+}
 export type WorkStatus = "unassigned" | "in_progress" | "closed";
 export interface IncidentSummary {
   id: string; title: string; province_code: string; lat: number; lon: number;
   observed_from: string; observed_to: string; evidence_state: EvidenceState;
+  incident_type?: IncidentType; suggested_type?: IncidentType;
   fire_kind: FireKind; work_status: WorkStatus; version: number;
   observation_count: number; updated_at: string;
 }

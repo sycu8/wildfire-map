@@ -45,7 +45,8 @@ export async function sendPending(env:PushEnv,send:typeof fetch=fetch){
  JOIN incidents i ON i.id=e.incident_id LEFT JOIN push_attempts a ON a.subscription_id=s.id AND a.event_id=e.id
  WHERE t.expires_at>?1 AND s.active=1 AND i.is_public=1 AND e.available_at<=?1 AND e.created_at>=d.opted_at AND e.created_at>=s.created_at
  AND e.created_at>=?2 AND (s.commune IS NULL OR s.commune=e.commune)
- AND (s.include_suspected=1 OR e.kind IN ('verified','revoked'))
+ AND (e.kind='revoked' OR (e.kind='verified' AND e.fire_kind='forest' AND i.fire_kind='forest' AND i.evidence_state='confirmed')
+       OR (s.include_suspected=1 AND e.evidence_state='suspected' AND i.evidence_state='suspected' AND i.suggested_type IN ('forest','unknown')))
  AND NOT EXISTS(SELECT 1 FROM notification_outbox n WHERE n.incident_id=e.incident_id AND n.revision>e.revision)
  AND (a.event_id IS NULL OR (a.done=0 AND a.attempts<3 AND a.retry_at<=?1))
  ORDER BY e.kind='revoked' DESC,e.created_at LIMIT 20`).bind(now,new Date(Date.now()-86400000).toISOString()).all<Pending>();

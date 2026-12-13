@@ -3,13 +3,15 @@ import { response } from "./model.ts";
 import { IncidentStore } from "./store.ts";
 import { opsApi } from "../ops/api.ts";
 import { authenticate,type AuthEnv } from "../ops/auth.ts";
-import { reportApi,type ReportEnv } from "../reports/api.ts";
+import {sendReviewAlerts} from "../notifications/review.ts";
+import type {PushEnv} from "../notifications/push.ts";
+import { reportApi } from "../reports/api.ts";
 import { subscriptionApi } from "../notifications/api.ts";
-export interface P1Env extends AuthEnv, ReportEnv {
+export interface P1Env extends AuthEnv, PushEnv {
   DB: D1Database; WEB: {fetch(request:Request):Promise<Response>};
   P1_ENABLED?: string;
 }
-export async function communityRoutes(request: Request, env?: P1Env): Promise<Response|null> {
+export async function communityRoutes(request: Request, env?: P1Env, ctx?:Pick<ExecutionContext,"waitUntil">): Promise<Response|null> {
   const url=new URL(request.url);
   if(url.pathname==="/theo-doi"||url.pathname==="/api/subscriptions"){
     if(env?.P1_ENABLED!=="true")return response({error:"subscriptions_unavailable"},503);
@@ -18,7 +20,12 @@ export async function communityRoutes(request: Request, env?: P1Env): Promise<Re
   if(/^\/ghi-nhan(?:\/[a-f0-9-]{36})?$/.test(url.pathname)||url.pathname==="/api/reports"||url.pathname.startsWith("/api/reports/")||url.pathname.startsWith("/api/report-media/")){
     if(env?.P1_ENABLED!=="true")return response({error:"reports_unavailable"},503);
     if(url.pathname.startsWith("/ghi-nhan"))return appShell(request,env);
-    return reportApi(request,env);
+    const result=await reportApi(request,env);
+    if(ctx&&result.status===201){
+      const {id}=await result.clone().json<{id:string}>();
+      ctx.waitUntil(sendReviewAlerts(env,id).catch(()=>console.warn("review_alert_deferred")));
+    }
+    return result;
   }
   if(url.pathname==="/kiem-lam"||url.pathname==="/kiem-lam/duyet"||url.pathname.startsWith("/api/ops/")){
     if(env?.P1_ENABLED!=="true")return response({error:"ops_unavailable"},503);

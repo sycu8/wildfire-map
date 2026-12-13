@@ -1,5 +1,6 @@
 import { fetchFire } from "./api.ts";
-import {incidentLabel,statusSymbol} from "./incidents/status.ts";
+import {decisionLabel} from "../../shared/incidents.ts";
+import {statusSymbol} from "./incidents/status.ts";
 import type { FireDetail } from "./parse.ts";
 import type { FireHover, MapFire, SelectedFire } from "./map/adapter.ts";
 import { renderFireEvidence, type EvidencePoint, type EvidenceState } from "./fire-evidence.ts";
@@ -45,7 +46,7 @@ export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", de
         if(!response.ok)throw new Error();
         const item=await response.json() as import("../../shared/incidents.ts").IncidentSummary;
         if(request!==token)return;
-        lastLang=lang();heading.textContent=item.title;status.textContent=statusSymbol(item.evidence_state)+" "+incidentLabel(item.evidence_state,item.fire_kind,lang());
+        lastLang=lang();heading.textContent=item.title;status.textContent=statusSymbol(item.evidence_state)+" "+decisionLabel(item,lang());
         const note=document.createElement("p");note.textContent=item.observation_count+" quan sát vệ tinh · "+item.lat.toFixed(5)+", "+item.lon.toFixed(5);
         const link=document.createElement("a");link.href="/vu-viec/"+caseId;link.textContent="Xem hồ sơ và căn cứ";body.append(note,link);
       }catch{if(request===token)status.textContent="Không tải được hồ sơ. Chưa thể kiểm tra kết luận mới nhất.";}

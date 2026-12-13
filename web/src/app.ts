@@ -960,7 +960,7 @@ export function start(root: HTMLElement): void {
         (updated) => applyBundle(updated, token),
         controller.signal,
         showSuspected,
-        streetDefault,
+        streetDefault || showSuspected,
       );
       if (token !== request) return;
       if (next.truncated) {

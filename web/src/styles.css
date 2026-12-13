@@ -1724,6 +1724,8 @@ body.seo-page .seo:has([data-province-view]) {max-width:70rem;}
 .fire-evidence h4{margin:0 0 6px;font-size:14px;font-weight:700}
 .fire-evidence p{margin:6px 0;line-height:1.6;overflow-wrap:anywhere}
 .fire-evidence [data-testid=evidence-assessment]{border-left:3px solid var(--accent);padding-left:12px;background:var(--ft-tint);color:var(--ink)}
+.fire-evidence a.observation-action{display:flex;align-items:center;justify-content:center;min-height:44px;padding:0 14px;border-radius:10px;background:#126048;color:#fff;border:1px solid #51957a;font-size:15px;font-weight:700;text-decoration:none}
+.fire-evidence a.observation-action:hover{background:#0b4937}
 .fire-evidence a{display:block;margin:8px 0;overflow-wrap:anywhere;text-decoration:underline;font-size:13px}
 @media(max-width:650px){.map-news-popup{left:8px;right:8px;top:auto;bottom:8px;width:auto;max-width:none;max-height:62%;border-radius:16px 16px 8px 8px;padding-bottom:max(16px,env(safe-area-inset-bottom))}}
 .map-layer-control { position:absolute; left:12px; top:54px; z-index:10; }

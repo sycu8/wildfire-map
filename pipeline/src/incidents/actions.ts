@@ -1,6 +1,7 @@
-import { CaseError, date, safeUrl, text, type EvidenceState, type FireKind, incidentLabel } from "./model.ts";
+import {checkProof} from "./proof.ts";
+import { validIncidentType, decisionLabel, type IncidentType, CaseError, date, safeUrl, text, type EvidenceState, type FireKind } from "./model.ts";
 import { requireRole, type Actor } from "../ops/permissions.ts";
-export interface CaseRow {id:string;title:string;province_code:string;lat:number;lon:number;observed_from:string;observed_to:string;evidence_state:EvidenceState;fire_kind:FireKind;work_status:string;assignee_id:string|null;version:number;is_public:number}
+export interface CaseRow {incident_type?:IncidentType;suggested_type?:IncidentType;id:string;title:string;province_code:string;lat:number;lon:number;observed_from:string;observed_to:string;evidence_state:EvidenceState;fire_kind:FireKind;work_status:string;assignee_id:string|null;version:number;is_public:number}
 export async function digest(value:unknown) {
   return digestBytes(new TextEncoder().encode(JSON.stringify(value)));
 }
@@ -39,27 +40,38 @@ export async function mutate(db:D1Database,actor:Actor,id:string,input:Record<st
   else if(action==="publish"){next.is_public=1;summary="Hồ sơ được công khai; trạng thái xác minh được ghi riêng.";}
   else if(action==="unpublish"){next.is_public=0;}
   else if(action==="evidence"){
-    const kind=text(input.kind,16);if(!["news","field","document","report"].includes(kind))throw new CaseError(400,"invalid_evidence_kind");
+    const kind=text(input.kind,16);if(!["news","field","document"].includes(kind))throw new CaseError(400,"invalid_evidence_kind");
     const title=text(input.title,500),url=safeUrl(input.url),observed=input.observed_at?date(input.observed_at):null;
+    if(!url)throw new CaseError(400,"invalid_url");
+    if(kind==="document"&&!new URL(url).hostname.endsWith(".gov.vn"))throw new CaseError(400,"official_url_required");
     const publicFlag=input.public===true?1:0;if(publicFlag)requireRole(actor,row.province_code,["reviewer"]);
     extra.push(db.prepare("INSERT INTO incident_evidence(id,incident_id,kind,title,url,observed_at,added_by,public,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
       .bind(crypto.randomUUID(),id,kind,title,url,observed,actor.email,publicFlag,now));
   } else if(action==="verify"||action==="not_fire"||action==="insufficient"){
+    if(row.evidence_state==="confirmed"||row.evidence_state==="not_fire")throw new CaseError(409,"revoke_first");
+    if(action==="insufficient"){
+      next.evidence_state="insufficient";next.incident_type="unknown";next.fire_kind="unknown";
+      summary="Chưa đủ căn cứ để kết luận.";
+    }else{
     if(!Array.isArray(input.evidence_refs)||!input.evidence_refs.length||input.evidence_refs.length>50||input.evidence_refs.some(x=>typeof x!=="string"))throw new CaseError(400,"evidence_required");
     refs=[...new Set(input.evidence_refs as string[])];
-    const available=await db.prepare("SELECT id FROM incident_evidence WHERE incident_id=? AND id IN ("+refs.map(()=>"?").join(",")+")").bind(id,...refs).all<{id:string}>();
+    const available=await db.prepare("SELECT e.kind,e.url,e.title,EXISTS(SELECT 1 FROM reports r WHERE 'report-'||r.id=e.id AND r.incident_id=e.incident_id AND r.state='approved') approved FROM incident_evidence e WHERE e.incident_id=? AND e.id IN ("+refs.map(()=>"?").join(",")+")").bind(id,...refs).all<{kind:string;url:string|null;title:string;approved:number}>();
     if(available.results.length!==refs.length)throw new CaseError(400,"invalid_evidence");
-    next.evidence_state=action==="verify"?"confirmed":action;
-    const kind=input.fire_kind??"unknown";if(!["forest","other","unknown"].includes(String(kind)))throw new CaseError(400,"invalid_fire_kind");
-    next.fire_kind=action==="verify"?kind as FireKind:"unknown";
-    summary=incidentLabel(next.evidence_state,next.fire_kind)+". Căn cứ được lưu trong hồ sơ.";
+    checkProof(available.results,input.reviewed_sources===true);
+    const type=input.incident_type;
+    if(!validIncidentType(type)||type==="unknown"||(action==="not_fire"&&type!=="industrial"))throw new CaseError(400,"invalid_type");
+    next.incident_type=type;
+    next.evidence_state=type==="industrial"?"not_fire":"confirmed";
+    next.fire_kind=type==="forest"?"forest":type==="industrial"?"unknown":"other";
+    summary=decisionLabel(next)+". Căn cứ được lưu trong hồ sơ.";
+    }
   } else if(action==="revoke"){
-    if(row.evidence_state!=="confirmed")throw new CaseError(409,"not_confirmed");
-    next.evidence_state="suspected";next.fire_kind="unknown";summary="Đã thu hồi xác minh; hồ sơ cần được xem xét lại.";
+    if(row.evidence_state!=="confirmed"&&row.evidence_state!=="not_fire")throw new CaseError(409,"not_confirmed");
+    next.evidence_state="suspected";next.incident_type="unknown";next.fire_kind="unknown";summary="Đã thu hồi xác minh; hồ sơ cần được xem xét lại.";
   } else throw new CaseError(400,"invalid_action");
   const statements=[actionStatement(db,actor,row,action,reason,next,refs,req,hash,now,summary),...extra,
-    db.prepare("UPDATE incidents SET evidence_state=?,fire_kind=?,work_status=?,assignee_id=?,version=version+1,is_public=?,updated_at=? WHERE id=?")
-      .bind(next.evidence_state,next.fire_kind,next.work_status,next.assignee_id,next.is_public,now,id)];
+    db.prepare("UPDATE incidents SET evidence_state=?,fire_kind=?,incident_type=?,work_status=?,assignee_id=?,version=version+1,is_public=?,updated_at=? WHERE id=?")
+      .bind(next.evidence_state,next.fire_kind,next.incident_type??'unknown',next.work_status,next.assignee_id,next.is_public,now,id)];
   try {await db.batch(statements);}catch(error){if(String(error).includes("incident_conflict")||String(error).includes("UNIQUE"))throw new CaseError(409,"incident_conflict");throw error;}
   return next;
 }

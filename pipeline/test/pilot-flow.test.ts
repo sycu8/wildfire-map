@@ -47,7 +47,8 @@ it("private photo submission, approval, assignment, public claim, push and revoc
  expect(decisions.filter(r=>r.status==="fulfilled")).toHaveLength(1);
  expect(await (await status()).text()).toContain("approved");
  const incident=sqlite.prepare("SELECT id FROM incidents").get()?.id as string;
- const act=(action:string,version:number)=>mutate(db,reviewer,incident,{action,version,request_id:action,reason:"reviewed",fire_kind:"forest",evidence_refs:["report-"+id]});
+ sqlite.prepare("INSERT INTO incident_evidence VALUES('news',?,'news','Local news','https://news.example/story',NULL,'officer',0,'2026-12-01')").run(incident);
+ const act=(action:string,version:number)=>mutate(db,reviewer,incident,{action,version,request_id:action,reason:"reviewed",incident_type:"forest",reviewed_sources:true,evidence_refs:["report-"+id,"news"]});
  await act("claim",1);await act("verify",2);await act("publish",3);
  const share=await reportApi(new Request(origin+"/api/reports/"+id),env);
  expect(await share.text()).toContain("Reviewed");

@@ -1,3 +1,5 @@
+import {mountReviewBell} from "./bell.ts";
+import {decision,queue} from "./review.ts";
 import {parseHealth,renderHealth} from "../data-health.ts";
 import { el,link,button,field,select,json,shell,time } from "../incidents/ui.ts";
 import { renderDetail,badge } from "../incidents/page.ts";
@@ -19,6 +21,7 @@ export async function startOps(root:HTMLElement) {
   let me:Me;
   try{me=await json<Me>("/api/ops/me");}catch(error){message.textContent=(error as Error).message;return;}
   message.textContent="Đăng nhập: "+me.email;
+  mountReviewBell(main);
   const isAdmin = () => me.memberships.some(m => m.role === "admin");
   let healthPanel: HTMLElement | undefined;
   function refreshHealth() {
@@ -43,6 +46,9 @@ export async function startOps(root:HTMLElement) {
   const provinces=[...new Set(me.memberships.filter(m=>!review||m.role==="reviewer").map(m=>m.province_code))];
   const labels=await json<{provinces:{code:string;name:string}[]}>("/api/incidents/options").catch(()=>({provinces:[]}));
   const province=select("Địa bàn",provinces.map(p=>[p,labels.provinces.find(x=>x.code===p)?.name??p]),provinces[0]);
+  const params=new URLSearchParams(location.search);
+  let initial=params.get("observation");
+  if(params.has("province")&&provinces.includes(params.get("province")!))province.input.value=params.get("province")!;
   main.insertBefore(province.wrap,content);
   function can(role:string) {return me.memberships.some(m=>m.province_code===province.input.value&&m.role===role);}
   function form(title:string,fields:HTMLElement[],submitText:string,run:()=>Promise<void>) {
@@ -61,7 +67,7 @@ export async function startOps(root:HTMLElement) {
     const header=el("div",undefined,"case-actions");header.append(button("Tải lại",list),link("Xuất CSV","/api/ops/export?province="+scope));
     content.append(header);
     if(isAdmin())header.append(link("Duyệt bài viết","/kiem-lam?tab=bai-viet"));
-    if(can("reviewer"))header.append(link("Duyệt ghi nhận hiện trường","/kiem-lam/duyet"));
+    if(can("reviewer"))header.append(link("Duyệt ghi nhận hiện trường","/kiem-lam/duyet?province="+scope));
     if(can("admin")){
       content.append(el("p","Thí điểm chỉ mở đăng nhập cho quản trị đã chỉ định. Thành viên mới cần được thêm vào danh sách đăng nhập trước khi sử dụng quyền nội bộ.","case-muted"));
       const email=field("Email thành viên","email","email"),role=select("Vai trò",[["officer","Cán bộ"],["reviewer","Người duyệt"],["admin","Quản trị"]]);
@@ -79,6 +85,10 @@ export async function startOps(root:HTMLElement) {
       if(!can("reviewer")&&!can("officer"))content.append(el("p","Quản trị chỉ quản lý thành viên. Để thử quy trình vụ việc, hãy cấp thêm vai trò Người duyệt cho tài khoản phù hợp."));
     }
     if(can("officer")||can("reviewer")){
+      const preselected=initial;initial=null;
+      const host=el("div");content.append(host);
+      await queue(host,scope,detail,preselected).catch(e=>host.append(el("p",e.message)));
+      if(!host.isConnected)return;
       const title=field("Tên hồ sơ","title"),lat=field("Vĩ độ","lat","number"),lon=field("Kinh độ","lon","number");
       lat.input.step=lon.input.step="any";
       const observed=field("Thời gian quan sát (giờ Việt Nam)","observed","datetime-local"),reason=field("Lý do mở hồ sơ","reason");
@@ -124,6 +134,7 @@ export async function startOps(root:HTMLElement) {
     const reviewer=me.memberships.some(m=>m.province_code===item.province_code&&m.role==="reviewer");
     const officer=reviewer||me.memberships.some(m=>m.province_code===item.province_code&&m.role==="officer");
     content.append(el("p",(item.is_public?"Hồ sơ đang công khai":"Hồ sơ chỉ nội bộ")+" · Phụ trách: "+(item.assignee_id??"Chưa nhận việc")));
+    if(reviewer && ["suspected","insufficient"].includes(item.evidence_state))content.append(decision(item,detail));
     if(reviewer){
       const people=await json<{email:string}[]>("/api/ops/assignees?province="+item.province_code);
       const target=select("Người phụ trách",people.map(p=>[p.email,p.email]),item.assignee_id??"");
@@ -136,16 +147,17 @@ export async function startOps(root:HTMLElement) {
       const reason=field("Ghi chú hoặc lý do thao tác (nội bộ)","reason");
       const choice=select("Thao tác",[
         ["note","Thêm ghi chú"],["claim","Nhận việc"],["close","Đóng công việc"],
-        ...(reviewer?[["verify","Xác minh có cháy"],["not_fire","Kết luận không phải cháy"],["insufficient","Chưa đủ căn cứ"],["revoke","Thu hồi xác minh"],["publish","Công khai hồ sơ"],["unpublish","Ẩn hồ sơ công khai"]] as [string,string][]:[])
+        ...(reviewer?[
+          ...(["confirmed","not_fire"].includes(item.evidence_state)?[["revoke","Thu hồi xác minh"]]:[]),
+          item.is_public?["unpublish","Ẩn hồ sơ công khai"]:["publish","Công khai hồ sơ"]
+        ] as [string,string][]:[])
       ]);
-      const kind=select("Loại cháy khi xác minh",[["unknown","Chưa rõ loại"],["forest","Cháy rừng"],["other","Cháy khác"]]);
-      const refs=el("fieldset"),legend=el("legend","Chọn căn cứ cho kết luận");refs.append(legend);const checked=new Set<string>();
-      for(const evidence of item.evidence){const l=el("label",evidence.title),input=el("input");input.type="checkbox";input.addEventListener("change",()=>input.checked?checked.add(evidence.id):checked.delete(evidence.id));l.append(input);refs.append(l);}
-      content.append(form("Cập nhật hồ sơ",[choice.wrap,kind.wrap,reason.wrap,refs],"Lưu thay đổi",async()=>{
-        await post("/api/ops/incidents/"+id+"/actions",{action:choice.input.value,version:item.version,reason:reason.input.value,fire_kind:kind.input.value,evidence_refs:[...checked]});await detail(id);
+      content.append(form("Cập nhật và công khai hồ sơ",[choice.wrap,reason.wrap],"Lưu thay đổi",async()=>{
+        await post("/api/ops/incidents/"+id+"/actions",{action:choice.input.value,version:item.version,reason:reason.input.value});await detail(id);
       }));
-      const title=field("Mô tả căn cứ","title"),url=field("Liên kết HTTPS (nếu có)","url","url");
-      const sourceKind=select("Loại căn cứ",[["field","Ghi nhận hiện trường"],["document","Biên bản/tài liệu"],["news","Tin báo"]]);
+      const title=field("Mô tả căn cứ","title"),url=field("Liên kết HTTPS đến tài liệu","url","url");
+      url.input.required=true;
+      const sourceKind=select("Loại căn cứ",[["news","Báo chí"],["field","Biên bản kiểm tra thực địa"],["document","Thông báo cơ quan chức năng (.gov.vn)"]]);
       const publish=select("Phạm vi căn cứ",reviewer?[["0","Nội bộ"],["1","Công khai — đã rà thông tin riêng tư"]]:[["0","Nội bộ"]]);
       content.append(form("Thêm căn cứ",[title.wrap,url.wrap,sourceKind.wrap,publish.wrap],"Lưu căn cứ",async()=>{
         await post("/api/ops/incidents/"+id+"/actions",{action:"evidence",version:item.version,reason:"Bổ sung căn cứ",title:title.input.value,url:url.input.value,kind:sourceKind.input.value,public:publish.input.value==="1"});await detail(id);

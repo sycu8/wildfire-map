@@ -2,7 +2,7 @@ import {body,CaseError,response,text} from "../incidents/model.ts";
 import {actionStatement,digest,requestId,type CaseRow} from "../incidents/actions.ts";
 import {requireRole,scopes,type Actor} from "../ops/permissions.ts";
 import type {ReportEnv} from "./api.ts";
-interface Report {id:string;province_code:string;lat:number;lon:number;observed_at:string;description:string;state:string;incident_id:string|null;version:number}
+interface Report {observation_id:string|null;reported_type:string;id:string;province_code:string;lat:number;lon:number;observed_at:string;description:string;state:string;incident_id:string|null;version:number}
 export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promise<Response|null>{
   const url=new URL(request.url),match=/^\/api\/ops\/reports(?:\/([a-f0-9-]{36})(?:\/media\/([a-f0-9-]{36}))?)?$/.exec(url.pathname);
   if(!match)return null;
@@ -11,11 +11,17 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
     const scope=url.searchParams.get("province")??scopes(actor)[0];requireRole(actor,scope,["reviewer"]);
     const state=url.searchParams.get("state"),offset=Number(url.searchParams.get("offset")??0);
     if(!Number.isSafeInteger(offset)||offset<0||state&&!["pending","approved","withdrawn","rejected"].includes(state))throw new CaseError(400,"invalid_filter");
-    const rows=await env.DB.prepare("SELECT id,province_code,lat,lon,observed_at,description,state,incident_id,version,created_at FROM reports WHERE province_code=? AND (? IS NULL OR state=?) ORDER BY created_at DESC,id LIMIT 51 OFFSET ?").bind(scope,state,state,offset).all();
+    const hotspots=url.searchParams.get("hotspots")==="1"?" AND observation_id IS NOT NULL":"";
+    const reportId=url.searchParams.get("report");
+    if(reportId&&!/^[a-f0-9-]{36}$/.test(reportId))throw new CaseError(400,"invalid_filter");
+    const rows=await env.DB.prepare("SELECT id,province_code,lat,lon,observed_at,description,state,incident_id,observation_id,reported_type,version,created_at FROM reports WHERE province_code=? AND (? IS NULL OR state=?)"+hotspots+" AND (? IS NULL OR id=?) ORDER BY created_at DESC,id LIMIT 51 OFFSET ?").bind(scope,state,state,reportId,reportId,offset).all();
     return response({items:rows.results.slice(0,50),more:rows.results.length>50});
   }
-  const report=await env.DB.prepare("SELECT id,province_code,lat,lon,observed_at,description,state,incident_id,version FROM reports WHERE id=?").bind(id).first<Report>();
+  const report=await env.DB.prepare("SELECT id,province_code,lat,lon,observed_at,description,state,incident_id,observation_id,reported_type,version FROM reports WHERE id=?").bind(id).first<Report>();
   if(!report)throw new CaseError(404,"not_found");requireRole(actor,report.province_code,["reviewer"]);
+  const point=report.observation_id?await env.DB.prepare(`SELECT d.acq_datetime_utc AS time,o.incident_id
+    FROM detections d LEFT JOIN incident_observations o ON o.detection_id=d.id
+    WHERE d.id=? AND d.province=?`).bind(report.observation_id,report.province_code).first<{time:string;incident_id:string|null}>():null;
   if(request.method==="GET"){
     if(mediaId){
       const media=await env.DB.prepare("SELECT clean_key FROM report_media WHERE id=? AND report_id=?").bind(mediaId,id).first<{clean_key:string}>();
@@ -25,7 +31,7 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
     }
     const photos=await env.DB.prepare("SELECT id,width,height FROM report_media WHERE report_id=?").bind(id).all();
     const nearby=await env.DB.prepare("SELECT id,observed_at,state FROM reports WHERE province_code=? AND id<>? AND ABS(lat-?)<0.02 AND ABS(lon-?)<0.02 AND ABS(julianday(observed_at)-julianday(?))<=2 ORDER BY created_at DESC LIMIT 10").bind(report.province_code,id,report.lat,report.lon,report.observed_at).all();
-    return response({...report,media:photos.results,possible_duplicates:nearby.results});
+    return response({...report,observation_incident:point?.incident_id??null,observation_time:point?.time??null,media:photos.results,possible_duplicates:nearby.results});
   }
   if(request.method!=="POST"||mediaId)throw new CaseError(405,"method_not_allowed");
   const input=await body(request),req=requestId(input),action=text(input.action,16),reason=text(input.reason,2000);
@@ -44,6 +50,7 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
     publicDescription=text(input.public_description,2000);
     let row:CaseRow;
     const targetId=input.incident_id||report.incident_id;
+    if(report.observation_id&&(!point||point.incident_id!== (targetId||null)))throw new CaseError(409,"observation_conflict");
     if(report.incident_id&&targetId!==report.incident_id)throw new CaseError(409,"report_already_linked");
     if(targetId){
       const existing=await env.DB.prepare("SELECT * FROM incidents WHERE id=?").bind(text(targetId,96)).first<CaseRow>();
@@ -53,8 +60,11 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
       if(input.incident_version!==row.version)throw new CaseError(409,"incident_conflict");
     }else{
       const newId=crypto.randomUUID();
-      row={id:newId,title:text(input.title,180),province_code:report.province_code,lat:report.lat,lon:report.lon,observed_from:report.observed_at,observed_to:report.observed_at,evidence_state:"suspected",fire_kind:"unknown",work_status:"unassigned",assignee_id:null,version:0,is_public:0};
+      row={id:newId,title:text(input.title,180),province_code:report.province_code,lat:report.lat,lon:report.lon,observed_from:point?.time??report.observed_at,observed_to:point?.time??report.observed_at,evidence_state:"suspected",fire_kind:"unknown",work_status:"unassigned",assignee_id:null,version:0,is_public:0};
       statements.push(env.DB.prepare("INSERT INTO incidents(id,title,province_code,lat,lon,observed_from,observed_to,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(row.id,row.title,row.province_code,row.lat,row.lon,row.observed_from,row.observed_to,now,now));
+    }
+    if(report.observation_id&&!point?.incident_id){
+      statements.push(env.DB.prepare("INSERT INTO incident_observations(detection_id,incident_id) VALUES(?,?)").bind(report.observation_id,row.id));
     }
     incidentId=row.id;
     const hash=await digest(input),evidenceId="report-"+id;
@@ -65,10 +75,10 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
     statements.push(env.DB.prepare("UPDATE incident_evidence SET public=0 WHERE id=?").bind("report-"+id));
     if(report.incident_id){
       const row=await env.DB.prepare("SELECT * FROM incidents WHERE id=?").bind(report.incident_id).first<CaseRow>();
-      if(row?.evidence_state==="confirmed"){
+      if(row && (row.evidence_state==="confirmed" || row.evidence_state==="not_fire")){
         requireRole(actor,row.province_code,["reviewer"]);
-        statements.push(actionStatement(env.DB,actor,row,"revoke","Căn cứ cộng đồng bị thu hồi: "+reason,{...row,evidence_state:"suspected",fire_kind:"unknown",version:row.version+1},["report-"+id],req,await digest(input),now,"Căn cứ đã bị thu hồi; kết luận cần xem xét lại."));
-        statements.push(env.DB.prepare("UPDATE incidents SET evidence_state='suspected',fire_kind='unknown',version=version+1,updated_at=? WHERE id=?").bind(now,row.id));
+        statements.push(actionStatement(env.DB,actor,row,"revoke","Căn cứ cộng đồng bị thu hồi: "+reason,{...row,evidence_state:"suspected",fire_kind:"unknown",incident_type:"unknown",version:row.version+1},["report-"+id],req,await digest(input),now,"Căn cứ đã bị thu hồi; kết luận cần xem xét lại."));
+        statements.push(env.DB.prepare("UPDATE incidents SET evidence_state='suspected',fire_kind='unknown',incident_type='unknown',version=version+1,updated_at=? WHERE id=?").bind(now,row.id));
       }
     }
   }

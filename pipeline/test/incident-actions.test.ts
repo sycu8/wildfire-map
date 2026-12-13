@@ -3,9 +3,9 @@ import {testDb,seed,reviewer} from "./incidents-helpers.ts";
 import {mutate} from "../src/incidents/actions.ts";
 it("requires evidence, separates fire type, preserves revoked confirmation and handles retries",async()=>{
  const {db,sqlite}=testDb();seed(sqlite);
- const command={action:"verify",version:1,request_id:"one",reason:"Evidence checked",fire_kind:"forest",evidence_refs:["e"]};
+ const command={action:"verify",version:1,request_id:"one",reason:"Evidence checked",incident_type:"forest",reviewed_sources:true,evidence_refs:["e"]};
  await expect(mutate(db,reviewer,"case-a",command)).rejects.toMatchObject({status:400});
- sqlite.exec("INSERT INTO incident_evidence VALUES('e','case-a','field','Field record',NULL,NULL,'officer',1,'2026-12-01')");
+ sqlite.exec("INSERT INTO incident_evidence VALUES('e','case-a','field','Field record','https://unit.example/record',NULL,'officer',1,'2026-12-01')");
  const confirmed=await mutate(db,reviewer,"case-a",command);expect(confirmed.evidence_state).toBe("confirmed");expect(confirmed.version).toBe(2);
  expect(await mutate(db,reviewer,"case-a",command)).toEqual(confirmed);
  await expect(mutate(db,reviewer,"case-a",{...command,reason:"changed"})).rejects.toMatchObject({status:409});

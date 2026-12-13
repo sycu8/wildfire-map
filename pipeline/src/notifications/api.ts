@@ -25,7 +25,8 @@ export async function subscriptionApi(request:Request,env:PushEnv) {
    const feed=await env.DB.prepare(`SELECT e.id,e.incident_id,e.kind,e.evidence_state,e.fire_kind,e.created_at,i.title,s.id AS subscription_id
      FROM subscriptions s JOIN notification_outbox e ON e.province_code=s.province_code JOIN incidents i ON i.id=e.incident_id
      WHERE s.token_hash=? AND s.active=1 AND i.is_public=1 AND (s.commune IS NULL OR s.commune=e.commune) AND e.created_at>=s.created_at AND e.available_at<=?
-     AND (s.include_suspected=1 OR e.kind IN ('verified','revoked'))
+     AND (e.kind='revoked' OR (e.kind='verified' AND e.fire_kind='forest' AND i.fire_kind='forest' AND i.evidence_state='confirmed')
+       OR (s.include_suspected=1 AND e.evidence_state='suspected' AND i.evidence_state='suspected' AND i.suggested_type IN ('forest','unknown')))
      AND NOT EXISTS(SELECT 1 FROM notification_outbox newer WHERE newer.incident_id=e.incident_id AND newer.revision>e.revision)
      ORDER BY e.created_at DESC LIMIT 50`).bind(hash,now).all<{id:string;subscription_id:string;[key:string]:unknown}>();
    if(feed.results.length)await env.DB.batch(feed.results.map(e=>env.DB.prepare("INSERT OR IGNORE INTO notification_deliveries(subscription_id,event_id,delivered_at) SELECT ?,?,? WHERE EXISTS(SELECT 1 FROM subscriptions WHERE id=? AND active=1 AND token_hash=?)").bind(e.subscription_id,e.id,now,e.subscription_id,hash)));

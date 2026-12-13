@@ -1,5 +1,5 @@
-import { CASE_ID, CaseError, EVIDENCE_STATES, date, type IncidentDetail, type IncidentSummary, type PublicEvidence, type PublicAction } from "./model.ts";
-const FIELDS = "i.id,i.title,i.province_code,i.lat,i.lon,i.observed_from,i.observed_to,i.evidence_state,i.fire_kind,i.work_status,i.version,i.updated_at";
+import { validIncidentType, CASE_ID, CaseError, EVIDENCE_STATES, date, type IncidentDetail, type IncidentSummary, type PublicEvidence, type PublicAction } from "./model.ts";
+const FIELDS = "i.id,i.title,i.province_code,i.lat,i.lon,i.observed_from,i.observed_to,i.evidence_state,i.fire_kind,i.incident_type,i.suggested_type,i.work_status,i.version,i.updated_at";
 const COUNT = "(SELECT COUNT(*) FROM incident_observations o WHERE o.incident_id=i.id) AS observation_count";
 export class IncidentStore {
   constructor(public db: D1Database) {}
@@ -7,6 +7,9 @@ export class IncidentStore {
     const where = [allowed ? "1=1" : "i.is_public=1"]; const args: (string|number)[] = [];
     if (allowed) { if (!allowed.length) return {items:[],next_cursor:null}; where.push("i.province_code IN ("+allowed.map(()=>"?").join(",")+")"); args.push(...allowed); }
     const province=params.get("province"); if(province) { if(!/^\d{2}$/.test(province)) throw new CaseError(400,"invalid_province"); where.push("i.province_code=?"); args.push(province); }
+    const type=params.get("incident_type");
+    if(type){if(!validIncidentType(type))throw new CaseError(400,"invalid_type");where.push("i.incident_type=?");args.push(type);}
+    where.push("NOT EXISTS(SELECT 1 FROM incident_links l WHERE l.from_id=i.id AND l.relation='merged_into')");
     const state=params.get("state"); if(state) { if(!(EVIDENCE_STATES as readonly string[]).includes(state)) throw new CaseError(400,"invalid_state"); where.push("i.evidence_state=?");args.push(state); }
     if(params.has("from")&&params.has("to")&&date(params.get("from"))>date(params.get("to")))throw new CaseError(400,"invalid_date_range");
     if(params.has("from")) {where.push("i.observed_to>=?"); args.push(date(params.get("from"))); }

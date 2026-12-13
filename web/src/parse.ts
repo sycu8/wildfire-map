@@ -481,7 +481,7 @@ export function mapWindow(preset: Preset, _cursor = 1, now = Date.now()): { from
   return rangeFor(preset, now);
 }
 
-/** Match calendar history boundaries used by the API, rather than a rolling year. */
+/** Match the rolling calendar boundary used by the API. */
 export function rangeMillis(preset: Preset, now = Date.now()): { fromMs: number; toMs: number } {
   if (isHistory(preset)) {
     return { fromMs: Date.parse(`${rangeFor(preset, now).from}T00:00:00Z`), toMs: now };
@@ -489,9 +489,11 @@ export function rangeMillis(preset: Preset, now = Date.now()): { fromMs: number;
   return { fromMs: now - presetSpan(preset), toMs: now };
 }
 
-/** January 1 of the Vietnam calendar year, offset by the selected number of years. */
+/** Clamp Feb 29 to the last day in the target month. */
 function yearsBack(now: number, years: number): string {
-  return `${Number(vietnamDay(now).slice(0, 4)) - years}-01-01`;
+  const [year, month, day] = vietnamDay(now).split("-").map(Number);
+  const last = new Date(Date.UTC(year - years, month, 0)).getUTCDate();
+  return new Date(Date.UTC(year - years, month - 1, Math.min(day, last))).toISOString().slice(0, 10);
 }
 
 export function filterByCursor(fires: FirePoint[], fromMs: number, toMs: number, cursor: number): FirePoint[] {

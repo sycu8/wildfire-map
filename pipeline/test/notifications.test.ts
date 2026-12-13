@@ -11,9 +11,9 @@ it("requires opt-in, deduplicates delivery, prioritizes revocation and respects 
  expect((await subscriptionApi(write({...follow,consent:false}),env)).status).toBe(400);
  const subscribed=await subscriptionApi(write(follow),env);expect(subscribed.status).toBe(200);
  const cookie=subscribed.headers.get("Set-Cookie")!.split(";")[0];
- sqlite.exec("INSERT INTO incident_evidence VALUES('e','case-a','field','Proof',NULL,NULL,'officer',1,'2026-12-01')");
+ sqlite.exec("INSERT INTO incident_evidence VALUES('e','case-a','field','Proof','https://unit.example/record',NULL,'officer',1,'2026-12-01')");
  await mutate(db,reviewer,"case-a",{action:"publish",version:1,request_id:"publish",reason:"Publish"});
- await mutate(db,reviewer,"case-a",{action:"verify",version:2,request_id:"verify",reason:"Checked",evidence_refs:["e"],fire_kind:"forest"});
+ await mutate(db,reviewer,"case-a",{action:"verify",version:2,request_id:"verify",reason:"Checked",evidence_refs:["e"],incident_type:"forest",reviewed_sources:true});
  sqlite.exec("UPDATE notification_outbox SET available_at='2020-01-01'");
  const read=()=>subscriptionApi(new Request("https://test/api/subscriptions",{headers:{Cookie:cookie}}),env);
  const feed=await (await read()).json() as {items:{kind:string}[]};expect(feed.items).toHaveLength(1);expect(feed.items[0].kind).toBe("verified");

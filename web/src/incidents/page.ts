@@ -1,5 +1,6 @@
 import type {IncidentDetail, IncidentSummary} from "../../../shared/incidents.ts";
-import {incidentLabel,statusSymbol} from "./status.ts";
+import {incidentTypes,decisionLabel} from "../../../shared/incidents.ts";
+import {statusSymbol} from "./status.ts";
 import {el,link,button,json,shell,time,select,field} from "./ui.ts";
 import "./style.css";
 export async function startIncidents(root: HTMLElement, id?: string) {
@@ -11,15 +12,17 @@ export async function startIncidents(root: HTMLElement, id?: string) {
     const options=await json<{provinces:{code:string;name:string}[]}>("/api/incidents/options");
     const province=select("Địa phương",[["","Tất cả"],...options.provinces.map(p=>[p.code,p.name] as [string,string])],params.get("province")??"");
     const state=select("Trạng thái",[["","Tất cả"],["suspected","Nghi vấn"],["confirmed","Đã xác minh"],["not_fire","Không phải cháy"],["insufficient","Chưa đủ căn cứ"]],params.get("state")??"");
+    const category=select("Loại vụ việc",[["","Tất cả"],...Object.entries(incidentTypes).map(([value,names])=>[value,names[0]] as [string,string])],params.get("incident_type")??"");
     const from=field("Từ ngày","from","date",params.get("from")??""),to=field("Đến ngày","to","date",params.get("to")??"");
     const filters=el("form",undefined,"case-filters"),list=el("div",undefined,"case-list"),more=button("Xem thêm",()=>load(true));
-    filters.append(province.wrap,state.wrap,from.wrap,to.wrap);const submit=el("button","Tra cứu");submit.type="submit";filters.append(submit);
+    filters.append(province.wrap,state.wrap,category.wrap,from.wrap,to.wrap);const submit=el("button","Tra cứu");submit.type="submit";filters.append(submit);
     main.append(el("p","○ Điểm nhiệt: quan sát vệ tinh · ? Nghi vấn: cần xem xét · ✓ Đã xác minh: có người duyệt và căn cứ","case-muted"),filters,list,more);
     let cursor: string|null=null, busy=false;
     async function load(append=false) {
       if(busy)return;busy=true;more.disabled=true;submit.disabled=true;
       try {
         const query=new URLSearchParams();if(province.input.value)query.set("province",province.input.value);
+        if(category.input.value)query.set("incident_type",category.input.value);
         if(state.input.value)query.set("state",state.input.value);
         if(from.input.value)query.set("from",from.input.value+"T00:00:00+07:00");
         if(to.input.value)query.set("to",to.input.value+"T23:59:59.999+07:00");
@@ -35,8 +38,8 @@ export async function startIncidents(root: HTMLElement, id?: string) {
     await load();
   }catch(error){message.textContent=(error as Error).message;}
 }
-export function badge(item: Pick<IncidentSummary,"evidence_state"|"fire_kind">) {
-  return el("p",statusSymbol(item.evidence_state)+" "+incidentLabel(item.evidence_state,item.fire_kind),"case-badge case-"+item.evidence_state);
+export function badge(item: Pick<IncidentSummary,"evidence_state"|"fire_kind"|"incident_type">) {
+  return el("p",statusSymbol(item.evidence_state)+" "+decisionLabel(item),"case-badge case-"+item.evidence_state);
 }
 export function renderDetail(main: HTMLElement,item: IncidentDetail) {
   const card=el("article",undefined,"case-card");card.append(el("h2",item.title),badge(item));

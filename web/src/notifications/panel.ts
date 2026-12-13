@@ -40,7 +40,8 @@ export async function startNotifications(root:HTMLElement) {
        const post=(body:unknown)=>json("/api/subscriptions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
        if(data.push){
         await post({push:false});
-        if(supported)await (await navigator.serviceWorker.getRegistration())?.pushManager.getSubscription().then(device=>device?.unsubscribe());
+        // The same browser subscription may still be used for private ranger alerts.
+        // The server removes just this public feed's endpoint.
        }else{
         const sw=await navigator.serviceWorker.register("/sw.js");
         const manager=sw.active?sw.pushManager:(await navigator.serviceWorker.ready).pushManager;

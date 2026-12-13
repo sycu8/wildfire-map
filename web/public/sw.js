@@ -33,6 +33,19 @@ self.addEventListener("fetch", (event) => {
 self.addEventListener("push", event => {
   let data;
   try { data = event.data.json(); } catch { return; }
+  if (data?.kind==="review" && /^\d{2}$/.test(data.province)) {
+    const report=/^[a-f0-9-]{36}$/.test(data.report??"")?data.report:null;
+    event.waitUntil(Promise.all([
+      self.registration.showNotification("FireTrace · Ghi nhận mới",{
+        body:"Có ghi nhận điểm nhiệt đang chờ duyệt.",icon:"/icon.svg",
+        tag:"review-"+(report||data.province),data:{review:true,province:data.province,report}
+      }),
+      self.clients.matchAll({type:"window"}).then(windows=>{
+        for(const client of windows)if(new URL(client.url).pathname.startsWith("/kiem-lam"))client.postMessage({kind:"review-refresh"});
+      })
+    ]));
+    return;
+  }
   if (!/^[a-zA-Z0-9_-]{1,96}$/.test(data?.incident ?? "")) return;
   const body = data.kind === "revoked" ? "Đã thu hồi xác minh. Xem lại hồ sơ vụ việc."
     : data.kind === "verified" ? "Một vụ việc đã được xác minh có cháy. Xem hồ sơ để biết loại cháy."
@@ -43,6 +56,13 @@ self.addEventListener("push", event => {
 });
 self.addEventListener("notificationclick", event => {
   event.notification.close();
+  const info=event.notification.data;
+  if(info?.review && /^\d{2}$/.test(info.province)){
+    const path=/^[a-f0-9-]{36}$/.test(info.report??"")
+      ? "/kiem-lam/duyet?province="+info.province+"&hotspots=1&report="+info.report
+      : "/kiem-lam?alerts=1";
+    event.waitUntil(self.clients.openWindow(path));return;
+  }
   const id = event.notification.data?.incident;
   if (/^[a-zA-Z0-9_-]{1,96}$/.test(id ?? "")) event.waitUntil(self.clients.openWindow("/vu-viec/" + id));
 });

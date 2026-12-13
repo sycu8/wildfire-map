@@ -1,4 +1,4 @@
-import {CaseError,response,text,date} from "../incidents/model.ts";
+import {CaseError,response,text,date,validIncidentType} from "../incidents/model.ts";
 import {digest,digestBytes} from "../incidents/actions.ts";
 import {sameOriginWrite} from "../ops/auth.ts";
 import {provinceCodeAt} from "../admin/provinces.ts";
@@ -52,13 +52,25 @@ export async function reportApi(request:Request,env:ReportEnv) {
     const req=text(form.get("request_id"),96),receipt=text(form.get("receipt_token"),128);
     if(!/^[a-f0-9-]{36}$/.test(req)||receipt.length<64)throw new CaseError(400,"invalid_request_id");
     const description=text(form.get("description"),2000),observed=date(form.get("observed_at"));
+    const reportedType=form.get("reported_type")??"unknown";
+    if(!validIncidentType(reportedType))throw new CaseError(400,"invalid_type");
+    const observation=form.has("observation_id")?text(form.get("observation_id"),160):null;
     const lat=Number(form.get("lat")),lon=Number(form.get("lon"));
     if(!Number.isFinite(lat)||!Number.isFinite(lon)||new Date(observed).getTime()>now.getTime()+300000)throw new CaseError(400,"invalid_location_or_time");
-    const province=provinceCodeAt(bundledProvinceIndex,lon,lat);if(!province)throw new CaseError(400,"location_outside_vietnam");
+    let province:string|null;
+    if(observation){
+      // A report for a selected point must keep the public observation's original location.
+      const point=await env.DB.prepare(`SELECT lat,lon,province FROM detections WHERE id=? AND province IS NOT NULL
+        AND (filter_reason IS NULL OR filter_reason='') AND landcover_class IN (10,95)
+        AND COALESCE(near_built_up,0)=0`).bind(observation).first<{lat:number;lon:number;province:string}>();
+      if(!point||point.lat!==lat||point.lon!==lon)throw new CaseError(400,"invalid_observation");
+      province=point.province;
+    }else province=provinceCodeAt(bundledProvinceIndex,lon,lat);
+    if(!province)throw new CaseError(400,"location_outside_vietnam");
     const files=form.getAll("photos").filter((f):f is File=>typeof f!=="string"&&f.size>0);
     if(files.length>3)throw new CaseError(400,"too_many_photos");
     const hashes=[];for(const f of files){if(f.size>5*1024*1024)throw new CaseError(400,"photo_too_large");hashes.push(await digestBytes(new Uint8Array(await f.arrayBuffer())));}
-    const hash=await digest([description,observed,lat,lon,hashes]),receiptHash=await digest(receipt);
+    const hash=await digest([description,observed,lat,lon,hashes,observation,reportedType]),receiptHash=await digest(receipt);
     const old=await env.DB.prepare("SELECT id,payload_hash,receipt_hash FROM reports WHERE request_id=?").bind(req).first<{id:string;payload_hash:string;receipt_hash:string}>();
     if(old){if(old.payload_hash!==hash||old.receipt_hash!==receiptHash)throw new CaseError(409,"request_reused");return response({id:old.id,state:"pending"});}
     const token=text(form.get("cf-turnstile-response"),2048);await verifyTurnstile(token,env.TURNSTILE_SECRET,url.hostname);
@@ -77,7 +89,7 @@ export async function reportApi(request:Request,env:ReportEnv) {
       }
       databaseAttempted=true;
       await env.DB.batch([
-        env.DB.prepare("INSERT INTO reports(id,request_id,receipt_hash,payload_hash,province_code,lat,lon,observed_at,description,created_at) VALUES(?,?,?,?,?,?,?,?,?,?)").bind(id,req,receiptHash,hash,province,lat,lon,observed,description,now.toISOString()),
+        env.DB.prepare("INSERT INTO reports(id,request_id,receipt_hash,payload_hash,province_code,lat,lon,observed_at,description,created_at,observation_id,reported_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,req,receiptHash,hash,province,lat,lon,observed,description,now.toISOString(),observation,reportedType),
         ...media.map(m=>env.DB.prepare("INSERT INTO report_media VALUES(?,?,?,?,?,?,?)").bind(m.id,id,m.original_key,m.clean_key,m.sha,m.width,m.height))
       ]);
     }catch(error){if(!databaseAttempted&&uploaded.length)await env.REPORT_MEDIA.delete(uploaded).catch(()=>{});throw error;}

@@ -1,0 +1,10 @@
+.ops-title{display:flex;align-items:center;justify-content:space-between;gap:14px}
+.case-page .ops-bell{position:relative;display:grid;place-items:center;width:46px;height:46px;min-width:46px;padding:0;border-radius:50%;background:var(--ft-surface);color:var(--ft-ink);border:1px solid color-mix(in srgb,currentColor 28%,transparent)}
+.case-page .ops-bell[aria-expanded=true],.case-page .ops-bell:not(:disabled):hover{background:#126048;color:#fff}
+.ops-bell span{position:absolute;right:-6px;top:-5px;min-width:22px;height:22px;padding:0 4px;box-sizing:border-box;border-radius:14px;background:#be321d;color:#fff;font-size:12px;line-height:22px;font-weight:700;box-shadow:0 0 0 2px var(--ft-bg)}
+.ops-inbox h2{margin:0}
+.ops-alert-row{display:flex;align-items:center;gap:12px;justify-content:space-between;border-top:1px solid color-mix(in srgb,currentColor 20%,transparent);padding:12px 0;flex-wrap:wrap}
+.ops-alert-row small{display:block}
+.ops-alert-row a{padding:8px 0;font-weight:600}
+.ops-inbox>div{max-height:40vh;overflow:auto;margin:12px 0}
+.ops-inbox>button{max-width:100%}
