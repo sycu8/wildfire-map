@@ -15,7 +15,7 @@ if (root instanceof HTMLElement) {
     void import("./notifications/panel.ts").then(module=>module.startNotifications(root));
   } else if (/^\/ghi-nhan(?:\/[a-f0-9-]{36})?$/.test(location.pathname)) {
     void import("./reports/form.ts").then(module=>module.startReport(root,location.pathname.split("/")[2]));
-  } else if (location.pathname==="/kiem-lam") {
+  } else if (location.pathname==="/kiem-lam"||location.pathname==="/kiem-lam/duyet") {
     void import("./ops/page.ts").then(module=>module.startOps(root));
   } else if (/^\/vu-viec(?:\/[A-Za-z0-9_-]{1,96})?\/?$/.test(location.pathname)) {
     void import("./incidents/page.ts").then(module => module.startIncidents(root, location.pathname.split("/")[2]));

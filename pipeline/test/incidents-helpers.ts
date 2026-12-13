@@ -4,7 +4,7 @@ import { fixturePath } from "./helpers.ts";
 import type { Actor } from "../src/ops/permissions.ts";
 export function testDb() {
   const sqlite=new DatabaseSync(":memory:");sqlite.exec("PRAGMA foreign_keys=ON");
-  for(const name of ["0001_init.sql","0003_province.sql","0016_incident_cases.sql","0017_community_reports.sql","0018_area_subscriptions.sql"])sqlite.exec(readFileSync(fixturePath("migrations/"+name),"utf8"));
+  for(const name of ["0001_init.sql","0003_province.sql","0016_incident_cases.sql","0017_community_reports.sql","0018_area_subscriptions.sql","0020_follow_push.sql"])sqlite.exec(readFileSync(fixturePath("migrations/"+name),"utf8"));
   function statement(sql:string,args:unknown[]=[]):D1PreparedStatement {
     const rows=()=>sqlite.prepare(sql).all(...args as never[]);
     return {bind:(...values:unknown[])=>statement(sql,values),

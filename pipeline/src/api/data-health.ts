@@ -12,7 +12,7 @@ export function dataHealth(runs: PipelineRunRow[], freshness: DataFreshness, sou
   const summarize = (id: string, rows: PipelineRunRow[], maxAgeHours: number, fallback?: string) => {
     rows = rows.filter((run) => run.status !== "skipped").sort((a, b) => time(b.started_at) - time(a.started_at));
     const latest = rows[0];
-    const success = rows.find((run) => run.status === "ok");
+    const success = rows.find((run) => run.status === "ok" && !["upstream_empty","no_usable_weather","weather_grids_missing"].includes(run.detail ?? ""));
     const lastSuccess = success?.finished_at ?? fallback ?? null;
     let failures = 0;
     for (const row of rows) {

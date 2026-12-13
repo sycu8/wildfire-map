@@ -25,8 +25,7 @@ export interface StepResult {
  * the gap. No row is written for the missing day.
  *
  * A stored state must still be the calendar day before the first noon. The
- * forecast job skips a cell that is more than one day behind rather than
- * filling that gap with forecast weather.
+ * forecast job uses explicit spin-up when that seed is unavailable.
  */
 export function stepCell(
   state: FwiCellState | null,

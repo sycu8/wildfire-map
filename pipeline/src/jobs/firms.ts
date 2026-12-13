@@ -61,6 +61,8 @@ interface FirmsJobArgs {
   maxNewRows?: number;
   /** Forest points closer than this are `near_built_up`. The Worker reads it once from env. */
   builtUpKm?: number;
+  queueExports?: (events: FireEvent[], members: Map<string,Detection[]>, stamp: string) => Promise<void>;
+  filterPending?: (stamp: string, done: boolean) => Promise<void>;
   onProgress?: (stage: string) => Promise<void>;
   onSource?: (source: string, status: string, detail: { observations: number; latest_observation_utc: string | null }) => Promise<void>;
 }
@@ -156,6 +158,7 @@ async function runWithinBudget(args: FirmsJobArgs): Promise<FirmsJobResult> {
     // Commit each completed chunk. A later timeout/crash cannot lose earlier chunks.
     base.stage = "persist_detections";
     await args.onProgress?.(base.stage);
+    await args.filterPending?.(ingestedAt,false);
     base.inserted += await args.store.upsertDetections(chunk, ingestedAt, builtUpKm);
     if (!over()) await stage("landcover");
   });
@@ -170,9 +173,11 @@ async function runWithinBudget(args: FirmsJobArgs): Promise<FirmsJobResult> {
     if (!(await stage("filter"))) return base;
     try {
       await args.store.recomputeIngestedFilter(ingestedAt, ingestedAt, builtUpKm);
+      await args.filterPending?.(ingestedAt,true);
     } catch (error) {
       const message = error instanceof Error ? error.message : "unknown error";
       log("error", "firms_filter_recompute_failed", { message });
+      base.sourcesFailed.push("filter");
     }
   }
 
@@ -209,7 +214,8 @@ async function runWithinBudget(args: FirmsJobArgs): Promise<FirmsJobResult> {
   base.events = clustered.events.length;
 
   if (!(await stage("exports"))) return base;
-  await writeFireExports(args.objects, args.store, clustered.events, membersByEvent, fresh, ingestedAt, stop);
+  if(args.queueExports) await args.queueExports(clustered.events,membersByEvent,ingestedAt);
+  await writeFireExports(args.objects, args.store, clustered.events, membersByEvent, fresh, ingestedAt, stop, !!args.queueExports);
   if (!(await stage("imagery"))) return base;
   base.imageryLookups = await writeImagery(args.store, args.objects, args.fetch, ingestedAt, stop);
   stop();
@@ -319,16 +325,17 @@ async function writeFireExports(
   fresh: readonly Detection[],
   generatedAt: string,
   stop: () => boolean,
+  queued = false,
 ): Promise<void> {
   const years = new Set<number>();
   for (const event of touched) years.add(Number(event.start.slice(0, 4)));
-  for (const year of years) {
+  if (!queued) for (const year of years) {
     if (stop()) return;
     const events = await store.listEventsOverlappingYear(year);
     if (stop()) return;
     await objects.putJson(r2Keys.yearEvents(year), eventsToGeoJson(events));
   }
-  for (const event of touched) {
+  if (!queued) for (const event of touched) {
     if (stop()) return;
     const members = membersByEvent.get(event.id) ?? [];
     await objects.putJson(r2Keys.event(event.id), eventDetailGeoJson(event, members));
@@ -352,6 +359,7 @@ async function writeFireExports(
   if (stop()) return;
   await objects.putJson(r2Keys.manifest(), {
     mode: "incremental",
+    ...(queued ? { geojson_publication: "asynchronous" } : {}),
     generated_at: generatedAt,
     years: [...years],
     events_touched: touched.length,

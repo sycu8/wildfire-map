@@ -162,7 +162,7 @@ interface D1Result {
 
 async function localD1(persistTo: string, input: { file?: string; command?: string }): Promise<D1Result[]> {
   const pipelineRoot = dirname(fixturePath("wrangler.jsonc"));
-  const wrangler = join(pipelineRoot, "node_modules", ".bin", "wrangler");
+  const wrangler = join(pipelineRoot, "node_modules", "wrangler", "bin", "wrangler.js");
   const args = ["d1", "execute", "vn_wildfire", "--local", "--persist-to", persistTo, "--json", "--yes"];
   if (input.file) args.push("--file", input.file);
   if (input.command) args.push("--command", input.command);
@@ -175,7 +175,7 @@ async function localD1(persistTo: string, input: { file?: string; command?: stri
   }
   let stdout = "";
   try {
-    stdout = await execFileText(wrangler, args, {
+    stdout = await execFileText(process.execPath, [wrangler,...args], {
       cwd: pipelineRoot,
       env,
       encoding: "utf8",

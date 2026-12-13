@@ -67,6 +67,15 @@ describe("forecast refresh and recovery", () => {
     await expect(run(store, objects)).rejects.toThrow("invalid weather grid");
     expect(store.fwiDaily.size).toBe(0);
   });
+  it("restarts with a spin-up warning after missing weeks without inventing history",async()=>{
+    const store=new MemoryFireStore(), objects=new MemoryObjectStore();
+    const previous=stepCell(null,[noon("2026-08-01")],"era5");
+    await store.saveFwi(previous.rows,[previous.state],"2026-08-01T12:00:00Z");
+    await inputs(objects,"2026-10-18");
+    expect(await run(store,objects)).toMatchObject({spin_up_cells:1,days:7,skipped_gap:0});
+    expect(store.fwiDaily.size).toBe(8);
+    expect(await objects.getJson("fwi/grids/2026-10-18.json")).toMatchObject({spin_up:true});
+  });
   it("marks a run with no computable cells as skipped", async () => {
     const store = new MemoryFireStore(), objects = new MemoryObjectStore();
     await objects.putJson("weather/noon/2026-10-18.json", noonGridFile("2026-10-18", "ecmwf_ifs", []));

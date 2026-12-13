@@ -620,17 +620,17 @@ export class D1FireStore implements FireStore {
     }
   }
 
-  async listEventsOverlappingYear(year: number): Promise<FireEvent[]> {
+  async listEventsOverlappingYear(year: number, after?: { start:string; id:string }, limit = -1): Promise<FireEvent[]> {
     const response = await this.db
       .prepare(
         `SELECT id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
                 detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours,
                 forest_fraction, dominant_landcover, cropland_burn
          FROM fire_events
-         WHERE start < ?1 AND end >= ?2
-         ORDER BY start, id`,
+         WHERE start < ?1 AND end >= ?2 AND (start,id) > (?3,?4)
+         ORDER BY start, id LIMIT ?5`,
       )
-      .bind(`${year + 1}-01-01T00:00:00Z`, `${year}-01-01T00:00:00Z`)
+      .bind(`${year + 1}-01-01T00:00:00Z`, `${year}-01-01T00:00:00Z`, after?.start ?? "", after?.id ?? "", limit)
       .all<EventRow>();
     return (response.results ?? []).map(rowToEvent);
   }

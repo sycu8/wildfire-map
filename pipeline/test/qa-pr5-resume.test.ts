@@ -76,7 +76,7 @@ function prettyWranglerJson(rows: readonly { source: string; detail: string; sta
 describe("WM5-RESUME-02 pretty wrangler JSON", () => {
   it("parses pretty-printed wrangler --json output", () => {
     const text = readFixture("test/fixtures/wrangler/d1-execute-pretty.txt");
-    expect(text).toContain("[\n  {");
+    expect(text).toMatch(/\[\r?\n  \{/);
     expect(text).not.toContain("[{");
     expect(rowsFromWranglerJson(text)).toEqual([
       { source: "sql/detections_0001.sql", detail: "abc:one", status: "ok" },

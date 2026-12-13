@@ -18,3 +18,39 @@
 .case-page .case-actions {display:flex;flex-wrap:wrap;gap:12px}
 .case-page img {max-width:100%;max-height:350px;object-fit:contain}
 @media(max-width:600px){.case-page{padding:16px 12px 60px}.case-card{padding:16px}.case-filters label{flex-basis:100%}}
+
+#app.case-root {background:var(--ft-bg);color:var(--ft-ink);color-scheme:light dark;overflow:auto}
+.case-page .case-card {background:var(--ft-surface);border-color:color-mix(in srgb,currentColor 22%,transparent);color:var(--ft-ink)}
+.case-page a {color:var(--ft-accent-strong)}
+.case-page .case-muted {color:var(--ft-muted)}
+.case-page .case-badge:not(.case-suspected,.case-confirmed){color:#213844}
+.case-page label,.case-page fieldset,.case-page section {min-width:0}
+.case-page :is(input,textarea,select){background:var(--ft-bg-elevated);color:var(--ft-ink);font-size:1rem;max-width:100%;min-width:0}
+.case-page :is(input,textarea)::placeholder {color:var(--ft-muted);opacity:.88}
+.case-page input[type=checkbox]{width:22px;height:22px;min-height:0;accent-color:#17624b}
+.case-page button {background:#126048;border-color:#51957a;font-weight:600}
+.case-page button:disabled{background:#515f5b;opacity:1;cursor:default;color:white}
+.case-page button:not(:disabled):hover{background:#0b4937}
+.case-page :focus-visible{outline-color:var(--ft-accent)}
+.case-page [role=status]:empty{display:none}
+.case-page .report-form {padding:0;max-width:800px;margin-inline:auto}
+.case-page.report-page {max-width:800px}
+.report-form section,.report-footer{padding:clamp(16px,3vw,26px);display:grid;gap:14px}
+.report-form section{border-bottom:1px solid color-mix(in srgb,currentColor 20%,transparent)}
+.report-form :is(h2,p){margin:0}
+.report-form h2{display:flex;align-items:center;gap:10px}
+.report-form h2 span{border-radius:50%;background:#d7efe3;color:#104735;display:grid;place-items:center;width:30px;height:30px;font-size:.95rem}
+.report-form label {font-weight:600}
+.report-form :is(input,textarea){font-weight:400}
+.report-form textarea{resize:vertical;min-height:112px}
+.report-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.report-form button[type=button]{justify-self:start;background:transparent;color:var(--ft-ink);border:1px solid currentColor}
+.report-form button[type=button]:hover{background:var(--ft-bg-elevated)}
+.report-form input[type=file]{border:1px dashed currentColor;padding:16px}
+.report-previews{display:flex;flex-wrap:wrap;gap:10px}
+.report-previews img{display:block;width:112px;height:90px;object-fit:cover;border-radius:8px}
+.report-form .report-footer button{min-height:50px}
+.report-form [role=status]{font-weight:600}
+.case-page summary{cursor:pointer}
+.case-page .review-item{border-top:1px solid #89988f;padding:16px 0;display:grid;gap:12px}
+@media(max-width:520px){.report-pair{grid-template-columns:1fr}.case-page nav{gap:10px 16px;padding-bottom:12px}.case-page .report-form section,.report-footer{padding:14px}.case-page input[type=datetime-local]{appearance:none}}

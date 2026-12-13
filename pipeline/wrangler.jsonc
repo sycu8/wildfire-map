@@ -27,11 +27,12 @@
   // 0 1,7,13,19 * * *  News match. 02:00, 08:00, 14:00, 20:00 ICT.
   //                One hour off 01:00, 04:00, and 07:00 ICT, and off the other crons.
   "triggers": {
-    "crons": ["0 */3 * * *", "0 18 * * *", "30 */6 * * *", "0 1,7,13,19 * * *"]
+    "crons": ["*/5 * * * *", "0 */3 * * *", "0 18 * * *", "30 */6 * * *", "0 1,7,13,19 * * *"]
   },
   "vars": {
     "FIRMS_INCLUDE_NOAA": "true",
     "BUILTUP_MIN_DISTANCE_KM": "5",
+    "WEB_PUSH_PUBLIC_KEY": "BMHpSf9jccxxESPlFQcBIMa-HfvrLFXtShWpvmbeYXuFkLTvs-nWkDHRSj8RAR5SSjreyfrquqVilqb0s4dTRNA",
     "P1_ENABLED": "true",
     "REPORTS_ENABLED": "true",
     "ACCESS_TEAM_DOMAIN": "cloudspacevn.cloudflareaccess.com",

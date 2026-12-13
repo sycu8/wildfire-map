@@ -26,7 +26,14 @@ export async function mutate(db:D1Database,actor:Actor,id:string,input:Record<st
   const next={...row,version:row.version+1};
   let summary:string|null=null, refs:string[]=[];
   const extra:D1PreparedStatement[]=[];
-  if(action==="claim"){next.assignee_id=actor.email;next.work_status="in_progress";}
+  if(action==="claim"){
+    if(row.assignee_id&&row.assignee_id!==actor.email)throw new CaseError(409,"already_assigned");
+    next.assignee_id=actor.email;next.work_status="in_progress";
+  }else if(action==="assign"){
+    const email=text(input.assignee,254).toLowerCase();
+    if(!await db.prepare("SELECT 1 FROM ops_memberships WHERE province_code=? AND email=? AND active=1 AND role IN ('officer','reviewer')").bind(row.province_code,email).first())throw new CaseError(400,"invalid_assignee");
+    next.assignee_id=email;next.work_status="in_progress";
+  }
   else if(action==="close"){next.work_status="closed";}
   else if(action==="note"){ /* internal only */ }
   else if(action==="publish"){next.is_public=1;summary="Hồ sơ được công khai; trạng thái xác minh được ghi riêng.";}

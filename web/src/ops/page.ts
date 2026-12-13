@@ -12,12 +12,13 @@ export async function post<T>(path:string,data:Record<string,unknown>) {
   pending.delete(key);return result;
 }
 export async function startOps(root:HTMLElement) {
-  const {main,message}=shell(root,"Không gian kiểm lâm");
+  const review=location.pathname==="/kiem-lam/duyet";
+  const {main,message}=shell(root,review?"Duyệt ghi nhận hiện trường":"Không gian kiểm lâm");
   const content=el("div");main.append(content);message.textContent="Đang kiểm tra quyền truy cập…";
   let me:Me;
   try{me=await json<Me>("/api/ops/me");}catch(error){message.textContent=(error as Error).message;return;}
   message.textContent="Đăng nhập: "+me.email;
-  const provinces=[...new Set(me.memberships.map(m=>m.province_code))];
+  const provinces=[...new Set(me.memberships.filter(m=>!review||m.role==="reviewer").map(m=>m.province_code))];
   const labels=await json<{provinces:{code:string;name:string}[]}>("/api/incidents/options").catch(()=>({provinces:[]}));
   const province=select("Địa bàn",provinces.map(p=>[p,labels.provinces.find(x=>x.code===p)?.name??p]),provinces[0]);
   main.insertBefore(province.wrap,content);
@@ -30,12 +31,14 @@ export async function startOps(root:HTMLElement) {
   }
   async function list() {
     content.replaceChildren();const scope=province.input.value;
+    if(review){
+      if(!can("reviewer")){message.textContent="Bạn chưa được cấp quyền duyệt.";return;}
+      const {moderationPanel}=await import("../reports/moderation.ts");
+      await moderationPanel(content,scope);return;
+    }
     const header=el("div",undefined,"case-actions");header.append(button("Tải lại",list),link("Xuất CSV","/api/ops/export?province="+scope));
     content.append(header);
-    if(can("reviewer")) {
-      const {moderationPanel}=await import("../reports/moderation.ts");
-      await moderationPanel(content,scope);
-    }
+    if(can("reviewer"))header.append(link("Duyệt ghi nhận hiện trường","/kiem-lam/duyet"));
     if(can("admin")){
       content.append(el("p","Thí điểm chỉ mở đăng nhập cho quản trị đã chỉ định. Thành viên mới cần được thêm vào danh sách đăng nhập trước khi sử dụng quyền nội bộ.","case-muted"));
       const email=field("Email thành viên","email","email"),role=select("Vai trò",[["officer","Cán bộ"],["reviewer","Người duyệt"],["admin","Quản trị"]]);
@@ -97,6 +100,14 @@ export async function startOps(root:HTMLElement) {
     const reviewer=me.memberships.some(m=>m.province_code===item.province_code&&m.role==="reviewer");
     const officer=reviewer||me.memberships.some(m=>m.province_code===item.province_code&&m.role==="officer");
     content.append(el("p",(item.is_public?"Hồ sơ đang công khai":"Hồ sơ chỉ nội bộ")+" · Phụ trách: "+(item.assignee_id??"Chưa nhận việc")));
+    if(reviewer){
+      const people=await json<{email:string}[]>("/api/ops/assignees?province="+item.province_code);
+      const target=select("Người phụ trách",people.map(p=>[p.email,p.email]),item.assignee_id??"");
+      const reason=field("Lý do phân công","assignment_reason");reason.input.required=true;
+      content.append(form("Phân công hoặc chuyển người phụ trách",[target.wrap,reason.wrap],"Lưu phân công",async()=>{
+        await post("/api/ops/incidents/"+id+"/actions",{action:"assign",version:item.version,reason:reason.input.value,assignee:target.input.value});await detail(id);
+      }));
+    }
     if(officer){
       const reason=field("Ghi chú hoặc lý do thao tác (nội bộ)","reason");
       const choice=select("Thao tác",[

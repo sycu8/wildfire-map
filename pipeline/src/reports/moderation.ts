@@ -9,8 +9,10 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
   const id=match[1],mediaId=match[2];
   if(!id&&request.method==="GET"){
     const scope=url.searchParams.get("province")??scopes(actor)[0];requireRole(actor,scope,["reviewer"]);
-    const rows=await env.DB.prepare("SELECT id,province_code,lat,lon,observed_at,description,state,incident_id,version,created_at FROM reports WHERE province_code=? ORDER BY created_at DESC LIMIT 50").bind(scope).all();
-    return response({items:rows.results});
+    const state=url.searchParams.get("state"),offset=Number(url.searchParams.get("offset")??0);
+    if(!Number.isSafeInteger(offset)||offset<0||state&&!["pending","approved","withdrawn","rejected"].includes(state))throw new CaseError(400,"invalid_filter");
+    const rows=await env.DB.prepare("SELECT id,province_code,lat,lon,observed_at,description,state,incident_id,version,created_at FROM reports WHERE province_code=? AND (? IS NULL OR state=?) ORDER BY created_at DESC,id LIMIT 51 OFFSET ?").bind(scope,state,state,offset).all();
+    return response({items:rows.results.slice(0,50),more:rows.results.length>50});
   }
   const report=await env.DB.prepare("SELECT id,province_code,lat,lon,observed_at,description,state,incident_id,version FROM reports WHERE id=?").bind(id).first<Report>();
   if(!report)throw new CaseError(404,"not_found");requireRole(actor,report.province_code,["reviewer"]);
