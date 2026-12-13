@@ -828,8 +828,11 @@ export class D1FireRead implements FireRead {
  * table. Numbered placeholders in `where` are shared by both arms.
  */
 export function indexedPublicReadSql(select: string, where: string): string {
+  // Let SQLite use the covering forest index for supported schemas. Older
+  // installations can still plan these queries before the migration lands.
+  const hint = where.includes(forestSql("landcover_class")) ? "" : " INDEXED BY idx_detections_filter_reason_time";
   const arm = (reason: string) =>
-    `SELECT ${select} FROM detections INDEXED BY idx_detections_filter_reason_time WHERE filter_reason ${reason} AND ${where}`;
+    `SELECT ${select} FROM detections${hint} WHERE filter_reason ${reason} AND ${where}`;
   return `${arm("IS NULL")} UNION ALL ${arm("= ''")}`;
 }
 
