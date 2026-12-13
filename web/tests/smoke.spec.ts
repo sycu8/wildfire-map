@@ -926,6 +926,19 @@ test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.camera)).toBe("jump");
 });
 
+test("homepage opens the field report form", async ({ page }) => {
+  await mockApi(page);
+  await page.goto("/");
+  const report = page.getByRole("link", { name: "Ghi nhận vụ việc", exact: true });
+  await expect(report).toBeInViewport();
+  await expect(report).toHaveAttribute("href", "/ghi-nhan");
+  await page.setViewportSize({ width: 360, height: 800 });
+  await expect(report).toBeInViewport();
+  await report.click();
+  await expect(page).toHaveURL(/\/ghi-nhan$/);
+  await expect(page.getByRole("heading", { name: "Gửi ghi nhận hiện trường" })).toBeVisible();
+});
+
 test("editorial home keeps map first and provides mobile province navigation", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await mockApi(page);

@@ -1598,6 +1598,27 @@ body.seo-page .seo:has([data-province-view]) {max-width:70rem;}
 .home-editorial .brand .subtitle { display:none; }
 .home-identity { margin: 0; font-size: 11px; color: #477359; }
 .home-editorial .home-hero { display:flex; align-items:center; justify-content:space-between; gap:16px; background:#123e32; color:#fff; margin:8px 12px; padding:10px 18px; border-radius:12px; flex:none; }
+.home-hero .home-report {
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  flex:none;
+  gap:7px;
+  min-height:44px;
+  padding:8px 16px;
+  border-radius:10px;
+  background:#ffda91;
+  color:#123e32;
+  text-decoration:none;
+  font:700 15px/1.25 var(--ft-font);
+}
+.home-hero .home-report:hover { background:#ffe8ba; }
+.home-hero .home-report:focus-visible { outline:3px solid #fff; outline-offset:3px; }
+@media(max-width:520px) {
+  .home-hero .home-kicker { display:none; }
+  .home-hero .home-report { gap:4px; padding:8px 10px; font-size:13px; }
+  .home-hero h2 { text-wrap:balance; }
+}
 .home-hero h2 { margin:2px 0 0; color:inherit; font-size:clamp(18px,2.5vw,28px); letter-spacing:-.035em; }
 .home-hero p { margin:0; font-size:13px; color:#dcece2; }
 .home-hero .home-kicker { font-size:10px; letter-spacing:.07em; color:#bce4cd; font-weight:700; }
@@ -1629,7 +1650,7 @@ body.seo-page .seo:has([data-province-view]) {max-width:70rem;}
 .home-footer { display:flex; flex-wrap:wrap; justify-content:space-between; gap:12px; border-top:1px solid #b8c8b8; padding-top:16px; margin:32px auto 0; font-size:13px; max-width:1100px; }
 @media(max-width:760px) {
  .home-editorial { min-height:0; }
- .home-editorial .home-hero { margin:4px 8px; padding:8px 12px; }
+ .home-editorial .home-hero { margin:4px 8px; padding:8px 12px; gap:8px; }
  .home-hero>p,.home-identity,.home-articles-link { display:none; }
  .home-editorial .stage { margin:0; border-radius:0; border:0; }
  .home-mobile-nav { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); padding:4px 4px calc(4px + env(safe-area-inset-bottom,0px)); background:#f6f5ef; border-top:1px solid var(--home-line); flex:none; }
