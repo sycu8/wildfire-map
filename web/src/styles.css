@@ -1284,7 +1284,7 @@ body.seo-page .disclaimer {
   .firms-row { padding: 0 8px 0 14px; }
   .firms {
     display: -webkit-box;
-    -webkit-line-clamp: 1;
+    -webkit-line-clamp: 2;
     -webkit-box-orient: vertical;
     overflow: hidden;
     font-size: 13px;
@@ -1528,6 +1528,7 @@ body.seo-page .disclaimer {
 .simplified .advanced-tools fieldset:has(label[hidden]) { display:none; }
 .simplified .dock-charts { display: none; }
 .simplified .dock:not(.collapsed) .dock-charts { display:grid; }
+.simplified .dock[hidden] { display:none; }
 .simplified .dock .dock-bar { gap: 4px; }
 @media (max-width: 720px) {
   .shell.simplified .topbar { flex-wrap:wrap; overflow:visible; gap:4px; }
@@ -1538,7 +1539,7 @@ body.seo-page .disclaimer {
 }
 .flat-map { position:absolute; inset:0; overflow:hidden; background:#e3edf1; }
 .flat-map canvas { position:absolute; inset:0; }
-.flat-credit { position:absolute; left:6px; top:6px; padding:3px 5px; background:var(--card); color:var(--label); border-radius:3px; font-size:10px; }
+.flat-credit { position:absolute; left:56px; top:8px; max-width:calc(100% - 120px); padding:3px 5px; background:var(--card); color:var(--label); border-radius:3px; font-size:10px; }
 .flat-zoom { position:absolute; right:12px; top:66px; display:grid; gap:4px; z-index:1; }
 
 .simplified .emergency-compact { display:none; }

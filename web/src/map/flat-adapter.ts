@@ -139,7 +139,12 @@ class FlatAdapter implements WildfireMapAdapter {
     if (this.wrapper.parentElement) this.wrapper.parentElement.dataset.zoom = this.zoom.toFixed(2);
     const c = this.canvas, w = this.wrapper.clientWidth, h = this.wrapper.clientHeight;
     if (!w || !h) return;
-    if(!this.zoomed) this.zoom=Math.max(3.5,Math.log2(Math.min(w/19,h/20)*360/256));
+    if (!this.zoomed) {
+      const timeline = this.wrapper.parentElement?.querySelector<HTMLElement>(".dock");
+      const inset = Math.min(h * 0.2, timeline?.offsetHeight ?? 0);
+      this.zoom = Math.max(3.5, Math.log2(Math.min(w / 19, (h - inset) / 20) * 360 / 256));
+      this.center = [108.6, unmerc(merc(15.4) - inset / (2 * this.scale()))];
+    }
     this.pixelRatio=Math.min(2,window.devicePixelRatio||1);
     const pw=Math.round(w*this.pixelRatio),ph=Math.round(h*this.pixelRatio);
     if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; c.style.width=w+"px";c.style.height=h+"px"; }
@@ -204,7 +209,11 @@ class FlatAdapter implements WildfireMapAdapter {
     this.hits = [];
     if(this.view?.layers.hotspots!==false) for (const bin of this.view?.heat ?? []) {
       const [x,y]=this.project(bin.lon,bin.lat);
-      ctx.fillStyle = publicHeatColor(columnIntensity(bin)); ctx.beginPath(); ctx.arc(x,y,Math.min(13,3+Math.sqrt(bin.count)),0,Math.PI*2);ctx.fill();
+      // Bound the symbol by its quarter-degree cell so adjacent bins remain visible.
+      const radius = Math.min(12, Math.max(2, this.scale() * .115), 2 + Math.log2(bin.count + 1));
+      ctx.fillStyle = publicHeatColor(columnIntensity(bin));
+      ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.72)"; ctx.lineWidth = .65; ctx.stroke();
     }
     if(this.view?.layers.hotspots!==false) for (const fire of [...(this.view?.fires ?? [])].sort((a,b)=>Number(Boolean(a.verified))-Number(Boolean(b.verified)))) {
       const [x,y]=this.project(fire.lon,fire.lat);

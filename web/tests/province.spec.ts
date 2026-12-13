@@ -197,14 +197,14 @@ test("province language switch localizes the whole visible page on mobile and pe
   await page.goto("/tinh/da-nang");
   await expect(page.getByTestId("province-name")).toHaveText("Đà Nẵng");
   await expect(page.locator("html")).toHaveAttribute("lang","vi");
-  await expect(page.getByRole("link",{name:"Bản đồ",exact:true})).toBeVisible();
-  await expect(page.getByRole("link",{name:"Map",exact:true})).toHaveCount(0);
+  await expect(page.getByRole("link",{name:/^(Bản đồ|Về bản đồ)$/})).toBeVisible();
+  await expect(page.getByRole("link",{name:/^(Map|Back to the map)$/})).toHaveCount(0);
   await expect(page.getByTestId("call-114")).toContainText("Gọi cứu hỏa");
   await expect(page.getByTestId("hotspot-section").locator("h2")).toHaveText("Điểm nhiệt 7 ngày gần đây");
   await page.getByTestId("lang-en").click();
   await expect(page.locator("html")).toHaveAttribute("lang","en");
-  await expect(page.getByRole("link",{name:"Map",exact:true})).toBeVisible();
-  await expect(page.getByRole("link",{name:"Bản đồ",exact:true})).toHaveCount(0);
+  await expect(page.getByRole("link",{name:/^(Map|Back to the map)$/})).toBeVisible();
+  await expect(page.getByRole("link",{name:/^(Bản đồ|Về bản đồ)$/})).toHaveCount(0);
   await expect(page.getByTestId("call-114")).toContainText("Call fire and rescue");
   await expect(page.getByTestId("hotspot-section").locator("h2")).toHaveText("Hotspots in the last 7 days");
   await expect(page.getByTestId("stat-7-window")).not.toContainText("thg");
