@@ -10,7 +10,7 @@ The Worker cron `0 */3 * * *` pulls FIRMS NRT when `FIRMS_MAP_KEY` is set. A mis
 
 `0 18 * * *` steps FWI from `weather/noon/{day}.json` objects already in R2. Those objects are produced by the pipeline's ECMWF and ERA5 scripts, not by this Worker. If the noon files are missing the cron logs `weather_grids_missing`.
 
-`GET /api/meta` shows the last 10 runs whose source has no `/`, plus the FIRMS and province attribution strings. `freshness.latest_detection_utc` is the value to print as "Cập nhật lúc …". `freshness.backfill` is the oldest and newest detection dates in D1, and `partial` plus `missing` when a catch-up window failed. `freshness.crons` is the last successful FIRMS and FWI cron. `GET /health` returns `{ "ok": true, "service": "vn-wildfire" }`.
+`GET /api/meta` serves public attribution, observation dates and successful refresh times. Use the successful FIRMS refresh for the map update timestamp. Administrators can inspect ingestion, source receipts and historical coverage in `/kiem-lam` or `GET /api/ops/data-health` (authenticated, uncached). `GET /health` only checks service availability.
 
 ## History
 

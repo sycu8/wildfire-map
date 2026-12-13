@@ -1,4 +1,3 @@
-import {parseHealth,renderHealth} from "../data-health.ts";
 export function el<K extends keyof HTMLElementTagNameMap>(tag: K, text?: string, cls?: string): HTMLElementTagNameMap[K] {
   const node=document.createElement(tag); if(text!=null) node.textContent=text; if(cls) node.className=cls; return node;
 }
@@ -22,10 +21,7 @@ export function shell(root: HTMLElement, title: string) {
   nav.setAttribute("aria-label","Điều hướng");
   nav.append(link("← Bản đồ","/"),link("Bản tin","/ban-tin"),link("Vụ việc","/vu-viec"),link("Gửi ghi nhận","/ghi-nhan"),link("Theo dõi","/theo-doi"),link("Kiểm lâm","/kiem-lam"));
   const heading=el("h1",title),message=el("p");message.setAttribute("role","status");message.setAttribute("aria-live","polite");
-  const health=el("div",undefined,"case-data-health");
-  health.textContent="Đang kiểm tra độ mới của nguồn dữ liệu…";
-  main.append(nav,heading,health,message);root.append(main);document.title=title+" · FireTrace";
-  void fetch("/api/meta",{cache:"no-store"}).then(async result=>{if(!result.ok)throw new Error();const data=await result.json() as {health:unknown};renderHealth(health,parseHealth(data.health),false);}).catch(()=>health.textContent="Chưa kiểm tra được độ mới của nguồn dữ liệu.");
+  main.append(nav,heading,message);root.append(main);document.title=title+" · FireTrace";
   return {main,message};
 }
 export function field(label: string, name: string, type="text", value="") {

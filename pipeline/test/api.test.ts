@@ -322,13 +322,12 @@ describe("read API", () => {
       sources: { id: string; name: string; attribution: string }[];
       freshness: {
         latest_detection_utc: string | null;
-        backfill: { from: string; to: string; partial: boolean; missing: unknown[] } | null;
+        backfill: { from: string; to: string } | null;
         crons: { job: string; finished_at: string; status: string }[];
       };
-      runs: { source: string }[];
     };
     expect(meta.freshness.latest_detection_utc).toBe("2024-03-01T00:00:00Z");
-    expect(meta.freshness.backfill).toEqual({ from: "2024-03-01", to: "2024-03-01", partial: false, missing: [] });
+    expect(meta.freshness.backfill).toEqual({ from: "2024-03-01", to: "2024-03-01" });
     expect(meta.freshness.crons).toEqual([
       { job: "firms", finished_at: "2026-10-18T00:05:00.000Z", status: "ok" },
     ]);
@@ -343,7 +342,10 @@ describe("read API", () => {
       "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://chayrung.vn/data/provinces.geojson https://chayrung.vn/data/provinces_with_fires.geojson",
     );
     expect(meta.attribution.some((line) => line.includes("FIRMS"))).toBe(true);
-    expect(meta.runs).toEqual([expect.objectContaining({ source: "FIRMS", status: "ok", detail: null })]);
+    expect(meta).not.toHaveProperty("runs");
+    expect(meta).not.toHaveProperty("health");
+    expect(meta.freshness).not.toHaveProperty("coverage");
+    expect(meta.freshness).not.toHaveProperty("missing_landcover");
     expect(meta.attribution.some((line) => line.includes("OpenStreetMap"))).toBe(true);
   });
 

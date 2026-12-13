@@ -1678,12 +1678,6 @@ body.seo-page .seo:has([data-province-view]) {max-width:70rem;}
 .map-locate-control[data-active="true"] { color:light-dark(#00689f, #76ceff)!important; }
 .map-locate-control[aria-busy="true"] { opacity:.6; }
 
-.data-health { position: relative; z-index: 20; flex: none; margin: .4rem .5rem; padding: .5rem .65rem; border: 1px solid currentColor; border-radius: .6rem; font-size: .85rem; }
-.data-health[data-state="degraded"] { border-color: #d99839; }
-.data-health summary { cursor: pointer; font-weight: 600; }
-.data-health-content { position: absolute; top: 100%; left: 0; right: 0; max-height: 55vh; overflow-y: auto; padding: .65rem; border: 1px solid #d99839; border-radius: .6rem; background: var(--card, #fffaf3); color: var(--ink, #263238); box-shadow: 0 5px 16px #0003; }
-.data-health p { margin: .5rem 0; overflow-wrap: anywhere; }
-.data-health ul { padding-left: 1.2rem; }
 
 /* Forest news */
 .forest-news { --forest-primary:var(--editorial-green); font-size:1rem; margin-top:22px; }

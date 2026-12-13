@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { fixturePath } from "./helpers.ts";
 import {it,expect} from "vitest";
 import {testDb,seed,reviewer} from "./incidents-helpers.ts";
 import {dispatchOps,csvCell} from "../src/ops/api.ts";
@@ -21,4 +23,18 @@ it("rejects spoofed headers, expired/untrusted JWT and cross-origin writes",asyn
  const encoded=(obj:unknown)=>btoa(JSON.stringify(obj)).replace(/=/g,"").replace(/\+/g,"-").replace(/\//g,"_");
  const token=encoded({alg:"none",kid:"fake"})+"."+encoded({email:reviewer.email,exp:1})+".bad";
  await expect(validateAccess(token,"team.cloudflareaccess.com","app")).rejects.toMatchObject({status:401});
+});
+
+it("limits operational health and run logs to administrators", async () => {
+  const {db,sqlite}=testDb();
+  const request=new Request("https://test/api/ops/data-health");
+  for (const role of ["officer","reviewer"] as const) {
+    const actor = {...reviewer, memberships: reviewer.memberships.map(m=>({...m,role}))};
+    await expect(dispatchOps(request, db, actor)).rejects.toMatchObject({status:403});
+  }
+  sqlite.exec(readFileSync(fixturePath("migrations/0004_pipeline_runs.sql"),"utf8"));
+  const admin:Actor = {...reviewer, memberships: reviewer.memberships.map(m=>({...m,role:"admin"}))};
+  const result=await dispatchOps(request, db, admin);
+  expect(result.headers.get("Cache-Control")).toBe("no-store");
+  expect(await result.json()).toMatchObject({health:{status:"degraded",jobs:expect.any(Array)},runs:[]});
 });

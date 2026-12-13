@@ -2,7 +2,6 @@ import { renderFireEvidence } from "./fire-evidence.ts";
 import { pointStatus } from "./incidents/status.ts";
 import { rangeFor } from "./parse.ts";
 import type { IncidentSummary } from "../../shared/incidents.ts";
-import { renderHealth } from "./data-health.ts";
 import { mountFireNewsPopup } from "./fire-news-popup.ts";
 import { mountLocation } from "./location.ts";
 import type { UserLocation } from "./nearby.ts";
@@ -249,7 +248,6 @@ export function start(root: HTMLElement): void {
       ${streetDefault ? `<p class="location-status" data-testid="location-status" role="status" hidden></p><section class="nearby-alert" data-testid="nearby-alert" role="alert" hidden><h2></h2><p></p><div><a class="nearby-call" href="tel:114"></a><button type="button" class="chip"></button></div></section>` : ""}
       ${streetDefault ? `<section class="home-hero" aria-labelledby="home-hero-title"><div><p class="home-kicker" data-i18n="homeNonprofit"></p><h2 id="home-hero-title" data-i18n="homeMission"></h2></div><p data-i18n="homeMissionText"></p></section>` : ""}
       <p class="stats-fallback" data-testid="stats-fallback" hidden></p>
-      <div class="data-health" data-testid="data-health" aria-live="polite"></div>
       <div class="firms-row">
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
         <div class="firms-tools">
@@ -1095,9 +1093,6 @@ export function start(root: HTMLElement): void {
     ui.creditBody.hidden = !creditOpen;
     ui.creditToggle.setAttribute("aria-expanded", String(creditOpen));
     const updatedAt = bundle?.meta.lastFirmsSuccess ?? null;
-    const health = bundle?.meta.health;
-    renderHealth(must<HTMLElement>("[data-testid='data-health']"),
-      health && bundle && inconsistentTotals(bundle) ? {...health, status:"degraded"} : health, lang === "en");
     showWhen(ui.updated, updatedAt);
     ui.updated.dateTime = updatedAt ?? "";
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);

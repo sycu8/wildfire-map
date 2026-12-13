@@ -18,7 +18,7 @@ These are cooperative wall-time controls. They cannot preempt synchronous CPU wo
 
 ## Acceptance after deployment
 
-Use `/api/meta` and a read-only query of recent `pipeline_runs` for `job='firms'`. Check the next scheduled invocation for its final status, duration, last stage and newest acquisition time. An HTTP 200 from `/health` alone does not prove ingestion is healthy. Observe multiple scheduled invocations before claiming reliability.
+Use the admin endpoint `/api/ops/data-health` and a read-only query of recent `pipeline_runs` for `job='firms'`. Check the next scheduled invocation for its final status, duration, last stage and newest acquisition time. An HTTP 200 from `/health` alone does not prove ingestion is healthy. Observe multiple scheduled invocations before claiming reliability.
 
 If expiry persists, use the retained stage to choose the next investigation: WorldCover CPU/chunk sizes, D1 query cost, clustering volume, or export volume. A repeated partial outcome needs follow-up too. Do not increase runtime limits blindly.
 
