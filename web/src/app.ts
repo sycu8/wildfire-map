@@ -846,6 +846,7 @@ export function start(root: HTMLElement): void {
   function inconsistentTotals(data: Bundle): boolean {
     if (data.demo) return false;
     return (data.statsLive && data.stats.totalCount !== data.total) ||
+      !!(data.mapPoints && data.mapPoints.length !== data.total) ||
       !!(data.truncated && data.heat && data.heat.reduce((n, cell) => n + cell.count, 0) !== data.total);
   }
 
@@ -865,7 +866,7 @@ export function start(root: HTMLElement): void {
     if (inconsistentTotals(next)) {
       ui.status.dataset.state = "error";
       setStatus("dataMismatch");
-    } else if (!next.demo && (!next.statsLive || !next.metaLive || (next.truncated && !next.heat))) {
+    } else if (!next.demo && (!next.statsLive || !next.metaLive || (next.truncated && !next.heat && !next.mapPoints))) {
       ui.status.dataset.state = "updating";
       setStatus("updating");
     } else {
@@ -946,6 +947,7 @@ export function start(root: HTMLElement): void {
         (updated) => applyBundle(updated, token),
         controller.signal,
         showSuspected,
+        streetDefault,
       );
       if (token !== request) return;
       if (next.truncated) {
@@ -1091,7 +1093,7 @@ export function start(root: HTMLElement): void {
       wholeWindow && bundle && bundle.stats.totalFrp != null
         ? bundle.stats.totalFrp
         : sumFrp(fires.map((fire) => fire.frp));
-    const shownCount = bundle?.fires.length ?? 0;
+    const shownCount = bundle?.mapPoints?.length ?? bundle?.fires.length ?? 0;
     const fullCount = bundle?.total ?? shownCount;
     const drawingHeat = Boolean(bundle?.truncated && bundle.heat?.length);
     const drawingColumns = Boolean(
@@ -1209,7 +1211,7 @@ export function start(root: HTMLElement): void {
     } else if (bundle?.truncated && drawingHeat) {
       ui.notice.hidden = false;
       ui.notice.textContent = text("showingHeat").replaceAll("{total}", String(fullCount));
-    } else if (bundle?.truncated) {
+    } else if (bundle?.truncated && shownCount !== fullCount) {
       ui.notice.hidden = false;
       ui.notice.textContent = text("showingDots")
         .replaceAll("{shown}", String(shownCount))
@@ -2184,6 +2186,7 @@ export function start(root: HTMLElement): void {
   }
 
   function mapFires(fires: FirePoint[], source: Bundle | null): MapViewState["fires"] {
+    if (source?.mapPoints) return source.mapPoints;
     const heatOn = Boolean(source?.truncated && source.heat?.length);
     const confirmed = (source?.verified?.length ? source.verified : fires).filter((fire) => fire.verified);
     const verifiedIds = new Set(confirmed.map(fire => fire.id).filter(Boolean));
@@ -2217,7 +2220,7 @@ export function start(root: HTMLElement): void {
               frpMax: bin.frpMax,
             }))
           : null,
-      fires: [...mapFires(fires, bundle),...visibleCases().map(item=>({id:"case-"+item.id,incidentId:item.id,incidentState:item.evidence_state,fireKind:item.fire_kind,lat:item.lat,lon:item.lon,frp:null,provinceCode:item.province_code}))],
+      fires: cases.length ? [...mapFires(fires, bundle),...visibleCases().map(item=>({id:"case-"+item.id,incidentId:item.id,incidentState:item.evidence_state,fireKind:item.fire_kind,lat:item.lat,lon:item.lon,frp:null,provinceCode:item.province_code}))] : mapFires(fires, bundle),
       layers,
       lang,
       playhead: cursor,

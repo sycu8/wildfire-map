@@ -3,6 +3,8 @@ import { parseFires, parseMeta, parseProvinces, parseStats, rangeFor, type FireP
 export type Bundle = {
   fires: FirePoint[];
   heat: HeatBin[] | null;
+  /** Exact coordinates for large map windows. fires still contains a small detail sample. */
+  mapPoints?: import("./map/adapter.ts").MapFire[];
   total: number;
   truncated: boolean;
   provinces: ReturnType<typeof parseProvinces>;

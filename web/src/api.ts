@@ -170,12 +170,66 @@ export async function provinceRecent(preset: Preset, province: string, selectedO
   return parseDetections(await readJson(`/api/detections?${query}`, signal)).fires;
 }
 
+// Request real observations in disjoint calendar ranges. Never reuse a cell centre as a point.
+async function observationMap(query: URLSearchParams, reports: Set<string>, signal?: AbortSignal) {
+  const selected = query.get("filter") === "selected";
+  const day = 86400000;
+  type Point = NonNullable<Bundle["mapPoints"]>[number];
+  async function read(from: string, to: string): Promise<Point[]> {
+    const params = new URLSearchParams(query);
+    params.set("format","points");
+    params.delete("cell");
+    params.set("from",from);
+    params.set("to",to);
+    try {
+      const body = await readJson("/api/heat?" + params, signal) as {points: unknown[]};
+      if (!Array.isArray(body?.points)) throw Error("Missing observation rows");
+      return body.points.map(row => {
+        if (!Array.isArray(row)) throw Error("Invalid observation");
+        const [lon, lat, frp, id, provinceCode] = row;
+        if (!Number.isFinite(lon) || !Number.isFinite(lat) || !id || (frp !== null && !Number.isFinite(frp))) {
+          throw Error("Invalid observation coordinates");
+        }
+        return { lon, lat, frp, id, provinceCode, verified: reports.has(id), suspected: selected };
+      });
+    } catch (error) {
+      if (!(error instanceof ApiError) || error.status !== 413 || from >= to || params.has("period")) throw error;
+      const middle = Date.parse(from) + Math.floor((Date.parse(to) - Date.parse(from)) / (2 * day)) * day;
+      const left = await read(from, new Date(middle).toISOString().slice(0,10));
+      return left.concat(await read(new Date(middle + day).toISOString().slice(0,10), to));
+    }
+  }
+  const start = query.get("from")!, end = query.get("to")!;
+  if (query.has("period")) return read(start, end);
+  const ranges: [string, string][] = [];
+  for (let year = Number(end.slice(0,4)); year >= Number(start.slice(0,4)); year--) {
+    // Smaller recent slices avoid reloading a whole year when the daily window advances.
+    const months = year === Number(end.slice(0,4)) ? 3 : 12;
+    for (let month = 12 - months; month >= 0; month -= months) {
+      const first = new Date(Date.UTC(year, month, 1)).toISOString().slice(0,10);
+      const last = new Date(Date.UTC(year, month + months, 0)).toISOString().slice(0,10);
+      if (last >= start && first <= end) ranges.push([first < start ? start : first, last > end ? end : last]);
+    }
+  }
+  const result: Point[][] = [];
+  let next = 0;
+  async function worker() {
+    while (next < ranges.length) {
+      const index = next++;
+      result[index] = await read(...ranges[index]);
+    }
+  }
+  await Promise.all([worker(), worker(), worker(), worker()]);
+  return result.flat();
+}
+
 export async function fetchBundle(
   preset: Preset,
   cursor = 1,
   onUpdate?: (bundle: Bundle) => void,
   signal?: AbortSignal,
   selectedOnly = false,
+  exactMap = false,
 ): Promise<Bundle> {
   const statsRange = rangeFor(preset);
   const points = mapWindow(preset, cursor);
@@ -200,20 +254,22 @@ export async function fetchBundle(
     readOnce(metaUrl, signal).then(result => { if (result.ok) metaBody = result.body; return result; }),
   ]).then(results => { softReady = true; return results; });
   const grid = () => readJson(`/api/heat?${windowQuery}`, signal).catch(() => null);
-  const earlyGrid = historical && !selectedOnly ? grid() : null;
+  const earlyGrid = !exactMap && historical && !selectedOnly ? grid() : null;
   const [page, provinces] = await Promise.all([
     readJson(`/api/detections?${detectionQuery}`, signal).then(parseDetections),
     readJson("/api/provinces", signal),
   ]);
   // Publish usable points while the aggregate loads. Small responses never
   // need an extra heat query, even for a multi-year history preset.
-  const heatRequest = page.truncated ? earlyGrid ?? grid() : null;
+  const heatRequest = page.truncated && !exactMap ? earlyGrid ?? grid() : null;
+  let mapPoints: Bundle["mapPoints"];
   let heat: ReturnType<typeof parseHeat> | null = null;
   const parsedProvinces = parseProvinces(provinces);
   const build = (): Bundle => {
     const stats = parseStats(statsBody);
     return {
       fires: page.fires,
+      mapPoints,
       heat: heat && heat.length ? heat : null,
       total: page.total,
       truncated: page.truncated,
@@ -230,6 +286,18 @@ export async function fetchBundle(
     };
   };
   signal?.throwIfAborted();
+  if (page.truncated && exactMap) {
+    onUpdate?.(build());
+    try {
+      const reports = new Set(page.verified.flatMap(item => item.id ? [item.id] : []));
+      mapPoints = await observationMap(windowQuery, reports, signal);
+      signal?.throwIfAborted();
+    } catch (error) {
+      signal?.throwIfAborted();
+      // Preserve the genuine preview and the explicit partial-count notice on a failed shard.
+      console.warn("Could not load full observation map", error);
+    }
+  }
   if (heatRequest) {
     // Allow a fast grid to paint once, while preserving progressive loading
     // on slow links. Never leave a preview timer running after cancellation.
@@ -305,8 +373,9 @@ export function loadBundle(
   onUpdate?: (bundle: Bundle) => void,
   signal?: AbortSignal,
   selectedOnly = false,
+  exactMap = false,
 ): Promise<Bundle> {
-  return demo ? Promise.resolve(demoBundle()) : fetchBundle(preset, cursor, onUpdate, signal, selectedOnly);
+  return demo ? Promise.resolve(demoBundle()) : fetchBundle(preset, cursor, onUpdate, signal, selectedOnly, exactMap);
 }
 
 /** One public fire. A 404 or a bad body is null, so the panel can say there is no record. */
