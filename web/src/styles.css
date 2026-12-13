@@ -1604,6 +1604,7 @@ body.seo-page .seo:has([data-province-view]) {max-width:70rem;}
 .home-editorial .chip[aria-pressed=true] { background:#173f35; border-color:#173f35; color:#fff; }
 .home-editorial .stage { margin:0 12px 8px; border:1px solid var(--home-line); border-radius:12px; overflow:hidden; }
 .home-editorial .panel { border-color:var(--home-line); }
+.home-editorial .firms, .home-editorial .disclaimer { font-family: system-ui, sans-serif; }
 .home-editorial .summary .totals strong { color:#245c40; }
 .home-search { display:grid; gap:4px; font-size:12px; color:var(--muted); margin:8px 0; }
 .home-search input { background:var(--card); color:var(--ink); border:1px solid var(--line); border-radius:8px; min-height:44px; padding:6px 10px; min-width:0; width:100%; }

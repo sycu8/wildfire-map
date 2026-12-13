@@ -503,7 +503,7 @@ export function start(root: HTMLElement): void {
       if ("IntersectionObserver" in window) {
         const observer = new IntersectionObserver(entries=>{
           if (entries.some(entry=>entry.isIntersecting)) { observer.disconnect(); loadReading(); }
-        }, {rootMargin:"80px"});
+        }, {threshold: 0.01});
         observer.observe(section);
       } else loadReading();
     }
@@ -789,7 +789,7 @@ export function start(root: HTMLElement): void {
     return text(key).replaceAll("{km}", String(builtUpKm()));
   }
 
-  function setStatus(key: "loading" | "updating" | "error" | "errorRange" | null): void {
+  function setStatus(key: "loading" | "updating" | "error" | "errorRange" | "dataMismatch" | null): void {
     if (key == null) {
       delete ui.status.dataset.key;
       ui.status.textContent = "";
@@ -822,6 +822,12 @@ export function start(root: HTMLElement): void {
     ui.sheet.setAttribute("aria-label", text("panelLabel"));
   }
 
+  function inconsistentTotals(data: Bundle): boolean {
+    if (data.demo) return false;
+    return (data.statsLive && data.stats.totalCount !== data.total) ||
+      !!(data.truncated && data.heat && data.heat.reduce((n, cell) => n + cell.count, 0) !== data.total);
+  }
+
   function applyBundle(next: Bundle, token: number): void {
     if (token !== request) return;
     bundle = next;
@@ -842,7 +848,10 @@ export function start(root: HTMLElement): void {
       }
     }
     ui.banner.hidden = !next.demo;
-    if (!next.demo && (!next.statsLive || !next.metaLive || (next.truncated && !next.heat))) {
+    if (inconsistentTotals(next)) {
+      ui.status.dataset.state = "error";
+      setStatus("dataMismatch");
+    } else if (!next.demo && (!next.statsLive || !next.metaLive || (next.truncated && !next.heat))) {
       ui.status.dataset.state = "updating";
       setStatus("updating");
     } else {
@@ -1037,7 +1046,7 @@ export function start(root: HTMLElement): void {
 
     applyStatic();
     const statusKey = ui.status.dataset.key;
-    if (statusKey === "loading" || statusKey === "updating" || statusKey === "error" || statusKey === "errorRange") {
+    if (statusKey === "dataMismatch" || statusKey === "loading" || statusKey === "updating" || statusKey === "error" || statusKey === "errorRange") {
       ui.status.textContent = text(statusKey);
     }
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-mode]")) {
@@ -1086,11 +1095,13 @@ export function start(root: HTMLElement): void {
     ui.creditBody.hidden = !creditOpen;
     ui.creditToggle.setAttribute("aria-expanded", String(creditOpen));
     const updatedAt = bundle?.meta.lastFirmsSuccess ?? null;
-    renderHealth(must<HTMLElement>("[data-testid='data-health']"), bundle?.meta.health, lang === "en");
+    const health = bundle?.meta.health;
+    renderHealth(must<HTMLElement>("[data-testid='data-health']"),
+      health && bundle && inconsistentTotals(bundle) ? {...health, status:"degraded"} : health, lang === "en");
     showWhen(ui.updated, updatedAt);
     ui.updated.dateTime = updatedAt ?? "";
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
-    ui.total.textContent = statsDown && totalCount === 0 ? "—" : String(totalCount);
+    ui.total.textContent = !bundle || (statsDown && totalCount === 0) ? "—" : String(totalCount);
     const dates = must<HTMLElement>("[data-testid='history-dates']");
     dates.hidden = !bundle || bundle.demo || (preset !== "1y" && preset !== "5y");
     if (!dates.hidden && bundle) dates.textContent = `${bundle.from} – ${bundle.to} (UTC)`;
@@ -2225,6 +2236,8 @@ export function start(root: HTMLElement): void {
       button.dataset.preset === "5y"
     ) {
       preset = button.dataset.preset;
+      newsPopup?.hide();
+      clearFire();
       cursor = 1;
       ui.cursor.value = "100";
       void reload();

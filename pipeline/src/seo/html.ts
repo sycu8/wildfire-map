@@ -762,8 +762,9 @@ ${canonicalTags}
 <meta name="twitter:description" lang="vi" content="${escapeHtml(doc.descriptionVi)}" />
 <meta name="twitter:description" lang="en" content="${escapeHtml(doc.descriptionEn)}" />
 ${image}
-${doc.hydrate === "map" ? mapPreloads() : ""}
 ${doc.tags.styles}
+${doc.tags.scripts}
+${doc.hydrate === "map" ? mapPreloads() : ""}
 ${jsonLd(doc.graph)}
 ${CSS}
 </head>
@@ -773,7 +774,6 @@ ${CSS}
 ${doc.body}
 </main>
 </div>
-${doc.tags.scripts}
 </body>
 </html>`;
 }

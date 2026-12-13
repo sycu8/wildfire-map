@@ -176,13 +176,22 @@ function htmlResponse(html: string, status: number, method: string, requestUrl: 
   return new Response(html, { status, headers });
 }
 
+// A deployed assets binding is immutable for the lifetime of its Worker.
+// Cache only extracted filenames, never a response body or an in-flight request.
+const bundleTags = new WeakMap<SiteAssets, SpaTags>();
 async function spaTags(assets: SiteAssets | null, requestUrl: string): Promise<SpaTags> {
   if (!assets) return { styles: "", scripts: "" };
+  const previous = bundleTags.get(assets);
+  if (previous) return previous;
   let shell = await assets.fetch(new Request(new URL("/index.html", requestUrl)));
   // Local `wrangler dev` answers /index.html with a redirect to /.
   if (!shell.ok) shell = await assets.fetch(new Request(new URL("/", requestUrl)));
   if (!shell.ok) return { styles: "", scripts: "" };
-  return extractSpaTags(await shell.text());
+  const tags = extractSpaTags(await shell.text());
+  if (tags.styles && tags.scripts && !/^(localhost|127\.0\.0\.1)$/.test(new URL(requestUrl).hostname)) {
+    bundleTags.set(assets, tags);
+  }
+  return tags;
 }
 
 async function serveAsset(request: Request, assets: SiteAssets | null): Promise<Response> {
