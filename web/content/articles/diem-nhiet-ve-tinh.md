@@ -4,7 +4,7 @@ title_vi: "Điểm nhiệt vệ tinh là gì?"
 title_en: "What is a satellite hotspot?"
 description_vi: "Điểm nhiệt là vị trí một ô ảnh có tín hiệu nhiệt bất thường khi vệ tinh bay qua. Tọa độ trên bản đồ đánh dấu tâm ô, còn nguồn nhiệt có thể nằm ở chỗ khác trong ô đó."
 description_en: "A hotspot marks a pixel where a satellite detected unusual heat during a pass. Its coordinates locate the centre of the pixel; the heat source can lie elsewhere within it."
-updated: 2026-12-10
+updated: 2026-12-13
 schema: Article, FAQPage
 keywords: "điểm nhiệt, vệ tinh, FIRMS, MODIS, VIIRS"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -27,6 +27,9 @@ Ngày 02/04/2002, cảm biến MODIS trên vệ tinh Terra ghi nhận các đi�
 ## Vì sao có khói mà bản đồ vẫn trống?
 
 Vệ tinh chỉ quan sát được vào lúc bay qua. Mây, khói dày hoặc tán cây có thể che khuất nguồn nhiệt. Ngược lại, một nguồn nhiệt ngoài rừng cũng có thể tạo tín hiệu. Vì thế, cả chấm màu lẫn khoảng trống đều cần được đọc cùng thời điểm và thông tin tại chỗ. [firms-faq]
+
+![Mây trắng dày che khuất một phần rừng trên sườn núi.](/article-media/may-che-tan-rung.webp)
+Mây dày có thể che tín hiệu nhiệt trong lúc vệ tinh bay qua. Tranh minh họa do Workers AI tạo.
 
 ## Ô ảnh rộng 375 m có phải toàn bộ diện tích đó đã cháy?
 
@@ -56,6 +59,9 @@ On 2 April 2002, Terra’s MODIS sensor recorded hotspots in Vietnam, Laos and C
 ## Why the map can be blank even when you see smoke
 
 A satellite gets a look as it passes overhead. Clouds, dense smoke or tree cover can obscure a fire. Other heat sources can also register as hotspots. Read both detections and gaps alongside the observation time and reports from the ground. [firms-faq]
+
+![Dense clouds obscure part of a forested mountainside.](/article-media/may-che-tan-rung.webp)
+Thick clouds can obscure a heat signal during a satellite pass. Illustration generated with Workers AI.
 
 ## Does a 375 m pixel mean that the whole area burned?
 

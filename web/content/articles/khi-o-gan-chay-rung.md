@@ -4,7 +4,7 @@ title_vi: "Khi phát hiện cháy rừng: cần làm gì?"
 title_en: "What to do when you discover a forest fire"
 description_vi: "Nếu trực tiếp phát hiện cháy rừng, hãy báo ngay từ nơi an toàn. Bắt đầu bằng địa điểm dễ nhận ra, sau đó nói bạn thấy khói hay lửa và có ai đang gặp nguy hiểm."
 description_en: "If you see a forest fire, report it promptly from a safe place. Start with a recognisable location, then describe the smoke or flames and whether anyone is in danger."
-updated: 2026-12-10
+updated: 2026-12-13
 schema: Article, FAQPage
 keywords: "114, báo cháy, cháy rừng, Luật 55/2024/QH15"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -35,6 +35,9 @@ Hãy kiểm tra cấp dự báo và hướng dẫn của địa phương. Bản 
 Ở bìa rừng thường không có số nhà. Bạn vẫn có thể nêu tên xã hoặc phường, tên đường, một cây cầu hay cổng vào rừng mà người địa phương biết. Phân biệt nơi bạn đang đứng với nơi nhìn thấy khói, nhất là khi hai vị trí nằm ở hai bên thung lũng.
 
 Ví dụ về cách mở đầu cuộc gọi: “Tôi đang ở cầu gần cổng rừng, thuộc xã … Từ phía cầu nhìn sang sườn đồi bên kia, tôi thấy khói. Tôi thấy khói lần đầu cách đây khoảng … phút.” Chỉ điền những chi tiết bạn biết. Nếu không nhìn thấy ngọn lửa, nói rõ bạn mới nhìn thấy khói. Người tiếp nhận có thể hỏi tiếp. [luat-55]
+
+![Cầu bắc qua suối bên những ngôi nhà mái đỏ ở vùng núi.](/article-media/cau-qua-suoi.webp)
+Cây cầu hoặc một công trình dễ nhận biết có thể giúp người nhận tin hình dung vị trí bạn mô tả. Tranh minh họa do Workers AI tạo.
 
 ## Nếu chỉ nhận được ảnh trong nhóm chat thì sao?
 
@@ -76,6 +79,9 @@ Check the local danger rating and instructions. The 2018 gazette text of Decree 
 A forest edge rarely has a house number. Give the commune or ward, the road and a bridge or gate people nearby would recognise. Distinguish your own position from the place where you see smoke, especially across a valley.
 
 An opening might be: “I’m at the bridge near the forest gate in … commune. From the bridge I can see smoke on the opposite hillside. I first noticed it about … minutes ago.” Fill in only what you know. If you see smoke but no flames, say exactly that. Let the dispatcher ask for the details they need next. [luat-55]
+
+![A bridge over a stream beside red-roofed houses in a mountain valley.](/article-media/cau-qua-suoi.webp)
+A bridge or another recognisable landmark can help a dispatcher locate the area you describe. Illustration generated with Workers AI.
 
 ## What if I only received a picture in a group chat?
 

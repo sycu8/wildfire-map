@@ -24,6 +24,7 @@ const draft = [
 function setup() {
   const sqlite = new DatabaseSync(":memory:");
   sqlite.exec(readFileSync("migrations/0022_weekly_articles.sql", "utf8"));
+  sqlite.exec(readFileSync("migrations/0024_article_images.sql", "utf8"));
   const db = {
     prepare(sql: string) {
       let args: never[] = [];
@@ -71,6 +72,8 @@ describe("weekly editorial queue", () => {
     expect(cycle.map(p => p.topic)).toEqual(Array(4).fill(topics).flat());
     expect(new Set(cycle.map(p => p.angle)).size).toBe(16);
     for (const p of cycle) {
+      expect(p.scenes).toHaveLength(2);
+      expect(p.scenes[0].art).not.toBe(p.scenes[1].art);
       expect(p.slug).toMatch(/^[a-z-]+-\d{4}-\d{2}-\d{2}$/);
       expect(p.sources.every(s => s.url.startsWith("https://") && !!s.facts)).toBe(true);
       if (p.key === "phat-hien-chay") expect(p.sources.some(s=>s.url.includes("firms.modaps.eosdis.nasa.gov"))).toBe(true);
@@ -99,12 +102,13 @@ describe("weekly editorial queue", () => {
   it("claims once, isolates drafts, enforces versioned review, publishes and withdraws", async () => {
     const { env, db, sqlite, run, put } = setup();
     await Promise.all([generateWeekly(env, now), generateWeekly(env, now)]);
-    expect(run).toHaveBeenCalledTimes(2);
-    expect(put).toHaveBeenCalledOnce();
+    expect(run).toHaveBeenCalledTimes(4);
+    expect(put).toHaveBeenCalledTimes(3);
     const { slug, week } = issue(now);
     const path = "/bai-viet/" + slug;
+    const images = [1, 2].map((slot) => new Request("https://chayrung.vn/article-media/" + slug + "/" + slot + ".webp"));
     const cover = new Request("https://chayrung.vn/article-covers/" + slug + ".webp");
-    expect((await editorialRoute(cover, env))?.status).toBe(404);
+    for (const req of [cover, ...images]) expect((await editorialRoute(req, env))?.status).toBe(404);
     expect(await publishedArticles(db, path)).toHaveLength(0);
     expect(
       (
@@ -122,19 +126,26 @@ describe("weekly editorial queue", () => {
     await expect(act(0, "approve")).rejects.toMatchObject({ status: 409 });
     await act(1, "reject");
     await generateWeekly(env, now);
-    expect(run).toHaveBeenCalledTimes(2);
+    expect(run).toHaveBeenCalledTimes(4);
     await act(2, "restore");
     await act(3, "approve");
     expect((await editorialRoute(cover, env))?.status).toBe(200);
     const published = await publishedArticles(db, path);
     expect(sitemapXml(await publishedArticles(db, "/sitemap.xml"))).toContain(path);
     const html = renderDocument(articleDocument(published[0], { scripts: "", styles: "" }));
+    for (const req of images) {
+      expect((await editorialRoute(req, env))?.status).toBe(200);
+      expect(html).toContain('src="' + new URL(req.url).pathname + '"');
+    }
+    expect(html).not.toContain("editorial/2026-");
+    expect(html.match(/Tranh minh họa do Workers AI tạo/g)).toHaveLength(2);
+    expect(html.indexOf("/2.webp")).toBeLessThan(html.indexOf("<h2>Nguồn tham khảo</h2>"));
     expect(html).toContain("www.fao.org");
     expect(html).toContain("Phòng cháy khi đi rừng");
     expect(html).not.toContain("editor@example.org");
     await act(4, "withdraw");
     expect(await publishedArticles(db, path)).toHaveLength(0);
-    expect((await editorialRoute(cover, env))?.status).toBe(404);
+    for (const req of [cover, ...images]) expect((await editorialRoute(req, env))?.status).toBe(404);
     expect(sqlite.prepare("SELECT * FROM weekly_reviews").all()).toHaveLength(5);
   });
 });

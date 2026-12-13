@@ -1,6 +1,8 @@
+import { illustratedBlocks, illustrationCredit, type Illustration } from "../../../shared/article-images.ts";
 import { el, button, link, json, time } from "../incidents/ui.ts";
 import "./editorial.css";
 type Draft = {
+  inlineImages?: Illustration[];
   week: string;
   slug: string;
   version: number;
@@ -36,7 +38,7 @@ export async function editorialPanel(target: HTMLElement) {
   const heading = el("h2", "Duyệt bài viết"),
     note = el(
       "p",
-      "Mỗi Chủ nhật, hệ thống soạn một bài tiếng Việt và tạo ảnh minh họa. Chỉ đăng sau khi quản trị viên kiểm tra và phê duyệt.",
+      "Mỗi Chủ nhật, hệ thống soạn một bài tiếng Việt kèm ảnh bìa và hai tranh minh họa. Chỉ đăng sau khi quản trị viên kiểm tra và phê duyệt.",
     );
   const status = el("p", "Đang tải…");
   status.setAttribute("role", "status");
@@ -104,7 +106,7 @@ export async function editorialPanel(target: HTMLElement) {
           throw Error(
             error.error === "invalid_copy"
               ? "Kiểm tra tiêu đề và đoạn dẫn trên một dòng, nội dung không có liên kết hay HTML. Khi đăng cần ít nhất 550 từ, 2 đề mục và câu kết đầy đủ."
-              : error.error === "missing_cover"
+              : error.error === "missing_cover" || error.error === "missing_image"
                 ? "Chưa có hình minh họa."
                 : response.status === 409
                   ? "Bài đã thay đổi. Hãy tải lại trước khi duyệt."
@@ -167,8 +169,19 @@ export async function editorialPanel(target: HTMLElement) {
       const renderPreview = () => {
         const { title, lead, body } = values();
         preview.replaceChildren(el("h2", title), el("strong", lead));
-        for (const block of body.split(/\n\s*\n/)) {
+        for (const {part: block, slot} of illustratedBlocks(body)) {
           preview.append(block.startsWith("## ") ? el("h3", block.slice(3)) : el("p", block));
+          const image = slot && row.inlineImages?.[slot - 1];
+          if (image) {
+            const figure = el("figure"), photo = el("img");
+            photo.src = img.src + "&figure=" + slot;
+            photo.alt = image.alt;
+            photo.loading = "lazy";
+            photo.width = 960;
+            photo.height = 540;
+            figure.append(photo, el("figcaption", image.caption + " " + illustrationCredit));
+            preview.append(figure);
+          }
         }
       };
       renderPreview();

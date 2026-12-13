@@ -4,7 +4,7 @@ title_vi: "FireTrace lấy dữ liệu từ đâu?"
 title_en: "Where does FireTrace get its data?"
 description_vi: "FireTrace kết hợp quan sát vệ tinh, tin đối chiếu và dữ liệu thời tiết. Trước khi trích một con số, hãy xác định nó mô tả một điểm nhiệt, cả vụ cháy hay nguy cơ tại địa phương."
 description_en: "FireTrace brings together satellite observations, reports and weather data. Before quoting a number, check whether it describes one detection, the whole incident or local fire danger."
-updated: 2026-12-10
+updated: 2026-12-13
 schema: Article, FAQPage
 keywords: "NASA FIRMS, VNDMS, giới hạn dữ liệu, chỉ số mô hình"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -33,6 +33,9 @@ FWI là chỉ số mô hình về thời tiết cháy. Nghiên cứu Sơn La nă
 ## Ví dụ ở Sơn La: đọc một hồ sơ có bài báo
 
 Trong hồ sơ ngày 28/03/2025, quan sát vệ tinh có tên cảm biến và thời điểm bay qua. Tin báo chí về vụ cháy ở Sơn La lại kể diễn biến tại hiện trường. Nếu trích diện tích mà báo nêu, hãy ghi tên báo và nói rõ đó là ước tính cho vụ việc. Đừng gán số héc-ta ấy cho từng chấm vệ tinh quanh khu vực, vì như vậy cùng một phần rừng có thể bị tính nhiều lần. [son-la-report]
+
+![Kính lúp đặt trên ảnh một con đường trong rừng, cạnh ảnh nhìn từ trên cao.](/article-media/doi-chieu-anh.webp)
+Khi đối chiếu tin với ảnh vệ tinh, hãy kiểm tra cả địa điểm lẫn thời gian của từng nguồn. Tranh minh họa do Workers AI tạo.
 
 ## Có thể cộng số chấm để tính tổng thiệt hại không?
 
@@ -73,6 +76,9 @@ The Fire Weather Index (FWI) is a model index. A 2017 Sơn La study illustrates 
 ## A Sơn La example: reading a record alongside a news report
 
 In the record dated 28 March 2025, the satellite observation identifies a sensor and a pass time. Reporting from Sơn La describes what happened on the ground. If you quote a newspaper’s area estimate, credit the report and state that it refers to the incident. Assigning the same hectares to every nearby satellite point could count the same patch of forest several times. [son-la-report]
+
+![A magnifier over a forest path photograph next to an aerial view.](/article-media/doi-chieu-anh.webp)
+Check the location and time of each source when comparing reports with satellite observations. Illustration generated with Workers AI.
 
 ## Can I add up the dots to estimate total damage?
 

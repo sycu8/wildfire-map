@@ -80,11 +80,11 @@ async function write(ai: Ai, plan: ReturnType<typeof issue>, recent: string[], a
   if (!validateCopy(copy) || recent.some((t) => fold(t) === fold(copy.title))) throw Error("quality");
   return copy;
 }
-async function illustrate(env: WriterEnv, plan: ReturnType<typeof issue>, attempt: number) {
+async function illustrate(env: WriterEnv, week: string, art: string, attempt: number, slot = 0) {
   const out = await env.AI.run("@cf/black-forest-labs/flux-1-schnell", {
     prompt:
       "Landscape editorial gouache illustration for a Vietnamese forestry magazine. " +
-      plan.art +
+      art +
       ". Central horizontal composition, deep emerald and ochre, textured paper, quiet reportage style, natural light. No text, no logos, no lettering, no captions.",
     steps: 4,
   });
@@ -96,7 +96,7 @@ async function illustrate(env: WriterEnv, plan: ReturnType<typeof issue>, attemp
     .output({ format: "image/webp", quality: 86 });
   const buffer = await webp.response().arrayBuffer();
   if (buffer.byteLength < 1000 || new TextDecoder().decode(buffer.slice(8, 12)) !== "WEBP") throw Error("format");
-  const key = "editorial/" + plan.week + "-" + attempt + ".webp";
+  const key = "editorial/" + week + "-" + attempt + (slot ? "-inline-" + slot : "") + ".webp";
   if (!(await env.ASSETS.put(key, buffer, { httpMetadata: { contentType: "image/webp" } })))
     throw Error("storage");
   return key;
@@ -128,14 +128,19 @@ export async function generateWeekly(env: WriterEnv, now: Date) {
       claim.attempts,
     );
     stage = "image";
-    const cover = await illustrate(env, plan, claim.attempts);
+    const [cover, ...keys] = await Promise.all(
+      [plan.art, ...plan.scenes.map((scene) => scene.art)].map((art, slot) =>
+        illustrate(env, plan.week, art, claim.attempts, slot),
+      ),
+    );
+    const images = plan.scenes.map(({ alt, caption }, i) => ({ key: keys[i], alt, caption }));
     stage = "save";
     await db
       .prepare(
-        `UPDATE weekly_articles SET state='draft',title=?,lead=?,body=?,refs=?,cover=?,changed=?
+        `UPDATE weekly_articles SET state='draft',title=?,lead=?,body=?,refs=?,cover=?,inline_images=?,changed=?
    WHERE week=? AND state='writing' AND attempts=?`,
       )
-      .bind(copy.title, copy.lead, copy.body, refs, cover, new Date().toISOString(), plan.week, claim.attempts)
+      .bind(copy.title, copy.lead, copy.body, refs, cover, JSON.stringify(images), new Date().toISOString(), plan.week, claim.attempts)
       .run();
   } catch (error) {
     if (error instanceof Error && error.message === "quality") stage = "quality";

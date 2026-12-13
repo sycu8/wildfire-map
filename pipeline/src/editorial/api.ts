@@ -5,7 +5,15 @@ import { validateCopy, type Copy } from "./generate.ts";
 import { BULLETIN_KEY, cleanUrl, groupNews, sections, type Bulletin } from "../news/bulletin.ts";
 
 type EnvAccess = AuthEnv & { ASSETS: R2Bucket; P1_ENABLED?: string };
+type StoredImage = import("../../../shared/article-images.ts").Illustration & { key: string };
+function figures(raw?: string): StoredImage[] {
+  return JSON.parse(raw ?? "[]");
+}
+function descriptions(raw?: string) {
+  return figures(raw).map(({ alt, caption }) => ({ alt, caption }));
+}
 type Row = Copy & {
+  inline_images: string;
   week: string;
   slug: string;
   topic: string;
@@ -21,7 +29,7 @@ const publicFrom = " FROM weekly_articles WHERE state='published'";
 export async function publishedArticles(db: D1Database, path: string): Promise<Article[]> {
   const detail = path.toLowerCase().match(/^\/bai-viet\/([a-z0-9-]+)\/?$/);
   const sql =
-    publicSelect + (detail ? ",body" : "") + publicFrom + (detail ? " AND slug=?" : " ORDER BY published_at DESC");
+    publicSelect + (detail ? ",body,inline_images" : "") + publicFrom + (detail ? " AND slug=?" : " ORDER BY published_at DESC");
   const statement = db.prepare(sql);
   const rows = await (detail ? statement.bind(detail[1]) : statement).all<Row>();
   return rows.results.map((r) => {
@@ -39,6 +47,7 @@ export async function publishedArticles(db: D1Database, path: string): Promise<A
       descriptionEn: r.lead,
       updated: new Date(Date.parse(r.published_at) + 7 * 3600000).toISOString().slice(0, 10),
       bodyVi: content,
+      inlineImages: descriptions(r.inline_images),
       bodyEn: "",
       faqs: [],
     };
@@ -68,13 +77,14 @@ async function home(env: EnvAccess) {
     }));
   return Response.json({ stories, articles: posts?.results ?? [] }, { headers: { "Cache-Control": "no-store" } });
 }
-async function image(env: EnvAccess, slug: string, preview: boolean) {
+async function image(env: EnvAccess, slug: string, preview: boolean, slot = 0) {
   const row = await env.DB.prepare(
-    "SELECT cover FROM weekly_articles WHERE slug=?" + (preview ? "" : " AND state='published'"),
+    "SELECT cover,inline_images FROM weekly_articles WHERE slug=?" + (preview ? "" : " AND state='published'"),
   )
     .bind(slug)
-    .first<{ cover: string }>();
-  const file = row?.cover && (await env.ASSETS.get(row.cover));
+    .first<Pick<Row, "cover" | "inline_images">>();
+  const key = slot ? figures(row?.inline_images)[slot - 1]?.key : row?.cover;
+  const file = key && (await env.ASSETS.get(key));
   if (!file) return response({ error: "not_found" }, 404);
   return new Response(file.body, {
     headers: {
@@ -130,6 +140,8 @@ export async function editorialRoute(req: Request, env: EnvAccess): Promise<Resp
   const cover = /^\/article-covers\/([a-z-]+-\d{4}-\d{2}-\d{2})\.webp$/.exec(path);
   if (path === "/api/home-reading" && req.method === "GET") return home(env);
   if (cover && (req.method === "GET" || req.method === "HEAD")) return image(env, cover[1], false);
+  const figure = /^\/article-media\/([a-z-]+-\d{4}-\d{2}-\d{2})\/([12])\.webp$/.exec(path);
+  if (figure && (req.method === "GET" || req.method === "HEAD")) return image(env, figure[1], false, Number(figure[2]));
   if (path !== "/api/ops/editorial") return null;
   try {
     if (env.P1_ENABLED !== "true") return response({ error: "disabled" }, 503);
@@ -137,21 +149,26 @@ export async function editorialRoute(req: Request, env: EnvAccess): Promise<Resp
     if (!actor.memberships.some((m) => m.role === "admin")) return response({ error: "forbidden" }, 403);
     if (req.method === "GET") {
       const slug = url.searchParams.get("cover");
-      if (slug) return image(env, slug, true);
+      const slot = url.searchParams.get("figure");
+      if (slot !== null && !/^[12]$/.test(slot)) throw new CaseError(400, "invalid_input");
+      if (slug) return image(env, slug, true, Number(slot));
       const rows = await env.DB.prepare(
-        "SELECT week,state,version,slug,topic,title,lead,body,refs,changed,reviewer,failure,published_at FROM weekly_articles ORDER BY week DESC LIMIT 52",
+        "SELECT week,state,version,slug,topic,title,lead,body,refs,inline_images,changed,reviewer,failure,published_at FROM weekly_articles ORDER BY week DESC LIMIT 52",
       ).all<Row>();
-      return response(rows.results.map((r) => ({ ...r, refs: JSON.parse(r.refs) })));
+      return response(rows.results.map(({inline_images, ...r}) => ({ ...r, refs: JSON.parse(r.refs), inlineImages: descriptions(inline_images) })));
     }
     if (req.method !== "POST") return response({ error: "method" }, 405);
     sameOriginWrite(req);
     const input = await body(req);
     if (input.action === "approve") {
       if (typeof input.week !== "string") throw new CaseError(400, "invalid_input");
-      const asset = await env.DB.prepare("SELECT cover FROM weekly_articles WHERE week=? AND state='draft'")
+      const asset = await env.DB.prepare("SELECT cover,inline_images FROM weekly_articles WHERE week=? AND state='draft'")
         .bind(input.week)
-        .first<{ cover: string }>();
+        .first<Pick<Row, "cover" | "inline_images">>();
       if (!asset?.cover || !(await env.ASSETS.head(asset.cover))) throw new CaseError(409, "missing_cover");
+      for (const { key } of figures(asset.inline_images)) {
+        if (!(await env.ASSETS.head(key))) throw new CaseError(409, "missing_image");
+      }
     }
     return await review(env.DB, actor.email, input);
   } catch (err) {

@@ -1,3 +1,4 @@
+import { illustratedBlocks, illustrationCredit } from "../../../shared/article-images.ts";
 import { FIRMS_ATTRIBUTION } from "../config.ts";
 import { articleCoverUrl, type Article } from "./articles.ts";
 import {
@@ -488,7 +489,7 @@ function anchor(href: string, label: string): string {
   return `<a href="${escapeHtml(href)}">${escapeHtml(label)}</a>`;
 }
 
-function paragraphs(text: string, sourceLabel: string): string {
+function paragraphs(text: string, sourceLabel: string, article?: Article): string {
   const sources = new Map<string, string>();
   const lines = text.split("\n").map((line) => {
     const entry = /^- (.+):\s+(https:\/\/\S+)\s+\[([a-z0-9-]+)\]\s*$/.exec(line);
@@ -505,16 +506,22 @@ function paragraphs(text: string, sourceLabel: string): string {
       return links.length ? `${sourceLabel}: ${links.join(" · ")}` : group;
     }),
   ).join("\n");
-  return cited
-    .split(/\n{2,}/)
-    .map((part) => part.trim())
-    .filter((part) => part !== "")
-    .map((part) => block(part))
-    .join("");
+  return illustratedBlocks(cited).map(({ part, slot }) => {
+    const image = slot && article?.inlineImages?.[slot - 1];
+    if (!image || !article) return block(part);
+    const src = "/article-media/" + escapeHtml(article.slug) + "/" + slot + ".webp";
+    return block(part) + articleFigure(src, [960, 540], image.alt, escapeHtml(image.caption + " " + illustrationCredit));
+  }).join("");
 }
 
 const screenshotSize = [1260, 825] as const;
 const mediaSizes = new Map<string, readonly [number, number]>([
+  ["chia-se-ban-do", [960, 540]],
+  ["loi-vao-rung", [960, 540]],
+  ["may-che-tan-rung", [960, 540]],
+  ["cau-qua-suoi", [960, 540]],
+  ["hai-suon-doi", [960, 540]],
+  ["doi-chieu-anh", [960, 540]],
   ["range-vi", screenshotSize],
   ["range-en", screenshotSize],
   ["province-vi", screenshotSize],
@@ -524,12 +531,16 @@ const mediaSizes = new Map<string, readonly [number, number]>([
   ["yellowstone-1988", [862, 1350]],
 ]);
 
+function articleFigure(src: string, size: readonly [number, number], alt: string, captionHtml: string) {
+  return `<figure class="article-evidence"><a href="${src}"><img src="${src}" width="${size[0]}" height="${size[1]}" alt="${escapeHtml(alt)}" loading="lazy" decoding="async"></a><figcaption>${captionHtml}</figcaption></figure>`;
+}
+
 function block(part: string): string {
   const figure = /^!\[([^\]\n]+)\]\(\/article-media\/([a-z0-9-]+)\.webp\)\n([^\n]+)$/.exec(part);
   const size = figure && mediaSizes.get(figure[2]);
   if (figure && size) {
     const src = `/article-media/${figure[2]}.webp`;
-    return `<figure class="article-evidence"><a href="${src}"><img src="${src}" width="${size[0]}" height="${size[1]}" alt="${escapeHtml(figure[1])}" loading="lazy" decoding="async"></a><figcaption>${inline(figure[3])}</figcaption></figure>`;
+    return articleFigure(src, size, figure[1], inline(figure[3]));
   }
   if (/^## [^\n]+$/.test(part)) return `<h2>${inline(part.slice(3))}</h2>`;
   const lines = part
@@ -555,7 +566,7 @@ export function articleBody(article: Article): string {
       <p class="editorial-lead">${pageLang(escapeHtml(article.descriptionVi), escapeHtml(article.descriptionEn))}</p>
       <figure class="article-illustration"><img class="article-cover" src="/article-covers/${escapeHtml(article.slug)}.webp" width="960" height="540" alt=""><figcaption>${pageLang("Minh họa bằng Workers AI", "Illustration generated with Workers AI")}</figcaption></figure>
       ${localizedDisclaimer()}
-      ${article.topic ? `<p class="editorial-kicker">${escapeHtml(article.topic)} · ${pageLang("Bài có AI hỗ trợ, đã được biên tập viên duyệt", "AI-assisted, reviewed by an editor · In Vietnamese")}</p><div lang="vi">${paragraphs(article.bodyVi,"Nguồn")}</div>` : `<div data-lang="vi" lang="vi">${paragraphs(article.bodyVi, "Nguồn")}</div>
+      ${article.topic ? `<p class="editorial-kicker">${escapeHtml(article.topic)} · ${pageLang("Bài có AI hỗ trợ, đã được biên tập viên duyệt", "AI-assisted, reviewed by an editor · In Vietnamese")}</p><div lang="vi">${paragraphs(article.bodyVi, "Nguồn", article)}</div>` : `<div data-lang="vi" lang="vi">${paragraphs(article.bodyVi, "Nguồn")}</div>
       <div data-lang="en" lang="en" hidden>${paragraphs(article.bodyEn, "Source")}</div>`}
     </article>
     ${faq}</div>
