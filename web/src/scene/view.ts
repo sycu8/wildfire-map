@@ -744,7 +744,8 @@ export class FireScene {
       this.flameOf.sort((a, b) => a - b);
     }
     this.columnSpots = this.flameOf.map((index) => spots[index]);
-    this.splatGround(glowing ? spots : []);
+    // A grid cell aggregates detections. Do not paint a burn scar at its centre.
+    this.splatGround(glowing && !this.view?.heat?.length ? spots : []);
     this.container.dataset.flames = String(this.flameOf.length);
     this.container.dataset.embers = String(spots.length);
     if (!spots.length) return;

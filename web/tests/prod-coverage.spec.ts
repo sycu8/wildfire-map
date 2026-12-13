@@ -74,6 +74,21 @@ async function mockProd(page: Page, animate = false): Promise<void> {
   // These pixel and layout assertions measure settled frames. Avoid repeating
   // the camera fly-in for every fixture on software-rendered GitHub runners.
   if (!animate) await page.emulateMedia({ reducedMotion: "reduce" });
+  // Measure the fire overlay against a fixed background. Live satellite
+  // pixels can themselves be warm, and arrive between two canvas reads.
+  const tile = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#404040";
+    ctx.fillRect(0, 0, 256, 256);
+    return canvas.toDataURL().split(",")[1];
+  });
+  await page.route("https://gibs.earthdata.nasa.gov/**", route => route.fulfill({
+    contentType: "image/png",
+    headers: { "access-control-allow-origin": "*" },
+    body: Buffer.from(tile, "base64"),
+  }));
   // The recorded October fixture must not age out of the 7d/30d windows.
   await page.clock.setFixedTime(new Date(meta.freshness.latest_detection_utc));
   await page.route("**/api/**", (route) => {
@@ -99,6 +114,7 @@ function frameCount(page: Page): Promise<number> {
 
 /** The draw loop stops when the camera is still, so two equal counts mean the canvas has settled. */
 async function waitSettled(page: Page): Promise<void> {
+  await expect(page.locator("#map")).toHaveAttribute("data-imagery", "ready", { timeout: 30_000 });
   await page.waitForFunction(() => Number(document.querySelector("#map")?.dataset.frames ?? 0) >= 1);
   // The three.js scene marks camera moves; frame gaps alone can exceed the poll interval on software GL.
   await page.waitForFunction(() => document.querySelector("#map")?.getAttribute("data-moving") !== "1", undefined, { timeout: 30_000 });
@@ -120,6 +136,9 @@ async function showPreset(page: Page, preset: string, flat: boolean): Promise<vo
     const result = page.waitForResponse(response => response.url().includes(endpoint) && presetOf(response.url()) === window, { timeout: 15000 });
     await page.locator(`[data-preset="${window}"]`).click();
     await (await result).finished();
+    if (preset === "1y" || preset === "5y") {
+      await expect(page.locator("#map")).toHaveAttribute("data-embers", String(payloads[preset].heat.bins.length));
+    }
     await page.waitForFunction((start) => Number(document.querySelector("#map")?.dataset.frames ?? 0) > start, before);
     await waitSettled(page);
   }
