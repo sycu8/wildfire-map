@@ -433,7 +433,16 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       ui.status.textContent = "";
       ui.article.hidden = false;
       apply();
-      void mountMap();
+      // The map is below the provincial summary and weather. Start its
+      // renderer as the user approaches it, or immediately on older browsers.
+      if ("IntersectionObserver" in window) {
+        const observer = new IntersectionObserver(entries => {
+          if (!entries.some(entry => entry.isIntersecting)) return;
+          observer.disconnect();
+          void mountMap();
+        }, { rootMargin: "320px 0px" });
+        observer.observe(ui.map);
+      } else void mountMap();
       void refreshWeather();
       weatherTimer=window.setInterval(()=>void refreshWeather(), 30*60*1000);
     } catch {
@@ -511,6 +520,8 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
   function renderProtected():void {
     const node=root.querySelector<HTMLElement>("[data-testid=protected-controls]");
     if(!node || !page) return;
+    node.hidden = !mapView;
+    if (!mapView) return;
     const vi=lang==="vi",active=mapView?.layers.protectedAreas!==false;
     node.innerHTML='<button type="button" class="chip" data-testid="toggle-protected" aria-pressed="'+active+'">'+(vi?"Khu vực bảo tồn":"Protected areas")+'</button>'+
       '<div class="profile-legend" '+(active?"":"hidden")+'><span><i style="background:#15803d"></i>'+(vi?"Vườn quốc gia":"National park")+'</span><span><i style="background:#0d9488"></i>'+(vi?"Khu bảo tồn":"Nature reserve")+'</span><span><i style="background:#2563eb"></i>'+(vi?"Khu bảo vệ / rừng phòng hộ (nếu có nhãn)":"Protected areas / forests (where tagged)")+'</span></div><small>'+(vi?"Ranh giới tham khảo từ OpenStreetMap; có thể chưa đầy đủ.":"Indicative OpenStreetMap boundaries; coverage may be incomplete.")+'</small>';

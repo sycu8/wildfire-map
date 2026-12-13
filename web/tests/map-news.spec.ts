@@ -34,7 +34,9 @@ test("verified map point reveals its matched article on hover and tap; outside c
   await expect(cases).toBeHidden();
   await expect(page.getByTestId("total")).toContainText("1");
   const bounds=(await canvas.boundingBox())!;
-  const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;
+  const timeline = await page.getByTestId("timeline-dock").boundingBox();
+  const visibleHeight = bounds.height - Math.min(bounds.height * .2, timeline?.height ?? 0);
+  const x=bounds.x+bounds.width/2,y=bounds.y+visibleHeight/2;
   await page.mouse.move(x,y);
   const popup=page.getByTestId("map-news-popup");
   await expect(popup).toBeVisible();

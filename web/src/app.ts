@@ -475,7 +475,7 @@ export function start(root: HTMLElement): void {
       </div>
       ${streetDefault ? `<nav class="home-mobile-nav" data-i18n-aria="homeNav"><a href="#map" data-i18n="homeMap"></a><button type="button" data-testid="home-provinces" data-i18n="list"></button><a href="/ban-tin" data-i18n="homeBulletin"></a><a href="/about" data-i18n="aboutLink"></a></nav>` : ""}
     </main>
-    ${streetDefault ? `<section class="home-education" id="home-education" aria-labelledby="home-education-title"><section class="home-news" hidden><div class="home-education-head"><h2 data-i18n="latestForestNews"></h2><a href="/ban-tin" data-i18n="homeReadAll"></a></div><div class="home-news-grid"></div></section><div class="home-education-head"><h2 id="home-education-title" data-i18n="homeEducation"></h2><a href="/bai-viet" data-i18n="homeReadAll"></a></div><div class="home-article-grid"><a href="/bai-viet/mua-chay-rung"><img class="home-art" src="/article-covers/mua-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSeason"></strong></a><a href="/bai-viet/cach-doc-firetrace"><img class="home-art" src="/article-covers/cach-doc-firetrace.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleMap"></strong></a><a href="/bai-viet/khi-o-gan-chay-rung"><img class="home-art" src="/article-covers/khi-o-gan-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSafety"></strong></a></div><footer class="home-footer site-footer">${projectCredits}</footer></section>` : ""}
+    ${streetDefault ? `<section class="home-education" id="home-education" aria-labelledby="home-education-title"><section class="home-news" hidden><div class="home-education-head"><h2 data-i18n="latestForestNews"></h2><a href="/ban-tin" data-i18n="homeReadAll"></a></div><div class="home-news-grid"></div></section><div class="home-education-head"><h2 id="home-education-title" data-i18n="homeEducation"></h2><a href="/bai-viet" data-i18n="homeReadAll"></a></div><div class="home-article-grid"><a href="/bai-viet/mua-chay-rung"><img class="home-art" data-src="/article-covers/mua-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSeason"></strong></a><a href="/bai-viet/cach-doc-firetrace"><img class="home-art" data-src="/article-covers/cach-doc-firetrace.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleMap"></strong></a><a href="/bai-viet/khi-o-gan-chay-rung"><img class="home-art" data-src="/article-covers/khi-o-gan-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSafety"></strong></a></div><footer class="home-footer site-footer">${projectCredits}</footer></section>` : ""}
     <div class="popover" id="popover" data-testid="popover" role="dialog" hidden>
       <p data-testid="popover-body"></p>
       <button type="button" class="chip" data-testid="popover-close" data-i18n="close"></button>
@@ -496,11 +496,14 @@ export function start(root: HTMLElement): void {
   if (streetDefault) {
     const section = root.querySelector<HTMLElement>(".home-education");
     if (section) {
-      const loadReading = () => void import("./home-reading.ts").then(m=>m.loadReading(section)).catch(()=>{});
+      const loadReading = () => {
+        for (const image of section.querySelectorAll<HTMLImageElement>("img[data-src]")) image.src = image.dataset.src!;
+        void import("./home-reading.ts").then(m=>m.loadReading(section)).catch(()=>{});
+      };
       if ("IntersectionObserver" in window) {
         const observer = new IntersectionObserver(entries=>{
           if (entries.some(entry=>entry.isIntersecting)) { observer.disconnect(); loadReading(); }
-        }, {rootMargin:"320px"});
+        }, {rootMargin:"80px"});
         observer.observe(section);
       } else loadReading();
     }
@@ -987,12 +990,13 @@ export function start(root: HTMLElement): void {
 
   function metrics(code: string, fires: FirePoint[]): { count: number | null; frp: number | null } {
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
-    const rows = fires.filter((fire) => fire.provinceCode === code);
-    const peak = peakFrp(rows.map((fire) => fire.frp));
     if (bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999)) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
-      if (row) return { count: row.count, frp: row.frpMax ?? peak };
+      if (row && (row.frpMax != null || !row.count || bundle.truncated)) return { count: row.count, frp: row.frpMax };
+      if (row) return { count: row.count, frp: peakFrp(fires.filter(fire => fire.provinceCode === code).map(fire => fire.frp)) };
     }
+    const rows = fires.filter((fire) => fire.provinceCode === code);
+    const peak = peakFrp(rows.map((fire) => fire.frp));
     if (statsDown && rows.length === 0) return { count: null, frp: null };
     return { count: rows.length, frp: peak };
   }
@@ -1139,6 +1143,7 @@ export function start(root: HTMLElement): void {
     ui.sheetToggle.setAttribute("aria-expanded", String(sheetState !== "peek"));
     applySheetOffset();
     const dock = root.querySelector<HTMLElement>("[data-testid='timeline-dock']");
+    if (dock) dock.hidden = streetDefault && !scrub;
     dock?.classList.toggle("collapsed", !dockOpen);
     const dockButton = root.querySelector<HTMLButtonElement>("[data-testid='dock-toggle']");
     if (dockButton) {

@@ -182,7 +182,7 @@ export async function fetchBundle(
   const statsQuery = new URLSearchParams({ from: statsRange.from, to: statsRange.to });
   const historical = preset === "1y" || preset === "5y";
   const cutoff = String(Math.floor(Date.now()/300000)*300000);
-  if (historical && !selectedOnly) detectionQuery.set("limit","600");
+  if (historical && !selectedOnly) detectionQuery.set("limit","80");
   for (const query of [statsQuery,detectionQuery,windowQuery]) {
     if (selectedOnly) query.set("filter","selected");
     if (!historical) { query.set("period",preset); query.set("asof",cutoff); }
@@ -229,8 +229,11 @@ export async function fetchBundle(
   };
   signal?.throwIfAborted();
   if (heatRequest) {
-    onUpdate?.(build());
-    heat = parseHeat(await heatRequest);
+    // Allow a fast grid to paint once, while preserving progressive loading
+    // on slow links. Never leave a preview timer running after cancellation.
+    const preview = setTimeout(() => { if (!signal?.aborted) onUpdate?.(build()); }, 120);
+    try { heat = parseHeat(await heatRequest); }
+    finally { clearTimeout(preview); }
     signal?.throwIfAborted();
     if (!heat.length && page.total > 0) {
       await wait(450, signal);
