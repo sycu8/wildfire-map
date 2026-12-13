@@ -270,7 +270,7 @@ class FlatAdapter implements WildfireMapAdapter {
     }
     for(const label of this.view?.labels ?? []) {const [x,y]=this.project(label.lon,label.lat);ctx.fillText(label.text,x,y);}
     if(satellite)this.credit.textContent=this.options.satelliteAttribution;
-    else if(!this.credit.firstElementChild)this.credit.innerHTML='<a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>';
+    else if(!this.credit.firstElementChild)this.credit.innerHTML='<a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>';
   }
 }
 export function createFlatAdapter(options: MapAdapterOptions) { return new FlatAdapter(options); }
