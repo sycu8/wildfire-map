@@ -386,11 +386,20 @@ export function start(root: HTMLElement): void {
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
               <span class="legend-item"><span class="swatch pulse" data-testid="glow" style="background:${streetDefault ? publicHeatColor(20) : HEAT_LEVELS.high.color}"></span><span data-i18n="levelHigh"></span></span>
-
-              <span class="legend-item" data-testid="legend-verified" hidden><span class="swatch confirmed" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
               ${infoButton("frp", true)}
             </div>
-            <p class="evidence-legend-note" data-i18n="evidenceLegend"></p>
+            <details class="map-legend-details" data-testid="map-legend-details">
+              <summary>
+                <span class="legend-item" data-testid="legend-verified"><span class="swatch confirmed" data-testid="verified-swatch"></span><span data-i18n="confirmed"></span></span>
+                <span class="legend-toggle" data-i18n="mapLegend"></span>
+              </summary>
+              <div class="evidence-legend-note">
+                <p><b>○</b> <span data-i18n="legendHeat"></span></p>
+                <p><b>?</b> <span data-i18n="legendSuspected"></span></p>
+                <p><b>✓</b> <span data-i18n="legendVerifiedCase"></span></p>
+                <p><span data-i18n="legendLimit"></span> <a href="/vu-viec" data-i18n="legendCases"></a></p>
+              </div>
+            </details>
             <h2 class="list-title" data-tour="list" data-i18n="list"></h2>
             ${streetDefault ? `<label class="home-search"><span data-i18n="homeSearch"></span><input type="search" data-testid="home-province-search" autocomplete="off" /></label>` : ""}
             <div data-testid="province-list"></div>
@@ -492,7 +501,6 @@ export function start(root: HTMLElement): void {
     banner: must<HTMLElement>("[data-testid='demo-banner']"),
     status: must<HTMLElement>("[data-testid='status']"),
     empty: must<HTMLElement>("[data-testid='empty']"),
-    legendVerified: must<HTMLElement>("[data-testid='legend-verified']"),
     notice: must<HTMLElement>("[data-testid='truncation']"),
     updated: must<HTMLTimeElement>("[data-testid='updated']"),
     total: must<HTMLElement>("[data-testid='total']"),
@@ -1073,7 +1081,6 @@ export function start(root: HTMLElement): void {
     ui.empty.textContent = text("empty");
     const currentMap = preset === "24h" || preset === "7d" || preset === "30d";
     ui.empty.hidden = !(currentMap && bundle && ui.status.dataset.state === "" && totalCount === 0);
-    ui.legendVerified.hidden = false;
     const scrub = !bundle?.truncated;
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;

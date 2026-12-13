@@ -22,6 +22,16 @@ test("verified map point reveals its matched article on hover and tap; outside c
   const canvas=page.getByTestId("flat-map-canvas");
   await expect(canvas).toBeVisible();
   await expect(page.getByTestId("legend-verified")).toContainText("Có tin báo liên quan");
+  const legend = page.getByTestId("map-legend-details");
+  const summary = legend.locator("summary");
+  const cases = legend.getByRole("link", { name: "Tra cứu vụ việc", includeHidden: true });
+  await expect(cases).toBeHidden();
+  await summary.click();
+  await expect(cases).toBeVisible();
+  await expect(cases).toHaveAttribute("href", "/vu-viec");
+  await expect(legend).toContainText("100 hồ sơ");
+  await summary.press("Enter");
+  await expect(cases).toBeHidden();
   await expect(page.getByTestId("total")).toContainText("1");
   const bounds=(await canvas.boundingBox())!;
   const x=bounds.x+bounds.width/2,y=bounds.y+bounds.height/2;

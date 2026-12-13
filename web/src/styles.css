@@ -778,7 +778,25 @@ h2 { margin: 12px 0 8px; font-size: 16px; }
   transform: rotate(45deg);
   box-shadow: 0 0 0 1px #0072b2;
 }
-.evidence-legend-note { font-size: 13px; line-height: 1.5; margin: 0 0 16px; }
+.map-legend-details { border-bottom: 1px solid var(--line); }
+.map-legend-details > summary {
+  display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px;
+  cursor: pointer; list-style: none; font-size: 14px; white-space: nowrap;
+}
+.map-legend-details > summary::-webkit-details-marker { display: none; }
+.map-legend-details > summary:hover { background: var(--ft-tint); }
+.map-legend-details > summary:focus-visible { outline: 2px solid currentColor; }
+.map-legend-details .legend-item { gap: 9px; }
+.legend-toggle { margin-left: auto; font-size: 13px; font-weight: 600; }
+.map-legend-details > summary::after {
+  content: ""; width: 7px; height: 7px; flex: none; margin: 0 2px 4px;
+  border-right: 2px solid; border-bottom: 2px solid; transform: rotate(45deg);
+}
+.map-legend-details[open] > summary::after { transform: rotate(225deg); margin-bottom: -4px; }
+.evidence-legend-note { font-size: 13px; line-height: 1.5; padding: 0 4px 8px; }
+.evidence-legend-note p { margin: 0 0 5px; }
+.evidence-legend-note b { display: inline-block; width: 14px; text-align: center; }
+.evidence-legend-note a { display: block; width: fit-content; margin-top: 4px; color: inherit; text-underline-offset: 2px; }
 .report-badge, .report-status { flex-basis: 100%; font-size: 12px; }
 .report-badge { color: #fff; background: #0072b2; border-radius: 4px; padding: 3px 6px; }
 
