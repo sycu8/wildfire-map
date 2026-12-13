@@ -1,3 +1,4 @@
+import {parseHealth,renderHealth} from "../data-health.ts";
 import { el,link,button,field,select,json,shell,time } from "../incidents/ui.ts";
 import { renderDetail,badge } from "../incidents/page.ts";
 import type { IncidentDetail,IncidentSummary } from "../../../shared/incidents.ts";
@@ -18,9 +19,23 @@ export async function startOps(root:HTMLElement) {
   let me:Me;
   try{me=await json<Me>("/api/ops/me");}catch(error){message.textContent=(error as Error).message;return;}
   message.textContent="Đăng nhập: "+me.email;
-  const editorial=me.memberships.some(m=>m.role==="admin");
+  const isAdmin = () => me.memberships.some(m => m.role === "admin");
+  let healthPanel: HTMLElement | undefined;
+  function refreshHealth() {
+    healthPanel?.remove();
+    if (!isAdmin()) return;
+    const panel = el("div","Đang kiểm tra nguồn dữ liệu…","case-data-health");
+    healthPanel = panel;
+    panel.dataset.testid = "data-health";
+    panel.setAttribute("aria-live","polite");
+    message.after(panel);
+    void json<{health:unknown}>("/api/ops/data-health")
+      .then(data => renderHealth(panel,parseHealth(data.health),false))
+      .catch(() => renderHealth(panel,null,false));
+  }
+  refreshHealth();
   if(!review && new URLSearchParams(location.search).get("tab")==="bai-viet"){
-    if(!editorial){message.textContent="Chỉ quản trị viên được duyệt bài viết.";return;}
+    if(!isAdmin()){message.textContent="Chỉ quản trị viên được duyệt bài viết.";return;}
     const {editorialPanel}=await import("./editorial.ts");
     await editorialPanel(content);
     return;
@@ -45,7 +60,7 @@ export async function startOps(root:HTMLElement) {
     }
     const header=el("div",undefined,"case-actions");header.append(button("Tải lại",list),link("Xuất CSV","/api/ops/export?province="+scope));
     content.append(header);
-    if(editorial)header.append(link("Duyệt bài viết","/kiem-lam?tab=bai-viet"));
+    if(isAdmin())header.append(link("Duyệt bài viết","/kiem-lam?tab=bai-viet"));
     if(can("reviewer"))header.append(link("Duyệt ghi nhận hiện trường","/kiem-lam/duyet"));
     if(can("admin")){
       content.append(el("p","Thí điểm chỉ mở đăng nhập cho quản trị đã chỉ định. Thành viên mới cần được thêm vào danh sách đăng nhập trước khi sử dụng quyền nội bộ.","case-muted"));
@@ -54,7 +69,8 @@ export async function startOps(root:HTMLElement) {
       const active=select("Quyền truy cập",[["1","Cấp quyền"],["0","Thu hồi quyền"]]);
       content.append(form("Quản lý thành viên",[email.wrap,role.wrap,unit.wrap,active.wrap],"Lưu quyền",async()=>{
         await post("/api/ops/memberships",{province_code:scope,email:email.input.value,role:role.input.value,unit:unit.input.value,active:active.input.value==="1"});
-        me=await json<Me>("/api/ops/me");await list();
+        healthPanel?.remove();
+        me=await json<Me>("/api/ops/me");refreshHealth();await list();
       }));
       const memberships=await json<Membership[]>("/api/ops/memberships?province="+scope);
       const people=el("details",undefined,"case-card");people.append(el("summary","Thành viên và quyền"));

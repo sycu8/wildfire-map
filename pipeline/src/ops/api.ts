@@ -1,3 +1,5 @@
+import { dataHealth } from "../api/data-health.ts";
+import { D1FireRead } from "../store/read.ts";
 import { body, CaseError, response, text } from "../incidents/model.ts";
 import { IncidentStore } from "../incidents/store.ts";
 import { createIncident } from "../incidents/create.ts";
@@ -19,6 +21,16 @@ export async function dispatchOps(request:Request,db:D1Database,actor:Actor):Pro
   const url=new URL(request.url),path=url.pathname,store=new IncidentStore(db);
   if(request.method==="GET"){
     if(path==="/api/ops/me")return response(actor);
+    if (path === "/api/ops/data-health") {
+      if (!actor.memberships.some(m => m.role === "admin")) throw new CaseError(403, "admin_required");
+      const read = new D1FireRead(db);
+      const [runs, freshness, sourceRuns] = await Promise.all([read.lastRuns(), read.freshness(), read.sourceRuns()]);
+      return response({
+        health: dataHealth(runs, freshness, sourceRuns),
+        runs: runs.filter(run => !run.source.includes("/")).slice(0, 10),
+        freshness,
+      });
+    }
     if(path==="/api/ops/incidents")return response(await store.list(url.searchParams,scopes(actor)));
     if(path==="/api/ops/assignees"){
       const province=url.searchParams.get("province")??"";requireRole(actor,province,["reviewer"]);

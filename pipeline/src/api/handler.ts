@@ -20,7 +20,6 @@ import { buildAhpBody } from "./ahp.ts";
 import { buildFwiBody } from "./fwi.ts";
 import { buildRiskBody } from "./risk.ts";
 import { dataSources } from "./meta.ts";
-import { dataHealth } from "./data-health.ts";
 import { loadProvincePage, type ProvincePageDeps } from "../province/page.ts";
 import { unitByCode, unitBySlug } from "../province/units.ts";
 import type { ObjectStore } from "../store/types.ts";
@@ -358,24 +357,16 @@ function ahpResponse(url: URL): Response {
 
 async function metaResponse(deps: ApiDeps): Promise<Response> {
   const sources = dataSources();
-  const loaded = await readOrRetry(() => Promise.all([deps.api.lastRuns(), deps.api.freshness(), deps.api.sourceRuns?.() ?? []]));
+  const loaded = await readOrRetry(() => deps.api.freshness());
   if (loaded === "unavailable") return unavailable("meta_unavailable");
-  const [runs, freshness, sourceRuns] = loaded;
+  const { latest_detection_utc, backfill, crons } = loaded;
   return json({
     service: "vn-wildfire",
-    runs: runs
-      .filter((run) => !run.source.includes("/"))
-      .slice(0, 10)
-      .map((run) => ({
-        source: run.source,
-        job: run.job,
-        started_at: run.started_at,
-        finished_at: run.finished_at,
-        status: run.status,
-        detail: run.detail ?? null,
-      })),
-    freshness,
-    health: dataHealth(runs, freshness, sourceRuns, deps.now),
+    freshness: {
+      latest_detection_utc,
+      backfill: backfill && { from: backfill.from, to: backfill.to },
+      crons: crons.map(({ job, finished_at, status }) => ({ job, finished_at, status })),
+    },
     sources,
     attribution: sources.map((source) => source.attribution),
     province_scope: `A province is in_scope when it has at least one detection in the last ${PROVINCE_SCOPE_YEARS} years.`,

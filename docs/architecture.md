@@ -28,7 +28,7 @@ The static-assets binding is `WEB` because the R2 bucket already uses `ASSETS`. 
 
 The spread cron uses the existing `ASSETS` R2 binding. It does not add a bucket, a KV namespace, a queue, or a secret. `GET /api/spread` reads `weather/spread/latest.json` from that bucket and does not call NOMADS. The cron itself runs one public detection read, the same `queryFires` path as the map, for the last 48 hours (limit 400) and, when the cache is stale, at most 12 NOMADS requests.
 
-Each invocation writes one `pipeline_runs` row (`0004_pipeline_runs.sql`) when that table exists. `/api/meta` returns the last 10 rows whose source has no `/`, and `freshness`: the newest detection time, the stored detection date range (with `partial` and `missing` when the area catch-up left windows out), and the last successful FIRMS and FWI cron. The row does not contain the map key. The 2021–2025 load and the 2026 area catch-up are the manual backfill workflow, not this cron.
+Each invocation writes one `pipeline_runs` row (`0004_pipeline_runs.sql`) when that table exists. `/api/meta` returns public observation dates, last successful refresh times and attribution. `/api/ops/data-health` requires an active admin membership and returns the last 10 runs with no `/` in the source, source health and detailed coverage. The row does not contain the map key. The 2021–2025 load and the 2026 area catch-up are the manual backfill workflow, not this cron.
 
 ## Provinces and tiles
 

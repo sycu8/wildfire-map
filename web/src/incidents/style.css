@@ -8,7 +8,10 @@
 .case-badge {font-weight:700;padding:6px 12px;background:#edf2f4;border-radius:8px;width:fit-content}
 .case-confirmed {background:#dcf2e7;color:#125336}.case-suspected {background:#fff0cd;color:#6b4a00}
 .case-muted {font-size:.9rem;color:#4d6059}
-.case-data-health{font-size:.85rem;border-left:3px solid #ae7a1a;padding:8px 12px;margin:16px 0}.case-data-health .data-health-content{position:static;max-height:none;box-shadow:none}
+.case-data-health{font-size:.85rem;border-left:3px solid #ae7a1a;padding:8px 12px;margin:16px 0}.case-data-health summary{cursor:pointer;font-weight:600}
+.case-data-health .data-health-content{overflow-wrap:anywhere}
+.case-data-health p{margin:.5rem 0}
+.case-data-health ul{padding-left:1.2rem}
 .case-filters,.case-form {display:flex;flex-wrap:wrap;gap:16px;align-items:end}
 .case-page label {display:flex;flex-direction:column;gap:6px;flex:1 1 180px}
 .case-page input,.case-page select,.case-page textarea {box-sizing:border-box;width:100%;min-height:44px;padding:10px;border:1px solid #96aca2;border-radius:6px;background:white;color:#182d2a;font:inherit}

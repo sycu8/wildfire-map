@@ -1,4 +1,3 @@
-import { parseHealth } from "./data-health.ts";
 
 export type FirePoint = {
   lat: number;
@@ -113,7 +112,6 @@ export type SourceLine = {
 };
 
 export type Meta = {
-  health?: import("./data-health").DataHealth | null;
   sources: SourceLine[];
   latestDetection: string | null;
   lastFirmsSuccess?: string | null;
@@ -415,7 +413,7 @@ function builtUpKmOf(value: unknown): number {
 export function parseMeta(body: unknown): Meta {
   const empty: Meta = { sources: [], latestDetection: null, builtUpKm: 5 };
   if (!body || typeof body !== "object") return empty;
-  const record = body as { sources?: unknown; freshness?: unknown; health?: unknown; builtup_min_distance_km?: unknown };
+  const record = body as { sources?: unknown; freshness?: unknown; builtup_min_distance_km?: unknown };
   const sources: SourceLine[] = [];
   if (Array.isArray(record.sources)) {
     for (const item of record.sources) {
@@ -439,7 +437,6 @@ export function parseMeta(body: unknown): Meta {
     sources,
     latestDetection: typeof latest === "string" ? latest : null,
     lastFirmsSuccess: typeof firms?.finished_at === "string" ? firms.finished_at : null,
-    health: parseHealth(record.health),
     builtUpKm: builtUpKmOf(record.builtup_min_distance_km),
   };
 }

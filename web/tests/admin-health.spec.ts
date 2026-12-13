@@ -1,0 +1,42 @@
+import { expect, test } from "@playwright/test";
+
+test("the public map and community pages never request the admin report", async ({page}) => {
+  const requests: string[] = [];
+  await page.route("**/api/**", route => {
+    requests.push(new URL(route.request().url()).pathname);
+    return route.fulfill({json:{items:[], provinces:[]}});
+  });
+  for(const path of ["/?demo=1","/vu-viec","/ghi-nhan","/theo-doi"]){
+    await page.goto(path);
+    await expect(path.includes("demo") ? page.getByTestId("forest-scope") : page.locator(".case-root h1")).toBeAttached();
+    await expect(page.locator(".data-health,.case-data-health,[data-testid=data-health]")).toHaveCount(0);
+  }
+  expect(requests).not.toContain("/api/ops/data-health");
+});
+
+for(const role of ["officer","reviewer","admin"]) {
+  test("operational panel visibility for "+role,async({page})=>{
+    let reads=0;
+    await page.route("**/api/**", route=>{
+      const path=new URL(route.request().url()).pathname;
+      if(path==="/api/ops/me")return route.fulfill({json:{email:"local@example.test",memberships:[{role,province_code:"52",unit:"Pilot"}]}});
+      if(path==="/api/ops/data-health"){
+        reads++;
+        return route.fulfill({json:{health:{checked_at:"2026-12-13T05:00:00Z",status:"ok",jobs:[{id:"firms",status:"ok"}],sources:[]}}});
+      }
+      if(path==="/api/incidents/options")return route.fulfill({json:{provinces:[{code:"52",name:"Gia Lai"}]}});
+      return route.fulfill({json:path==="/api/ops/incidents"?{items:[]}:[]});
+    });
+    await page.goto("/kiem-lam");
+    await expect(page.getByRole("link",{name:"Xuất CSV"})).toBeVisible();
+    const health=page.getByTestId("data-health");
+    if(role==="admin"){
+      await health.getByText(/Tình trạng dữ liệu/).click();
+      await expect(health).toContainText("NASA FIRMS");
+      expect(reads).toBe(1);
+    }else{
+      await expect(health).toHaveCount(0);
+      expect(reads).toBe(0);
+    }
+  });
+}
