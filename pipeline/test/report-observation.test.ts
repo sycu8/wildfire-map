@@ -34,3 +34,21 @@ it("stores a proposal on a public observation, validates its location and links 
    expect(linked.observation_incident).toBe(sqlite.prepare("SELECT incident_id FROM incident_observations").get()!.incident_id);
  }finally{vi.unstubAllGlobals();}
 });
+
+it("accepts a reference only on its public case at the original coordinates",async()=>{
+ const {db,sqlite}=testDb();seed(sqlite,"ref","52",0);detection(sqlite,"test","ref");
+ sqlite.exec("UPDATE detections SET near_built_up=1");
+ const env:ReportEnv={DB:db,REPORTS_ENABLED:"true",TURNSTILE_SECRET:"test",REPORT_MEDIA:{} as R2Bucket,IMAGES:{} as ReportEnv["IMAGES"]};
+ const form=new FormData();
+ for(const [key,value] of Object.entries({request_id:crypto.randomUUID(),receipt_token:"a".repeat(64),description:"Thông tin",observed_at:"2024-01-01",lat:"14",lon:"108",observation_id:"test",case_id:"ref",reported_type:"unknown","cf-turnstile-response":"one"}))form.set(key,value);
+ const submit=()=>reportApi(new Request("https://test/api/reports",{method:"POST",headers,body:form}),env);
+ vi.stubGlobal("fetch",async()=>Response.json({success:true,action:"firetrace_report",hostname:"test"}));
+ try{
+   expect((await submit()).status).toBe(400);
+   sqlite.exec("UPDATE incidents SET is_public=1");
+   form.set("case_id","other");expect((await submit()).status).toBe(400);
+   form.set("case_id","ref");form.set("lat","15");expect((await submit()).status).toBe(400);
+   form.set("lat","14");expect((await submit()).status).toBe(201);
+   expect(sqlite.prepare("SELECT observation_id,state FROM reports").get()).toEqual({observation_id:"test",state:"pending"});
+ }finally{vi.unstubAllGlobals();}
+});

@@ -14,3 +14,25 @@ Từ thư mục `pipeline` trên Windows với Node 22.13 trở lên, chạy `./
 Chạy `node --import tsx scripts/forest-reconcile.mjs`. Kiểm tra tổng theo giờ Việt Nam, so sánh `review.json` với nguồn gốc và kiểm tra các trường hợp giáp ranh. Tệp `data/ground-truth/press-reviewed.json` chứa liên kết và địa danh đọc thủ công. Đây là đầu mối chờ duyệt. Chạy lại sau khi hiệu chỉnh. Chương trình thử nhập hai lần trên SQLite, kiểm tra khóa ngoại và số lượng từng năm. Chỉ sau khi rà soát mới nhập `press.sql` qua Wrangler. Các lệnh chỉ bổ sung đầu mối và liên kết còn thiếu. Không ghi đè quyết định đã có.
 
 Thống kê công bố ngày 17/04/2025 của [Cục Lâm nghiệp và Kiểm lâm](https://vnforest.gov.vn/2025/04/17/phong-chay-rung-can-su-canh-giac-cua-tung-nguoi-dan/) là mốc tham chiếu cố định. API `/api/incidents/statistics` tính hồ sơ đã xác minh theo ngày bắt đầu, loại hồ sơ bị thu hồi, hồ sơ đã gộp và hồ sơ riêng tư. Trang /vu-viec hiển thị riêng hai loại số liệu.
+
+## Advisory review and deduplication
+
+Run `node --experimental-strip-types scripts/audit-leads.mjs <private-directory>` from pipeline. Use the existing crawler's private SHA-256 HTML cache and a Wrangler D1 JSON export named `lead-review.json` in that directory. Export the following read-only query.
+
+```sql
+SELECT l.id,l.day,l.place,l.province_code,l.detection_id,
+       d.acq_datetime_utc,d.province,s.url,s.title
+FROM press_leads l
+LEFT JOIN detections d ON d.id=l.detection_id
+LEFT JOIN press_sources s ON s.lead_id=l.id
+ORDER BY l.id
+```
+
+Review audit-results.json and missing-links.json locally. A shared link can legitimately describe multiple fires. A time_scope flag indicates a different Vietnam observation day or province. Check actual ignition time, recurrence, old administrative names, source independence and original documents before linking. A date flag compares publication to the candidate date with a tolerance of less than eight days. Hosts are counted for triage only. The generated press-audits.sql updates advisory metadata only after migration 0030. Do not ship snapshots in web/dist.
+
+## P0 and P1
+
+- The map groups observations in screen space below detail zoom. Incident records stay separate. A group click zooms, and never submits the center as an observation. The location card uses national feeds and calculates distances locally. PCCCR coverage can be incomplete at either end of the rolling seven days.
+- The yearly view aggregates forest-filtered FIRMS observations independently from public cases. Grouping uses Vietnam calendar months. A merged source is excluded and an incident is counted once in its start month. Public impact figures appear only with the underlying public evidence.
+- The operations queue scores candidate events by freshness, reports, forest cover, distinct overpasses, matching news, PCCCR matches and built-up proximity. The browser adds the current local warning only for the latest observation on that same day. Existing reviewer permissions and the record history govern actions.
+- The private administrative usage view totals event counts over 30 calendar days. Client signals are advisory, once per action per page load, with no visitor ID. DNT and GPC opt out. The endpoint stores day, event and count only. Successful submission is counted after the report API accepts it. No logins, form values, coordinates or receipt tokens are included.

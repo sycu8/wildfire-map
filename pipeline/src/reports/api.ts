@@ -60,7 +60,13 @@ export async function reportApi(request:Request,env:ReportEnv) {
     let province:string|null;
     if(observation){
       // A report for a selected point must keep the public observation's original location.
-      const point=await env.DB.prepare(`SELECT lat,lon,province FROM detections WHERE id=? AND province IS NOT NULL
+      const caseId=form.has("case_id")?text(form.get("case_id"),96):null;
+      const point=caseId?await env.DB.prepare(`SELECT d.lat,d.lon,d.province FROM incidents i
+        JOIN incident_observations o ON o.incident_id=i.id JOIN detections d ON d.id=o.detection_id
+        WHERE i.id=? AND i.is_public=1 AND o.detection_id=? AND d.province=i.province_code
+        AND NOT EXISTS(SELECT 1 FROM incident_links l WHERE l.from_id=i.id AND l.relation='merged_into')`)
+        .bind(caseId,observation).first<{lat:number;lon:number;province:string}>()
+        :await env.DB.prepare(`SELECT lat,lon,province FROM detections WHERE id=? AND province IS NOT NULL
         AND (filter_reason IS NULL OR filter_reason='') AND landcover_class IN (10,95)
         AND COALESCE(near_built_up,0)=0`).bind(observation).first<{lat:number;lon:number;province:string}>();
       if(!point||point.lat!==lat||point.lon!==lon)throw new CaseError(400,"invalid_observation");

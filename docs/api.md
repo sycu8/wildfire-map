@@ -390,3 +390,28 @@ Both are `application/geo+json` and carry the ODbL licence and the OpenStreetMap
 `GET /api` and any other `/api/*` path is `404` `{ "error": "not_found" }` with `content-type: application/json`. `/data` and `/data/*` are reserved for the boundary files above; a bare `/data` or a name that is not one of those files is the JSON 404, not `index.html`.
 
 `GET /`, `GET /about`, `GET /tinh/{slug}`, and `GET /bai-viet/{slug}` are HTML from the Worker. `/robots.txt`, `/sitemap.xml`, and `/llms.txt` are plain text or XML from the Worker, not `index.html`. A page that is not one of those routes is HTML with status 404. `/assets/*` and `/licenses/*` are static files. The canonical host on those documents is `https://chayrung.vn`.
+
+## Open incident data v1
+
+Use [JSON](https://chayrung.vn/api/open/v1/incidents) or [GeoJSON](https://chayrung.vn/api/open/v1/incidents?format=geojson) with GET. Public, read-only and CORS-enabled. Only currently published, unmerged source-reviewed or field-verified forest cases are eligible. The feed excludes user submissions, reviewer identities, free text, pending leads and satellite detections.
+
+| Parameter | Meaning |
+| --- | --- |
+| year | Vietnam calendar year from 2021 through the current year |
+| province | Two-digit current province code, e.g. 52 |
+| layer | source or verified |
+| format | json (default) or geojson |
+| limit | 1–50, default 25 |
+| cursor | next_cursor from the prior response. Preserve the other filters until null |
+
+Reference points are rounded to three decimal places. GeoJSON uses longitude first. The day is the local source start date if present, otherwise the Vietnam observation date. references_count counts public HTTPS evidence links, not independent confirmations. Link back to the incident and credit FireTrace. No rights to third-party content are transferred. Recheck corrections and withdrawals. The feed is a live view, not a national fire census.
+
+The DATA_LIMIT binding throttles each client IP per Cloudflare location, separately for open data and comparison requests. On HTTP 429 respect Retry-After. No client IP is persisted by this feature. The API fails closed if the binding is missing.
+
+## Image comparison
+
+GET /api/incidents/{id}/comparison checks current publication, location, start day and merged status before returning a prepared R2 product. Empty products mean unavailable quantitative coverage. Optional preview contains individually masked images without comparable area figures. The public endpoint does not search remote archives on demand.
+
+From pipeline, run `uv run scripts/case-imagery.py <new-private-directory> [case-ids...]`. Review the imagery, alignment, cloud masks and numbers for each sensor before uploading. For an uncovered record, set CONTEXT_ONLY=1 and rerun with that ID to try individually masked previews. Keep output outside web/dist. Store each approved JSON object with Wrangler in vn-wildfire-assets under case-comparison/v1/{id}.json, content type application/json and cache policy no-store. Never copy temporary signed URLs into output. This is an operator-run workflow and does not change incident decisions.
+
+Both dates are reprojected to a shared 2.4 km square UTM grid at 20 m (Sentinel-2 L2A B8A/B12) or 30 m (Landsat 8/9 Collection 2 L2 NIR/SWIR2). Local dates span 2–75 days before and 3–75 days after the reported start. Clear pixels pass SCL or QA_PIXEL screening, blue reflectance screening and valid bands. Both dates must have at least 65% usable common coverage. Use [ESA WorldCover 2021](https://esa-worldcover.org/en/data-access) classes 10 and 95 as a fixed tree/mangrove mask. NDVI >= 0.5 and dNBR >= 0.27 are screening choices. [USGS NBR definition](https://www.usgs.gov/landsat-missions/landsat-normalized-burn-ratio). Green area and spectral decline within the window cannot establish burned hectares, deforestation or legal forest boundaries. Never add across sensors or adjacent cases.

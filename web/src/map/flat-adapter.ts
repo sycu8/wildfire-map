@@ -1,3 +1,4 @@
+import {CasePins} from "./case-pins.ts";
 import { createUserMarker } from "./user-marker.ts";
 import { publicHeatColor } from "../plain.ts";
 import { columnIntensity } from "./columns.ts";
@@ -34,10 +35,11 @@ class FlatAdapter implements WildfireMapAdapter {
   private zoom = 4.7;
   private handler = (_code: string) => {};
   private fireHandler = (_fire: SelectedFire) => {};
+  private pins=new CasePins((...args)=>this.hoverFire(...args));
   private hoverFire: FireHover = () => {};
   private tiles = new Map<string, OsmTile | null>();
   private images = new Map<string, HTMLImageElement>();
-  private hits: { x: number; y: number; fire: SelectedFire }[] = [];
+  private hits: { count?:number; x: number; y: number; fire: SelectedFire }[] = [];
   private down: { x: number; y: number; center: Coord } | null = null;
   private observer: ResizeObserver | null = null;
   constructor(private options: MapAdapterOptions) {}
@@ -66,6 +68,7 @@ class FlatAdapter implements WildfireMapAdapter {
     Object.assign(this.userMarker.style, { position: "absolute", transform: "translate(-50%, -50%)" });
     this.userMarker.hidden = true;
     this.wrapper.append(this.canvas, this.credit, controls, this.userMarker);
+    this.pins.mount(this.wrapper);
     container.prepend(this.wrapper);
     this.canvas.addEventListener("wheel", e => { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? .5 : -.5); }, { passive: false });
     this.canvas.addEventListener("pointerdown", e => { this.down = { x: e.clientX, y: e.clientY, center: [...this.center] }; this.canvas.setPointerCapture(e.pointerId); });
@@ -74,7 +77,7 @@ class FlatAdapter implements WildfireMapAdapter {
         if(e.pointerType === "touch")return;
         const rect=this.canvas.getBoundingClientRect(), x=e.clientX-rect.left,y=e.clientY-rect.top;
         const hit=this.nearest(x, y);
-        this.hoverFire(hit?.fire??null,{x,y});return;
+        this.hoverFire(hit?.count?null:hit?.fire??null,{x,y});return;
       }
       if(Math.hypot(e.clientX-this.down.x,e.clientY-this.down.y)>6)this.navigate();
       const scale = this.scale();
@@ -89,6 +92,11 @@ class FlatAdapter implements WildfireMapAdapter {
       const rect = this.canvas.getBoundingClientRect();
       const x = e.clientX - rect.left, y = e.clientY - rect.top;
       const hit = this.nearest(x, y);
+      if (hit?.count) {
+        this.hoverFire(null,{x,y});
+        this.center=[this.center[0]+(hit.x-rect.width/2)/this.scale(),unmerc(merc(this.center[1])-(hit.y-rect.height/2)/this.scale())];
+        this.zoomBy(1.65);return;
+      }
       if (hit && this.options.streetDefault) this.hoverFire(hit.fire,{x,y},true);
       else if (hit) this.fireHandler(hit.fire);
       else {
@@ -104,7 +112,7 @@ class FlatAdapter implements WildfireMapAdapter {
     this.observer.observe(this.wrapper);
     this.resize();
   }
-  destroy() { this.background.onload=null;this.observer?.disconnect(); this.wrapper.remove(); }
+  destroy() { this.background.onload=null;this.observer?.disconnect(); this.pins.destroy(); this.wrapper.remove(); }
   resize() {
     const source = this.wrapper.closest(".compact-map") ? "/region-wide.webp" : "/region-v1.webp";
     if (this.background.getAttribute("src") !== source) this.background.src = source;
@@ -144,7 +152,7 @@ class FlatAdapter implements WildfireMapAdapter {
     for (let i = this.hits.length - 1; i >= 0; i--) {
       const hit = this.hits[i];
       const d = (hit.x - x) ** 2 + (hit.y - y) ** 2;
-      if (d < distance) { best = hit; distance = d; }
+      if (d < distance || (!best && hit.count && d<225)) { best = hit; distance = d; }
     }
     return best;
   }
@@ -206,9 +214,16 @@ class FlatAdapter implements WildfireMapAdapter {
       // Keep the whole country (including the islands) between the credits and legend.
       const short = h < 380 && w > 560;
       const top = short ? 36 : 54, bottom = short ? 16 : 66;
-      const scale = Math.min((w - 16) / 16.5, Math.max(100, h - top - bottom) / 18.3);
+      const pins=this.view?.casePins;
+      let scale=Math.min((w-16)/16.5,Math.max(100,h-top-bottom)/18.3);
+      this.center=[109.6,unmerc((merc(23.5)+merc(6.5))/2+(top-bottom)/(2*scale))];
+      if(pins?.length && !this.view?.fires.length && w>=280){
+        const lons=pins.map(p=>p.lon),ys=pins.map(p=>merc(p.lat));
+        const west=Math.min(...lons),east=Math.max(...lons),north=Math.max(...ys),south=Math.min(...ys);
+        scale=Math.min((w-110)/Math.max(8,east-west),Math.max(100,h-top-bottom-74)/Math.max(10,north-south));
+        this.center=[(west+east)/2,unmerc((north+south)/2+(top+28-bottom)/(2*scale))];
+      }
       this.zoom = Math.log2(scale * 360 / 256);
-      this.center = [109.6, unmerc((merc(23.5) + merc(6.5)) / 2 + (top - bottom) / (2 * scale))];
     } else if (!this.zoomed) {
       const timeline = this.wrapper.parentElement?.querySelector<HTMLElement>(".dock");
       const inset = Math.min(h * 0.2, timeline?.offsetHeight ?? 0);
@@ -219,6 +234,7 @@ class FlatAdapter implements WildfireMapAdapter {
     this.pixelRatio=Math.min(2,window.devicePixelRatio||1);
     const pw=Math.round(w*this.pixelRatio),ph=Math.round(h*this.pixelRatio);
     if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; c.style.width=w+"px";c.style.height=h+"px"; }
+    if(this.view)this.pins.sync(this.view,this.zoom-1,p=>this.project(p.lon,p.lat));
     const ctx = c.getContext("2d"); if (!ctx) return;
     ctx.setTransform(this.pixelRatio,0,0,this.pixelRatio,0,0);
     ctx.fillStyle = "#e3edf1"; ctx.fillRect(0,0,w,h);
@@ -289,7 +305,20 @@ class FlatAdapter implements WildfireMapAdapter {
       ctx.strokeStyle = "rgba(255,255,255,.72)"; ctx.lineWidth = .65; ctx.stroke();
     }
     const fires = this.view?.layers.hotspots === false ? [] : this.view?.fires ?? [];
-    const foreground = fires.length > 2000 ? this.history(ctx, fires, w, h) : fires;
+    let foreground = fires;
+    if (this.options.streetDefault && this.zoom<9 && fires.length>40) {
+      const {groups,singles}=groupObservations(fires,this.zoom,w,h,(lon,lat)=>this.project(lon,lat));
+      foreground=singles;
+      ctx.save();
+      ctx.textAlign="center";ctx.textBaseline="middle";ctx.font="bold 12px system-ui";
+      for(const group of groups){
+        this.hits.push(group);
+        ctx.beginPath();ctx.arc(group.x,group.y,group.count>999?18:15,0,Math.PI*2);
+        ctx.fillStyle="#88391c";ctx.fill();ctx.lineWidth=2;ctx.strokeStyle="#fff";ctx.stroke();
+        ctx.fillStyle="#fff";ctx.fillText(String(group.count),group.x,group.y,32);
+      }
+      ctx.restore();
+    } else if(!this.options.streetDefault && fires.length>2000) foreground=this.history(ctx,fires,w,h);
     const textCells=new Set<string>();
     for (const fire of [...foreground].sort((a,b)=>Number(!!a.incidentId)-Number(!!b.incidentId) || Number(!!a.verified)-Number(!!b.verified))) {
       const [x,y]=this.project(fire.lon,fire.lat);
@@ -308,19 +337,17 @@ class FlatAdapter implements WildfireMapAdapter {
         }
       }
       if (fire.verified && !fire.suspected) {
-        ctx.fillStyle = "#0072b2"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
-        ctx.beginPath(); ctx.moveTo(x+6,y-14); ctx.lineTo(x+13,y-7);
-        ctx.lineTo(x+6,y); ctx.lineTo(x-1,y-7); ctx.closePath(); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "#663493"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
+        ctx.fillRect(x+1,y-12,10,10);ctx.strokeRect(x+1,y-12,10,10);
         this.hits.push({x:x+6,y:y-7,fire});
       }
       this.hits.push({x,y,fire});
       if (fire.incidentId || fire.suspected) {
         ctx.fillStyle="#fff";ctx.fillRect(x-11,y-11,22,22);
-        ctx.fillStyle=fire.incidentState==="confirmed"?"#125336":"#805100";ctx.fillRect(x-10,y-10,20,20);
+        ctx.fillStyle=fire.incidentState==="confirmed"?"#125336":"#b4232c";ctx.fillRect(x-10,y-10,20,20);
         if (fire.verified) {
-          ctx.fillStyle = "#0072b2"; ctx.strokeStyle = "#fff";
-          ctx.beginPath(); ctx.moveTo(x+11,y-18); ctx.lineTo(x+18,y-11);
-          ctx.lineTo(x+11,y-4); ctx.lineTo(x+4,y-11); ctx.closePath(); ctx.fill(); ctx.stroke();
+          ctx.fillStyle = "#663493"; ctx.strokeStyle = "#fff";
+          ctx.fillRect(x+6,y-16,10,10);ctx.strokeRect(x+6,y-16,10,10);
           this.hits.push({x:x+11,y:y-11,fire});
         }
         ctx.fillStyle="#fff";ctx.font="bold 17px sans-serif";ctx.textAlign="center";ctx.fillText(fire.incidentState==="confirmed"?"✓":fire.incidentState==="not_fire"?"×":fire.incidentState==="insufficient"?"…":"?",x,y+6);
@@ -361,3 +388,5 @@ class FlatAdapter implements WildfireMapAdapter {
   }
 }
 export function createFlatAdapter(options: MapAdapterOptions) { return new FlatAdapter(options); }
+
+import {groupObservations} from "./clusters.ts";

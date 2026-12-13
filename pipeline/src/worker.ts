@@ -5,6 +5,7 @@ import {sendPending} from "./notifications/push.ts";
 import {cleanup} from "./reports/cleanup.ts";
 import { MAINTENANCE, queueExports, filterPending, recover } from "./jobs/recovery.ts";
 import firesText from "../boundaries/provinces_with_fires.geojson";
+import {explorer} from "./incidents/open.ts";
 import { communityRoutes, type P1Env } from "./incidents/routes.ts";
 import provincesText from "../boundaries/vietnam_provinces_34.geojson";
 import { handleRequest, type ResponseCache } from "./api/http.ts";
@@ -202,6 +203,8 @@ export default {
       const editorial = await editorialRoute(request,env);
       if (editorial) return editorial;
     }
+    const openData=await explorer(request,env);
+    if(openData)return openData;
     const community = await communityRoutes(request, env, ctx);
     if (community) return community;
     const builtUpKm = builtUpDistanceKm(env?.BUILTUP_MIN_DISTANCE_KM);

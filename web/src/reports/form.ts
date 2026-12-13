@@ -4,6 +4,7 @@ import "../incidents/style.css";
 type Turnstile={render(node:HTMLElement,options:Record<string,unknown>):string;reset(id:string):void};
 declare global {interface Window {turnstile?:Turnstile}}
 export async function startReport(root:HTMLElement,id?:string) {
+ const caseId=id?null:new URLSearchParams(location.search).get("case");
  const observation=id?null:new URLSearchParams(location.search).get("observation");
  const {main,message}=shell(root,id?"Ghi nhận đã duyệt":observation!==null?"Xác minh điểm nhiệt":"Gửi ghi nhận hiện trường");
  if(id){
@@ -66,7 +67,10 @@ export async function startReport(root:HTMLElement,id?:string) {
   message.textContent="Đang lấy tọa độ điểm nhiệt…";
   try{
    if(!/^[a-zA-Z0-9_-]{1,160}$/.test(observation))throw Error();
-   const point=await json<{id:string;lat:number;lon:number;time_utc:string}>("/api/fire/"+encodeURIComponent(observation));
+   if(caseId&&!/^[a-zA-Z0-9_-]{1,96}$/.test(caseId))throw Error();
+   const selected=caseId?(await json<import("../../../shared/incidents.ts").IncidentDetail>("/api/incidents/"+caseId)).observations.find(p=>p.id===observation):null;
+   if(caseId&&!selected)throw Error();
+   const point=selected?{...selected,time_utc:selected.time}:await json<{id:string;lat:number;lon:number;time_utc:string}>("/api/fire/"+encodeURIComponent(observation));
    if(point.id!==observation||!Number.isFinite(point.lat)||!Number.isFinite(point.lon))throw Error();
    lat.input.value=String(point.lat);lon.input.value=String(point.lon);
    lat.input.readOnly=lon.input.readOnly=true;
@@ -105,14 +109,15 @@ export async function startReport(root:HTMLElement,id?:string) {
  footer.append(el("p","Sau khi duyệt và công khai hồ sơ, người khác có thể xem vị trí, thời gian, mô tả và ảnh đã duyệt."),turn,hint,message,submit);
  form.append(footer);main.insertBefore(form,history);
  const script=el("script");script.src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";script.async=true;
- script.onload=()=>{widget=window.turnstile!.render(turn,{sitekey:config.sitekey,action:"firetrace_report",size:"flexible","error-callback":()=>{token="";submit.disabled=true;hint.textContent="Không thể xác thực. Hãy thử lại.";},callback:(value:string)=>{hint.textContent="Đã xác thực.";token=value;submit.disabled=false;},"expired-callback":()=>{hint.textContent="Vui lòng xác thực lại.";token="";submit.disabled=true;}});};
+ script.onload=()=>{widget=window.turnstile!.render(turn,{sitekey:config.sitekey,action:"firetrace_report",size:turn.clientWidth<300||Math.min(innerWidth,innerHeight)<370?"compact":"flexible","error-callback":()=>{token="";submit.disabled=true;hint.textContent="Không thể xác thực. Hãy thử lại.";},callback:(value:string)=>{hint.textContent="Đã xác thực.";token=value;submit.disabled=false;},"expired-callback":()=>{hint.textContent="Vui lòng xác thực lại.";token="";submit.disabled=true;}});};
  script.onerror=()=>message.textContent="Không tải được bước xác thực. Vui lòng thử lại.";document.head.append(script);
  form.addEventListener("submit",async event=>{
   event.preventDefault();submit.disabled=true;message.textContent="Đang gửi ghi nhận…";
   try{
-   const data=new FormData(form);if(observation)data.set("observation_id",observation);data.delete("photos");files.forEach(f=>data.append("photos",f));data.set("observed_at",new Date(observed.input.value+":00+07:00").toISOString());
+   const data=new FormData(form);if(observation)data.set("observation_id",observation);if(observation&&caseId)data.set("case_id",caseId);data.delete("photos");files.forEach(f=>data.append("photos",f));data.set("observed_at",new Date(observed.input.value+":00+07:00").toISOString());
    data.set("cf-turnstile-response",token);data.set("request_id",requestId);data.set("receipt_token",receipt);
    const result=await json<{id:string}>("/api/reports",{method:"POST",body:data});
+   metric("submitted");
    let saved=true;
    try{localStorage.setItem("firetrace-report-"+result.id,receipt);}catch{saved=false;}
    message.textContent="Đã nhận ghi nhận "+result.id.slice(0,8)+". Đang chờ duyệt, chưa công khai."+(saved?"":" Trình duyệt không lưu được mã tra cứu.");
@@ -121,3 +126,5 @@ export async function startReport(root:HTMLElement,id?:string) {
   finally{submit.disabled=!token;}
  });
 }
+
+import {metric} from "../usage.ts";

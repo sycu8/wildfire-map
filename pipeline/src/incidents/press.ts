@@ -9,13 +9,20 @@ export async function pressQueue(db:D1Database,actor:Actor,params:URLSearchParam
   const year=params.get("year")??"";
   const offset=Number(params.get("offset")??0);
   if(!Number.isSafeInteger(offset)||offset<0||year&&!/^20\d\d$/.test(year))throw new CaseError(400,"invalid_input");
-  const where="WHERE NOT EXISTS(SELECT 1 FROM press_decisions x WHERE x.lead_id=l.id) AND (?1='' OR l.province_code=?1) AND (?2='' OR substr(l.day,1,4)=?2)";
+  const bucket=params.get("bucket")||"pending";
+  if(!["pending","recheck","approved"].includes(bucket))throw new CaseError(400,"invalid_input");
+  const pending="NOT EXISTS(SELECT 1 FROM press_decisions x WHERE x.lead_id=l.id)";
+  const filter=bucket==="approved"?"f.decision='approved'":bucket==="recheck"?"f.decision='recheck' AND "+pending:pending;
+  const where="LEFT JOIN press_followups f ON f.lead_id=l.id LEFT JOIN detections alt ON alt.id=f.candidate_id AND alt.province=l.province_code WHERE "+filter+" AND (?1='' OR l.province_code=?1) AND (?2='' OR substr(l.day,1,4)=?2)";
   const [count,rows]=await Promise.all([
     db.prepare("SELECT count(*) total FROM press_leads l "+where).bind(province,year).all(),
-    db.prepare(`SELECT l.*, d.lat,d.lon,d.near_built_up,d.acq_datetime_utc,d.filter_reason,d.landcover_class,
+    db.prepare(`SELECT l.*, f.decision,f.seq,f.locality,f.findings,f.next_step,f.start_day,
+      alt.lat candidate_lat,alt.lon candidate_lon,alt.acq_datetime_utc candidate_time,
+      (SELECT i.id FROM incidents i WHERE i.id=f.incident_id AND i.is_public=1) public_case,
+      a.flags,a.checked_sources,a.hosts,a.score, d.lat,d.lon,d.near_built_up,d.acq_datetime_utc,d.filter_reason,d.landcover_class,
       (SELECT json_group_array(json_object('title',s.title,'url',s.url)) FROM press_sources s WHERE s.lead_id=l.id) sources
-      FROM press_leads l LEFT JOIN detections d ON d.id=l.detection_id AND d.province=l.province_code
-      ${where} ORDER BY l.priority DESC,l.day DESC,l.id LIMIT 30 OFFSET ?3`).bind(province,year,offset).all()
+      FROM press_leads l LEFT JOIN press_audits a ON a.lead_id=l.id LEFT JOIN detections d ON d.id=l.detection_id AND d.province=l.province_code
+      ${where} ORDER BY (l.detection_id IS NOT NULL) DESC,coalesce(a.score,0) DESC,l.priority DESC,l.day DESC,l.id LIMIT 30 OFFSET ?3`).bind(province,year,offset).all()
   ]);
   return response({total:count.results[0]?.total,items:rows.results.map(row=>({...row,
     province:PROVINCE_CATALOG.find(p=>p.code===row.province_code)?.name_vi,

@@ -19,7 +19,7 @@ export function nearbyFires(position: UserLocation, fires: FirePoint[], now=Date
 }
 export async function readNearby(signal: AbortSignal, now=Date.now()) {
   // Always query national data; never send user's coordinates to the API.
-  const query = new URLSearchParams({...rangeFor("24h",now),bbox:"102,6.5,117.5,23.5",limit:"10000"});
+  const query = new URLSearchParams({...rangeFor("24h",now),period:"24h",asof:String(Math.floor(now/300000)*300000),bbox:"102,6.5,117.5,23.5",limit:"10000"});
   const read = async (url:string) => {
     const res=await fetch(url,{signal,cache:"no-store"});
     if(!res.ok) throw new Error("Unavailable");
@@ -28,5 +28,6 @@ export async function readNearby(signal: AbortSignal, now=Date.now()) {
   const [raw, metadata]=await Promise.all([read("/api/detections?"+query),read("/api/meta")]);
   if (!raw || typeof raw !== "object" || (!Array.isArray((raw as {rows?:unknown}).rows) && !Array.isArray(raw))) throw new Error("Invalid detection data");
   const page=parseDetections(raw), latest=Date.parse(parseMeta(metadata).latestDetection??"");
-  return {fires:applyForestFilter([...page.fires,...page.verified]), incomplete:page.truncated || page.landcoverPending || !Number.isFinite(latest) || latest < now-DAY || latest > now};
+  const fires=applyForestFilter([...page.fires,...page.verified]);
+  return {latest,fires:[...new Map(fires.map(f=>[f.id||[f.time,f.lat,f.lon,f.satellite].join(),f])).values()], incomplete:page.truncated || page.landcoverPending || !Number.isFinite(latest) || latest < now-DAY || latest > now};
 }
