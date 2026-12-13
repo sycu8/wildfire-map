@@ -571,6 +571,17 @@ export function notFoundBody(): string {
   `);
 }
 
+// Mirror the default map request. A different preset or a new five-minute
+// cutoff uses its own URL and cannot consume stale preloaded data.
+function mapPreloads(now = Date.now()): string {
+  const day = (offset: number) => new Date(now + 7 * 3600000 + offset * 86400000).toISOString().slice(0, 10);
+  const window = `from=${day(-7)}&to=${day(0)}`;
+  const cutoff = `period=7d&asof=${Math.floor(now / 300000) * 300000}`;
+  return ["/api/provinces", "/api/meta", `/api/stats?${window}&${cutoff}`,
+    `/api/detections?${window}&bbox=102%2C6.5%2C117.5%2C23.5&limit=5000&${cutoff}`]
+    .map(url => `<link rel="preload" as="fetch" href="${escapeHtml(url)}" crossorigin>`).join("");
+}
+
 export function homeDocument(tags: SpaTags): DocumentModel {
   return {
     title: `${SITE_NAME} — Nơi vệ tinh thấy nhiệt`,
@@ -613,7 +624,7 @@ export function provinceDocument(page: ProvincePage, data: ProvincePageData, tag
     hydrate: "page",
     status: 200,
     ogType: "website",
-    body: provinceBody(page, data),
+    body: provinceBody(page, data) + `<script type="application/json" id="province-data">${JSON.stringify(data).replaceAll("<", "\\u003c")}</script>`,
     graph: provinceGraph(page),
     tags,
   };
@@ -751,6 +762,7 @@ ${canonicalTags}
 <meta name="twitter:description" lang="vi" content="${escapeHtml(doc.descriptionVi)}" />
 <meta name="twitter:description" lang="en" content="${escapeHtml(doc.descriptionEn)}" />
 ${image}
+${doc.hydrate === "map" ? mapPreloads() : ""}
 ${doc.tags.styles}
 ${jsonLd(doc.graph)}
 ${CSS}

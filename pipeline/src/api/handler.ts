@@ -148,11 +148,25 @@ async function noticesResponse(url: URL, deps: ApiDeps): Promise<Response> {
   return json({ province_slug: slug, notices });
 }
 
+/** Day-only API calls keep their UTC contract. Rolling presets use one shared cutoff for points, totals and cells. */
+function mapBounds(url: URL, from:string, to:string) {
+ const fallback=windowBounds(from,to);
+ const period=url.searchParams.get("period");
+ const days=period==="24h"?1:period==="7d"?7:period==="30d"?30:0;
+ const end=Number(url.searchParams.get("asof"));
+ if(!days||!Number.isSafeInteger(end)||end<Date.parse(fallback.end)-2*86400000||end>Date.parse(fallback.end))return fallback;
+ const iso=(t:number)=>new Date(t).toISOString().replace(".000Z","Z");
+ return {start:iso(end-days*86400000),end:iso(end)};
+}
+
 async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
   const parsed = parseFireQuery(url.searchParams);
   if (!parsed.ok) return json(parsed.error, 400);
-  const bounds = windowBounds(parsed.query.from, parsed.query.to);
+  const bounds = mapBounds(url,parsed.query.from, parsed.query.to);
+  const province = url.searchParams.get("province");
+  if (province !== null && !/^\d{2,3}$/.test(province)) return json({ error: "invalid_province" }, 400);
   const query = {
+    ...(province ? { province } : {}),
     start: bounds.start,
     end: bounds.end,
     bbox: parsed.query.bbox,
@@ -184,7 +198,7 @@ async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
 async function heatResponse(url: URL, deps: ApiDeps): Promise<Response> {
   const parsed = parseHeatQuery(url.searchParams);
   if (!parsed.ok) return json(parsed.error, 400);
-  const bounds = windowBounds(parsed.window.from, parsed.window.to);
+  const bounds = mapBounds(url,parsed.window.from, parsed.window.to);
   const bins = await deps.api.heat({
     start: bounds.start,
     end: bounds.end,
@@ -231,7 +245,7 @@ async function readOrRetry<T>(read: () => Promise<T>): Promise<T | "unavailable"
 async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
   const parsed = parseStatsQuery(url.searchParams);
   if (!parsed.ok) return json(parsed.error, 400);
-  const bounds = windowBounds(parsed.window.from, parsed.window.to);
+  const bounds = mapBounds(url,parsed.window.from, parsed.window.to);
   const since = `${scopeStart(deps.now ?? new Date())}T00:00:00Z`;
   const read = () =>
     Promise.all([

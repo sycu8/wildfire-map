@@ -157,17 +157,36 @@ function watchSoft(url: string, signal: AbortSignal, onBody: (body: unknown) => 
   })();
 }
 
+export async function provinceRecent(preset: Preset, province: string, selectedOnly: boolean, signal?: AbortSignal) {
+  const {from, to} = mapWindow(preset, 1);
+  const query = new URLSearchParams({from, to, province, limit: "5", bbox: QUERY_BBOX});
+  if (selectedOnly) query.set("filter", "selected");
+  if (preset !== "1y" && preset !== "5y") {
+    query.set("period",preset);
+    query.set("asof",String(Math.floor(Date.now()/300000)*300000));
+  }
+  return parseDetections(await readJson(`/api/detections?${query}`, signal)).fires;
+}
+
 export async function fetchBundle(
   preset: Preset,
   cursor = 1,
   onUpdate?: (bundle: Bundle) => void,
   signal?: AbortSignal,
+  selectedOnly = false,
 ): Promise<Bundle> {
   const statsRange = rangeFor(preset);
   const points = mapWindow(preset, cursor);
   const windowQuery = new URLSearchParams({ from: points.from, to: points.to, bbox: QUERY_BBOX, cell: HEAT_CELL });
   const detectionQuery = new URLSearchParams({ from: points.from, to: points.to, bbox: QUERY_BBOX, limit: DETECT_LIMIT });
   const statsQuery = new URLSearchParams({ from: statsRange.from, to: statsRange.to });
+  const historical = preset === "1y" || preset === "5y";
+  const cutoff = String(Math.floor(Date.now()/300000)*300000);
+  if (historical && !selectedOnly) detectionQuery.set("limit","600");
+  for (const query of [statsQuery,detectionQuery,windowQuery]) {
+    if (selectedOnly) query.set("filter","selected");
+    if (!historical) { query.set("period",preset); query.set("asof",cutoff); }
+  }
   const statsUrl = `/api/stats?${statsQuery}`;
   const metaUrl = "/api/meta";
   // Begin independent reads together; a slow aggregate must not block the map.
@@ -178,13 +197,15 @@ export async function fetchBundle(
     readOnce(statsUrl, signal).then(result => { if (result.ok) statsBody = result.body; return result; }),
     readOnce(metaUrl, signal).then(result => { if (result.ok) metaBody = result.body; return result; }),
   ]).then(results => { softReady = true; return results; });
+  const grid = () => readJson(`/api/heat?${windowQuery}`, signal).catch(() => null);
+  const earlyGrid = historical && !selectedOnly ? grid() : null;
   const [page, provinces] = await Promise.all([
     readJson(`/api/detections?${detectionQuery}`, signal).then(parseDetections),
     readJson("/api/provinces", signal),
   ]);
   // Publish usable points while the aggregate loads. Small responses never
   // need an extra heat query, even for a multi-year history preset.
-  const heatRequest = page.truncated ? readJson(`/api/heat?${windowQuery}`, signal).catch(() => null) : null;
+  const heatRequest = page.truncated ? earlyGrid ?? grid() : null;
   let heat: ReturnType<typeof parseHeat> | null = null;
   const parsedProvinces = parseProvinces(provinces);
   const build = (): Bundle => {
@@ -210,6 +231,12 @@ export async function fetchBundle(
   if (heatRequest) {
     onUpdate?.(build());
     heat = parseHeat(await heatRequest);
+    signal?.throwIfAborted();
+    if (!heat.length && page.total > 0) {
+      await wait(450, signal);
+      heat = parseHeat(await grid());
+      if (!heat.length) throw new Error("Incomplete map grid");
+    }
     signal?.throwIfAborted();
   }
   if (!softReady && onUpdate) onUpdate(build());
@@ -242,8 +269,9 @@ export function loadBundle(
   cursor = 1,
   onUpdate?: (bundle: Bundle) => void,
   signal?: AbortSignal,
+  selectedOnly = false,
 ): Promise<Bundle> {
-  return demo ? Promise.resolve(demoBundle()) : fetchBundle(preset, cursor, onUpdate, signal);
+  return demo ? Promise.resolve(demoBundle()) : fetchBundle(preset, cursor, onUpdate, signal, selectedOnly);
 }
 
 /** One public fire. A 404 or a bad body is null, so the panel can say there is no record. */

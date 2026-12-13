@@ -120,7 +120,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   mount(container: HTMLElement): void {
     this.map = new maplibregl.Map({
       container,
-      style: this.options.streetDefault ? paperStyle(this.options) : satelliteStyle(this.options),
+      style: this.options.streetDefault && this.view?.mode !== "satellite" ? paperStyle(this.options) : satelliteStyle(this.options),
       center: [108.6, 15.4],
       zoom: 4.7,
       pitch: this.options.streetDefault ? 0 : this.options.terrainTiles ? VIEW_PITCH : 0,

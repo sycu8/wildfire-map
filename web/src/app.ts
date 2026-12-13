@@ -6,7 +6,7 @@ import { renderHealth } from "./data-health.ts";
 import { mountFireNewsPopup } from "./fire-news-popup.ts";
 import { mountLocation } from "./location.ts";
 import type { UserLocation } from "./nearby.ts";
-import { ApiError, fetchFire, loadBundle, type Bundle } from "./api.ts";
+import { ApiError, provinceRecent, fetchFire, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
@@ -141,6 +141,8 @@ export function start(root: HTMLElement): void {
   const streetDefault = params.get("legacy3d") !== "1";
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   let preset: Preset = "7d";
+  let selectedOnly = false;
+  const provincePoints = new Map<string, FirePoint[] | null>();
   let cursor = 1;
   let flat = streetDefault;
   let playing = false;
@@ -329,6 +331,13 @@ export function start(root: HTMLElement): void {
                 ${infoButton("fresh", true)}
                 <time data-testid="updated"></time>
               </p>
+              <label class="forest-scope"><span data-i18n="forestScope"></span>
+                <select data-testid="forest-scope">
+                  <option value="all" data-i18n="allForest"></option>
+                  <option value="selected" data-i18n="selectedForest"></option>
+                </select>
+              </label>
+              <small data-testid="history-dates" hidden></small>
               <p class="totals">
                 <span data-i18n="total"></span> <strong data-testid="total"></strong>
                 ${infoButton("verified", true)}
@@ -745,10 +754,19 @@ export function start(root: HTMLElement): void {
     })();
   });
 
+  const scopeSelect = must<HTMLSelectElement>("[data-testid='forest-scope']");
+  scopeSelect.parentElement!.hidden = isDemoMode();
+  scopeSelect.addEventListener("change",()=>{
+    selectedOnly = scopeSelect.value === "selected";
+    cursor = 1;
+    clearFire();
+    newsPopup?.hide();
+    void reload();
+  });
   void reload();
   void loadForecast();
   if (!streetDefault) void loadRisk();
-  void loadDem()
+  if (!streetDefault) void loadDem()
     .then((grid) => {
       demGrid = grid;
       render();
@@ -789,7 +807,7 @@ export function start(root: HTMLElement): void {
     }
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n]")) {
       const key = node.dataset.i18n as CopyKey | undefined;
-      if (key && key in copy.vi) node.textContent = phrase(key);
+      if (key && key in copy.vi && node.textContent !== phrase(key)) node.textContent = phrase(key);
     }
     for (const node of root.querySelectorAll<HTMLElement>("[data-i18n-aria]")) {
       const key = node.dataset.i18nAria as CopyKey | undefined;
@@ -821,7 +839,7 @@ export function start(root: HTMLElement): void {
       }
     }
     ui.banner.hidden = !next.demo;
-    if (!next.demo && (!next.statsLive || !next.metaLive)) {
+    if (!next.demo && (!next.statsLive || !next.metaLive || (next.truncated && !next.heat))) {
       ui.status.dataset.state = "updating";
       setStatus("updating");
     } else {
@@ -871,6 +889,7 @@ export function start(root: HTMLElement): void {
 
   async function reload(): Promise<void> {
     live?.abort();
+    provincePoints.clear();
     const controller = new AbortController();
     live = controller;
     const token = ++request;
@@ -883,6 +902,7 @@ export function start(root: HTMLElement): void {
         cursor,
         (updated) => applyBundle(updated, token),
         controller.signal,
+        selectedOnly,
       );
       if (token !== request) return;
       if (next.truncated) {
@@ -909,15 +929,13 @@ export function start(root: HTMLElement): void {
 
   function cursorRange(): { fromMs: number; toMs: number } {
     const range = rangeMillis(preset);
-    const latest = Date.parse(bundle?.meta.latestDetection ?? "");
-    const toMs = Number.isFinite(latest) ? Math.min(range.toMs, latest) : range.toMs;
-    return { fromMs: range.fromMs, toMs: Math.max(range.fromMs, toMs) };
+    return range;
   }
 
   function visibleFires(): FirePoint[] {
     if (!bundle) return [];
     const range = cursorRange();
-    return applyForestFilter(filterByCursor(bundle.fires, range.fromMs, range.toMs, cursor));
+    return applyForestFilter(!bundle.demo && cursor >= 0.999 ? bundle.fires : filterByCursor(bundle.fires, range.fromMs, range.toMs, cursor));
   }
 
   function sumFrp(values: (number | null)[]): number | null {
@@ -996,7 +1014,7 @@ export function start(root: HTMLElement): void {
     const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count ?? 0);
     const max = Math.max(1, ...counts);
     const wholeWindow = Boolean(bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999));
-    const totalCount = wholeWindow && bundle ? bundle.stats.totalCount : fires.length;
+    const totalCount = wholeWindow && bundle ? bundle.stats.totalCount : bundle?.truncated ? bundle.total : fires.length;
     const totalFrp =
       wholeWindow && bundle && bundle.stats.totalFrp != null
         ? bundle.stats.totalFrp
@@ -1027,7 +1045,7 @@ export function start(root: HTMLElement): void {
     for (const button of root.querySelectorAll<HTMLButtonElement>("[data-lang]")) {
       button.setAttribute("aria-pressed", String(button.dataset.lang === lang));
     }
-    const canRelief = adapter ? adapter.hasRelief() : webgl2Available();
+    const canRelief = adapter ? adapter.hasRelief() : streetDefault || webgl2Available();
     const simplified = streetDefault;
     const flatButton = root.querySelector<HTMLButtonElement>("[data-testid='flat']");
     const raised = canRelief && !flat;
@@ -1069,6 +1087,9 @@ export function start(root: HTMLElement): void {
     ui.updated.dateTime = updatedAt ?? "";
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
     ui.total.textContent = statsDown && totalCount === 0 ? "—" : String(totalCount);
+    const dates = must<HTMLElement>("[data-testid='history-dates']");
+    dates.hidden = !bundle || bundle.demo || (preset !== "1y" && preset !== "5y");
+    if (!dates.hidden && bundle) dates.textContent = `${bundle.from} – ${bundle.to} (UTC)`;
     const level = heatLevel(totalFrp);
     ui.totalHeat.hidden = streetDefault || level == null;
     ui.totalHeat.replaceChildren(level ? levelChip(level) : "");
@@ -1461,7 +1482,8 @@ export function start(root: HTMLElement): void {
       if (trend) ui.detailMetrics.append(trendIcon(trend));
     }
     renderHistorical(province.code);
-    const recent = fires
+    const localPoints = provincePoints.get(province.code);
+    const recent = (localPoints ?? fires)
       .filter((fire) => fire.provinceCode === province.code)
       .slice()
       .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
@@ -1498,7 +1520,28 @@ export function start(root: HTMLElement): void {
         return item;
       }),
     );
-    renderFire(fires);
+    if (bundle?.truncated && recent.length < Math.min(5, value.count ?? 5)) {
+      const code = province.code;
+      const version = request;
+      if (!provincePoints.has(code)) {
+        provincePoints.set(code, null);
+        void provinceRecent(preset, code, selectedOnly, live?.signal).then(points => {
+          if (version !== request) return;
+          provincePoints.set(code, points);
+          if (selected === code) renderDetail(visibleFires());
+        }).catch(() => {
+          if (version !== request) return;
+          provincePoints.set(code, []);
+          if (selected === code) renderDetail(visibleFires());
+        });
+      }
+      if (!recent.length) {
+        const hint = document.createElement("li");
+        hint.textContent = localPoints ? text("error") : text("loading");
+        ui.detailFires.append(hint);
+      }
+    }
+    renderFire(localPoints ? [...fires, ...localPoints] : fires);
   }
 
   function renderHistorical(code: string | null): void {

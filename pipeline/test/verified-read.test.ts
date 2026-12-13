@@ -93,10 +93,12 @@ describe("verified public read", () => {
     const scope = {start: "2026-10-01T00:00:00Z", end: "2026-10-11T00:00:00Z", bbox: null};
     expect((await read.queryFires({...scope, limit: 1})).map(row => row.id)).toEqual(["yes"]);
     expect(transferred).toEqual([1]);
-    expect(await read.countFires(scope)).toBe(2);
+    expect(await read.countFires(scope)).toBe(3);
+    expect((await read.queryFires({...scope, limit: 10}))).toHaveLength(3);
+    expect((await read.counts(scope.start, scope.end))[0]?.count).toBe(3);
   });
   it("shows corroborated news and high-confidence satellite fires", async () => {
-    const read = new D1FireRead(asD1(seed()));
+    const read = new D1FireRead(asD1(seed()), true);
     const fires = await read.queryFires({
       start: "2026-10-01T00:00:00Z",
       end: "2026-10-11T00:00:00Z",
@@ -138,7 +140,7 @@ describe("verified public read", () => {
   });
 
   it("applies the same confidence gate to history", async () => {
-    const read = new D1FireRead(asD1(seed()));
+    const read = new D1FireRead(asD1(seed()), true);
     const start = "2026-08-01T00:00:00Z";
     const end = "2026-10-11T00:00:00Z";
     const fires = await read.queryFires({ start, end, bbox: null, limit: 20 });

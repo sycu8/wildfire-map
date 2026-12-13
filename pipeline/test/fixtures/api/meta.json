@@ -219,8 +219,10 @@
     ],
     "latest_observation_utc": "2024-02-21T07:25:00Z",
     "last_complete_refresh_at": "2026-10-18T00:05:00.000Z",
+    "missing_landcover": null,
     "history": {
-      "status": "unverified",
+      "coverage": null,
+      "status": "partial",
       "observed_span": {
         "from": "2021-01-01",
         "to": "2026-10-18",
