@@ -1,3 +1,4 @@
+import { MAINTENANCE, queueExports, filterPending, recover } from "./jobs/recovery.ts";
 import firesText from "../boundaries/provinces_with_fires.geojson";
 import { communityRoutes, type P1Env } from "./incidents/routes.ts";
 import provincesText from "../boundaries/vietnam_provinces_34.geojson";
@@ -77,6 +78,7 @@ const emptyRead: FireRead = {
 
 export async function runScheduled(cron: string, env: EnvWithSecret, now = new Date()): Promise<unknown> {
   const builtUpKm = builtUpDistanceKm(env.BUILTUP_MIN_DISTANCE_KM);
+  if(cron===MAINTENANCE) return recover(env.DB,env.ASSETS,job=>runScheduled(job,env),builtUpKm);
   if (cron !== CRON_FIRMS && cron !== CRON_FWI && cron !== CRON_SPREAD && cron !== CRON_NEWS) {
     log("warn", "unknown_cron", { cron });
     return { ignored: true, cron };
@@ -117,6 +119,10 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
             includeNoaa: firmsIncludeNoaa(env.FIRMS_INCLUDE_NOAA),
             now,
             builtUpKm,
+            ...(typeof env.ASSETS.createMultipartUpload==="function" ? {
+              queueExports:(events,members,stamp)=>queueExports(env.DB,env.ASSETS,events,members,stamp),
+              filterPending:(stamp,done)=>filterPending(env.DB,stamp,done)
+            }:{}),
             onProgress: async (stage) => {
               lastStage = stage;
               await noteCronProgress(env.DB, job, started, stage);
@@ -133,6 +139,10 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
                 objects,
                 fetch,
                 now,
+                fallback: async cycle=>{
+                  const data=await env.ASSETS.get("weather/gfs/"+cycle.date+"-"+cycle.hour+".grib2");
+                  return data ? new Uint8Array(await data.arrayBuffer()) : null;
+                },
                 points: await recentFirePoints(fireRead(env.DB), now),
               })
             : await runFwiForecast({ store, objects, now });

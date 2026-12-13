@@ -26,6 +26,9 @@ export function pipelineRunOutcome(result: unknown): { status: string; detail: s
     keyword?: number;
     clusters?: number;
   };
+  if (["no_usable_weather","weather_grids_missing","upstream_empty"].includes(record.reason ?? "")) {
+    return {status:"failed",detail:record.reason!};
+  }
   if (record.skipped) return { status: "skipped", detail: record.reason ?? null };
   const parts: string[] = [];
   if (record.sourcesFailed?.length) parts.push(`incomplete FIRMS sources: ${record.sourcesFailed.join(", ")}`);
@@ -156,10 +159,10 @@ export async function finishCronRun(db: unknown, job: string, row: PipelineRunIn
         `UPDATE pipeline_runs
          SET finished_at = ?1, status = ?2, detail = ?3
          WHERE id = (
-           SELECT id FROM pipeline_runs WHERE job = ?4 AND status = 'running' ORDER BY id DESC LIMIT 1
+           SELECT id FROM pipeline_runs WHERE job = ?4 AND status = 'running' AND started_at = ?5 ORDER BY id DESC LIMIT 1
          )`,
       )
-      .bind(row.finished_at, row.status, row.detail, job)
+      .bind(row.finished_at, row.status, row.detail, job, row.started_at)
       .run();
     const changes = (result as { meta?: { changes?: number } } | undefined)?.meta?.changes;
     if (typeof changes === "number" && changes > 0) return;

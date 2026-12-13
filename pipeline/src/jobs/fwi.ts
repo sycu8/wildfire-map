@@ -171,20 +171,24 @@ export async function runFwiForecast(args: {
     const series = (byCell.get(cell.id) ?? [])
       .filter((day) => day.date >= issued && day.date <= horizonEnd)
       .sort((a, b) => a.date.localeCompare(b.date));
-    const state = states.get(cell.id) ?? null;
+    const previous = states.get(cell.id);
+    // Never bridge a missing month. Restart with startup codes and flag spin-up.
+    const state = previous && addDays(previous.day, 1) === issued ? previous : null;
     const todo = series;
     if (todo.length === 0) {
       skippedGap++;
       continue;
     }
-    if (todo[0].date !== issued || (state && todo[0].date !== addDays(state.day, 1))) {
+    if (todo[0].date !== issued) {
       skippedGap++;
       log("warn", "fwi_gap", { cell_id: cell.id, state_day: state?.day, next: todo[0].date });
       continue;
     }
     try {
       const kind = fwiKindForSource(sourceByDay.get(todo[0].date) ?? "ecmwf_ifs");
-      const stepped = stepCell(state, todo, kind);
+      const gap = todo.findIndex((day,index) => day.date !== addDays(issued,index));
+      if (gap > 0) skippedGap++;
+      const stepped = stepCell(state, gap < 0 ? todo : todo.slice(0,gap), kind);
       if (stepped.usedStartup || priorSpinUp) spinUpCells++;
       daily.push(...stepped.rows.map((row) => ({
         ...row,

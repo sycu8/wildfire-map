@@ -1,0 +1,94 @@
+import { D1FireStore } from "../store/d1.ts";
+import { r2Keys } from "../export/keys.ts";
+import { eventsToGeoJson, eventDetailGeoJson } from "../export/geojson.ts";
+import type { Detection, FireEvent } from "../types.ts";
+
+type Task = {id:string; kind:string; payload:string; cursor:number; attempts:number};
+export const MAINTENANCE = "*/5 * * * *";
+
+export function filterPending(db:D1Database, stamp:string, done:boolean) {
+  const stmt = done ? db.prepare("DELETE FROM refresh_tasks WHERE id=?").bind("filter:"+stamp)
+    : db.prepare("INSERT OR IGNORE INTO refresh_tasks(id,kind,payload,available_at) VALUES (?,'filter',?,datetime('now','+16 minutes'))").bind("filter:"+stamp,stamp);
+  return stmt.run().then(()=>{});
+}
+
+export async function queueExports(db:D1Database, bucket:R2Bucket, events:FireEvent[], members:Map<string,Detection[]>, stamp:string) {
+  if(!events.length) return;
+  const key="pending/exports/"+stamp+".json";
+  const years=new Set(events.flatMap(e=>[e.start.slice(0,4),e.end.slice(0,4)]));
+  await bucket.put(key,JSON.stringify(events.map(e=>[e.id,eventDetailGeoJson(e,members.get(e.id)??[])])));
+  await db.batch([
+    db.prepare("INSERT OR IGNORE INTO refresh_tasks(id,kind,payload) VALUES (?,'details',?)").bind(key,key),
+    ...[...years].map(year=>db.prepare("INSERT OR IGNORE INTO refresh_tasks(id,kind,payload) VALUES (?,'year',?)").bind("year:"+year+":"+stamp,year))
+  ]);
+}
+
+// Use an ordered cursor and fixed-size multipart writes. A failed run leaves
+// the previous complete annual object visible, never a partial collection.
+export async function publishYear(store:D1FireStore, bucket:R2Bucket, year:number, partSize=5*1024*1024) {
+  const upload=await bucket.createMultipartUpload(r2Keys.yearEvents(year),{httpMetadata:{contentType:"application/geo+json"}});
+  const parts:R2UploadedPart[]=[];
+  const enc=new TextEncoder();
+  const part=new Uint8Array(partSize);
+  let used=0;
+  const append=async (text:string)=>{
+    const bytes=enc.encode(text);
+    for(let i=0;i<bytes.length;){
+      const n=Math.min(partSize-used,bytes.length-i);
+      part.set(bytes.subarray(i,i+n),used);
+      i+=n;used+=n;
+      if(used===partSize){parts.push(await upload.uploadPart(parts.length+1,part.slice()));used=0;}
+    }
+  };
+  try {
+    let last:FireEvent|undefined;
+    await append('{"type":"FeatureCollection","features":[');
+    for(;;){
+      const page:FireEvent[]=await store.listEventsOverlappingYear(year,last,800);
+      if(!page.length)break;
+      const features=eventsToGeoJson(page).features;
+      await append((last?",":"")+features.map(x=>JSON.stringify(x)).join(","));
+      last=page[page.length-1];
+      if(page.length<800)break;
+    }
+    if(!last)throw Error("empty annual export");
+    await append("]}");
+    if(used)parts.push(await upload.uploadPart(parts.length+1,part.slice(0,used)));
+    await upload.complete(parts);
+  } catch(e){await upload.abort().catch(()=>{});throw e;}
+}
+
+export async function recover(db:D1Database,bucket:R2Bucket,refresh:(job:string)=>Promise<unknown>,km:number) {
+  const task=await db.prepare(`UPDATE refresh_tasks SET attempts=attempts+1,available_at=datetime('now','+16 minutes')
+    WHERE id=(SELECT id FROM refresh_tasks WHERE available_at<=CURRENT_TIMESTAMP
+    ORDER BY CASE kind WHEN 'refresh' THEN 0 WHEN 'filter' THEN 1 ELSE 2 END,created_at,id LIMIT 1)
+    RETURNING *`).first<Task>();
+  if(!task)return;
+  const store=new D1FireStore(db);
+  try {
+    if(task.kind==="filter")await store.recomputeIngestedFilter(task.payload,new Date().toISOString(),km);
+    else if(task.kind==="year")await publishYear(store,bucket,Number(task.payload));
+    else if(task.kind==="refresh")await refresh(task.payload);
+    else if(task.kind==="details"){
+      const file=await bucket.get(task.payload);
+      if(!file)throw Error("missing batch");
+      const records=await file.json<[string,unknown][]>();
+      const to=Math.min(task.cursor+200,records.length);
+      for(let i=task.cursor;i<to;i+=5) {
+        await Promise.all(records.slice(i,Math.min(to,i+5)).map(([id,data])=>
+          bucket.put(r2Keys.event(id),JSON.stringify(data),{httpMetadata:{contentType:"application/json"}})));
+        if((i+5)%50===0)await db.prepare("UPDATE refresh_tasks SET cursor=? WHERE id=?").bind(Math.min(i+5,to),task.id).run();
+      }
+      if(to<records.length){
+        await db.prepare("UPDATE refresh_tasks SET cursor=?,attempts=0,available_at=CURRENT_TIMESTAMP WHERE id=?").bind(to,task.id).run();
+        return;
+      }
+    }else throw Error("unknown recovery task");
+    await db.prepare("DELETE FROM refresh_tasks WHERE id=?").bind(task.id).run();
+    if(task.kind==="details")await bucket.delete(task.payload);
+  } catch(e){
+    await db.prepare("UPDATE refresh_tasks SET last_error=?,available_at=datetime('now',?) WHERE id=?")
+      .bind(task.kind+" failed",task.attempts<3?"+6 minutes":"+1 hour",task.id).run();
+    throw e;
+  }
+}

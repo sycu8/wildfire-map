@@ -26,13 +26,14 @@ export async function runSpreadRefresh(args: {
   objects: ObjectStore;
   fetch: typeof fetch;
   now?: Date;
+  fallback?: (cycle:{date:string;hour:string})=>Promise<Uint8Array|null>;
   points: readonly { lat: number; lon: number }[];
 }): Promise<SpreadRefreshResult> {
   const now = args.now ?? new Date();
   const cycle = gfsCycle(now);
-  const run = `${cycle.date}T${cycle.hour}Z`;
+  let run = `${cycle.date}T${cycle.hour}Z`;
   const fresh = await readSpreadCache(args.objects, now);
-  if (fresh) {
+  if (fresh?.cells.length) {
     log("info", "spread_cache_fresh", { run: fresh.run, cells: fresh.cells.length });
     return { skipped: true, reason: "fresh", cells: fresh.cells.length, run: fresh.run };
   }
@@ -45,11 +46,26 @@ export async function runSpreadRefresh(args: {
   const url = gfsFilterUrl({ date: cycle.date, hour: cycle.hour });
   let grid: GfsGrid | null = null;
   try {
-    const response = await args.fetch(url, { headers: gfsRequestHeaders() });
+    const response = await args.fetch(url, { headers: gfsRequestHeaders(), signal:AbortSignal.timeout(15000) });
     if (!response.ok) log("warn", "spread_gfs_status", { status: response.status });
     else grid = parseGfsSubset(new Uint8Array(await response.arrayBuffer()));
   } catch (error) {
     log("warn", "spread_gfs_failed", { message: error instanceof Error ? error.message : "fetch failed" });
+  }
+  // A local NOAA mirror can supply the same validated GRIB cycle if NOMADS
+  // refuses datacentre traffic. Never substitute an old issue for this one.
+  if (!grid && args.fallback) {
+    const mirrored = await args.fallback(cycle);
+    if(mirrored)grid=parseGfsSubset(mirrored);
+    if (!grid) {
+      const prior = gfsCycle(new Date(now.getTime()-6*3600000));
+      const prevUrl = gfsFilterUrl({...prior,stepHours:12});
+      try {
+        const reply = await args.fetch(prevUrl,{headers:gfsRequestHeaders(),signal:AbortSignal.timeout(15000)});
+        if(reply.ok)grid=parseGfsSubset(new Uint8Array(await reply.arrayBuffer()));
+        if(grid) run=prior.date+"T"+prior.hour+"Z";
+      } catch { /* Leave missing weather explicit. */ }
+    }
   }
   if (!grid) {
     await writeSpreadCache(args.objects, emptySpreadFile(now, run, SPREAD_FAIL_TTL_MS));
