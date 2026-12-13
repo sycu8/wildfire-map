@@ -267,7 +267,7 @@ export function articleGraph(article: Article): SchemaNode[] {
     mainEntityOfPage: url,
     articleBody: articleSchemaBody(article),
     image: articleCoverUrl(article.slug),
-    author: { "@id": PERSON_ID },
+    author: article.topic ? { "@type": "Organization", name: "FireTrace" } : { "@id": PERSON_ID },
     publisher: { "@id": PERSON_ID },
   };
   const faqs = articleFaqs(article);

@@ -555,8 +555,8 @@ export function articleBody(article: Article): string {
       <p class="editorial-lead">${pageLang(escapeHtml(article.descriptionVi), escapeHtml(article.descriptionEn))}</p>
       <figure class="article-illustration"><img class="article-cover" src="/article-covers/${escapeHtml(article.slug)}.webp" width="960" height="540" alt=""><figcaption>${pageLang("Minh họa bằng Workers AI", "Illustration generated with Workers AI")}</figcaption></figure>
       ${localizedDisclaimer()}
-      <div data-lang="vi" lang="vi">${paragraphs(article.bodyVi, "Nguồn")}</div>
-      <div data-lang="en" lang="en" hidden>${paragraphs(article.bodyEn, "Source")}</div>
+      ${article.topic ? `<p class="editorial-kicker">${escapeHtml(article.topic)} · ${pageLang("Bài có AI hỗ trợ, đã được biên tập viên duyệt", "AI-assisted, reviewed by an editor · In Vietnamese")}</p><div lang="vi">${paragraphs(article.bodyVi,"Nguồn")}</div>` : `<div data-lang="vi" lang="vi">${paragraphs(article.bodyVi, "Nguồn")}</div>
+      <div data-lang="en" lang="en" hidden>${paragraphs(article.bodyEn, "Source")}</div>`}
     </article>
     ${faq}</div>
   `);
@@ -623,20 +623,20 @@ export function articlesIndexDocument(articles: readonly Article[], tags: SpaTag
   const items = articles
     .map(
       (article) =>
-        `<li><a href="/bai-viet/${escapeHtml(article.slug)}"><img class="article-cover" src="/article-covers/${escapeHtml(article.slug)}.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</strong></a><p>${pageLang(escapeHtml(article.descriptionVi),escapeHtml(article.descriptionEn))}</p></li>`,
+        `<li><a href="/bai-viet/${escapeHtml(article.slug)}"><img class="article-cover" src="/article-covers/${escapeHtml(article.slug)}.webp" alt="" width="960" height="540" loading="lazy" decoding="async">${article.topic ? `<span class="editorial-kicker">${escapeHtml(article.topic)} · ${escapeHtml(article.updated)}</span>` : ""}<strong>${pageLang(escapeHtml(article.titleVi), escapeHtml(article.titleEn))}</strong></a><p>${pageLang(escapeHtml(article.descriptionVi),escapeHtml(article.descriptionEn))}</p></li>`,
     )
     .join("");
   return {
     title: `Bài viết / Articles — ${SITE_NAME}`,
-    descriptionVi: "Các bài về điểm nhiệt, mùa cháy, và giới hạn của dữ liệu. Điểm nhiệt không phải đám cháy đã xác nhận.",
-    descriptionEn: "Articles on hotspots, fire season, and the limits of the data. A hotspot is not a confirmed fire.",
+    descriptionVi: "Bài viết cộng đồng về trồng và bảo vệ rừng, phòng cháy rừng, lâm nghiệp và ứng dụng công nghệ.",
+    descriptionEn: "Community articles on forestry, restoration, wildfire prevention and technology.",
     path: "/bai-viet",
     hydrate: "page",
     status: 200,
     ogType: "website",
     body: localizedShell(`
       <nav aria-label="Breadcrumb"><ol class="crumbs"><li><a href="/">FireTrace</a></li><li>${pageLang("Bài viết", "Articles")}</li></ol></nav>
-      <section class="editorial-banner"><p class="editorial-kicker">${pageLang("CÙNG NHAU BẢO VỆ RỪNG", "PROTECTING FORESTS TOGETHER")}</p><h1>${pageLang("Bài viết", "Articles")}</h1><p>${pageLang("Từ một chấm đỏ trên bản đồ đến câu chuyện phía sau: cách đọc dữ liệu vệ tinh, theo dõi mùa khô và báo tin khi thấy cháy.", "Follow a hotspot from the satellite pass to the report on the ground. Learn how to read the map, understand dry-season risk and report a fire.")}</p></section>
+      <section class="editorial-banner"><p class="editorial-kicker">${pageLang("CÙNG NHAU BẢO VỆ RỪNG", "PROTECTING FORESTS TOGETHER")}</p><h1>${pageLang("Bài viết", "Articles")}</h1><p>${pageLang("Cùng tìm hiểu cách trồng và bảo vệ rừng, phòng cháy mùa khô và những công nghệ đang được ứng dụng trên thế giới.", "Explore forest restoration, wildfire prevention and technologies used to protect forests around the world.")}</p></section>
       ${localizedDisclaimer()}
       <ul class="editorial-articles">${items}</ul>
     `),
@@ -648,8 +648,8 @@ export function articlesIndexDocument(articles: readonly Article[], tags: SpaTag
 export function articleDocument(article: Article, tags: SpaTags): DocumentModel {
   return {
     title: `${article.titleVi} — ${SITE_NAME}`,
-    descriptionVi: `${article.descriptionVi} Điểm nhiệt không phải đám cháy đã xác nhận.`,
-    descriptionEn: `${article.descriptionEn} A hotspot is not a confirmed fire.`,
+    descriptionVi: article.topic ? article.descriptionVi : `${article.descriptionVi} Điểm nhiệt không phải đám cháy đã xác nhận.`,
+    descriptionEn: article.topic ? article.descriptionEn : `${article.descriptionEn} A hotspot is not a confirmed fire.`,
     path: `/bai-viet/${article.slug}`,
     hydrate: "page",
     status: 200,

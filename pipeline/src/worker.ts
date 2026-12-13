@@ -1,3 +1,5 @@
+import {editorialRoute,publishedArticles} from "./editorial/api.ts";
+import {generateWeekly} from "./editorial/generate.ts";
 import {sendPending} from "./notifications/push.ts";
 import {cleanup} from "./reports/cleanup.ts";
 import { MAINTENANCE, queueExports, filterPending, recover } from "./jobs/recovery.ts";
@@ -85,6 +87,10 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
     if(env.P1_ENABLED==="true"){
       tasks.push(sendPending(env));
       if(now.getUTCMinutes()<5)tasks.push(cleanup(env,now));
+    }
+    // Sunday from 08:00 in Vietnam. The weekly key also allows a missed Sunday to catch up.
+    if(env.AI && ((now.getUTCDay()===0 && now.getUTCHours()>=1) || (now.getUTCHours()===1 && now.getUTCMinutes()<5))) {
+      tasks.push(generateWeekly(env,now));
     }
     const results=await Promise.allSettled(tasks);
     for(const r of results)if(r.status==="rejected")throw r.reason;
@@ -190,6 +196,10 @@ export { loadProvincePage };
 
 export default {
   async fetch(request: Request, env?: EnvWithDemo & { REGROUP_TOKEN?: string } & Partial<P1Env>): Promise<Response> {
+    if (env?.DB && env.ASSETS) {
+      const editorial = await editorialRoute(request,env);
+      if (editorial) return editorial;
+    }
     const community = await communityRoutes(request, env);
     if (community) return community;
     const builtUpKm = builtUpDistanceKm(env?.BUILTUP_MIN_DISTANCE_KM);
@@ -204,6 +214,7 @@ export default {
     const db = env?.DB;
     return handleRequest(request, {
       api: fireRead(db),
+      published: db ? path=>publishedArticles(db,path) : undefined,
       notices: db && typeof db.prepare === "function" ? new D1NoticeRead(db) : null,
       cache: defaultCache(),
       cacheVersion: cacheVersion(env),

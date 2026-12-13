@@ -44,6 +44,7 @@
     "binding": "CF_VERSION_METADATA"
   },
   "images": { "binding": "IMAGES" },
+  "ai": { "binding": "AI" },
   // Public site; Access protects only /kiem-lam* and /api/ops/*.
   // The orangecloud.vn zone redirects both legacy hosts before Worker execution.
   "routes": [

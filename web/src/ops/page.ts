@@ -18,6 +18,13 @@ export async function startOps(root:HTMLElement) {
   let me:Me;
   try{me=await json<Me>("/api/ops/me");}catch(error){message.textContent=(error as Error).message;return;}
   message.textContent="Đăng nhập: "+me.email;
+  const editorial=me.memberships.some(m=>m.role==="admin");
+  if(!review && new URLSearchParams(location.search).get("tab")==="bai-viet"){
+    if(!editorial){message.textContent="Chỉ quản trị viên được duyệt bài viết.";return;}
+    const {editorialPanel}=await import("./editorial.ts");
+    await editorialPanel(content);
+    return;
+  }
   const provinces=[...new Set(me.memberships.filter(m=>!review||m.role==="reviewer").map(m=>m.province_code))];
   const labels=await json<{provinces:{code:string;name:string}[]}>("/api/incidents/options").catch(()=>({provinces:[]}));
   const province=select("Địa bàn",provinces.map(p=>[p,labels.provinces.find(x=>x.code===p)?.name??p]),provinces[0]);
@@ -38,6 +45,7 @@ export async function startOps(root:HTMLElement) {
     }
     const header=el("div",undefined,"case-actions");header.append(button("Tải lại",list),link("Xuất CSV","/api/ops/export?province="+scope));
     content.append(header);
+    if(editorial)header.append(link("Duyệt bài viết","/kiem-lam?tab=bai-viet"));
     if(can("reviewer"))header.append(link("Duyệt ghi nhận hiện trường","/kiem-lam/duyet"));
     if(can("admin")){
       content.append(el("p","Thí điểm chỉ mở đăng nhập cho quản trị đã chỉ định. Thành viên mới cần được thêm vào danh sách đăng nhập trước khi sử dụng quyền nội bộ.","case-muted"));

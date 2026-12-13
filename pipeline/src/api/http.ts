@@ -1,5 +1,5 @@
 import { boundaryFileResponse, isDataPath } from "../boundaries/public.ts";
-import { bundledArticles } from "../seo/articles.ts";
+import { bundledArticles,type Article } from "../seo/articles.ts";
 import { handleSite } from "../seo/routes.ts";
 import { isTilePath, tileResponse, type TileBucket } from "../tiles/route.ts";
 import { applyCors, corsDecision } from "./cors.ts";
@@ -15,6 +15,7 @@ export interface AssetFetcher {
 }
 
 export interface HttpDeps extends ApiDeps {
+  published?: (path:string)=>Promise<Article[]>;
   cache?: ResponseCache | null;
   /**
    * Deploy id mixed into the Workers Cache API key for JSON routes.
@@ -48,7 +49,9 @@ export async function handleRequest(request: Request, deps: HttpDeps): Promise<R
   if (isTilePath(url.pathname)) return handleTiles(request, deps);
   if (isDataPath(url.pathname)) return handleBoundary(request, url.pathname);
   if (!isApiPath(url.pathname) && url.pathname !== "/health") {
-    return handleSite(request, deps.assets ?? null, bundledArticles, {
+    const dynamic = deps.published && /^\/(?:bai-viet(?:\/|$)|sitemap\.xml|llms\.txt)/i.test(url.pathname)
+      ? await deps.published(url.pathname).catch(()=>[]) : [];
+    return handleSite(request, deps.assets ?? null, [...dynamic,...bundledArticles], {
       api: deps.api,
       notices: deps.notices,
       objects: deps.objects,

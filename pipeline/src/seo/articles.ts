@@ -9,6 +9,7 @@ export interface ArticleFaq {
 }
 
 export interface Article {
+  topic?: string;
   slug: string;
   titleVi: string;
   titleEn: string;
@@ -71,7 +72,7 @@ export function articleBySlug(slug: string, articles: readonly Article[] = bundl
 }
 
 export function articleCoverUrl(slug: string): string {
-  return articleBySlug(slug) ? canonicalUrl(`/article-covers/${slug}.webp`) : ogImageUrl("article");
+  return articleBySlug(slug) || /^[a-z-]+-\d{4}-\d{2}-\d{2}$/.test(slug) ? canonicalUrl(`/article-covers/${slug}.webp`) : ogImageUrl("article");
 }
 
 interface ArticleFields {

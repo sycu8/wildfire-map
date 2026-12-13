@@ -1,0 +1,124 @@
+import { describe, expect, it, vi } from "vitest";
+import { DatabaseSync } from "node:sqlite";
+import { readFileSync } from "node:fs";
+import { generateWeekly, parseDraft, validateCopy, type WriterEnv } from "../src/editorial/generate.ts";
+import { issue } from "../src/editorial/briefs.ts";
+import { editorialRoute, publishedArticles, review } from "../src/editorial/api.ts";
+import { articleDocument, renderDocument } from "../src/seo/html.ts";
+import { sitemapXml } from "../src/seo/files.ts";
+const now = new Date("2026-12-13T01:00:00Z");
+const draft = [
+  "Sau mùa khô còn bao nhiêu cây trên đồi?",
+  "Từ ảnh chụp đến phiếu khảo sát, làm thế nào để kiểm lại đúng lô rừng đã trồng vào đầu mùa?",
+  "## Cây non",
+  ...Array.from(
+    { length: 25 },
+    (_, n) => "Điểm khảo sát thứ " + n + " có cây con mọc cạnh gốc già và một khoảng đất còn trống.",
+  ),
+  "## Tái sinh",
+  ...Array.from(
+    { length: 25 },
+    (_, n) => "Trong ô số " + n + " người đi khảo sát ghi lại tình trạng của cây non. ",
+  ),
+].join("\n\n");
+function setup() {
+  const sqlite = new DatabaseSync(":memory:");
+  sqlite.exec(readFileSync("migrations/0022_weekly_articles.sql", "utf8"));
+  const db = {
+    prepare(sql: string) {
+      let args: never[] = [];
+      const s = sqlite.prepare(sql);
+      return {
+        bind(...a: never[]) {
+          args = a;
+          return this;
+        },
+        async first() {
+          return s.get(...args) ?? null;
+        },
+        async all() {
+          return { results: s.all(...args) };
+        },
+        async run() {
+          s.run(...args);
+          return { meta: sqlite.prepare("SELECT changes() AS changes").get() };
+        },
+      };
+    },
+  } as unknown as D1Database;
+  const bytes = new Uint8Array(1100);
+  bytes.set(new TextEncoder().encode("WEBP"), 8);
+  const run = vi.fn(async (model: string) =>
+    model.includes("flux") ? { image: "AA==" } : { choices: [{ message: { content: draft } }] },
+  );
+  const put = vi.fn(async () => ({ key: "image" }));
+  const env = {
+    DB: db,
+    ASSETS: { put, get: async () => ({ body: bytes }) },
+    AI: { run },
+    IMAGES: {
+      input: () => ({ transform: () => ({ output: async () => ({ response: () => new Response(bytes) }) }) }),
+    },
+  } as unknown as WriterEnv;
+  return { env, sqlite, db, run, put };
+}
+describe("weekly editorial queue", () => {
+  it("starts Sunday 08:00 ICT and rotates subjects", () => {
+    expect(issue(new Date(+now - 1)).week).toBe("2026-12-06");
+    expect(issue(now).week).toBe("2026-12-13");
+    expect(new Set([0, 1, 2, 3].map((i) => issue(new Date(+now + i * 604800000)).topic)).size).toBe(4);
+  });
+  it("blocks short, unsafe, incomplete or repeated submissions", () => {
+    const copy = parseDraft(draft);
+    expect(validateCopy(copy)).toBe(true);
+    for (const body of [
+      "short.",
+      copy.body + " https://example.com.",
+      copy.body + " sáng nay.",
+      copy.body.slice(0, -1),
+      copy.body + copy.body,
+    ])
+      expect(validateCopy({ ...copy, body })).toBe(false);
+  });
+  it("claims once, isolates drafts, enforces versioned review, publishes and withdraws", async () => {
+    const { env, db, sqlite, run, put } = setup();
+    await Promise.all([generateWeekly(env, now), generateWeekly(env, now)]);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(put).toHaveBeenCalledOnce();
+    const { slug, week } = issue(now);
+    const path = "/bai-viet/" + slug;
+    const cover = new Request("https://chayrung.vn/article-covers/" + slug + ".webp");
+    expect((await editorialRoute(cover, env))?.status).toBe(404);
+    expect(await publishedArticles(db, path)).toHaveLength(0);
+    expect(
+      (
+        await editorialRoute(new Request("https://chayrung.vn/api/ops/editorial"), {
+          ...env,
+          P1_ENABLED: "true",
+          ACCESS_TEAM_DOMAIN: "example",
+          ACCESS_AUD: "a",
+        })
+      )?.status,
+    ).toBe(401);
+    const act = (version: number, action: string) =>
+      review(db, "editor@example.org", { version, action, week, ...parseDraft(draft) });
+    await act(0, "save");
+    await expect(act(0, "approve")).rejects.toMatchObject({ status: 409 });
+    await act(1, "reject");
+    await generateWeekly(env, now);
+    expect(run).toHaveBeenCalledTimes(2);
+    await act(2, "restore");
+    await act(3, "approve");
+    expect((await editorialRoute(cover, env))?.status).toBe(200);
+    const published = await publishedArticles(db, path);
+    expect(sitemapXml(await publishedArticles(db, "/sitemap.xml"))).toContain(path);
+    const html = renderDocument(articleDocument(published[0], { scripts: "", styles: "" }));
+    expect(html).toContain("www.fao.org");
+    expect(html).toContain("Tái sinh");
+    expect(html).not.toContain("editor@example.org");
+    await act(4, "withdraw");
+    expect(await publishedArticles(db, path)).toHaveLength(0);
+    expect((await editorialRoute(cover, env))?.status).toBe(404);
+    expect(sqlite.prepare("SELECT * FROM weekly_reviews").all()).toHaveLength(5);
+  });
+});
