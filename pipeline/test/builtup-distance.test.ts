@@ -163,7 +163,7 @@ describe("5 km built-up distance", () => {
         return { day, scanned: 0, marked: 0, already: 0 };
       },
     };
-    const url = "https://firetrace.orangecloud.vn/api/admin/builtup?day=2026-10-21";
+    const url = "https://chayrung.vn/api/admin/builtup?day=2026-10-21";
     const marked = await builtUpBackfillResponse(
       new Request(url, { method: "POST", headers: { authorization: "Bearer secret" } }),
       store,
@@ -172,7 +172,7 @@ describe("5 km built-up distance", () => {
     );
     expect(marked.status).toBe(200);
     expect(seen).toEqual([3]);
-    const meta = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), {
+    const meta = await handleRequest(new Request("https://chayrung.vn/api/meta"), {
       api: {
         async lastRuns() {
           return [];
@@ -185,7 +185,7 @@ describe("5 km built-up distance", () => {
     });
     expect(meta.status).toBe(200);
     expect(await meta.json()).toMatchObject({ builtup_min_distance_km: 3 });
-    const fromEnv = await worker.fetch(new Request("https://firetrace.orangecloud.vn/api/meta"), {
+    const fromEnv = await worker.fetch(new Request("https://chayrung.vn/api/meta"), {
       BUILTUP_MIN_DISTANCE_KM: "3",
     } as never);
     expect(fromEnv.status).toBe(200);
@@ -194,7 +194,7 @@ describe("5 km built-up distance", () => {
 
   it("answers 404 without the token and 200 for a repeated empty day", async () => {
     const store = new D1FireStore(sqliteD1(new DatabaseSync(":memory:")));
-    const url = "https://firetrace.orangecloud.vn/api/admin/builtup?day=2026-10-21";
+    const url = "https://chayrung.vn/api/admin/builtup?day=2026-10-21";
     expect((await builtUpBackfillResponse(new Request(url, { method: "POST" }), store, undefined)).status).toBe(404);
     expect((await builtUpBackfillResponse(new Request(url, { method: "POST" }), store, "secret")).status).toBe(401);
     const db = new DatabaseSync(":memory:");

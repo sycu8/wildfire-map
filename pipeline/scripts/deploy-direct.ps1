@@ -36,7 +36,7 @@ try {
     npx.cmd --yes --package node@22 node node_modules/wrangler/bin/wrangler.js deploy
     Assert-Exit 'Wrangler deployment'
     foreach ($route in @('/health', '/api/meta', '/')) {
-      $reply = Invoke-WebRequest -Uri ("https://firetrace.orangecloud.vn" + $route) -TimeoutSec 45
+      $reply = Invoke-WebRequest -Uri ("https://chayrung.vn" + $route) -TimeoutSec 45
       if ($reply.StatusCode -ne 200) { throw "Post-deployment check failed: $route" }
     }
   }

@@ -64,7 +64,7 @@ describe("day regroup", () => {
 
   it("rejects a regroup call unless the bearer token matches", async () => {
     const store = new MemoryFireStore();
-    const url = "https://firetrace.orangecloud.vn/api/admin/regroup?day=2026-10-13";
+    const url = "https://chayrung.vn/api/admin/regroup?day=2026-10-13";
     expect((await regroupResponse(new Request(url, { method: "POST" }), store, undefined)).status).toBe(404);
     expect((await regroupResponse(new Request(url, { method: "POST" }), store, "secret")).status).toBe(401);
     expect((await regroupResponse(new Request(url, { method: "GET" }), store, "secret")).status).toBe(405);

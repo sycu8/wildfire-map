@@ -1,6 +1,6 @@
 # HTTP API
 
-Base URL: `https://firetrace.orangecloud.vn`. The site is public. There is no Cloudflare Access.
+Base URL: `https://chayrung.vn`. The site is public. Cloudflare Access protects the staff area and its API.
 
 JSON routes are UTF-8, GET and HEAD. OPTIONS returns 204 for the same host. Tile routes return image bytes or an empty 404.
 
@@ -194,7 +194,7 @@ The table is `province_notices` in `pipeline/migrations/0007_province_notices.sq
   ],
   "sources": [
     { "id": "nasa-firms", "name": "NASA FIRMS", "title": "NASA FIRMS (MODIS, VIIRS S-NPP, NOAA-20, NOAA-21)", "licence": "NASA Earthdata open data", "attribution": "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) ..." },
-    { "id": "osm-provinces", "name": "Vietnam provincial boundaries", "title": "Vietnam provincial boundaries (34 units, Resolution 202/2025/QH15)", "licence": "ODbL-1.0", "attribution": "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://firetrace.orangecloud.vn/data/provinces.geojson https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson" }
+    { "id": "osm-provinces", "name": "Vietnam provincial boundaries", "title": "Vietnam provincial boundaries (34 units, Resolution 202/2025/QH15)", "licence": "ODbL-1.0", "attribution": "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://chayrung.vn/data/provinces.geojson https://chayrung.vn/data/provinces_with_fires.geojson" }
   ],
   "freshness": {
     "latest_detection_utc": "2026-10-18T02:40:00Z",
@@ -368,4 +368,4 @@ Both are `application/geo+json` and carry the ODbL licence and the OpenStreetMap
 
 `GET /api` and any other `/api/*` path is `404` `{ "error": "not_found" }` with `content-type: application/json`. `/data` and `/data/*` are reserved for the boundary files above; a bare `/data` or a name that is not one of those files is the JSON 404, not `index.html`.
 
-`GET /`, `GET /about`, `GET /tinh/{slug}`, and `GET /bai-viet/{slug}` are HTML from the Worker. `/robots.txt`, `/sitemap.xml`, and `/llms.txt` are plain text or XML from the Worker, not `index.html`. A page that is not one of those routes is HTML with status 404. `/assets/*` and `/licenses/*` are static files. The canonical host on those documents is `https://firetrace.orangecloud.vn`.
+`GET /`, `GET /about`, `GET /tinh/{slug}`, and `GET /bai-viet/{slug}` are HTML from the Worker. `/robots.txt`, `/sitemap.xml`, and `/llms.txt` are plain text or XML from the Worker, not `index.html`. A page that is not one of those routes is HTML with status 404. `/assets/*` and `/licenses/*` are static files. The canonical host on those documents is `https://chayrung.vn`.

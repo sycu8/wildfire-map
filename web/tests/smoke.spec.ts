@@ -95,7 +95,7 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   await page.goto("/?legacy3d=1");
   await expect(page.getByTestId("landcover-note")).toBeHidden();
   await expect(page.locator("html")).toHaveAttribute("lang", "vi");
-  await expect(page.locator("link[rel='alternate'][hreflang='en']")).toHaveAttribute("href", "https://firetrace.orangecloud.vn/");
+  await expect(page.locator("link[rel='alternate'][hreflang='en']")).toHaveAttribute("href", "https://chayrung.vn/");
   await expect(page.locator("meta[name='description'][lang='vi']")).toHaveAttribute("content", copy.vi.pageDescription);
   await expect(page.locator("meta[name='description'][lang='en']")).toHaveAttribute("content", copy.en.pageDescription);
   expect(await page.locator("footer.site-footer").textContent()).toContain("Orange Cloud");

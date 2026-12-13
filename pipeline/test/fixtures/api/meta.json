@@ -45,7 +45,7 @@
       "name": "Vietnam provincial boundaries",
       "title": "Vietnam provincial boundaries (34 units, Resolution 202/2025/QH15)",
       "licence": "ODbL-1.0",
-      "attribution": "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://firetrace.orangecloud.vn/data/provinces.geojson https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson"
+      "attribution": "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://chayrung.vn/data/provinces.geojson https://chayrung.vn/data/provinces_with_fires.geojson"
     },
     {
       "id": "esa-worldcover",
@@ -113,7 +113,7 @@
   ],
   "attribution": [
     "We acknowledge the use of data and/or imagery from NASA's Fire Information for Resource Management System (FIRMS) (https://earthdata.nasa.gov/firms), part of NASA's Land, Atmosphere Near real-time Capability for Earth observations (LANCE) (https://earthdata.nasa.gov/lance) and NASA's Earth Science Data and Information System (ESDIS).",
-    "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://firetrace.orangecloud.vn/data/provinces.geojson https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson",
+    "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://chayrung.vn/data/provinces.geojson https://chayrung.vn/data/provinces_with_fires.geojson",
     "© ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium",
     "Contains modified Copernicus Sentinel data",
     "Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014 and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European Union and ESA; all rights reserved. The Copernicus DEM is provided without warranty of any kind, either express or implied, including fitness for a particular purpose. Neither the European Union nor ESA nor the data providers are liable for any use of the Copernicus DEM.",
@@ -125,5 +125,115 @@
     "Van Wagner & Pickett 1985 (Forestry Technical Report 33), Van Wagner 1987 (Report 35), day-length tables Lawson & Armitage 2008."
   ],
   "province_scope": "A province is in_scope when it has at least one detection in the last 5 years.",
-  "builtup_min_distance_km": 5
+  "builtup_min_distance_km": 5,
+  "health": {
+    "checked_at": "2026-10-18T00:00:00.000Z",
+    "status": "degraded",
+    "jobs": [
+      {
+        "id": "firms",
+        "status": "ok",
+        "last_success_at": "2026-10-18T00:05:00.000Z",
+        "last_attempt_at": "2026-10-18T00:00:00.000Z",
+        "last_finished_at": "2026-10-18T00:05:00.000Z",
+        "consecutive_failures": 0,
+        "alert": false
+      },
+      {
+        "id": "fwi",
+        "status": "missing",
+        "last_success_at": null,
+        "last_attempt_at": null,
+        "last_finished_at": null,
+        "consecutive_failures": 0,
+        "alert": true
+      },
+      {
+        "id": "spread",
+        "status": "missing",
+        "last_success_at": null,
+        "last_attempt_at": null,
+        "last_finished_at": null,
+        "consecutive_failures": 0,
+        "alert": true
+      },
+      {
+        "id": "news",
+        "status": "missing",
+        "last_success_at": null,
+        "last_attempt_at": null,
+        "last_finished_at": null,
+        "consecutive_failures": 0,
+        "alert": true
+      }
+    ],
+    "sources": [
+      {
+        "id": "VIIRS_SNPP_NRT",
+        "status": "missing",
+        "last_success_at": null,
+        "last_attempt_at": null,
+        "last_finished_at": null,
+        "consecutive_failures": 0,
+        "alert": true,
+        "received_at": null,
+        "latest_observation_utc": null,
+        "observations": null
+      },
+      {
+        "id": "MODIS_NRT",
+        "status": "missing",
+        "last_success_at": null,
+        "last_attempt_at": null,
+        "last_finished_at": null,
+        "consecutive_failures": 0,
+        "alert": true,
+        "received_at": null,
+        "latest_observation_utc": null,
+        "observations": null
+      },
+      {
+        "id": "VIIRS_NOAA20_NRT",
+        "status": "missing",
+        "last_success_at": null,
+        "last_attempt_at": null,
+        "last_finished_at": null,
+        "consecutive_failures": 0,
+        "alert": true,
+        "received_at": null,
+        "latest_observation_utc": null,
+        "observations": null
+      },
+      {
+        "id": "VIIRS_NOAA21_NRT",
+        "status": "missing",
+        "last_success_at": null,
+        "last_attempt_at": null,
+        "last_finished_at": null,
+        "consecutive_failures": 0,
+        "alert": true,
+        "received_at": null,
+        "latest_observation_utc": null,
+        "observations": null
+      }
+    ],
+    "latest_observation_utc": "2024-02-21T07:25:00Z",
+    "last_complete_refresh_at": "2026-10-18T00:05:00.000Z",
+    "history": {
+      "status": "unverified",
+      "observed_span": {
+        "from": "2021-01-01",
+        "to": "2026-10-18",
+        "partial": true,
+        "missing": [
+          {
+            "source": "VIIRS_NOAA21_NRT",
+            "date": "2026-10-16",
+            "day_range": 3
+          }
+        ]
+      },
+      "note": "Observed dates do not establish continuous source coverage."
+    }
+  }
 }

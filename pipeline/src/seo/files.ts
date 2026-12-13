@@ -31,7 +31,7 @@ export function sitemapPaths(articles: readonly Article[]): string[] {
     `/tinh/${page.slug}`,
     ...children.map((child) => `/tinh/${child.slug}`),
   ]);
-  return ["/", "/about", "/bai-viet", ...provinces, ...articles.map((article) => `/bai-viet/${article.slug}`)];
+  return ["/", "/about", "/lam-gi", "/bai-viet", ...provinces, ...articles.map((article) => `/bai-viet/${article.slug}`)];
 }
 
 export function sitemapXml(articles: readonly Article[]): string {
