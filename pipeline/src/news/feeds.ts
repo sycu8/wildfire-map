@@ -43,3 +43,13 @@ export const NEWS_FETCH_HEADERS = {
 
 /** Minimum gap between requests to one host. robots.txt Crawl-delay can raise it. */
 export const NEWS_HOST_GAP_MS = 1500;
+
+const hostNext=new Map<string,number>();
+export async function waitTurn(host: string, delayMs: number): Promise<void> {
+  if (delayMs <= 0) return;
+  const now = Date.now();
+  const at = hostNext.get(host) ?? 0;
+  const start = Math.max(now, at);
+  hostNext.set(host, start + delayMs);
+  if (start > now) await new Promise((resolve) => setTimeout(resolve, start - now));
+}

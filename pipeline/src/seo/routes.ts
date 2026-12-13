@@ -1,3 +1,5 @@
+import {bulletinDocument} from "./bulletin.ts";
+import {BULLETIN_KEY,type Bulletin} from "../news/bulletin.ts";
 import { PROJECT_CARD_PATH, isCanonicalHost } from "./copy.ts";
 import { loadProvincePage } from "../province/page.ts";
 import type { NoticeRead } from "../province/notices.ts";
@@ -23,6 +25,7 @@ import { provinceBySlug } from "./provinces.ts";
 export const CHECKLIST_PATH = "/lam-gi";
 
 export interface SitePageRead {
+  objects?: {getJson(key:string):Promise<unknown>} | null;
   api: FireRead;
   notices?: NoticeRead | null;
   now?: Date;
@@ -36,6 +39,7 @@ type PageKind =
   | { kind: "home" }
   | { kind: "about" }
   | { kind: "province"; slug: string }
+  | { kind: "bulletin" }
   | { kind: "articles" }
   | { kind: "article"; slug: string }
   | { kind: "fire"; id: string }
@@ -72,6 +76,7 @@ function pageFor(stripped: string, articles: readonly Article[]): PageKind | nul
     if (!provinceBySlug(province[1])) return null;
     return { kind: "province", slug: province[1] };
   }
+  if (lower === "/ban-tin") return {kind:"bulletin"};
   if (lower === "/bai-viet") return { kind: "articles" };
   const article = /^\/bai-viet\/([^/]+)$/.exec(lower);
   if (article) {
@@ -88,6 +93,7 @@ function canonicalPath(page: PageKind): string {
   if (page.kind === "sitemap") return "/sitemap.xml";
   if (page.kind === "llms") return "/llms.txt";
   if (page.kind === "province") return `/tinh/${page.slug}`;
+  if (page.kind === "bulletin") return "/ban-tin";
   if (page.kind === "articles") return "/bai-viet";
   if (page.kind === "fire") return `/fire/${page.id}`;
   return `/bai-viet/${page.slug}`;
@@ -277,6 +283,10 @@ export async function handleSite(
   const tags = await spaTags(assets, request.url);
   if (page.kind === "home") return htmlResponse(renderDocument(homeDocument(tags)), 200, request.method, request.url);
   if (page.kind === "about") return htmlResponse(renderDocument(aboutDocument(tags)), 200, request.method, request.url);
+  if(page.kind==="bulletin"){
+    const data=await read?.objects?.getJson(BULLETIN_KEY).catch(()=>null) as Bulletin|null;
+    return htmlResponse(renderDocument(bulletinDocument(data,url.searchParams,tags)),200,request.method,request.url);
+  }
   if (page.kind === "articles") return htmlResponse(renderDocument(articlesIndexDocument(articles, tags)), 200, request.method, request.url);
   if (page.kind === "fire") return htmlResponse(renderDocument(fireDocument(page.id, tags)), 200, request.method, request.url);
   if (page.kind === "province") {

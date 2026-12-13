@@ -144,7 +144,7 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
             },
           })
         : cron === CRON_NEWS
-          ? await runNewsMatch({ db: env.DB, fetch, now })
+          ? await runNewsMatch({ db: env.DB, fetch, now, bulletin: objects })
           : cron === CRON_SPREAD
             ? await runSpreadRefresh({
                 objects,

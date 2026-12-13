@@ -23,11 +23,14 @@ export class R2ObjectStore implements ObjectStore {
     });
   }
 
+  async readForUpdate(key: string): Promise<unknown> {
+    const object = await this.bucket.get(key);
+    return object ? JSON.parse(await object.text()) as unknown : null;
+  }
+
   async getJson(key: string): Promise<unknown> {
     try {
-      const object = await this.bucket.get(key);
-      if (!object) return null;
-      return JSON.parse(await object.text()) as unknown;
+      return await this.readForUpdate(key);
     } catch (error) {
       log("warn", "r2_read_failed", {
         key,
