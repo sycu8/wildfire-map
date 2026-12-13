@@ -70,6 +70,7 @@ const payloads = {
 };
 
 async function mockProd(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem("firetrace-tour", "1"));
   // The recorded October fixture must not age out of the 7d/30d windows.
   await page.clock.setFixedTime(new Date(meta.freshness.latest_detection_utc));
   await page.route("**/api/**", (route) => {
@@ -78,7 +79,12 @@ async function mockProd(page: Page): Promise<void> {
     if (url.includes("/api/stats")) return route.fulfill({ json: stats });
     if (url.includes("/api/provinces")) return route.fulfill({ json: provinceCollection });
     const preset = presetOf(url);
-    const payload = payloads[preset] ?? payloads["7d"];
+    if (url.includes("/api/incidents")) return route.fulfill({ json: { items: [] } });
+    // Replay archived grid densities through the short-window fallback. Year
+    // filters now require exact observations and never render bin centres.
+    const archive = new URL(page.url()).searchParams.get("grid");
+    const payload = preset === "24h" && (archive === "1y" || archive === "5y")
+      ? payloads[archive] : payloads[preset] ?? payloads["7d"];
     if (url.includes("/api/heat")) return route.fulfill({ json: payload.heat });
     return route.fulfill({ json: payload.detections });
   });
@@ -106,9 +112,11 @@ async function showPreset(page: Page, preset: string, flat: boolean): Promise<vo
   await waitSettled(page);
   if (preset !== "7d") {
     const before = await frameCount(page);
-    const aggregate = page.waitForResponse(response => response.url().includes("/api/heat") && presetOf(response.url()) === preset);
-    await page.locator(`[data-preset="${preset}"]`).click();
-    await (await aggregate).finished();
+    const window = preset === "30d" ? "30d" : "24h";
+    const endpoint = window === "30d" ? "/api/detections" : "/api/heat";
+    const result = page.waitForResponse(response => response.url().includes(endpoint) && presetOf(response.url()) === window, { timeout: 15000 });
+    await page.locator(`[data-preset="${window}"]`).click();
+    await (await result).finished();
     await page.waitForFunction((start) => Number(document.querySelector("#map")?.dataset.frames ?? 0) > start, before);
     await waitSettled(page);
   }
@@ -227,7 +235,7 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
   ]) {
     await page.setViewportSize(viewport);
     for (const preset of ["7d", "30d", "1y", "5y"] as const) {
-      await page.goto("/?legacy3d=1");
+      await page.goto("/?legacy3d=1&grid=" + preset);
       await showPreset(page, preset, true);
       const color = await paint(page);
       const line = `${viewport.width} ${preset} flat warm=${color.warm.toFixed(4)} largest=${color.largest.toFixed(4)} core=${color.coreLargest.toFixed(4)} solid=${color.solid.toFixed(4)}`;
@@ -272,7 +280,7 @@ test("province pills keep clear space between them and islands stay put", async 
     await page.setViewportSize(viewport);
     const presets = viewport.width === 1366 ? (["7d", "30d", "1y", "5y"] as const) : (["7d", "30d"] as const);
     for (const preset of presets) {
-    await page.goto("/?legacy3d=1");
+    await page.goto("/?legacy3d=1&grid=" + preset);
     await showPreset(page, preset, false);
     const pills = page.locator("#map .pill[data-fire='1']:not([hidden])");
     const top = preset === "7d" ? "Nghệ An" : preset === "30d" ? "Đắk Lắk" : "An Giang";
@@ -342,7 +350,7 @@ test("raised columns at 1366 stay as warm as the flat discs", async ({ page }) =
   await page.setViewportSize({ width: 1366, height: 768 });
   const measured: string[] = [];
   for (const preset of ["1y", "5y"] as const) {
-    await page.goto("/?legacy3d=1");
+    await page.goto("/?legacy3d=1&grid=" + preset);
     await showPreset(page, preset, false);
     await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
     const color = await paint(page);
@@ -459,7 +467,7 @@ test("a phone opens tilted, and fires stay flame-sized from the country view to 
     const box = await map.boundingBox();
     expect(box).toBeTruthy();
     await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height * 0.45);
-    for (let step = 0; step < 6; step += 1) {
+    for (let step = 0; step < 12 && Number(await map.getAttribute("data-zoom")) < 9.5; step += 1) {
       await page.mouse.wheel(0, -240);
       await page.waitForTimeout(200);
     }

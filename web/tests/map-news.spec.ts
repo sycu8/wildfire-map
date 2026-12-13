@@ -29,7 +29,7 @@ test("verified map point reveals its matched article on hover and tap; outside c
   await summary.click();
   await expect(cases).toBeVisible();
   await expect(cases).toHaveAttribute("href", "/vu-viec");
-  await expect(legend).toContainText("100 hồ sơ");
+  await expect(legend).toContainText("Chỉ hiển thị hồ sơ công khai.");
   await summary.press("Enter");
   await expect(cases).toBeHidden();
   await expect(page.getByTestId("total")).toContainText("1");

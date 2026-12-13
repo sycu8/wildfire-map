@@ -1357,6 +1357,12 @@ body.seo-page .disclaimer {
     padding-top: 2px;
     padding-bottom: 4px;
   }
+  /* Keep the collapsed legacy panel to one summary line. Filters and
+     per-source counts remain available when the sheet opens. */
+  .shell:not(.simplified) .panel[data-sheet="peek"] .fresh { margin-bottom: 0; }
+  .shell:not(.simplified) .panel[data-sheet="peek"] .forest-scope,
+  .shell:not(.simplified) .panel[data-sheet="peek"] .scope-status,
+  .shell:not(.simplified) .panel[data-sheet="peek"] .point-context,
   .panel[data-sheet="peek"] .totals,
   .panel[data-sheet="peek"] .summary .info,
   .panel[data-sheet="peek"] .call-row,

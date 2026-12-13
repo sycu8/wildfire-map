@@ -95,7 +95,15 @@ const daNangPage = {
 };
 
 test("province page shows hotspots, windows, and the 114 card", async ({ page }) => {
-  await page.route("**/api/tinh/da-nang", (route) => route.fulfill({ json: daNangPage }));
+  // The Worker renders this page with embedded D1 data ahead of the client fetch.
+  await page.route("**/tinh/da-nang", async route => {
+    const response = await route.fetch();
+    const body = (await response.text()).replace(
+      /(<script[^>]+id="province-data"[^>]*>)[\s\S]*?(<\/script>)/,
+      (_, start, end) => start + JSON.stringify(daNangPage) + end,
+    );
+    await route.fulfill({ response, body });
+  });
   await page.goto("/tinh/da-nang");
   await expect(page.getByTestId("disclaimer").locator("[data-province-lang=vi]")).toBeVisible();
   await expect(page.getByTestId("disclaimer").locator("[data-province-lang=en]")).toBeHidden();

@@ -1,3 +1,4 @@
+import { mockShell } from "./mock-shell";
 import { expect, test } from "@playwright/test";
 
 test("the public map and community pages never request the admin report", async ({page}) => {
@@ -14,6 +15,12 @@ test("the public map and community pages never request the admin report", async 
   expect(requests).not.toContain("/api/ops/data-health");
 });
 
+test("the Worker protects private pages and rejects unknown cases", async ({ request }) => {
+  expect((await request.get("/kiem-lam")).status()).toBe(401);
+  expect((await request.get("/kiem-lam/duyet")).status()).toBe(401);
+  expect((await request.get("/vu-viec/missing-test-case")).status()).toBe(404);
+});
+
 for(const role of ["officer","reviewer","admin"]) {
   test("operational panel visibility for "+role,async({page})=>{
     let reads=0;
@@ -27,6 +34,7 @@ for(const role of ["officer","reviewer","admin"]) {
       if(path==="/api/incidents/options")return route.fulfill({json:{provinces:[{code:"52",name:"Gia Lai"}]}});
       return route.fulfill({json:path==="/api/ops/incidents"?{items:[]}:[]});
     });
+    await mockShell(page, "/kiem-lam");
     await page.goto("/kiem-lam");
     await expect(page.getByRole("link",{name:"Xuất CSV"})).toBeVisible();
     const health=page.getByTestId("data-health");
