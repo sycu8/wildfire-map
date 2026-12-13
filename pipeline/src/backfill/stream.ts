@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { closeSync, mkdirSync, openSync, readFileSync, readSync, unlinkSync, writeFileSync } from "node:fs";
+import { closeSync, mkdirSync, openSync, readSync, unlinkSync, writeFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { dirname, join } from "node:path";
 import { provinceCodeAt, assignProvinceCodes, type ProvinceIndex } from "../admin/provinces.ts";
@@ -639,11 +639,5 @@ function forEachLine(path: string, visit: (line: string) => void): void {
 }
 
 function residentSetBytes(): number {
-  try {
-    const text = readFileSync("/proc/self/status", "utf8");
-    const match = /^VmRSS:\s+(\d+)\s+kB$/m.exec(text);
-    return match ? Number(match[1]) * 1024 : 0;
-  } catch {
-    return 0;
-  }
+  return process.memoryUsage().rss;
 }

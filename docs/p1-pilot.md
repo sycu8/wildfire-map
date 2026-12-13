@@ -7,13 +7,14 @@ Phạm vi ngày 12/12/2026: tỉnh Gia Lai mới, mã `52` trong danh mục củ
 - `/vu-viec?province=52`: tra cứu hồ sơ công khai, lọc trạng thái/thời gian, mở và chia sẻ từng hồ sơ.
 - `/kiem-lam`: đăng nhập Cloudflare Access, xem địa bàn được cấp quyền, quản lý hồ sơ và thành viên.
 - `/ghi-nhan`: gửi tọa độ, thời gian, mô tả và tối đa 3 ảnh; nội dung chờ duyệt mặc định riêng tư.
-- `/theo-doi`: chủ động theo dõi tỉnh trên thiết bị hiện tại; cập nhật xuất hiện khi mở trang này. Chưa có email, Telegram hoặc thông báo đẩy nền.
+- `/theo-doi` cho phép chọn tỉnh hoặc xã, phường. Sau khi đăng ký, người dùng có thể bật hoặc tắt Web Push trên trình duyệt.
+- `/kiem-lam/duyet` dành cho người có quyền duyệt trong tỉnh. Lọc hàng đợi, xem vị trí, giờ, ảnh, ghi nhận gần đó, kiểm tra riêng tư, nhập lý do và gắn với hồ sơ hiện có hoặc tạo hồ sơ nội bộ.
 
 Điểm nhiệt vệ tinh dùng hình tròn. Hồ sơ có dấu `?` (nghi vấn), `✓` (đã xác minh), `×` (không phải cháy), `…` (chưa đủ căn cứ). Chỉ hiện “cháy rừng đã xác minh” khi người duyệt chọn kết luận cháy và loại rừng, kèm căn cứ đã lưu. Tin báo liên quan không tự tạo kết luận xác minh.
 
 ## Quyền và mở thử
 
-Tài khoản được chủ dự án chỉ định được khởi tạo **chỉ vai trò quản trị** tại mã `52`; email được lưu trong D1 và chính sách Access, không đưa vào mã nguồn. Quản trị không mặc nhiên được xác minh. Trong mục thành viên, quản trị có thể cấp thêm vai trò người duyệt cho tài khoản phụ trách thí điểm, kể cả chính mình nếu chủ động quyết định.
+Quản trị thí điểm Gia Lai (52) đã được cấp thêm quyền duyệt qua một thao tác có ghi nhật ký. Các quản trị khác cần được cấp riêng quyền này. Người duyệt có thể chuyển việc cho cán bộ hoặc người duyệt đang hoạt động cùng tỉnh. Cán bộ không thể tự lấy việc của người khác.
 
 | Vai trò | Quyền |
 | --- | --- |
@@ -37,16 +38,16 @@ R2 `vn-wildfire-reports` riêng tư, r2.dev tắt. Chỉ nhận JPEG/PNG/WebP, t
 
 Ảnh công khai phải đồng thời thuộc ghi nhận được duyệt và hồ sơ công khai. Thu hồi ghi nhận chặn truy cập ảnh; nếu hồ sơ liên quan đã xác minh thì đưa về nghi vấn để đánh giá lại. Duyệt nội dung không xác minh có cháy.
 
-Turnstile kiểm tra tại máy chủ, đúng hostname/action. Giới hạn thử: 5 lần gửi/IP/giờ, 100 ghi nhận/ngày, 150/tháng, tối đa 3 ảnh/ghi nhận; lần thử lỗi có thể tiêu thụ hạn mức. Không tự mở gói trả phí. Mã tra cứu trạng thái lưu trên trình duyệt của người gửi; hiện nút tra cứu sau khi gửi, chưa có trang khôi phục danh sách biên nhận sau khi đóng trang.
+Turnstile kiểm tra tại máy chủ, đúng hostname/action. Giới hạn thử: 5 lần gửi/IP/giờ, 100 ghi nhận/ngày, 150/tháng, tối đa 3 ảnh/ghi nhận; lần thử lỗi có thể tiêu thụ hạn mức. Không tự mở gói trả phí. Mã tra cứu trạng thái lưu trên trình duyệt của người gửi; mục “Ghi nhận của tôi” dùng mã này để xem trạng thái sau khi mở lại trang.
 
-Nếu lưu ảnh thành công nhưng kết quả ghi D1 không chắc chắn, giữ ảnh trong bucket riêng tư để tránh xóa ảnh của bản ghi đã commit. Chưa có tác vụ tự dọn ảnh mồ côi, token/rate-limit hết hạn hoặc chính sách lưu trữ ảnh gốc: cần chốt và bổ sung trước khi mở rộng quy mô. Không xóa dữ liệu hồ sơ/nhật ký để dọn dung lượng.
+Mỗi giờ kiểm tra tối đa 45 đối tượng trong kho ghi nhận theo con trỏ. Chỉ xóa tệp đúng mẫu đường dẫn, đã quá 48 giờ và không còn liên kết trong report_media. Giữ cả ảnh gốc lẫn ảnh đã xử lý của các ghi nhận còn liên kết. Dọn mã chống phát lại quá 24 giờ, hạn mức đã hết hạn và tối đa 100 phiên theo dõi đã hết hạn mỗi lượt.
 
 ## Giới hạn bản đầu
 
-- Theo dõi ở cấp tỉnh, chưa có cấp xã/vùng tự vẽ hoặc đồng bộ nhiều thiết bị. Cookie đăng ký hết hạn sau 90 ngày.
+- Mỗi trình duyệt theo dõi một phạm vi mỗi tỉnh trong 90 ngày. Chọn lại sẽ thay phạm vi cũ. Danh sách được tạo bằng `node --import tsx scripts/build-follow-areas.mjs` từ đa giác OSM. Gần biên và hải đảo có thể thiếu đơn vị. Điểm không khớp xã chỉ hiển thị ở cấp tỉnh.
 - Danh sách mặc định 50/tối đa 100 hồ sơ mỗi trang; bản đồ tối đa 100 hồ sơ theo bộ lọc. Chi tiết hiện 100 quan sát mới nhất và báo khi còn thêm; tách/gộp tối đa 500 quan sát. Xuất CSV tối đa 10.000 hồ sơ/lần.
 - Chưa có giao việc cho người khác; cán bộ tự nhận việc. Danh sách gợi ý giới hạn 50 quan sát và 20 cụm gần nhất.
-- Thông báo trong ứng dụng gộp cập nhật thường trong 15 phút, thu hồi có hiệu lực ngay. Không tạo cảnh báo mới cho hồ sơ lịch sử quá 7 ngày. Chưa triển khai adapter gửi ngoài ứng dụng; chưa chọn nguồn gửi/kênh.
+- Gộp cập nhật thường 15 phút, thu hồi được xếp ngay. Web Push dùng cặp khóa VAPID và chỉ gửi sau khi có đồng ý riêng. Mỗi 5 phút lấy tối đa 20 lượt gửi trong 24 giờ gần nhất, tối đa ba lần thử. Xóa đăng ký thiết bị nếu dịch vụ trả 404 hoặc 410. Chống trùng theo đăng ký và phiên bản sự kiện, trình duyệt nhóm thông báo theo vụ việc. Mất kết nối sau khi nhà cung cấp nhận tin có thể dẫn đến gửi lại.
 - P0 về độ mới FIRMS, thời tiết và độ phủ lịch sử vẫn cần nghiệm thu riêng. Các trang P1 hiển thị tình trạng nguồn. Triển khai phần mềm phục vụ thử nghiệp vụ thủ công; **chưa nghiệm thu hệ thống cảnh báo cháy thời gian thực**.
 
 ## Kiểm tra đã thực hiện
@@ -66,4 +67,4 @@ Phiên bản Worker trước phát hành P1 (đã có secret Turnstile): `f790e0
 
 Khi có lỗi gửi ghi nhận, đặt `REPORTS_ENABLED=false` và triển khai để dừng ghi nhận mới; ảnh đã công khai vẫn tuân theo trạng thái duyệt. Khi cần dừng toàn bộ P1, đặt `P1_ENABLED=false` và triển khai. Có thể rollback Worker về phiên bản tương thích đã ghi; kiểm tra hạn chế rollback tài nguyên/binding trước khi thực hiện. **Giữ nguyên bảng, ảnh và nhật ký**, không chạy migration ngược hoặc xóa dữ liệu. Sau rollback kiểm tra trang chủ, `/health`, `/api/meta` và quyền truy cập.
 
-Nghiệm thu tiếp theo: quản trị đăng nhập, cấp người duyệt chủ động, chọn người phụ trách và 2–5 tài khoản thật, kiểm tra chuỗi nghiệp vụ bằng một ghi nhận thử có kiểm soát; đồng thời đóng các mục P0 trước vận hành cảnh báo.
+Nghiệm thu tiếp theo: quản trị đăng nhập, chọn người phụ trách và 2–5 tài khoản thật, kiểm tra chuỗi nghiệp vụ bằng một ghi nhận thử có kiểm soát; đồng thời đóng các mục P0 trước vận hành cảnh báo.

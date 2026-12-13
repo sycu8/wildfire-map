@@ -8,11 +8,11 @@ import { EXPECTED_PROVINCE_COUNT, provinceCatalogError } from "../src/boundaries
 import { fixturePath } from "./helpers.ts";
 
 const root = fixturePath(".");
-const tsx = join(root, "node_modules/.bin/tsx");
+const tsx = join(root, "node_modules/tsx/dist/cli.mjs");
 const script = join(root, "scripts/fill-filter.ts");
 
 function run(args: readonly string[]): string {
-  return execFileSync(tsx, args, {
+  return execFileSync(process.execPath, [tsx,...args], {
     cwd: root,
     env: process.env,
     encoding: "utf8",

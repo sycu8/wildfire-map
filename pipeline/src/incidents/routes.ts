@@ -20,10 +20,14 @@ export async function communityRoutes(request: Request, env?: P1Env): Promise<Re
     if(url.pathname.startsWith("/ghi-nhan"))return appShell(request,env);
     return reportApi(request,env);
   }
-  if(url.pathname==="/kiem-lam"||url.pathname.startsWith("/api/ops/")){
+  if(url.pathname==="/kiem-lam"||url.pathname==="/kiem-lam/duyet"||url.pathname.startsWith("/api/ops/")){
     if(env?.P1_ENABLED!=="true")return response({error:"ops_unavailable"},503);
     if(url.pathname.startsWith("/api/ops/"))return opsApi(request,env);
-    try {await authenticate(request,env);return appShell(request,env);}catch{return response({error:"login_required"},401);}
+    try {
+      const actor=await authenticate(request,env);
+      if(url.pathname==="/kiem-lam/duyet"&&!actor.memberships.some(m=>m.role==="reviewer"))return response({error:"forbidden"},403);
+      return appShell(request,env);
+    }catch{return response({error:"login_required"},401);}
   }
   const api=url.pathname==="/api/incidents"||url.pathname.startsWith("/api/incidents/");
   const page=/^\/vu-viec(?:\/[A-Za-z0-9_-]{1,96})?\/?$/.test(url.pathname);

@@ -32,6 +32,7 @@
   "vars": {
     "FIRMS_INCLUDE_NOAA": "true",
     "BUILTUP_MIN_DISTANCE_KM": "5",
+    "WEB_PUSH_PUBLIC_KEY": "BMHpSf9jccxxESPlFQcBIMa-HfvrLFXtShWpvmbeYXuFkLTvs-nWkDHRSj8RAR5SSjreyfrquqVilqb0s4dTRNA",
     "P1_ENABLED": "true",
     "REPORTS_ENABLED": "true",
     "ACCESS_TEAM_DOMAIN": "cloudspacevn.cloudflareaccess.com",

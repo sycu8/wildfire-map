@@ -36,7 +36,7 @@ export async function reportApi(request:Request,env:ReportEnv) {
     if(statusId&&request.method==="GET"){
       const receipt=request.headers.get("X-Receipt-Token");
       if(!receipt||receipt.length<64||receipt.length>128)return response({error:"not_found"},404);
-      const row=await env.DB.prepare("SELECT state FROM reports WHERE id=? AND receipt_hash=?").bind(statusId,await digest(receipt)).first();
+      const row=await env.DB.prepare("SELECT state,observed_at FROM reports WHERE id=? AND receipt_hash=?").bind(statusId,await digest(receipt)).first();
       return row?response(row):response({error:"not_found"},404);
     }
     if(url.pathname==="/api/reports/config"&&request.method==="GET")return response({enabled:env.REPORTS_ENABLED==="true"&&!!env.REPORT_MEDIA&&!!env.IMAGES&&!!env.TURNSTILE_SECRET,sitekey:env.TURNSTILE_SITE_KEY??null});

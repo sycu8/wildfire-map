@@ -1,3 +1,5 @@
+import {sendPending} from "./notifications/push.ts";
+import {cleanup} from "./reports/cleanup.ts";
 import { MAINTENANCE, queueExports, filterPending, recover } from "./jobs/recovery.ts";
 import firesText from "../boundaries/provinces_with_fires.geojson";
 import { communityRoutes, type P1Env } from "./incidents/routes.ts";
@@ -78,7 +80,16 @@ const emptyRead: FireRead = {
 
 export async function runScheduled(cron: string, env: EnvWithSecret, now = new Date()): Promise<unknown> {
   const builtUpKm = builtUpDistanceKm(env.BUILTUP_MIN_DISTANCE_KM);
-  if(cron===MAINTENANCE) return recover(env.DB,env.ASSETS,job=>runScheduled(job,env),builtUpKm);
+  if(cron===MAINTENANCE){
+    const tasks:Promise<unknown>[]=[recover(env.DB,env.ASSETS,job=>runScheduled(job,env),builtUpKm)];
+    if(env.P1_ENABLED==="true"){
+      tasks.push(sendPending(env));
+      if(now.getUTCMinutes()<5)tasks.push(cleanup(env,now));
+    }
+    const results=await Promise.allSettled(tasks);
+    for(const r of results)if(r.status==="rejected")throw r.reason;
+    return;
+  }
   if (cron !== CRON_FIRMS && cron !== CRON_FWI && cron !== CRON_SPREAD && cron !== CRON_NEWS) {
     log("warn", "unknown_cron", { cron });
     return { ignored: true, cron };

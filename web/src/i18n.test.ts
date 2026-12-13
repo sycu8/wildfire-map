@@ -14,8 +14,8 @@ test("empty map describes the scope of the filters", () => {
     copy.en.infoVerified,
     "All periods show forest points corroborated by news or repeat satellite observations. Neither replaces field verification.",
   );
-  assert.equal(copy.vi.confirmed, "Điểm cháy xác nhận");
-  assert.equal(copy.en.confirmed, "Confirmed fire point");
+  assert.equal(copy.vi.confirmed, "Có tin báo liên quan");
+  assert.equal(copy.en.confirmed, "Related news report");
   assert.equal(copy.vi.suspectedFire, "Có dấu hiệu cháy (phát hiện nhiều lần)");
   assert.equal(copy.en.suspectedFire, "Possible fire (detected repeatedly)");
 });

@@ -1,3 +1,5 @@
+import { tmpdir } from "node:os";
+import { existsSync } from "node:fs";
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
@@ -15,15 +17,15 @@ function fencedBlocks(markdown: string, lang: "bash" | "sh" | "shell"): string[]
 }
 
 describe("docs/deploy.md bash blocks", () => {
-  const deploy = readFileSync(fixturePath("../docs/deploy.md"), "utf8");
+  const deploy = readFileSync(fixturePath("../docs/deploy.md"), "utf8").replaceAll("\r\n","\n");
   const blocks = [...fencedBlocks(deploy, "bash"), ...fencedBlocks(deploy, "sh"), ...fencedBlocks(deploy, "shell")];
 
   it("parses every fenced bash block with bash -n", () => {
     expect(blocks.length).toBeGreaterThan(0);
     for (const block of blocks) {
       try {
-        execFileSync("bash", ["-n", "-c", block], {
-          cwd: "/tmp",
+        execFileSync(process.platform==="win32"&&existsSync("C:/Program Files/Git/bin/bash.exe")?"C:/Program Files/Git/bin/bash.exe":"bash", ["-n", "-c", block], {
+          cwd: tmpdir(),
           env: process.env,
           encoding: "utf8",
           timeout: 5000,

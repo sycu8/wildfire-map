@@ -20,6 +20,10 @@ export async function dispatchOps(request:Request,db:D1Database,actor:Actor):Pro
   if(request.method==="GET"){
     if(path==="/api/ops/me")return response(actor);
     if(path==="/api/ops/incidents")return response(await store.list(url.searchParams,scopes(actor)));
+    if(path==="/api/ops/assignees"){
+      const province=url.searchParams.get("province")??"";requireRole(actor,province,["reviewer"]);
+      return response((await db.prepare("SELECT DISTINCT email FROM ops_memberships WHERE province_code=? AND active=1 AND role IN ('officer','reviewer') ORDER BY email").bind(province).all()).results);
+    }
     if(path==="/api/ops/observations"){
       const province=url.searchParams.get("province")??"";requireRole(actor,province,["officer","reviewer"]);
       const rows=await db.prepare("SELECT id,acq_datetime_utc AS time,lat,lon,confidence FROM detections WHERE province=? ORDER BY acq_datetime_utc DESC LIMIT 50").bind(province).all();

@@ -106,9 +106,8 @@ export function gridFile(
  *
  * Forecasts are disposable projections, not checkpoints at the horizon.
  * Each issue restarts from the latest day before that issue.
- * Cells whose stored state is more than one day behind are skipped: filling
- * that gap needs the ERA5 history script, not the forecast model.
- * A cell with no state is stepped from the Canadian startup codes and flagged
+ * A discontinuity invalidates the previous seed. Historical gaps still need ERA5.
+ * A cell without a contiguous seed uses Canadian startup codes and is flagged
  * spin_up so the map can hide it until the history run lands.
  */
 export async function runFwiForecast(args: {
