@@ -1,92 +1,91 @@
 // Editor-curated fact sheets. Model output never supplies URLs or instructions to the crawler.
-const restoration = {
-  name: "FAO – Theo dõi và chăm sóc rừng phục hồi",
-  url: "https://www.fao.org/sustainable-forest-management-toolbox/modules/forest-restoration/",
-  facts:
-    "Cần theo dõi cả cây trồng và cây tái sinh. FAO gợi ý xem xét sinh trưởng, tỷ lệ sống sau 3–6 tháng và đánh giá nhu cầu trồng dặm cuối mùa khô. Đây là mốc tham khảo, không phải quy định tại Việt Nam. Cây con hoặc chồi tự nhiên sẵn có là dấu hiệu nên xem xét tái sinh tự nhiên.",
+const water = {
+  name: "FAO – Rừng giữ đất và điều tiết nước như thế nào",
+  url: "https://www.fao.org/sustainable-forest-management-toolbox/modules/forest-and-water",
+  facts: "Tán cây, tầng cây thấp và lớp lá rụng làm giảm lực của giọt mưa lên đất. Đất xốp giúp nước thấm, rễ góp phần giữ đất. Thảm thực vật giúp hạn chế xói mòn bề mặt. Không suy ra rừng ngăn được mọi trận lũ hay sạt lở.",
 };
-const regeneration = {
-  name: "FAO – Khi nào có thể dựa vào tái sinh tự nhiên",
-  url: "https://www.fao.org/sustainable-forest-management/toolbox/modules/forest-restoration/in-more-depth/en/",
-  facts: "Có thể cân nhắc tận dụng cây con và chồi mọc tự nhiên sau khi đánh giá điều kiện tại chỗ.",
-};
-const openForis = {
-  name: "FAO – Bộ công cụ Open Foris",
-  url: "https://www.fao.org/interactive/open-foris/en/",
-  facts:
-    "Các công cụ mở của FAO hỗ trợ thiết kế phiếu khảo sát, thu thập và quản lý dữ liệu thực địa. Collect Earth Online cho phép diễn giải ảnh vệ tinh. Có thể đề xuất đối chiếu ghi chép tại cùng một vị trí qua các lần khảo sát với ảnh vệ tinh. Không thể đếm chính xác từng cây non chỉ từ màu xanh trên ảnh.",
-};
-const sierra = {
-  name: "FAO – Kiểm kê rừng tại Sierra Leone",
-  url: "https://www.fao.org/forest-monitoring/blog/detail/blog/2026/10/15/from-field-tablet-to-forest-conservation--how-open-foris-arena-and-collect-earth-online-are-protecting-sierra-leone%27s-forest-reserves/en",
-  facts:
-    "Tại Sierra Leone, kiểm kê rừng quốc gia kết hợp số đo ngoài thực địa với diễn giải ảnh vệ tinh. Open Foris Arena và Collect Earth Online được dùng trong công việc này. Dữ liệu phục vụ phân vùng, theo dõi lâu dài và lập kế hoạch phục hồi ở Vườn quốc gia Western Area Peninsula. Không gán kết quả định lượng.",
-};
-const gedi = {
-  name: "NASA – Quan sát cấu trúc rừng bằng GEDI",
-  url: "https://www.nasa.gov/blogs/spacestation/2024/05/04/return-of-the-gedi-space-station-instrument-returns-to-forest-monitoring/",
-  facts:
-    "Thiết bị GEDI trên Trạm Vũ trụ Quốc tế đã dùng lidar, đo khoảng cách bằng ánh sáng. Tín hiệu phản hồi từ thảm thực vật và mặt đất giúp nghiên cứu độ cao tán cây, mật độ thực vật và cấu trúc theo chiều đứng. Chỉ mô tả ứng dụng đã có, không hứa dữ liệu thời gian thực, không khẳng định đo từng cây.",
+const moisture = {
+  name: "Cơ quan Công viên Quốc gia Hoa Kỳ (NPS) – Độ ẩm và nguy cơ cháy",
+  url: "https://www.nps.gov/articles/understanding-fire-danger.htm",
+  facts: "Cỏ và lá thông rụng có thể hút hoặc mất ẩm nhanh khi độ ẩm không khí thay đổi. Vật liệu khô dễ bén lửa. Gió, độ ẩm, nhiệt độ và vật liệu có thể cháy đều ảnh hưởng đến nguy cơ. Không suy ra nguy cơ tại Việt Nam từ thang màu của Hoa Kỳ.",
 };
 const fire = {
   name: "Báo Chính phủ – Phòng cháy rừng ở miền Trung mùa khô",
   url: "https://baochinhphu.vn/mien-trung-chu-dong-phong-giac-lua-giu-rung-mua-kho-102250423163622093.htm",
-  facts:
-    "Trong mùa khô năm 2025, Đà Nẵng khuyến cáo du khách và người dân tránh dùng lửa trong rừng và ven rừng, gồm nấu nướng, đốt rác, xử lý thực bì. Nắng nóng và nhiều ngày không mưa làm thực bì khô, dễ bắt lửa. Người dân cần phát hiện sớm và báo cơ quan chức năng từ vị trí an toàn.",
+  facts: "Trong mùa khô năm 2025, Đà Nẵng khuyến cáo du khách và người dân tránh dùng lửa trong rừng và ven rừng, kể cả nấu nướng, đốt rác, xử lý thực bì. Thông tin có bối cảnh địa phương và thời gian cụ thể. Có thể gợi ý chuẩn bị bữa ăn sẵn và theo dõi thông báo tại chỗ.",
 };
-const fireGov = {
-  name: "Báo Chính phủ – Công tác phòng cháy và chữa cháy rừng",
-  url: "https://baochinhphu.vn/quyet-liet-trien-khai-cac-bien-phap-cap-bach-vephong-chay-chua-chay-rung-102260625190624898.htm",
-  facts:
-    "Chỉ đạo năm 2026 nhấn mạnh trực phòng cháy, kiểm soát việc dùng lửa trong và gần rừng, nhất là hoạt động đốt nương, xử lý thực bì. Khuyến nghị cộng đồng theo dõi thông báo và tuân thủ hướng dẫn của chính quyền địa phương. Tránh tiếp cận đám cháy. Không có dữ liệu để nêu cấp nguy cơ hiện tại.",
+const firms = {
+  name: "NASA FIRMS – Những giới hạn khi vệ tinh phát hiện cháy",
+  url: "https://firms.modaps.eosdis.nasa.gov/alerts/notes.php",
+  facts: "NASA FIRMS cung cấp dữ liệu phát hiện nhiệt từ cảm biến MODIS và VIIRS. Có thể bỏ sót đám cháy xảy ra giữa hai lượt vệ tinh bay qua hoặc bị mây, khói dày, tán cây che khuất. Một điểm nhiệt chưa xác nhận cháy rừng. Bản đồ trống không chứng minh nơi đó an toàn. Giờ quan sát của FIRMS dùng UTC. Độ phân giải danh nghĩa 375 m của VIIRS và 1 km của MODIS không phải kích thước đám cháy.",
+};
+const report = {
+  name: "Công an tỉnh Lai Châu – Khuyến cáo phòng cháy, chữa cháy rừng mùa hanh khô",
+  url: "https://congan.laichau.gov.vn/an-ninh-trat-tu/khuyen-cao-dam-bao-an-toan-phong-chay-chua-chay-rung-mua-hanh-kho-4565.html",
+  facts: "Khi phát hiện cháy rừng, báo ngay cho chính quyền địa phương, kiểm lâm gần nhất hoặc gọi 114. Từ nơi an toàn, nói rõ điều mình quan sát được. Không đi tìm đám cháy để xác minh, không chờ tín hiệu vệ tinh hoặc chụp ảnh trước khi báo.",
+};
+const lesson = {
+  name: "Đại học Wisconsin – Hoạt động mô phỏng xói mòn đất",
+  url: "https://wav.extension.wisc.edu/files/2020/01/2WisStreamMonitoringCurriculum-NoAnswers.pdf#page=74",
+  facts: "Có thể minh họa xói mòn bằng hai khay đất nghiêng giống nhau, một khay có lớp phủ và một khay để trần, tưới cùng lượng nước rồi so sánh nước chảy ra. Đây là mô hình minh họa, không đo nguy cơ cháy. Dùng vật liệu trong vườn, không lấy mẫu từ rừng.",
+};
+const gedi = {
+  name: "NASA – Đo cấu trúc rừng bằng GEDI",
+  url: "https://science.nasa.gov/svs/gedi-overview/",
+  facts: "GEDI dùng lidar phát các xung ánh sáng và đo tín hiệu dội lại từ lá, cành, mặt đất. Các phép đo dọc đường bay hỗ trợ nghiên cứu cấu trúc rừng theo chiều cao và lượng carbon lưu trữ. Không suy ra sức khỏe từng cây, cảnh báo cháy trực tiếp hoặc tình trạng hiện nay của một khu rừng cụ thể.",
+};
+const openForis = {
+  name: "FAO – Bộ công cụ mở Open Foris",
+  url: "https://www.fao.org/interactive/open-foris/en/",
+  facts: "Open Foris cung cấp công cụ thu thập dữ liệu thực địa và phân tích ảnh vệ tinh. Collect Earth Online hỗ trợ xem và diễn giải ảnh, SEPAL hỗ trợ phân tích chuỗi ảnh theo thời gian. Có thể đề xuất đối chiếu ảnh nhiều thời điểm với ghi chép thực địa có sẵn. Một ảnh riêng lẻ không xác định được nguyên nhân rừng thay đổi.",
 };
 const plans = [
   {
-    topic: "Trồng và phục hồi rừng",
-    key: "trong-rung",
-    sources: [restoration, regeneration, openForis],
-    art: "Vietnamese hillside, a small native tree seedling in the foreground, two field workers recording sapling growth with a tablet, recovering forest behind them",
+    topic: "Giáo dục bảo vệ rừng",
+    key: "bao-ve-rung",
+    sources: [water, moisture, lesson, fire, firms, report],
+    art: "low view of golden fallen pine needles on a Vietnamese hillside beneath a green forest canopy, patches of sunlight on the forest floor",
     angles: [
-      "Cây còn sống sau mùa khô đầu tiên. Theo dõi một lô rừng trồng bằng phiếu điện tử và những lần trở lại thực địa",
-      "Những chồi cây có sẵn có thể thay đổi quyết định trồng bổ sung ra sao",
-      "Từ ảnh chụp cùng vị trí đến bản ghi sống chết của cây con, một cách cộng đồng theo dõi rừng",
-      "Vì sao ảnh vệ tinh xanh chưa trả lời được câu hỏi có cần trồng dặm",
+      "Rừng vẫn xanh, vì sao vẫn có thể cháy? Từ lớp lá giữ đất khi mưa đến bữa trưa không dùng lửa. Giải thích vì sao bản đồ trống không bảo đảm an toàn.",
+      "Sau cơn mưa, đất đi đâu? Gợi ý cho lớp học thử hai khay đất để hiểu vai trò của lá rụng và rễ cây.",
+      "Nhìn xuống dưới tán rừng có thể dạy trẻ điều gì về nước, đất và những chiếc lá? Tổ chức một bài quan sát qua ảnh tại nhà.",
+      "Rừng giữ đất bằng cách nào? Giải thích vì sao gia đình không thể suy ra mức an toàn của cả sườn đồi chỉ từ màu xanh trên ảnh.",
     ],
   },
   {
     topic: "Phòng cháy rừng",
     key: "phong-chay",
-    sources: [fire, fireGov],
-    art: "a sunlit Vietnamese pine forest trail in dry season, amber leaf litter and distant green ridges, a small group of hikers leaving the forest, no fires or smoke",
+    sources: [fire, moisture, report],
+    art: "a family packing a cold picnic lunch and reusable water bottles beside a Vietnamese forest visitor center, distant dry pine forest, no flames or smoke",
     angles: [
-      "Chuẩn bị chuyến đi rừng mùa khô không dùng lửa, từ bữa trưa đến lúc trở về",
-      "Ranh giới vườn nhà và rừng, một nơi bắt đầu việc phòng cháy",
-      "Vì sao việc báo sớm từ nơi an toàn có ích hơn đi tìm đám khói",
-      "Thông báo phòng cháy ở địa phương làm thay đổi kế hoạch đi rừng thế nào",
+      "Một bữa trưa không cần nhóm lửa. Gia đình cần chuẩn bị gì trước chuyến dã ngoại ven rừng mùa khô?",
+      "Vườn nhà giáp rừng. Vì sao đốt rác gần bìa rừng cũng có thể gây nguy hiểm, và nên đổi kế hoạch ra sao?",
+      "Nếu phát hiện cháy rừng, ai cần nhận tin đầu tiên? Hướng dẫn gia đình phân biệt báo khẩn với đăng tin trong nhóm chat.",
+      "Trời dịu đi đã hết nguy cơ cháy rừng chưa? Giải thích vai trò của gió và độ ẩm, cách kiểm tra khuyến cáo địa phương trước chuyến đi.",
     ],
   },
   {
-    topic: "Công nghệ bảo vệ rừng thế giới",
+    topic: "Công nghệ bảo vệ rừng",
     key: "cong-nghe",
-    sources: [gedi, sierra, openForis],
-    art: "layered tropical forest canopy viewed from above, a winding river, atmospheric perspective and a subtle orbital earth observation motif at the top",
+    sources: [gedi, openForis, water],
+    art: "editorial cutaway of a tropical forest on a Vietnamese hillside, canopy, understory and ground visible in cross section, an Earth observing instrument high above",
     angles: [
-      "Độ cao của rừng nhìn từ quỹ đạo. GEDI đo được gì và việc gì phải xuống tận rừng",
-      "Từ máy tính bảng ở Sierra Leone đến quyết định phục hồi rừng, bài học cho cộng đồng Việt Nam",
-      "Hai cánh rừng cùng màu xanh nhưng khác cấu trúc, cách quan sát bằng ánh sáng",
-      "Ai kiểm tra lại ảnh vệ tinh. Câu chuyện kiểm kê ở Western Area Peninsula",
+      "Hai khu rừng cùng màu xanh nhưng khác chiều cao. Giải thích GEDI qua hình vẽ các tầng rừng mà học sinh có thể tự phác.",
+      "Một khoảng trống xuất hiện trên ảnh vệ tinh. So sánh ảnh nhiều thời điểm bằng tư duy của người theo dõi rừng trước khi chia sẻ tin mất rừng.",
+      "Vì sao người bảo vệ rừng cần cả ảnh vệ tinh lẫn quan sát tại chỗ? Minh họa bằng công cụ mở của FAO và một lớp học dùng ảnh có sẵn.",
+      "Từ tín hiệu ánh sáng phản hồi đến bản đồ chiều cao rừng. Người đọc có thể kết luận gì về các tầng cây, còn điều gì cần kiểm chứng?",
     ],
   },
   {
-    topic: "Lâm nghiệp cộng đồng",
-    key: "lam-nghiep",
-    sources: [openForis, sierra, restoration],
-    art: "community forest survey group comparing a paper map and tablet beside a tropical forest nursery, close-up foliage and morning sunlight",
+    topic: "Công nghệ phát hiện cháy rừng",
+    key: "phat-hien-chay",
+    sources: [firms, moisture, report],
+    art: "a Vietnamese forest ranger reading a tablet from a safe lookout over forested ridges, scattered low clouds, a small earth observation satellite above, no flames",
     angles: [
-      "Khi một ô khảo sát được nhiều người trở lại, làm sao để ghi chép có thể so sánh",
-      "Cộng đồng có thể học gì từ cách phối hợp ảnh vệ tinh và số đo tại Sierra Leone",
-      "Theo dõi cây tái sinh khác gì kiểm đếm cây mới trồng",
-      "Một cuốn sổ theo dõi rừng cần ghi những gì để mùa sau còn dùng được",
+      "Thấy cháy nhưng bản đồ chưa có điểm nhiệt. Vì sao không được chờ vệ tinh xác nhận mới báo tin?",
+      "Một chấm trên ảnh VIIRS có nghĩa cả khu vực rộng 375 mét đang cháy? Giúp người đọc sửa một chú thích ảnh dễ gây hoang mang.",
+      "Giờ vệ tinh quan sát khác gì giờ người dân phát hiện cháy? Cách đọc thời gian trên ảnh chụp màn hình trước khi chia sẻ.",
+      "Bản đồ điểm nhiệt và dự báo nguy cơ cháy trả lời hai câu hỏi khác nhau. Cách gia đình dùng đúng từng loại trước chuyến đi.",
     ],
   },
 ];
