@@ -114,13 +114,17 @@ const payloads = {
 };
 
 async function mockSets(page: Page): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem("firetrace-tour", "1"));
+  await page.clock.setFixedTime(new Date(meta.freshness.latest_detection_utc));
   await page.route("**/api/**", (route) => {
     const url = route.request().url();
     if (url.includes("/api/meta")) return route.fulfill({ json: meta });
     if (url.includes("/api/stats")) return route.fulfill({ json: stats });
     if (url.includes("/api/provinces")) return route.fulfill({ json: provinces });
+    if (url.includes("/api/incidents")) return route.fulfill({ json: { items: [] } });
     const preset = presetOf(url);
-    const payload = preset === "30d" ? payloads["30d"] : preset === "5y" ? payloads["5y"] : payloads["1y"];
+    // The grid renderer is used only for truncated short windows now.
+    const payload = preset === "30d" ? payloads["30d"] : preset === "24h" ? payloads["5y"] : payloads["1y"];
     if (url.includes("/api/heat")) return route.fulfill({ json: payload.heat });
     return route.fulfill({ json: payload.detections });
   });
@@ -195,7 +199,7 @@ async function solidRed(page: Page): Promise<{ share: number; largestShare: numb
   });
 }
 
-test("30d raw fires and 5y heat stay separate at 390 and 1366", async ({ page }) => {
+test("30d raw fires and archived 5y heat bins stay separate at 390 and 1366", async ({ page }) => {
   test.setTimeout(90_000);
   await mockSets(page);
   for (const viewport of [
@@ -203,7 +207,7 @@ test("30d raw fires and 5y heat stay separate at 390 and 1366", async ({ page })
     { width: 1366, height: 768 },
   ]) {
     await page.setViewportSize(viewport);
-    for (const preset of ["30d", "5y"] as const) {
+    for (const preset of ["30d", "24h"] as const) {
       await page.goto("/?legacy3d=1");
       await showPreset(page, preset, true);
       const red = await solidRed(page);
@@ -224,7 +228,7 @@ test("count pills stay on the map at 360, 390, and 1366", async ({ page }) => {
   ]) {
     await page.setViewportSize(viewport);
     await page.goto("/?legacy3d=1");
-    await showPreset(page, "1y", false);
+    await showPreset(page, "7d", false);
     const pills = page.locator("#map .pill[data-fire='1']:not([hidden])");
     const texts = await pills.allTextContents();
     const codes = await pills.evaluateAll((nodes) => nodes.map((node) => (node as HTMLElement).dataset.province ?? ""));

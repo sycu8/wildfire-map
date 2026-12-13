@@ -69,7 +69,26 @@ const payloads = {
   "5y": { detections: { ...emptyDetections, total: 40000 }, heat: fiveHeat },
 };
 
-async function mockProd(page: Page): Promise<void> {
+async function mockProd(page: Page, animate = false): Promise<void> {
+  await page.addInitScript(() => localStorage.setItem("firetrace-tour", "1"));
+  // These pixel and layout assertions measure settled frames. Avoid repeating
+  // the camera fly-in for every fixture on software-rendered GitHub runners.
+  if (!animate) await page.emulateMedia({ reducedMotion: "reduce" });
+  // Measure the fire overlay against a fixed background. Live satellite
+  // pixels can themselves be warm, and arrive between two canvas reads.
+  const tile = await page.evaluate(() => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 256;
+    const ctx = canvas.getContext("2d")!;
+    ctx.fillStyle = "#404040";
+    ctx.fillRect(0, 0, 256, 256);
+    return canvas.toDataURL().split(",")[1];
+  });
+  await page.route("https://gibs.earthdata.nasa.gov/**", route => route.fulfill({
+    contentType: "image/png",
+    headers: { "access-control-allow-origin": "*" },
+    body: Buffer.from(tile, "base64"),
+  }));
   // The recorded October fixture must not age out of the 7d/30d windows.
   await page.clock.setFixedTime(new Date(meta.freshness.latest_detection_utc));
   await page.route("**/api/**", (route) => {
@@ -78,7 +97,12 @@ async function mockProd(page: Page): Promise<void> {
     if (url.includes("/api/stats")) return route.fulfill({ json: stats });
     if (url.includes("/api/provinces")) return route.fulfill({ json: provinceCollection });
     const preset = presetOf(url);
-    const payload = payloads[preset] ?? payloads["7d"];
+    if (url.includes("/api/incidents")) return route.fulfill({ json: { items: [] } });
+    // Replay archived grid densities through the short-window fallback. Year
+    // filters now require exact observations and never render bin centres.
+    const archive = new URL(page.url()).searchParams.get("grid");
+    const payload = preset === "24h" && (archive === "1y" || archive === "5y")
+      ? payloads[archive] : payloads[preset] ?? payloads["7d"];
     if (url.includes("/api/heat")) return route.fulfill({ json: payload.heat });
     return route.fulfill({ json: payload.detections });
   });
@@ -90,9 +114,10 @@ function frameCount(page: Page): Promise<number> {
 
 /** The draw loop stops when the camera is still, so two equal counts mean the canvas has settled. */
 async function waitSettled(page: Page): Promise<void> {
+  await expect(page.locator("#map")).toHaveAttribute("data-imagery", "ready", { timeout: 30_000 });
   await page.waitForFunction(() => Number(document.querySelector("#map")?.dataset.frames ?? 0) >= 1);
   // The three.js scene marks camera moves; frame gaps alone can exceed the poll interval on software GL.
-  await page.waitForFunction(() => document.querySelector("#map")?.getAttribute("data-moving") !== "1", undefined, { timeout: 15_000 });
+  await page.waitForFunction(() => document.querySelector("#map")?.getAttribute("data-moving") !== "1", undefined, { timeout: 30_000 });
   let previous = -1;
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const now = await frameCount(page);
@@ -106,9 +131,14 @@ async function showPreset(page: Page, preset: string, flat: boolean): Promise<vo
   await waitSettled(page);
   if (preset !== "7d") {
     const before = await frameCount(page);
-    const aggregate = page.waitForResponse(response => response.url().includes("/api/heat") && presetOf(response.url()) === preset);
-    await page.locator(`[data-preset="${preset}"]`).click();
-    await (await aggregate).finished();
+    const window = preset === "30d" ? "30d" : "24h";
+    const endpoint = window === "30d" ? "/api/detections" : "/api/heat";
+    const result = page.waitForResponse(response => response.url().includes(endpoint) && presetOf(response.url()) === window, { timeout: 15000 });
+    await page.locator(`[data-preset="${window}"]`).click();
+    await (await result).finished();
+    if (preset === "1y" || preset === "5y") {
+      await expect(page.locator("#map")).toHaveAttribute("data-embers", String(payloads[preset].heat.bins.length));
+    }
     await page.waitForFunction((start) => Number(document.querySelector("#map")?.dataset.frames ?? 0) > start, before);
     await waitSettled(page);
   }
@@ -217,21 +247,16 @@ async function paint(page: Page): Promise<{ warm: number; solid: number; largest
   });
 }
 
-test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
-  test.setTimeout(180_000);
-  await mockProd(page);
-  const measured: string[] = [];
-  for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 1366, height: 768 },
-  ]) {
+for (const viewport of [{width:390,height:844}, {width:1366,height:768}]) {
+  test(`prod-shaped fires stay warm without a red slab at ${viewport.width}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await mockProd(page);
     await page.setViewportSize(viewport);
     for (const preset of ["7d", "30d", "1y", "5y"] as const) {
-      await page.goto("/?legacy3d=1");
+      await page.goto("/?legacy3d=1&grid=" + preset);
       await showPreset(page, preset, true);
       const color = await paint(page);
       const line = `${viewport.width} ${preset} flat warm=${color.warm.toFixed(4)} largest=${color.largest.toFixed(4)} core=${color.coreLargest.toFixed(4)} solid=${color.solid.toFixed(4)}`;
-      measured.push(line);
       console.log(line);
       const floor = viewport.width === 390 ? WARM_FLOOR[preset] : WARM_FLOOR_DESK[preset];
       expect(color.warm, `${preset} at ${viewport.width} warm ${color.warm} solid ${color.solid} slab ${color.largest}`).toBeGreaterThanOrEqual(floor);
@@ -248,8 +273,11 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
         expect(overviewDiscPixels(fireDiscRadius(0.4), height)).toBeGreaterThanOrEqual(10);
       }
     }
-  }
-  console.log(measured.join("\n"));
+  });
+}
+
+test("hiding hotspots clears the warm overlay", async ({page}) => {
+  await mockProd(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?legacy3d=1");
   await showPreset(page, "7d", true);
@@ -272,7 +300,7 @@ test("province pills keep clear space between them and islands stay put", async 
     await page.setViewportSize(viewport);
     const presets = viewport.width === 1366 ? (["7d", "30d", "1y", "5y"] as const) : (["7d", "30d"] as const);
     for (const preset of presets) {
-    await page.goto("/?legacy3d=1");
+    await page.goto("/?legacy3d=1&grid=" + preset);
     await showPreset(page, preset, false);
     const pills = page.locator("#map .pill[data-fire='1']:not([hidden])");
     const top = preset === "7d" ? "Nghệ An" : preset === "30d" ? "Đắk Lắk" : "An Giang";
@@ -342,7 +370,7 @@ test("raised columns at 1366 stay as warm as the flat discs", async ({ page }) =
   await page.setViewportSize({ width: 1366, height: 768 });
   const measured: string[] = [];
   for (const preset of ["1y", "5y"] as const) {
-    await page.goto("/?legacy3d=1");
+    await page.goto("/?legacy3d=1&grid=" + preset);
     await showPreset(page, preset, false);
     await expect(page.getByTestId("flat")).toHaveAttribute("aria-pressed", "true");
     const color = await paint(page);
@@ -432,7 +460,8 @@ test("the Nghệ An label stays clear of the spread caption at 1366, 390 and 412
 
 test("a phone opens tilted, and fires stay flame-sized from the country view to a valley", async ({ page }) => {
   test.setTimeout(150_000);
-  await mockProd(page);
+  // Exercise the actual camera flight and gestures in this interaction test.
+  await mockProd(page, true);
   const map = page.locator("#map");
   const measured: string[] = [];
   for (const viewport of [
@@ -458,8 +487,18 @@ test("a phone opens tilted, and fires stay flame-sized from the country view to 
     await waitSettled(page);
     const box = await map.boundingBox();
     expect(box).toBeTruthy();
-    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height * 0.45);
-    for (let step = 0; step < 6; step += 1) {
+    // The province sheet covers part of the canvas on a phone.
+    const target = await map.locator("canvas").first().evaluate(canvas => {
+      const box = canvas.getBoundingClientRect();
+      for (let y = box.top + 70; y < box.bottom; y += 24) {
+        for (let x = box.left + 24; x < box.right; x += 24) {
+          if (document.elementFromPoint(x,y) === canvas) return {x,y};
+        }
+      }
+      throw new Error("No exposed map canvas after province selection");
+    });
+    await page.mouse.move(target.x, target.y);
+    for (let step = 0; step < 12 && Number(await map.getAttribute("data-zoom")) < 9.5; step += 1) {
       await page.mouse.wheel(0, -240);
       await page.waitForTimeout(200);
     }

@@ -1,3 +1,4 @@
+import { mockShell } from "./mock-shell";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -101,7 +102,7 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   expect(await page.locator("footer.site-footer").textContent()).toContain("Orange Cloud");
   await expect(page.locator("footer.site-footer a[href='https://www.linkedin.com/in/sycule/']")).toHaveText("Lê Sỹ Cường");
   await expect(page.locator("footer.site-footer")).toContainText("Dự án phi lợi nhuận");
-  await expect(page.locator("footer.site-footer a")).toHaveCount(2);
+  await expect(page.locator("footer.site-footer a")).toHaveCount(6);
   await expect(page.locator("footer.site-footer a[href='https://orangecloud.vn/']")).toHaveCount(1);
   expect(await page.getByTestId("plain-answer").textContent()).toContain("chưa phải đám cháy đã có người kiểm tra");
   expect(await page.getByTestId("plain-answer").textContent()).toContain("not a fire someone has checked");
@@ -628,6 +629,9 @@ test("a stats or meta failure shows updating, then recovers without a reload", a
   let statsHits = 0;
   let metaHits = 0;
   await mockApi(page);
+  // Keep the two-result preview, heat bins and four-observation stats consistent.
+  await page.route("**/api/detections**", r => r.fulfill({json: {...(detectionsFixture as object), total: 4}}));
+  await page.route("**/api/heat**", r => r.fulfill({json: {bins: [{lat:16.07,lon:108.22,count:4,frp_sum:16.5,frp_max:10}]}}));
   await page.route("**/api/stats**", (route) => {
     statsHits += 1;
     if (statsHits >= 3) return route.fulfill({ json: statsFixture });
@@ -642,10 +646,12 @@ test("a stats or meta failure shows updating, then recovers without a reload", a
   await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
   await expect(page.getByTestId("status")).toHaveText(copy.vi.updating);
   await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
-  await expect(page.getByTestId("total")).toHaveText("—");
+  // The detection endpoint provides a usable count while the stats API retries.
+  await expect(page.getByTestId("total")).toHaveText("4");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
-  await expect(page.getByTestId("total")).toHaveText("4", { timeout: 20_000 });
-  await expect(page.getByTestId("status")).not.toHaveText(copy.vi.updating);
+  await expect.poll(() => Math.min(statsHits, metaHits), { timeout: 20_000 }).toBeGreaterThanOrEqual(3);
+  await expect(page.getByTestId("status")).toHaveText("");
+  await expect(page.getByTestId("total")).toHaveText("4");
   await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
   expect(statsHits).toBeGreaterThanOrEqual(3);
   expect(metaHits).toBeGreaterThanOrEqual(3);
@@ -755,7 +761,7 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("historical-note").locator("a")).toHaveAttribute("href", "https://doi.org/10.25073/2588-1094/vnuees.4088");
   await page.getByTestId("fire-link").click();
   await expect(page.getByTestId("fire-card")).toBeVisible();
-  await expect(page.getByTestId("fire-label")).toHaveText("điểm nhiệt trong vùng rừng");
+  await expect(page.getByTestId("fire-label")).toHaveText("○ Điểm nhiệt — chưa xác minh · điểm nhiệt trong vùng rừng");
   await expect(page.getByTestId("fire-place")).toContainText("Sơn La");
   await expect(page.getByTestId("fire-place")).toContainText("xã Chiềng Công");
   await expect(page.getByTestId("fire-place")).toContainText("Huyện Mường La");
@@ -790,7 +796,7 @@ test("a detection opens the Sơn La record and leaves burned area empty", async 
   await expect(page.getByTestId("fire-news")).toContainText("Báo cáo ngắn");
   await expect(page.getByTestId("fire-credit")).toContainText("NASA POWER");
   await page.getByTestId("lang-en").click();
-  await expect(page.getByTestId("fire-label")).toHaveText("hotspot in forest");
+  await expect(page.getByTestId("fire-label")).toHaveText("○ Hotspot — unverified · hotspot in forest");
   await expect(page.getByTestId("fire-observation")).toContainText("Hotspot observation source: NASA FIRMS");
   await expect(page.getByTestId("fire-observation")).toContainText("A hotspot alone does not confirm a forest fire.");
   await expect(page.getByTestId("fire-card").locator("img")).toHaveCount(0);
@@ -861,12 +867,12 @@ test("Sơn La cropland does not use an agricultural-burning label", async ({ pag
   await page.goto("/?legacy3d=1");
   await page.getByRole("button", { name: "Sơn La" }).click();
   await page.getByTestId("fire-link").click();
-  await expect(page.getByTestId("fire-label")).toHaveText(copy.vi.noData);
+  await expect(page.getByTestId("fire-label")).toHaveText("○ Điểm nhiệt — chưa xác minh");
   await expect(page.getByTestId("fire-label")).not.toHaveText("Đốt nương rẫy");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("nương rẫy");
   await expect(page.getByTestId("fire-deep-dive")).toBeHidden();
   await page.getByTestId("lang-en").click();
-  await expect(page.getByTestId("fire-label")).toHaveText("no data");
+  await expect(page.getByTestId("fire-label")).toHaveText("○ Hotspot — unverified");
   await expect(page.getByTestId("fire-label")).not.toHaveText("Agricultural burning");
   await expect(page.getByTestId("fire-susceptibility")).toHaveText("swidden field");
 });
@@ -929,6 +935,12 @@ test("reduced motion disables the glow and uses a jump", async ({ page }) => {
 test("year presets only request suspects and public cases and restore short-period filters", async ({ page }) => {
   await mockApi(page);
   await page.route("**/api/incidents?**", route => route.fulfill({json:{items:[]}}));
+  // Historical requests must use real points, even when a preview is truncated.
+  await page.route("**/api/heat**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has("period")) return route.fallback();
+    return route.fulfill({json:{points:[[108.22,16.07,12,"test-"+params.get("from"),"48"]]}});
+  });
   const reads: URL[] = [];
   page.on("request", request => {
     const url = new URL(request.url());
@@ -941,6 +953,7 @@ test("year presets only request suspects and public cases and restore short-peri
   const verified = scope.locator('input[value="verified"]');
   await expect(all).toBeChecked();
   for (const period of ["1y","3y","5y"] as const) {
+    const since = reads.length;
     await page.locator('[data-preset="'+period+'"]').click();
     await expect(scope.getByRole("checkbox")).toHaveCount(3);
     await expect(scope.locator('[value="source"]')).toBeChecked();
@@ -949,6 +962,10 @@ test("year presets only request suspects and public cases and restore short-peri
     await expect(verified).toBeChecked();
     await expect.poll(()=>reads.some(url => url.pathname === "/api/detections" &&
       url.searchParams.get("from") === rangeFor(period).from)).toBe(true);
+    await expect.poll(()=>reads.slice(since).some(url => url.pathname === "/api/heat" &&
+      url.searchParams.get("from") === rangeFor(period).from)).toBe(true);
+    expect(reads.filter(url=>url.pathname==="/api/heat").every(url=>
+      url.searchParams.get("format")==="points" && !url.searchParams.has("cell"))).toBe(true);
   }
   await suspected.uncheck();
   await expect(verified).toBeEnabled();
@@ -1207,7 +1224,8 @@ test("p0p1 field team sees ranked evidence but no admin metrics",async({page})=>
      path.endsWith("/review")?{items:[{id:"e",start:now,stories:[],detection_count:3,rank:21,recent:true,signals:{reports:2,passes:3,forest:1,urban:0,time:now,lat:14,lon:108}}]}:
      {total:0,items:[]}});
  });
- await page.goto("/kiem-lam");
+ await mockShell(page, "/kiem-lam");
+  await page.goto("/kiem-lam");
  await expect(page.getByText(/2 ghi nhận.*3 lượt vệ tinh/)).toBeVisible();
  await expect(page.getByText(/Lượt sử dụng ẩn danh/)).toHaveCount(0);
 });
@@ -1233,7 +1251,8 @@ test("p0p1 local card uses national requests only and disappears on stop",async(
 test("p0p1 reviewed historical record distinguishes the satellite time from the reported date",async({page})=>{
  await page.setViewportSize({width:390,height:844});
  await page.route("**/api/incidents/history-test",r=>r.fulfill({json:{id:"history-test",title:"Phù Mỹ Đông",source_day:"2026-07-20",observed_from:"2026-07-21T05:55:00Z",observed_to:"2026-07-21T05:55:00Z",evidence_state:"suspected",fire_kind:"unknown",lat:14.24,lon:109.18,observation_count:1,observations:[],history:[],links:[],evidence:[{title:"Nguồn tin",url:"https://vov.vn/"}]}}));
- await page.goto("/vu-viec/history-test");
+ await mockShell(page, "/vu-viec/history-test");
+  await page.goto("/vu-viec/history-test");
  await expect(page.getByText(/Đã duyệt theo nguồn.*Điểm tham khảo.*Chưa xác minh thực địa/)).toBeVisible();
  await expect(page.getByText(/Ngày bắt đầu theo nguồn · 20\/07\/2026/)).toBeVisible();
  await expect(page.getByRole("link",{name:"Nguồn tin"})).toBeVisible();
@@ -1270,6 +1289,7 @@ test("p2 comparison switches paired sensors and displays uncertainty on a phone"
   const snap={scene:"scene",image,url:"https://example.com/test"};
   let empty=false;
   await page.route("**/api/incidents/test-imagery**",r=>r.fulfill({json:r.request().url().endsWith("/comparison")?{products:empty?[]:["Sentinel-2","Landsat 8/9"].map((sensor,i)=>({sensor,resolution:i?30:20,valid:95,tree:115,decline:2.3,before:{...snap,date:"2026-07-12",green:42},after:{...snap,date:"2026-07-28",green:i?40:39},change:image}))}:item}));
+  await mockShell(page, "/vu-viec/"+id);
   await page.goto("/vu-viec/"+id);
   await expect(page.locator(".eo")).toContainText("giảm 3 ha");
   await page.getByRole("button",{name:"Landsat 8/9"}).click();

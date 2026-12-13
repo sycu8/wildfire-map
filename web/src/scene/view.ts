@@ -744,7 +744,8 @@ export class FireScene {
       this.flameOf.sort((a, b) => a - b);
     }
     this.columnSpots = this.flameOf.map((index) => spots[index]);
-    this.splatGround(glowing ? spots : []);
+    // A grid cell aggregates detections. Do not paint a burn scar at its centre.
+    this.splatGround(glowing && !this.view?.heat?.length ? spots : []);
     this.container.dataset.flames = String(this.flameOf.length);
     this.container.dataset.embers = String(spots.length);
     if (!spots.length) return;
@@ -880,16 +881,20 @@ export class FireScene {
     let widest = 0;
     // Estimate raw-mark coverage with a typical 9 px overview symbol. Sparse views keep their glow.
     const canvasArea = Math.max(1, this.container.clientWidth * this.container.clientHeight);
-    const crowding = this.view?.heat?.length ? 0 : Math.min(1, this.markSpots.length * 81 / canvasArea);
+    const grid = Boolean(this.view?.heat?.length);
+    const crowding = grid ? 0 : Math.min(1, this.markSpots.length * 81 / canvasArea);
+    // In a tilted overview adjacent heat cells project onto one another.
+    // Keep raw detections, flat discs and close views at their original size.
+    const gridScale = grid ? 1 - 0.22 * this.flatten * (1 - near) : 1;
     this.markSpots.forEach((spot, index) => {
       const ground = this.groundAt(spot.lon, spot.lat) * EXAG * lift;
       const intensity = columnIntensity({ frp: spot.frp, frpMax: spot.frpMax, count: spot.count });
       const rank = this.markRank[index] ?? 0.5;
       writeDisplay(color, levelHex(intensity));
-      let glow = (3 + 3.5 * rank) * (1 + 0.35 * near) * mpp;
+      let glow = (3 + 3.5 * rank) * (1 + 0.35 * near) * mpp * gridScale;
       let base = ground;
       if (this.flameOf[flame] === index) {
-        const width = (5 + 4 * rank + 26 * near) * mpp;
+        const width = (5 + 4 * rank + 26 * near) * mpp * gridScale;
         // Shorter at the country view, where rows of fires crowd together under the tilt and tall flames would fuse.
         const height = Math.min(Math.max(width * 1.4, columnHeightMeters(intensity) * 0.1), width * (1.7 + 0.5 * near));
         const p = project(spot.lon, spot.lat, ground);

@@ -80,7 +80,10 @@ test("spread layer toggles on a phone and a narrow android width", async ({ page
     await expect(layer).toBeChecked();
     await expect(page.getByTestId("spread-overlay")).toBeVisible();
     const mapBox = await page.locator("#map").boundingBox();
-    const pathBox = await page.getByTestId("spread-overlay").locator("path").first().boundingBox();
+    // Paths are replaced on each frame. Read the current one in a single DOM operation.
+    const path = page.getByTestId("spread-overlay").locator("path").first();
+    await expect(path).toBeVisible();
+    const pathBox = await path.evaluate(el => el.getBoundingClientRect().toJSON());
     expect(mapBox).toBeTruthy();
     expect(pathBox).toBeTruthy();
     expect(pathBox!.width).toBeLessThan(mapBox!.width * 0.45);

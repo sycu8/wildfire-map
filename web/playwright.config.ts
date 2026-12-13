@@ -14,7 +14,9 @@ export default defineConfig({
     },
   },
   webServer: {
-    command: `${process.env.CI ? "" : "npm run build && "}cd ../pipeline && CI=true npx wrangler d1 migrations apply vn_wildfire --local && npx wrangler dev --port 4173 --ip 127.0.0.1`,
+    // Disable remote bindings (including Workers AI) so PRs never need Cloudflare credentials.
+    env: { CI: "true", WRANGLER_SEND_METRICS: "false" },
+    command: `${process.env.CI ? "" : "npm run build && "}cd ../pipeline && npx wrangler d1 migrations apply vn_wildfire --local && npx wrangler dev --local --port 4173 --ip 127.0.0.1`,
     url: "http://127.0.0.1:4173",
     reuseExistingServer: !process.env.CI,
     timeout: 180_000,

@@ -62,7 +62,11 @@ test("public 2D fallback remains usable without WebGL and hides unnecessary cont
   await expect(page.locator(".sources")).toBeHidden();
   await expect(page.getByTestId("province-list").locator("details")).toHaveCount(0);
   await expect(page.getByTestId("cursor")).toBeHidden();
+  await expect(page.getByTestId("playhead")).toBeHidden();
+  await page.getByTestId("dock-handle").click();
   await expect(page.getByTestId("playhead")).toBeVisible();
+  await page.getByTestId("dock-toggle").click();
+  await expect(page.getByTestId("playhead")).toBeHidden();
   await expect(page.getByTestId("legend")).toBeAttached();
   await expect(page.getByTestId("lang-en")).toBeVisible();
   await expect(page.getByTestId("lang-vi")).toBeHidden();

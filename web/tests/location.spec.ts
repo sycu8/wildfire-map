@@ -13,6 +13,11 @@ for (const fallback of [false, true]) {
         } as typeof original;
       });
     }
+    // Keep the map engine handoff independent of the live style service.
+    await page.route("https://tiles.openfreemap.org/styles/liberty", route => route.fulfill({
+      json: {version:8,sources:{},layers:[{id:"background",type:"background"}]},
+      headers: {"access-control-allow-origin":"*"},
+    }));
     const now=new Date(Date.now()-60000).toISOString();
     let reads=0;
     await page.route("**/api/detections**", route=>{
@@ -31,7 +36,12 @@ for (const fallback of [false, true]) {
 
     const map=page.locator("#map");
     if(fallback) await expect(map).toHaveAttribute("data-engine","flat");
+    if (!fallback) {
+      await expect(map).toHaveAttribute("data-engine", "maplibre");
+      await expect(page.getByTestId("flat-map-canvas")).toHaveCount(0);
+    }
     const marker=page.getByTestId("user-location-marker");
+    await expect(marker).toHaveCount(1);
     await expect(marker).toBeVisible();
     await expect(marker).toHaveCSS("width","24px");
     await expect(marker).toHaveCSS("height","24px");
@@ -45,14 +55,19 @@ for (const fallback of [false, true]) {
     await expect(marker).toBeVisible();
     await expect(marker).toHaveCSS("width","24px");
     await expect(marker).toHaveCSS("height","24px");
-    await page.getByTestId("clear-location").click();
+    const toggle = page.getByTestId("locate-me");
+    await expect(toggle).toHaveAttribute("aria-pressed", "true");
+    await toggle.click();
+    await expect(toggle).toHaveAttribute("aria-pressed", "false");
     await expect(marker).toBeHidden();
     await expect(popup).toBeHidden();
     await expect(page.getByTestId("location-status")).toBeHidden();
     await page.reload();
-    await expect(page.getByTestId("clear-location")).toBeHidden();
+    await expect(page.getByTestId("locate-me")).toHaveAttribute("aria-pressed", "false");
     await expect(marker).toBeHidden();
     await page.getByTestId("locate-me").click();
+    if (!fallback) await expect(page.getByTestId("flat-map-canvas")).toHaveCount(0);
+    await expect(marker).toHaveCount(1);
     await expect(marker).toBeVisible();
   });
 }
@@ -69,7 +84,7 @@ test("denial does not repeatedly ask; manual location remains available", async 
   });
   await page.goto("/?demo=1");
   await expect.poll(()=>page.evaluate(()=>sessionStorage.getItem("gps-requests"))).toBe("1");
-  await expect(page.getByTestId("clear-location")).toBeHidden();
+  await expect(page.getByTestId("locate-me")).toHaveAttribute("aria-pressed", "false");
   await page.reload();
   await expect(page.getByTestId("locate-me")).toBeVisible();
   expect(await page.evaluate(()=>sessionStorage.getItem("gps-requests"))).toBe("1");
