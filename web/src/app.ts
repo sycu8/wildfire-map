@@ -1,11 +1,10 @@
 import { renderFireEvidence } from "./fire-evidence.ts";
 import { pointStatus } from "./incidents/status.ts";
-import { rangeFor } from "./parse.ts";
 import type { IncidentSummary } from "../../shared/incidents.ts";
 import { mountFireNewsPopup } from "./fire-news-popup.ts";
 import { mountLocation } from "./location.ts";
 import type { UserLocation } from "./nearby.ts";
-import { ApiError, provinceRecent, fetchFire, loadBundle, type Bundle } from "./api.ts";
+import { caseMapBase, mapCases, ApiError, provinceRecent, fetchFire, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, FIRE_COLUMN_CAP, isAwsTerrain, isDemoMode, reliefTiles, satelliteView, showsCopernicusDem } from "./config.ts";
@@ -140,7 +139,9 @@ export function start(root: HTMLElement): void {
   const streetDefault = params.get("legacy3d") !== "1";
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   let preset: Preset = "7d";
-  let selectedOnly = false;
+  let showSuspected = false;
+  let showVerified = false;
+  const verifiedOnly = () => showVerified && !showSuspected;
   const provincePoints = new Map<string, FirePoint[] | null>();
   let cursor = 1;
   let flat = streetDefault;
@@ -177,7 +178,7 @@ export function start(root: HTMLElement): void {
   let dockOpen = false;
   let bundle: Bundle | null = null;
   let cases: IncidentSummary[] = [];
-  let casesRequest = -1;
+  let casesPhase: "ready" | "loading" | "failed" = "ready";
   let request = 0;
   let live: AbortController | null = null;
   let adapter: WildfireMapAdapter | null = null;
@@ -336,12 +337,14 @@ export function start(root: HTMLElement): void {
                 ${infoButton("fresh", true)}
                 <time data-testid="updated"></time>
               </p>
-              <label class="forest-scope"><span data-i18n="forestScope"></span>
-                <select data-testid="forest-scope">
-                  <option value="all" data-i18n="allForest"></option>
-                  <option value="selected" data-i18n="selectedForest"></option>
-                </select>
-              </label>
+              <fieldset class="forest-scope" data-testid="forest-scope">
+                <legend data-i18n="forestScope"></legend>
+                <label><input type="checkbox" value="all" checked><span data-i18n="allForest"></span></label>
+                <label><input type="checkbox" value="suspected"><b aria-hidden="true">?</b><span data-i18n="selectedForest"></span></label>
+                <label><input type="checkbox" value="verified"><b aria-hidden="true">✓</b><span data-i18n="verifiedForest"></span></label>
+                <small data-i18n="scopeHint"></small>
+              </fieldset>
+              <p class="scope-status" data-testid="case-summary" role="status" hidden></p>
               <small data-testid="history-dates" hidden></small>
               <p class="totals">
                 <span data-i18n="total"></span> <strong data-testid="total"></strong>
@@ -762,11 +765,23 @@ export function start(root: HTMLElement): void {
     })();
   });
 
-  const scopeSelect = must<HTMLSelectElement>("[data-testid='forest-scope']");
-  scopeSelect.parentElement!.hidden = isDemoMode();
-  scopeSelect.addEventListener("change",()=>{
-    selectedOnly = scopeSelect.value === "selected";
+  const scope = must<HTMLFieldSetElement>("[data-testid='forest-scope']");
+  scope.hidden = isDemoMode();
+  const allHotspots = scope.querySelector<HTMLInputElement>('[value="all"]')!;
+  const suspected = scope.querySelector<HTMLInputElement>('[value="suspected"]')!;
+  const verified = scope.querySelector<HTMLInputElement>('[value="verified"]')!;
+  scope.addEventListener("change", (event) => {
+    if (event.target === allHotspots) suspected.checked = verified.checked = false;
+    showSuspected = suspected.checked;
+    showVerified = verified.checked;
+    allHotspots.checked = !showSuspected && !showVerified;
+    layers.hotspots = true;
+    must<HTMLInputElement>("[data-layer='hotspots']").checked = true;
     cursor = 1;
+    ui.cursor.value = "100";
+    playing = false;
+    window.clearInterval(playTimer);
+    bundle = null;
     clearFire();
     newsPopup?.hide();
     void reload();
@@ -836,13 +851,6 @@ export function start(root: HTMLElement): void {
   function applyBundle(next: Bundle, token: number): void {
     if (token !== request) return;
     bundle = next;
-    if(!next.demo && casesRequest!==token){
-      casesRequest=token; cases=[];
-      const range=rangeFor(preset);
-      void fetch("/api/incidents?"+new URLSearchParams({from:range.from+"T00:00:00+07:00",to:range.to+"T23:59:59.999+07:00",limit:"100"}),{cache:"no-store",signal:live?.signal})
-        .then(async response=>{if(!response.ok)return;const page=await response.json() as {items:IncidentSummary[]};if(token!==request)return;cases=page.items;pushMap();})
-        .catch(()=>{if(token===request){cases=[];pushMap();}});
-    }
     if (initialProvince && !next.demo) {
       const province = next.provinces.find((item) => item.code === initialProvince);
       if (province) {
@@ -912,14 +920,31 @@ export function start(root: HTMLElement): void {
     const token = ++request;
     ui.status.dataset.state = "loading";
     setStatus("loading");
+    cases = [];
+    casesPhase = "ready";
+    if (showSuspected || showVerified) {
+      casesPhase = "loading";
+      void mapCases(preset, showSuspected, showVerified, controller.signal).then(items => {
+        if (token !== request) return;
+        cases = items;
+        casesPhase = "ready";
+        render();
+        pushMap();
+      }).catch(() => {
+        if (token !== request) return;
+        casesPhase = "failed";
+        render();
+      });
+    }
+    if (showSuspected || showVerified || !bundle) { render(); pushMap(); }
     try {
-      const next = await loadBundle(
+      const next = verifiedOnly() ? await caseMapBase(preset, controller.signal) : await loadBundle(
         preset,
         isDemoMode(),
         cursor,
         (updated) => applyBundle(updated, token),
         controller.signal,
-        selectedOnly,
+        showSuspected,
       );
       if (token !== request) return;
       if (next.truncated) {
@@ -1002,7 +1027,29 @@ export function start(root: HTMLElement): void {
     return text("reliefLive");
   }
 
-  function metrics(code: string, fires: FirePoint[]): { count: number | null; frp: number | null } {
+  function visibleCases() {
+    if (cursor >= 0.999) return cases;
+    const {fromMs, toMs} = cursorRange();
+    const cutoff = fromMs + (toMs - fromMs) * cursor;
+    return cases.filter(item => Date.parse(item.observed_from) <= cutoff);
+  }
+
+  const casesByProvince = new Map<string, IncidentSummary[]>();
+  function metrics(code: string, fires: FirePoint[]) {
+    const heat = heatMetrics(code, fires);
+    const local = casesByProvince.get(code) ?? [];
+    const confirmed = local.filter(item => item.evidence_state === "confirmed").length;
+    const pending = local.length - confirmed;
+    const parts: string[] = [];
+    if (heat.count && !verifiedOnly()) parts.push(heat.count + " " + pointsLabel(heat.count));
+    if (pending) parts.push("? " + pending);
+    if (confirmed) parts.push("✓ " + confirmed);
+    const label = local.length ? parts.join(" · ") : verifiedOnly() ? "0 " + text("casesUnit") :
+      heat.count + " " + pointsLabel(heat.count ?? 0);
+    return { count: local.length ? (heat.count ?? 0) + local.length : heat.count, label, frp: heat.frp, heatCount: heat.count };
+  }
+
+  function heatMetrics(code: string, fires: FirePoint[]): { count: number | null; frp: number | null } {
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
     if (bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999)) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
@@ -1026,6 +1073,13 @@ export function start(root: HTMLElement): void {
       document.activeElement instanceof HTMLElement ? (document.activeElement.dataset.code ?? null) : null;
     const fires = visibleFires();
     const { main, islands } = splitProvinces(bundle?.provinces ?? []);
+    const activeCases = visibleCases();
+    casesByProvince.clear();
+    for (const item of activeCases) {
+      const local = casesByProvince.get(item.province_code) ?? [];
+      local.push(item);
+      casesByProvince.set(item.province_code, local);
+    }
     const ranked = [...main].sort(
       (a, b) => (metrics(b.code, fires).count ?? 0) - (metrics(a.code, fires).count ?? 0),
     );
@@ -1103,6 +1157,23 @@ export function start(root: HTMLElement): void {
     showWhen(ui.updated, updatedAt);
     ui.updated.dateTime = updatedAt ?? "";
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
+    must<HTMLElement>(".totals [data-i18n='total']").textContent = text(showSuspected ? "suspectPoints" : "total");
+    ui.total.closest("p")!.hidden = verifiedOnly();
+    ui.updated.closest<HTMLElement>(".fresh")!.hidden = verifiedOnly();
+    must<HTMLElement>("[data-testid='legend']").hidden = verifiedOnly();
+    must<HTMLElement>("[data-testid='map-legend-details']").hidden = verifiedOnly();
+    const caseSummary = must<HTMLElement>("[data-testid='case-summary']");
+    const nVerified = activeCases.filter(c => c.evidence_state === "confirmed").length;
+    const nPending = activeCases.length - nVerified;
+    const messages = [];
+    if (casesPhase === "failed") messages.push(text("casesFailed"));
+    else if (casesPhase === "loading") messages.push(text("loadingCases"));
+    else {
+      if (nPending) messages.push("? " + text("suspectCases") + " · " + nPending);
+      if (showVerified) messages.push(nVerified ? "✓ " + text("verifiedForest") + " · " + nVerified : text("noVerified"));
+    }
+    caseSummary.hidden = !messages.length;
+    caseSummary.textContent = messages.join(" · ");
     ui.total.textContent = !bundle || (statsDown && totalCount === 0) ? "—" : String(totalCount);
     const dates = must<HTMLElement>("[data-testid='history-dates']");
     dates.hidden = !bundle || bundle.demo || (preset !== "1y" && preset !== "5y");
@@ -1118,13 +1189,13 @@ export function start(root: HTMLElement): void {
     ui.landcoverNote.textContent = coverPending ? text("landcoverPending") : "";
     ui.empty.textContent = text("empty");
     const currentMap = preset === "24h" || preset === "7d" || preset === "30d";
-    ui.empty.hidden = !(currentMap && bundle && ui.status.dataset.state === "" && totalCount === 0);
-    const scrub = !bundle?.truncated;
+    ui.empty.hidden = verifiedOnly() || casesPhase !== "ready" || activeCases.length > 0 || !((currentMap || showSuspected) && bundle && ui.status.dataset.state === "" && totalCount === 0);
+    const scrub = !bundle?.truncated && !verifiedOnly();
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
     ui.play.disabled = !scrub;
     if (streetDefault) ui.playhead.disabled = !scrub;
-    ui.cursorNote.hidden = scrub;
+    ui.cursorNote.hidden = scrub || verifiedOnly();
     ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
     ui.play.textContent = playing ? text("pause") : text("play");
     const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
@@ -1423,7 +1494,7 @@ export function start(root: HTMLElement): void {
     if (value.count == null) {
       meta.textContent = "—";
     } else {
-      meta.append(document.createTextNode(`${value.count} ${pointsLabel(value.count)}`));
+      meta.append(document.createTextNode(value.label));
       const level = heatLevel(value.frp);
       if (level) meta.append(levelChip(level));
       const trend = provinceTrend(province.code, fires);
@@ -1493,7 +1564,7 @@ export function start(root: HTMLElement): void {
     if (value.count == null) {
       ui.detailMetrics.textContent = "—";
     } else {
-      ui.detailMetrics.append(document.createTextNode(`${value.count} ${pointsLabel(value.count)}`));
+      ui.detailMetrics.append(document.createTextNode(value.label));
       const level = heatLevel(value.frp);
       if (level) ui.detailMetrics.append(levelChip(level));
       const trend = provinceTrend(province.code, fires);
@@ -1538,12 +1609,21 @@ export function start(root: HTMLElement): void {
         return item;
       }),
     );
-    if (bundle?.truncated && recent.length < Math.min(5, value.count ?? 5)) {
+    for (const item of casesByProvince.get(province.code) ?? []) {
+      const li = document.createElement("li");
+      const link = document.createElement("a");
+      link.href = "/vu-viec/" + encodeURIComponent(item.id);
+      link.className = "case-link";
+      link.textContent = (item.evidence_state === "confirmed" ? "✓ " + text("verifiedForest") : "? " + text("selectedForest")) + " · " + item.title;
+      li.append(link);
+      ui.detailFires.append(li);
+    }
+    if (bundle?.truncated && recent.length < Math.min(5, value.heatCount ?? 5)) {
       const code = province.code;
       const version = request;
       if (!provincePoints.has(code)) {
         provincePoints.set(code, null);
-        void provinceRecent(preset, code, selectedOnly, live?.signal).then(points => {
+        void provinceRecent(preset, code, showSuspected, live?.signal).then(points => {
           if (version !== request) return;
           provincePoints.set(code, points);
           if (selected === code) renderDetail(visibleFires());
@@ -2043,7 +2123,7 @@ export function start(root: HTMLElement): void {
   }
 
   function togglePlay(): void {
-    if (bundle?.truncated) return;
+    if (bundle?.truncated || verifiedOnly()) return;
     playing = !playing;
     window.clearInterval(playTimer);
     if (!playing) {
@@ -2115,6 +2195,7 @@ export function start(root: HTMLElement): void {
       provinceCode: fire.provinceCode,
       time: fire.time,
       verified: fire.verified === true,
+      suspected: showSuspected,
       ...(fire.id ? { id: fire.id } : {}),
     }));
   }
@@ -2136,7 +2217,7 @@ export function start(root: HTMLElement): void {
               frpMax: bin.frpMax,
             }))
           : null,
-      fires: [...mapFires(fires, bundle),...cases.filter(item=>!selected||item.province_code===selected).map(item=>({id:"case-"+item.id,incidentId:item.id,incidentState:item.evidence_state,fireKind:item.fire_kind,lat:item.lat,lon:item.lon,frp:null,provinceCode:item.province_code}))],
+      fires: [...mapFires(fires, bundle),...visibleCases().map(item=>({id:"case-"+item.id,incidentId:item.id,incidentState:item.evidence_state,fireKind:item.fire_kind,lat:item.lat,lon:item.lon,frp:null,provinceCode:item.province_code}))],
       layers,
       lang,
       playhead: cursor,
@@ -2238,6 +2319,7 @@ export function start(root: HTMLElement): void {
       button.dataset.preset === "5y"
     ) {
       preset = button.dataset.preset;
+      if (showSuspected || showVerified) bundle = null;
       newsPopup?.hide();
       clearFire();
       cursor = 1;

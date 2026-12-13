@@ -215,20 +215,27 @@ class FlatAdapter implements WildfireMapAdapter {
       ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle = "rgba(255,255,255,.72)"; ctx.lineWidth = .65; ctx.stroke();
     }
-    if(this.view?.layers.hotspots!==false) for (const fire of [...(this.view?.fires ?? [])].sort((a,b)=>Number(Boolean(a.verified))-Number(Boolean(b.verified)))) {
+    if(this.view?.layers.hotspots!==false) for (const fire of [...(this.view?.fires ?? [])].sort((a,b)=>Number(!!a.incidentId)-Number(!!b.incidentId) || Number(!!a.verified)-Number(!!b.verified))) {
       const [x,y]=this.project(fire.lon,fire.lat);
       if(x<0||x>w||y<0||y>h)continue;
       ctx.fillStyle = publicHeatColor(fire.frp); ctx.strokeStyle=fire.verified ? "#263238" : "#fff";ctx.lineWidth=fire.verified?2:1;
       ctx.beginPath();ctx.arc(x,y,fire.verified?5:3.5,0,Math.PI*2);ctx.fill();ctx.stroke();
-      if (fire.verified) {
+      if (fire.verified && !fire.suspected) {
         ctx.fillStyle = "#0072b2"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(x+6,y-14); ctx.lineTo(x+13,y-7);
         ctx.lineTo(x+6,y); ctx.lineTo(x-1,y-7); ctx.closePath(); ctx.fill(); ctx.stroke();
         this.hits.push({x:x+6,y:y-7,fire});
       }
       this.hits.push({x,y,fire});
-      if(fire.incidentId){
-        ctx.fillStyle=fire.incidentState==="confirmed"?"#125336":"#6b4a00";ctx.fillRect(x-10,y-10,20,20);
+      if (fire.incidentId || fire.suspected) {
+        ctx.fillStyle="#fff";ctx.fillRect(x-11,y-11,22,22);
+        ctx.fillStyle=fire.incidentState==="confirmed"?"#125336":"#805100";ctx.fillRect(x-10,y-10,20,20);
+        if (fire.verified) {
+          ctx.fillStyle = "#0072b2"; ctx.strokeStyle = "#fff";
+          ctx.beginPath(); ctx.moveTo(x+11,y-18); ctx.lineTo(x+18,y-11);
+          ctx.lineTo(x+11,y-4); ctx.lineTo(x+4,y-11); ctx.closePath(); ctx.fill(); ctx.stroke();
+          this.hits.push({x:x+11,y:y-11,fire});
+        }
         ctx.fillStyle="#fff";ctx.font="bold 17px sans-serif";ctx.textAlign="center";ctx.fillText(fire.incidentState==="confirmed"?"✓":fire.incidentState==="not_fire"?"×":fire.incidentState==="insufficient"?"…":"?",x,y+6);
       }
     }

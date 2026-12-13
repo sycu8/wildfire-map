@@ -778,8 +778,17 @@ h2 { margin: 12px 0 8px; font-size: 16px; }
   transform: rotate(45deg);
   box-shadow: 0 0 0 1px #0072b2;
 }
-.forest-scope { display:flex; gap:8px; align-items:center; font-size:13px; margin:8px 0; }
-.forest-scope select { flex:1; min-width:0; min-height:40px; border-radius:8px; border:1px solid var(--line); color:var(--ink); background:var(--card); padding:4px; font:inherit; }
+.forest-scope { min-width:0; margin:8px 0; padding:0; border:none; font-size:14px; }
+.forest-scope legend { font-weight:700; padding:0; }
+.forest-scope label { display:flex; gap:8px; cursor:pointer; align-items:center; min-height:40px; border-bottom:1px solid var(--line); }
+.forest-scope input { width:18px; height:18px; margin:0; accent-color:#147452; }
+.forest-scope label:has(:checked) { font-weight:700; }
+.forest-scope b { display:grid; place-items:center; border-radius:5px; width:21px; height:21px; color:#fff; background:#805100; }
+.forest-scope [value="verified"] + b { background:#125336; }
+.forest-scope small, .scope-status { display:block; font-size:13px; line-height:1.45; margin:6px 0; }
+.scope-status { padding:8px; border-inline-start:3px solid currentColor; }
+.case-link { display:block; padding:8px 0; color:inherit; }
+.summary [hidden], .legend[hidden], .map-legend-details[hidden] { display:none !important; }
 .map-legend-details { border-bottom: 1px solid var(--line); }
 .map-legend-details > summary {
   display: flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 4px;

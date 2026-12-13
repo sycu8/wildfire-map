@@ -194,6 +194,7 @@ interface FireDetailRow extends FireSqlRow {
 export class D1FireRead implements FireRead {
   private columnNames: Set<string> | null = null;
   private pendingByKey = new Map<string, boolean>();
+  private hasIncidents = false;
   private newsGate: boolean | null = null;
   private columnRead: Promise<Set<string>> | null = null;
   private newsRead: Promise<boolean> | null = null;
@@ -222,7 +223,7 @@ export class D1FireRead implements FireRead {
     if (cols.has("province")) where += " AND province IS NOT NULL";
     where += forestAnd(cols);
     where += urbanAnd(cols);
-    where += ` AND ${newsMatchSql("id")}`;
+    where += ` AND ${newsMatchSql("id")}${this.unlinked("id")}`;
     const sql = cols.has("filter_reason")
       ? `SELECT * FROM (${indexedPublicReadSql(selectList(cols), where)}) ORDER BY acq_datetime_utc DESC, id DESC LIMIT 400`
       : `SELECT ${selectList(cols)} FROM detections WHERE ${where} ORDER BY acq_datetime_utc DESC, id DESC LIMIT 400`;
@@ -508,7 +509,7 @@ export class D1FireRead implements FireRead {
          FROM detections d
          LEFT JOIN event_detections ed ON ed.detection_id = d.id
          LEFT JOIN event_detail det ON det.event_id = ed.event_id
-         WHERE d.id = ?1
+         WHERE d.id = ?1${this.selectedOnly ? await this.verifiedAnd("d.id", "history") : ""}
          LIMIT 1`,
       )
       .bind(id)
@@ -517,7 +518,6 @@ export class D1FireRead implements FireRead {
     if (!row) return null;
     if (cols.has("near_built_up") && Number(row.near_built_up) === 1) return null;
     const news = row.event_id ? await this.newsFor(row.event_id) : [];
-    if (this.selectedOnly && await this.newsVerified() && row.label !== "likely_fire" && news.length === 0) return null;
     const input = toClassified(row, cols);
     if (cols.has("filter_reason")) {
       const stored = row.filter_reason ?? null;
@@ -777,20 +777,31 @@ export class D1FireRead implements FireRead {
   private async newsVerified(): Promise<boolean> {
     if (this.newsGate != null) return this.newsGate;
     return this.newsRead ??= this.db
-      .prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = 'news_matches'")
-      .all<{ ok: number }>()
-      .then(response => this.newsGate = (response.results ?? []).length > 0)
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('news_matches','incidents','incident_observations')")
+      .all<{ name: string }>()
+      .then(response => {
+        const tables = new Set(response.results.map(row => row.name));
+        this.hasIncidents = tables.has("incidents") && tables.has("incident_observations");
+        return this.newsGate = tables.has("news_matches");
+      })
       .finally(() => { this.newsRead = null; });
   }
 
   /**
    * Optional stricter view: corroborated satellite detections or matched news.
    */
+  private unlinked(id: string): string {
+    // Public cases replace their observations in the suspected view, including reviewed negatives.
+    if (!this.selectedOnly || !this.hasIncidents) return "";
+    return ` AND ${id} NOT IN (SELECT o.detection_id FROM incident_observations o JOIN incidents i ON i.id=o.incident_id WHERE i.is_public=1)`;
+  }
+
   private async verifiedAnd(idColumn: string, scope: { start: string; end: string } | "history"): Promise<string> {
-    if (!this.selectedOnly || !(await this.newsVerified())) return "";
+    if (!this.selectedOnly) return "";
+    const news = await this.newsVerified();
     void scope;
     const labelColumn = idColumn.replace(/id$/, "label");
-    return ` AND (${labelColumn} = 'likely_fire' OR ${newsMatchSql(idColumn)})`;
+    return ` AND (${labelColumn} = 'likely_fire' OR ${news ? newsMatchSql(idColumn) : "0"})${this.unlinked(idColumn)}`;
   }
 
   private async verifiedSelect(): Promise<string> {

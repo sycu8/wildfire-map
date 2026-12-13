@@ -1,6 +1,7 @@
 export type MapMode = "satellite" | "artistic";
 
 export type MapFire = {
+  suspected?: boolean;
   incidentId?: string;
   incidentState?: import("../../../shared/incidents.ts").EvidenceState;
   fireKind?: import("../../../shared/incidents.ts").FireKind;
