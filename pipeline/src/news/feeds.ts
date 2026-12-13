@@ -11,11 +11,15 @@
  */
 export interface NewsSource {
   source: string;
-  kind: "rss" | "html";
+  kind: "rss" | "html" | "sitemap";
   url: string;
 }
 
 export const NEWS_FEEDS: readonly NewsSource[] = [
+  { source: "VOV", kind: "sitemap", url: "https://vov.vn/news-sitemap.xml" },
+  { source: "Cục Lâm nghiệp và Kiểm lâm", kind: "rss", url: "https://vnforest.gov.vn/feed/" },
+  { source: "Báo Hà Tĩnh", kind: "rss", url: "https://baohatinh.vn/rss/home.rss" },
+  { source: "Báo Lào Cai", kind: "rss", url: "https://baolaocai.vn/rss/home.rss" },
   { source: "VnExpress", kind: "rss", url: "https://vnexpress.net/rss/thoi-su.rss" },
   { source: "Tuổi Trẻ", kind: "rss", url: "https://tuoitre.vn/rss/thoi-su.rss" },
   { source: "Thanh Niên", kind: "rss", url: "https://thanhnien.vn/rss/thoi-su.rss" },
@@ -33,7 +37,7 @@ export const NEWS_FEEDS: readonly NewsSource[] = [
   { source: "Dân trí", kind: "html", url: "https://dantri.com.vn/tim-kiem/cháy-thực-bì.htm" },
   { source: "Dân trí", kind: "html", url: "https://dantri.com.vn/tim-kiem/cháy-đồi.htm" },
   { source: "Báo Quảng Ninh", kind: "rss", url: "https://baoquangninh.vn/rss/home.rss" },
-  { source: "Báo Gia Lai", kind: "rss", url: "https://www.baogialai.com.vn/rss/tin-moi.rss" },
+  { source: "Báo Gia Lai", kind: "rss", url: "https://baogialai.com.vn/rss/home.rss" },
 ];
 
 export const NEWS_FETCH_HEADERS = {

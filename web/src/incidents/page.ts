@@ -8,6 +8,22 @@ export async function startIncidents(root: HTMLElement, id?: string) {
   message.textContent="Đang tải hồ sơ…";
   try {
     if(id) { renderDetail(main,await json<IncidentDetail>("/api/incidents/"+encodeURIComponent(id)));message.textContent="";return; }
+    const counts=el("section",undefined,"case-card press-stats");
+    const current=el("p","Đang tải số hồ sơ…");
+    const sources=el("details");
+    counts.append(el("h2","Cháy rừng toàn quốc · 2025"),el("p","Cục Lâm nghiệp và Kiểm lâm ghi nhận 129 vụ từ đầu năm đến thời điểm công bố ngày 17/04/2025."),current,sources);
+    sources.append(el("summary","Nguồn và cách tính"),el("p","Thiệt hại trên 150 ha theo công bố tháng 4."),
+      link("Cục Lâm nghiệp và Kiểm lâm","https://vnforest.gov.vn/2025/04/17/phong-chay-rung-can-su-canh-giac-cua-tung-nguoi-dan/"),
+      document.createTextNode(" · "),link("VOV, 19/04/2025","https://vov.vn/xa-hoi/ca-nuoc-ghi-nhan-129-vu-chay-rung-post1193203.vov"));
+    const annual=el("p","Cả năm 2025 có 326,4 ha rừng bị cháy. ");
+    annual.append(link("Cục Thống kê","https://www.nso.gov.vn/du-lieu-va-so-lieu-thong-ke/2026/01/lam-nghiep-viet-nam-nam-2025-va-trien-vong-nam-2026-tang-truong-on-dinh-chu-dong-ung-pho-rui-ro-thien-tai/"));
+    const detail=el("p",undefined,"case-muted");
+    sources.append(annual,detail,el("p","FireTrace đếm mỗi hồ sơ công khai đã xác minh một lần theo ngày bắt đầu, giờ Việt Nam. Một vụ có thể có nhiều điểm nhiệt. Bộ lọc chỉ áp dụng cho danh sách bên dưới.","case-muted"));
+    main.append(counts);
+    void json<{verified_april:number;verified_2025:number;verified:number}>("/api/incidents/statistics").then(s=>{
+      current.textContent=s.verified_april?"FireTrace đã xác minh và công khai "+s.verified_april+" vụ từ 01/01 đến hết 17/04/2025.":"FireTrace chưa có hồ sơ cháy rừng đã xác minh công khai cho giai đoạn này.";
+      detail.textContent="FireTrace · Cả năm 2025 có "+s.verified_2025+" vụ đã xác minh và công khai. Tổng các năm có "+s.verified+" vụ.";
+    }).catch(()=>{current.textContent="Chưa tải được số hồ sơ FireTrace.";});
     const params=new URLSearchParams(location.search);
     const options=await json<{provinces:{code:string;name:string}[]}>("/api/incidents/options");
     const province=select("Địa phương",[["","Tất cả"],...options.provinces.map(p=>[p.code,p.name] as [string,string])],params.get("province")??"");

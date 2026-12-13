@@ -6,6 +6,7 @@
  *   node --experimental-strip-types scripts/build-brand.mjs --province "Huế" \
  *     --article-title "Mùa khô" --article-body "Điểm nhiệt trong tuần."
  */
+import { identity } from "../../shared/identity.ts";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -188,19 +189,71 @@ function wordmarkSvg(colors, textFill, fonts) {
 `;
 }
 
-function ogDocument({ kicker, title, lines, fonts }) {
-  const semi = "Be Vietnam Pro SemiBold";
+// resvg selects just one of the two subsets with the same family name.
+// Outline glyphs for PNG only. Keep selectable text and web fonts in the SVG.
+const opentype = require("opentype.js");
+const faces = new Map([400, 600, 800].map(weight => [weight, ["latin", "vietnamese"].map(
+  subset => opentype.loadSync(path.join(fontFiles, `be-vietnam-pro-${subset}-${weight}-normal.woff`)),
+)]));
+function shape(value, size, weight, spacing = 0) {
+  let width = 0;
+  const paths = [];
+  for (const ch of value.normalize("NFC")) {
+    const font = faces.get(weight).find(f => f.charToGlyphIndex(ch) > 0);
+    if (!font) throw new Error(`Missing brand glyph: ${ch}`);
+    paths.push(font.getPath(ch, width, 0, size).toPathData(2));
+    width += font.getAdvanceWidth(ch, size) + spacing;
+  }
+  return { width, d: paths.join("") };
+}
+
+function ogDocument({ id, kicker, title, lines }, outline = false) {
+  function label(value, x, y, fill, size, weight = 400, spacing = 0, end = false) {
+    if (outline) {
+      const { width, d } = shape(value, size, weight, spacing);
+      return `<path transform="translate(${end ? x - width : x} ${y})" fill="${fill}" d="${d}"/>`;
+    }
+    const attrs = (weight === 400 ? "" : ` font-weight="${weight}"`) +
+      (spacing ? ` letter-spacing="${spacing}"` : "") + (end ? ' text-anchor="end"' : "");
+    return `<text x="${x}" y="${y}" fill="${fill}" font-family="Be Vietnam Pro" font-size="${size}"${attrs}>${escapeXml(value)}</text>`;
+  }
+  if (id === "home") {
+    const background = readFileSync(path.join(webRoot, "scripts/forest-dawn.jpg")).toString("base64");
+    const mark = { tile: "#fff9e8", trace: "#073b31", ember: "#ed5a18", core: "#ffda80" };
+    const rows = title.split(/(?<=,) /);
+    if (rows.length !== 2) throw new Error("Review the two-line layout of the homepage tagline");
+    const headline = rows.map((row, i) => {
+      let size = i ? 87 : 72;
+      while (size > 64 && shape(row, size, 800, -2).width > 708) size--;
+      if (shape(row, size, 800, -2).width > 708) throw new Error("Homepage tagline exceeds the dark part of the card");
+      return label(row, 64, 289 + 108 * i, i ? "#ffd477" : "#ffffff", size, 800, -2);
+    }).join("");
+    return `<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="630" viewBox="0 0 1200 630" role="img" aria-labelledby="title">
+  <title id="title">FireTrace — ${escapeXml(title)}</title>
+  <style>${outline ? "" : embeddedFaces([600, 800])}</style>
+  <defs>
+    <linearGradient id="shade">
+      <stop offset="0" stop-color="#00382f" stop-opacity=".15"/>
+      <stop offset=".49" stop-color="#00382f" stop-opacity=".82"/>
+      <stop offset=".62" stop-color="#00382f" stop-opacity=".75"/>
+      <stop offset=".76" stop-color="#00382f" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <image width="1200" height="630" preserveAspectRatio="xMidYMid slice" xmlns:xlink="http://www.w3.org/1999/xlink" xlink:href="data:image/jpeg;base64,${background}"/>
+  <rect width="1200" height="630" fill="url(#shade)"/>
+  <g transform="translate(68 67) scale(1.1)">${symbol(mark)}</g>
+  ${label("FireTrace", 156, 120, "#ffffff", 49, 800, -1.5)}
+  ${headline}
+  <path d="M70 537h52" stroke="#ffd477" stroke-width="6" stroke-linecap="round"/>
+  ${label("chayrung.vn", 144, 548, "#fff9e8", 38, 600)}
+</svg>
+`;
+  }
   let titleSize = 64;
-  while (titleSize > 40 && textWidth(title, semi, titleSize, fonts) > 1040) titleSize -= 2;
+  while (titleSize > 40 && shape(title, titleSize, 600).width > 1040) titleSize -= 2;
   const titleY = 318;
-  const lineHeight = 40;
-  const bodyStart = titleY + 78;
-  const body = lines
-    .map(
-      (line, index) =>
-        `<text x="72" y="${bodyStart + index * lineHeight}" fill="${palette.muted}" font-family="Be Vietnam Pro" font-size="28">${escapeXml(line)}</text>`,
-    )
-    .join("");
+  const body = lines.map((line, i) => label(line, 72, titleY + 78 + i * 40, palette.muted, 28)).join("");
   const rampY = 536;
   const rampW = 168;
   const gap = 12;
@@ -216,22 +269,16 @@ function ogDocument({ kicker, title, lines, fonts }) {
   <style>${embeddedFaces([400, 600])}</style>
   <rect width="1200" height="630" fill="${palette.bg}"/>
   <g transform="translate(72 64) scale(1.375)">${symbol(lightMark)}</g>
-  <text x="184" y="124" fill="${palette.ink}" font-family="Be Vietnam Pro" font-weight="600" font-size="48">FireTrace</text>
-  <text x="1128" y="116" fill="${palette.muted}" font-family="Be Vietnam Pro" font-size="20" text-anchor="end">chayrung.vn</text>
-  <text x="72" y="248" fill="${palette.accent}" font-family="Be Vietnam Pro" font-weight="600" font-size="20" letter-spacing="3">${escapeXml(kicker)}</text>
-  <text x="72" y="${titleY}" fill="${palette.ink}" font-family="Be Vietnam Pro" font-weight="600" font-size="${titleSize}">${escapeXml(title)}</text>
+  ${label("FireTrace", 184, 124, palette.ink, 48, 600)}
+  ${label("chayrung.vn", 1128, 116, palette.muted, 20, 400, 0, true)}
+  ${label(kicker, 72, 248, palette.accent, 20, 600, 3)}
+  ${label(title, 72, titleY, palette.ink, titleSize, 600)}
   ${body}
   ${ramp}
-  <text x="72" y="${rampY + 56}" fill="${palette.muted}" font-family="Be Vietnam Pro" font-size="16">Thấp</text>
-  <text x="${lastX}" y="${rampY + 56}" fill="${palette.muted}" font-family="Be Vietnam Pro" font-size="16" text-anchor="end">Cao</text>
+  ${label("Thấp", 72, rampY + 56, palette.muted, 16)}
+  ${label("Cao", lastX, rampY + 56, palette.muted, 16, 400, 0, true)}
 </svg>
 `;
-}
-
-function ogForResvg(svg) {
-  return svg
-    .replaceAll('font-family="Be Vietnam Pro" font-weight="600"', 'font-family="Be Vietnam Pro SemiBold"')
-    .replaceAll('font-family="Be Vietnam Pro"', 'font-family="Be Vietnam Pro"');
 }
 
 function writePublic(rel, data) {
@@ -264,9 +311,7 @@ try {
   const cards = [
     {
       id: "home",
-      kicker: "BẢN ĐỒ",
-      title: "Nơi vệ tinh thấy nhiệt",
-      lines: ["Mỗi điểm là chỗ vệ tinh thấy nhiệt,", "chưa phải cháy đã xác nhận."],
+      title: identity.vi.tagline,
     },
     {
       id: "province",
@@ -282,15 +327,15 @@ try {
     },
   ];
   for (const card of cards) {
-    const svg = ogDocument(card, fonts.files);
+    const svg = ogDocument(card);
     writePublic(`og/${card.id}.svg`, svg);
-    writePublic(`og/${card.id}.png`, raster(ogForResvg(svg), 1200, fonts.files, palette.bg));
+    writePublic(`og/${card.id}.png`, raster(ogDocument(card, true), 1200, fonts.files, palette.bg));
   }
 
   const manifest = {
     name: "FireTrace",
     short_name: "FireTrace",
-    description: "Nơi vệ tinh thấy nhiệt",
+    description: identity.vi.description,
     lang: "vi",
     dir: "ltr",
     start_url: "/",

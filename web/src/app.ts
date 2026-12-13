@@ -1,6 +1,7 @@
 import { renderFireEvidence } from "./fire-evidence.ts";
 import { pointStatus } from "./incidents/status.ts";
 import type { IncidentSummary } from "../../shared/incidents.ts";
+import { mountPcccr } from "./pcccr.ts";
 import { mountFireNewsPopup } from "./fire-news-popup.ts";
 import { mountLocation } from "./location.ts";
 import type { UserLocation } from "./nearby.ts";
@@ -133,6 +134,7 @@ export function start(root: HTMLElement): void {
   let lang = loadLang();
   let userLocation: UserLocation | null = null;
   let renderLocation = () => {};
+  let pc:ReturnType<typeof mountPcccr>|undefined;
   let newsPopup: ReturnType<typeof mountFireNewsPopup> | null = null;
   const params = new URLSearchParams(location.search);
   let initialProvince = params.get("province");
@@ -173,8 +175,11 @@ export function start(root: HTMLElement): void {
   let fireToken = 0;
   let collapsed = false;
   const phoneQuery = window.matchMedia(PHONE_MEDIA);
+  const compactQuery = window.matchMedia("(max-width: 1024px), (pointer: coarse) and (max-width: 1366px)");
+  const compactMap = () => streetDefault && compactQuery.matches;
+  let panelSection: "filters" | "provinces" | "detail" = "filters";
   type SheetState = "peek" | "half" | "full";
-  let sheetState: SheetState = phoneQuery.matches ? "peek" : "half";
+  let sheetState: SheetState = compactMap() || phoneQuery.matches ? "peek" : "half";
   let sheetDragged = false;
   let dockOpen = false;
   let bundle: Bundle | null = null;
@@ -203,7 +208,7 @@ export function start(root: HTMLElement): void {
 
   root.innerHTML = `
     <a class="skip" data-testid="skip" href="#map" data-i18n="skip"></a>
-    <main class="shell${streetDefault ? " simplified home-editorial" : ""}">
+    <main class="shell${streetDefault ? (compactMap() ? " simplified home-editorial compact-map" : " simplified home-editorial") : ""}">
       <header class="topbar">
         <div class="brand">
           <h1>
@@ -238,6 +243,7 @@ export function start(root: HTMLElement): void {
           </p>
         </div>
         <div class="header-end">
+          ${streetDefault ? `<a href="/ghi-nhan" class="compact-report" data-i18n-aria="homeReport"><span aria-hidden="true">＋</span><span data-i18n="shortReport"></span></a>` : ""}
           ${streetDefault ? `<button type="button" class="chip" data-testid="locate-me"></button><button type="button" class="chip" data-testid="clear-location" hidden></button>` : ""}
           <div class="lang" role="group" data-tour="lang" data-i18n-aria="langLabel">
             <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
@@ -250,7 +256,7 @@ export function start(root: HTMLElement): void {
         </div>
       </header>
       ${streetDefault ? `<p class="location-status" data-testid="location-status" role="status" hidden></p><section class="nearby-alert" data-testid="nearby-alert" role="alert" hidden><h2></h2><p></p><div><a class="nearby-call" href="tel:114"></a><button type="button" class="chip"></button></div></section>` : ""}
-      ${streetDefault ? `<section class="home-hero" aria-labelledby="home-hero-title"><div><p class="home-kicker" data-i18n="homeNonprofit"></p><h2 id="home-hero-title" data-i18n="homeMission"></h2></div><p data-i18n="homeMissionText"></p>
+      ${streetDefault ? `<section class="home-hero" aria-labelledby="home-hero-title"><div><p class="home-kicker" data-i18n="homeSources"></p><h2 id="home-hero-title" data-i18n="homeMission"></h2></div><p data-i18n="homeMissionText"></p>
         <a class="home-report" href="/ghi-nhan">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
             <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><path d="M9 10h6m-3-3v6"/>
@@ -297,6 +303,8 @@ export function start(root: HTMLElement): void {
           <section class="dock${dockOpen ? "" : " collapsed"}" data-testid="timeline-dock" data-tour="scene-time">
             <button type="button" class="dock-handle" data-testid="dock-handle" data-i18n-aria="dockHandleOpen" aria-expanded="false">
               <span class="grip" aria-hidden="true"></span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l4 2"/></svg>
+              <span data-i18n="timelineShort"></span>
             </button>
             <div class="dock-bar">
               <button type="button" class="chip play-button" data-testid="play" data-i18n="play"></button>
@@ -326,11 +334,15 @@ export function start(root: HTMLElement): void {
           <button type="button" class="credit-toggle" data-testid="credit-toggle" data-i18n-aria="creditLabel" aria-expanded="false">©</button>
           <p class="credit-body" data-testid="credit-body" hidden></p>
         </div>
-        <aside class="panel" data-testid="sheet" data-sheet="peek">
+        <aside id="map-panel" class="panel" data-testid="sheet" data-sheet="peek">
+          <div class="panel-actions">
+          <strong class="panel-heading"></strong>
           <button type="button" class="sheet-toggle" data-testid="sheet-toggle" data-i18n-aria="sheetDrag">
             <span class="grip" aria-hidden="true"></span>
             <span data-testid="sheet-label" data-i18n="sheetPeek"></span>
           </button>
+          <button type="button" class="panel-close" data-i18n-aria="close" data-testid="panel-close">×</button>
+          </div>
           <div class="panel-body">
             ${callCardHtml()}
             <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi" data-i18n="checklistLink"></a></p>
@@ -376,7 +388,7 @@ export function start(root: HTMLElement): void {
               <section class="fire-card" data-testid="fire-card" hidden>
                 <div class="detail-head">
                   <div class="fire-title">
-                    <h3 data-testid="fire-label"></h3>
+                    <h3 data-testid="fire-label" tabindex="-1"></h3>
                     ${infoButton("fireLabel", false)}
                   </div>
                   <button type="button" class="chip" data-testid="fire-close" data-i18n="fireClose"></button>
@@ -402,6 +414,7 @@ export function start(root: HTMLElement): void {
               <span data-testid="cursor-label"></span>
               <p class="notice" data-testid="cursor-note" hidden></p>
             </div>
+            <div class="pc-stats" hidden></div>
             <div class="legend" data-testid="legend">
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
@@ -484,7 +497,22 @@ export function start(root: HTMLElement): void {
           </div>
         </aside>
       </div>
-      ${streetDefault ? `<nav class="home-mobile-nav" data-i18n-aria="homeNav"><a href="#map" data-i18n="homeMap"></a><button type="button" data-testid="home-provinces" data-i18n="list"></button><a href="/ban-tin" data-i18n="homeBulletin"></a><a href="/about" data-i18n="aboutLink"></a></nav>` : ""}
+      ${streetDefault ? `<nav class="home-mobile-nav" data-i18n-aria="homeNav">
+        <button type="button" data-home-panel="map" data-testid="home-map">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m3 5 6-2 6 3 6-2v15l-6 2-6-3-6 2zM9 3v15m6-12v15"/></svg>
+          <span data-i18n="homeMap"></span>
+        </button>
+        <button type="button" data-home-panel="filters" data-testid="home-filters" aria-controls="map-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4"/><circle cx="9" cy="7" r="2.5"/><circle cx="15" cy="17" r="2.5"/></svg>
+          <span data-i18n="forestScope"></span>
+        </button>
+        <button type="button" data-home-panel="provinces" data-testid="home-provinces" aria-controls="map-panel">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><circle cx="12" cy="10" r="2.6"/></svg>
+          <span data-i18n="list"></span>
+        </button>
+        <a href="/ban-tin"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20a2 2 0 0 1-2-2V7h4m-2 13h14a2 2 0 0 0 2-2V4H7v14a2 2 0 0 1-2 2Zm6-12h6m-6 4h6m-6 4h4"/></svg><span data-i18n="homeBulletin"></span></a>
+        <a href="/about"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-9v.2"/></svg><span data-i18n="aboutLink"></span></a>
+      </nav>` : ""}
     </main>
     ${streetDefault ? `<section class="home-education" id="home-education" aria-labelledby="home-education-title"><section class="home-news" hidden><div class="home-education-head"><h2 data-i18n="latestForestNews"></h2><a href="/ban-tin" data-i18n="homeReadAll"></a></div><div class="home-news-grid"></div></section><div class="home-education-head"><h2 id="home-education-title" data-i18n="homeEducation"></h2><a href="/bai-viet" data-i18n="homeReadAll"></a></div><div class="home-article-grid"><a href="/bai-viet/mua-chay-rung"><img class="home-art" data-src="/article-covers/mua-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSeason"></strong></a><a href="/bai-viet/cach-doc-firetrace"><img class="home-art" data-src="/article-covers/cach-doc-firetrace.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleMap"></strong></a><a href="/bai-viet/khi-o-gan-chay-rung"><img class="home-art" data-src="/article-covers/khi-o-gan-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSafety"></strong></a></div><footer class="home-footer site-footer">${projectCredits}</footer></section>` : ""}
     <div class="popover" id="popover" data-testid="popover" role="dialog" hidden>
@@ -639,10 +667,56 @@ export function start(root: HTMLElement): void {
   }
 
   provinceSearch?.addEventListener("input", () => render());
-  root.querySelector("[data-testid=home-provinces]")?.addEventListener("click", () => { setSheet("half"); render(); provinceSearch?.focus(); });
+  const panelBody = must<HTMLElement>(".panel-body");
+  const homeTabs = root.querySelectorAll<HTMLButtonElement>("[data-home-panel]");
+  function closePanel() {
+    setSheet("peek");
+    render();
+    root.querySelector<HTMLButtonElement>("[data-home-panel=map]")?.focus({ preventScroll: true });
+  }
+  function scrollPanelTo(target: HTMLElement) {
+    panelBody.scrollTop += target.getBoundingClientRect().top - panelBody.getBoundingClientRect().top - 12;
+  }
+  for (const tab of homeTabs) tab.addEventListener("click", () => {
+    const section = tab.dataset.homePanel;
+    newsPopup?.hide();
+    if (section === "map" || (section === panelSection && sheetState !== "peek")) {
+      dockOpen = false;
+      closePanel();
+      return;
+    }
+    panelSection = section === "provinces" ? "provinces" : "filters";
+    dockOpen = false;
+    setSheet("half");
+    render();
+    if (panelSection === "provinces" && provinceSearch) {
+      provinceSearch.focus({ preventScroll: true });
+      scrollPanelTo(provinceSearch.closest(".home-search") ?? provinceSearch);
+    } else {
+      panelBody.scrollTop = 0;
+      ui.sheet.querySelector<HTMLInputElement>(".forest-scope input:checked")?.focus({ preventScroll: true });
+    }
+  });
+  must<HTMLButtonElement>(".panel-close").addEventListener("click", closePanel);
+  compactQuery.addEventListener("change", () => {
+    if (!streetDefault) return;
+    root.querySelector(".home-editorial")?.classList.toggle("compact-map", compactMap());
+    dockOpen = false;
+    if (compactMap() && openFire) {
+      panelSection = "detail";
+      moveFocus = true;
+    }
+    setSheet(compactMap() && !openFire ? "peek" : "half");
+    render();
+  });
   ui.sheetToggle.addEventListener("click", () => {
     if (sheetDragged) {
       sheetDragged = false;
+      return;
+    }
+    if (compactMap()) {
+      setSheet(sheetState === "half" ? "full" : "half");
+      render();
       return;
     }
     if (!phoneQuery.matches) {
@@ -690,7 +764,7 @@ export function start(root: HTMLElement): void {
     controls.className = "map-layer-control";
     const toggle = document.createElement("button");
     toggle.type = "button"; toggle.className = "layers-toggle";
-    toggle.textContent = "▱ Layers"; toggle.setAttribute("aria-label", "Lớp bản đồ / Map layers");
+    toggle.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m2 8 10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg><span>Layers</span>'; toggle.setAttribute("aria-label", "Lớp bản đồ / Map layers");
     toggle.setAttribute("aria-expanded", "false");
     const panel = document.createElement("div"); panel.className = "map-layer-panel";
     panel.id = "map-layer-panel"; panel.hidden = true;
@@ -703,6 +777,7 @@ export function start(root: HTMLElement): void {
     document.addEventListener("click", event => { if (!controls.contains(event.target as Node)) closeLayers(); });
     controls.addEventListener("keydown", event => { if (event.key === "Escape") { closeLayers(); toggle.focus(); } });
     controls.append(toggle, panel);
+    if(!isDemoMode())pc=mountPcccr(ui.map,panel,must<HTMLElement>(".pc-stats"),()=>{if(adapter)pushMap()});
     ui.map.append(controls);
     const locate = root.querySelector<HTMLElement>('[data-testid="locate-me"]');
     if (locate) { locate.classList.add("map-locate-control"); ui.map.append(locate); }
@@ -734,7 +809,7 @@ export function start(root: HTMLElement): void {
         adapter.mount(ui.map);
       }
       render();
-      newsPopup = streetDefault ? mountFireNewsPopup(ui.map, () => lang, () => Boolean(bundle?.demo)) : null;
+      newsPopup = streetDefault ? mountFireNewsPopup(ui.map, () => lang, () => Boolean(bundle?.demo),()=>pc?.current()) : null;
       if (newsPopup) adapter.onHoverFire?.(newsPopup.show);
       adapter.onSelectProvince((code) => {
         if (selected !== code) clearFire();
@@ -1236,10 +1311,22 @@ export function start(root: HTMLElement): void {
     const sheetLabel = root.querySelector<HTMLElement>("[data-testid='sheet-label']");
     if (sheetLabel) {
       const sheetKey = sheetState === "half" ? "sheetHalf" : sheetState === "full" ? "sheetFull" : "sheetPeek";
-      sheetLabel.textContent = text(sheetKey);
+      sheetLabel.textContent = compactMap() ? text(sheetState === "full" ? "shrinkPanel" : "expandPanel") : text(sheetKey);
+      if (compactMap()) ui.sheetToggle.setAttribute("aria-label", sheetLabel.textContent);
     }
     ui.sheet.dataset.sheet = sheetState;
-    ui.sheetToggle.setAttribute("aria-expanded", String(sheetState !== "peek"));
+    ui.sheetToggle.setAttribute("aria-expanded", String(compactMap() ? sheetState === "full" : sheetState !== "peek"));
+    if (compactMap()) {
+      const title = text(panelSection === "filters" ? "forestScope" : panelSection === "provinces" ? "list" : "panelLabel");
+      must<HTMLElement>(".panel-heading").textContent = title;
+      ui.sheet.setAttribute("aria-label", title);
+    }
+    const activeTab = sheetState === "peek" || panelSection === "detail" ? "map" : panelSection;
+    for (const tab of homeTabs) {
+      const active = tab.dataset.homePanel === activeTab;
+      tab.setAttribute("aria-pressed", String(active));
+      if (tab.dataset.homePanel !== "map") tab.setAttribute("aria-expanded", String(active));
+    }
     applySheetOffset();
     const dock = root.querySelector<HTMLElement>("[data-testid='timeline-dock']");
     if (dock) dock.hidden = streetDefault && !scrub;
@@ -1293,10 +1380,12 @@ export function start(root: HTMLElement): void {
     syncInfo();
     if (tourOpen) paintTour(false);
 
-    if (focusedCode) {
+    if (focusedCode && !(compactMap() && moveFocus)) {
       root.querySelector<HTMLElement>(`[data-code="${CSS.escape(focusedCode)}"]`)?.focus();
     } else if (moveFocus && selected && !tourOpen && !infoKey) {
-      ui.detailTitle.focus();
+      const target = compactMap() && openFire && !ui.fireCard.hidden ? ui.fireLabel : ui.detailTitle;
+      target.focus({ preventScroll: compactMap() });
+      if (compactMap()) scrollPanelTo(target);
       moveFocus = false;
     }
   }
@@ -1684,6 +1773,10 @@ export function start(root: HTMLElement): void {
 
   function chooseFire(fire: FirePoint): void {
     openFire = fire;
+    if (compactMap()) {
+      panelSection = "detail";
+      moveFocus = true;
+    }
     fireDetail = null;
     collapsed = false;
     ui.sheet.classList.remove("collapsed");
@@ -1992,10 +2085,12 @@ export function start(root: HTMLElement): void {
       return;
     }
     sheetDragged = true;
+    window.setTimeout(() => { sheetDragged = false; }, 0);
     const ratio = ui.sheet.getBoundingClientRect().height / window.innerHeight;
     ui.sheet.classList.remove("is-dragging");
     ui.sheet.style.height = "";
-    if (ratio > 0.68) setSheet("full");
+    if (compactMap() && ui.sheet.offsetHeight > (ui.sheet.parentElement?.clientHeight ?? 0) * 0.83) setSheet("full");
+    else if (ratio > 0.68) setSheet("full");
     else if (ratio > 0.28) setSheet("half");
     else setSheet("peek");
     render();
@@ -2013,7 +2108,8 @@ export function start(root: HTMLElement): void {
   function applySheetOffset(): void {
     const stage = root.querySelector<HTMLElement>(".stage");
     if (!stage) return;
-    if (!phoneQuery.matches) {
+    if (compactMap() || !phoneQuery.matches) {
+      if (ui.sheet.classList.contains("is-dragging")) return;
       ui.sheet.style.height = "";
       stage.style.setProperty("--sheet-offset", "0px");
       return;
@@ -2041,6 +2137,7 @@ export function start(root: HTMLElement): void {
   function choose(province: ProvinceFeature): void {
     if (selected !== province.code) clearFire();
     selected = province.code;
+    if (compactMap()) moveFocus = true;
     revealSelection();
     fly(province);
     render();
@@ -2050,7 +2147,8 @@ export function start(root: HTMLElement): void {
   function revealSelection(): void {
     collapsed = false;
     ui.sheet.classList.remove("collapsed");
-    if (phoneQuery.matches) setSheet("half");
+    panelSection = "detail";
+    if (compactMap() || phoneQuery.matches) setSheet("half");
   }
 
   function fly(province: ProvinceFeature): void {
@@ -2210,6 +2308,7 @@ export function start(root: HTMLElement): void {
       frp: fire.frp,
       provinceCode: fire.provinceCode,
       time: fire.time,
+      satellite:fire.satellite,
       verified: fire.verified === true,
       suspected: showSuspected,
       ...(fire.id ? { id: fire.id } : {}),
@@ -2264,6 +2363,8 @@ export function start(root: HTMLElement): void {
       forecast: forecastCells(),
       risk: riskCells(),
     };
+    const window=rangeMillis(preset);
+    pc?.apply(view,!!bundle&&!bundle.demo&&(preset==="7d"||preset==="24h"),!showSuspected&&!showVerified,window.fromMs,window.fromMs+(window.toMs-window.fromMs)*cursor);
     newsPopup?.reconcile(view.fires);
     adapter?.setViewState(view);
   }
@@ -2364,6 +2465,7 @@ export function start(root: HTMLElement): void {
     } else if (button.dataset.testid === "dock-toggle" || button.dataset.testid === "dock-handle") {
       dockOpen = !dockOpen;
       render();
+      if (compactMap()) root.querySelector<HTMLButtonElement>(dockOpen ? "[data-testid=dock-toggle]" : "[data-testid=dock-handle]")?.focus({ preventScroll: true });
     } else if (button.dataset.testid === "fire-close") {
       clearFire();
       render();
@@ -2372,6 +2474,7 @@ export function start(root: HTMLElement): void {
       button.closest(".compare")?.classList.toggle("compare-collapsed", button.dataset.testid === "compare-close");
       window.dispatchEvent(new Event("resize"));
     } else if (button.dataset.testid === "detail-close") {
+      if (compactMap()) setSheet("peek");
       selected = null;
       clearFire();
       render();
@@ -2419,6 +2522,10 @@ export function start(root: HTMLElement): void {
       creditOpen = false;
       render();
       ui.creditToggle.focus();
+      return;
+    }
+    if (compactMap() && sheetState !== "peek") {
+      closePanel();
       return;
     }
     if (openFire) {

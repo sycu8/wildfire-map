@@ -1,4 +1,4 @@
-<a href="https://chayrung.vn/"><img src="docs/images/firetrace-en.png" width="100%" alt="FireTrace · Forest hotspot monitoring for Vietnam"></a>
+<a href="https://chayrung.vn/"><img src="web/public/og/home.png" width="100%" alt="FireTrace · Track hotspots. Protect Vietnam’s forests."></a>
 
 <p align="center">
   <a href="https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13"><img src="docs/images/badge-version.svg" alt="FireTrace P2 v2026.12.13"></a>
@@ -10,14 +10,18 @@
 
 [Tiếng Việt](README.md) · **English**　|　[**Open map**](https://chayrung.vn/) · [Report a sighting](https://chayrung.vn/ghi-nhan) · [Browse incidents](https://chayrung.vn/vu-viec) · [Follow an area](https://chayrung.vn/theo-doi)
 
-**FireTrace** helps communities and forest rangers in Vietnam investigate satellite hotspots together. Select a point to see when it was detected, compare local reporting with satellite observations, or contribute a firsthand account.
+**FireTrace** helps communities and forest rangers in Vietnam track wildfire risk. Compare NASA FIRMS hotspots with [PCCCR](https://v2.pcccr.vn/) danger levels by commune, report what you observed and check the evidence behind published incidents.
 
-[![Vietnam map with the 30-day window, filters and province totals](docs/images/map-30-days.png)](https://chayrung.vn/)
+[![Vietnam’s seven-day hotspot map with PCCCR danger levels and a province search](docs/images/map-7-days.png)](https://chayrung.vn/)
 
 > [!IMPORTANT]
 > **A red dot indicates high heat.** Check the incident record and its evidence for a forest fire determination. Multiple satellite passes may capture the same incident.
 
 ## Reading the map
+
+**On phones and tablets**, the map opens at full width. Tap **Filter** to choose observations, **Provinces** to search by area or **Timeline** to explore a time window. Tap **Map** to close the panel. [View the tablet layout](docs/images/tablet-map.png).
+
+**Reading PCCCR data** · Levels III–V describe local fire danger. A purple outline identifies an observation from PCCCR. In the 24-hour and 7-day views, FireTrace matches observations across sources before showing additional points. A satellite pass may appear in both systems and counts only once as evidence. [Coverage and limitations](docs/pcccr.md) · [How rangers review news reports](docs/press-review.md)
 
 | Filter | What it shows | Available windows |
 | --- | --- | --- |
@@ -31,7 +35,7 @@ Enable both suspected and confirmed incidents to compare them. A published case 
 
 | 1 · Select a point | 2 · Submit a report | 3 · Review the evidence |
 | :---: | :---: | :---: |
-| ![Mobile map and filters](docs/images/mobile-map.png) | ![Public form with prefilled coordinates](docs/images/field-report.png) | ![Ranger review form using test evidence](docs/images/ranger-review-demo.png) |
+| ![FireTrace mobile map with the bottom navigation bar](docs/images/mobile-map.png) | ![Public form with prefilled coordinates](docs/images/field-report.png) | ![Ranger review form using test evidence](docs/images/ranger-review-demo.png) |
 
 *The first two images show the public site. The staff screenshot uses test data. Counts reflect the time of capture.*
 
@@ -97,6 +101,6 @@ The frontend build writes to `web/dist`. The root `build.sh` script also deploys
 | [`shared/`](shared/incidents.ts) | Incident types and evidence states | [Review process](docs/p2-review.md) |
 | [`pipeline/migrations/`](pipeline/migrations/) | Versioned D1 schema changes | [Data integrity](docs/data-integrity.md) · [Operations](docs/runbook.md) |
 
-**Data credits** include NASA FIRMS MODIS and VIIRS, ESA WorldCover, ECMWF and ERA5, OpenFreeMap, OpenMapTiles and © OpenStreetMap contributors. Consult the [source acknowledgements and terms](docs/LICENSES.md) before reuse. Data terms are separate from source code permissions.
+**Data credits** include NASA FIRMS MODIS and VIIRS, [PCCCR](https://v2.pcccr.vn/), ESA WorldCover, ECMWF and ERA5, OpenFreeMap, OpenMapTiles and © OpenStreetMap contributors. Consult the [source acknowledgements and terms](docs/LICENSES.md) before reuse. Data terms are separate from source code permissions.
 
 [P2 release](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13) · [Changelog](CHANGELOG.md) · [Reading FireTrace in Vietnamese](https://chayrung.vn/bai-viet/cach-doc-firetrace)

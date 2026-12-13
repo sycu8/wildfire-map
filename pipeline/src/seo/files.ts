@@ -1,3 +1,4 @@
+import { identity } from "../../../shared/identity.ts";
 import type { Article } from "./articles.ts";
 import { CANONICAL_ORIGIN, DISCLAIMER, SITE_NAME, canonicalUrl, escapeHtml } from "./copy.ts";
 import { PROVINCE_PAGES, provinceForest } from "./provinces.ts";
@@ -61,9 +62,9 @@ export function llmsTxt(articles: readonly Article[]): string {
           .join("\n");
   return `# ${SITE_NAME}
 
-> Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. ${DISCLAIMER}
+> ${identity.vi.description} ${identity.en.description} ${DISCLAIMER}
 
-${SITE_NAME} is a public bilingual (Vietnamese / English) site. Hotspots come from NASA FIRMS (MODIS and VIIRS). They are not confirmed fires. Province names follow Resolution 202/2025/QH15. Boundaries are OpenStreetMap under ODbL 1.0.
+${SITE_NAME} is a public bilingual (Vietnamese / English) site. The map combines NASA FIRMS (MODIS and VIIRS) hotspots with forest hotspots and local wildfire danger levels from PCCCR. They are not confirmed fires. Province names follow Resolution 202/2025/QH15. Boundaries are OpenStreetMap under ODbL 1.0.
 
 The canonical site is ${CANONICAL_ORIGIN}.
 

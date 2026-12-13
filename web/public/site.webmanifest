@@ -1,7 +1,7 @@
 {
   "name": "FireTrace",
   "short_name": "FireTrace",
-  "description": "Nơi vệ tinh thấy nhiệt",
+  "description": "Tra cứu điểm nhiệt vệ tinh tại Việt Nam, cấp cảnh báo cháy rừng theo xã và các vụ việc đã xác minh. Đối chiếu dữ liệu NASA FIRMS và PCCCR.",
   "lang": "vi",
   "dir": "ltr",
   "start_url": "/",

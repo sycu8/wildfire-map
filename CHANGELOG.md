@@ -1,5 +1,13 @@
 # Lịch sử thay đổi
 
+## 13/12/2026 · Bản đồ trên điện thoại, PCCCR và đối chiếu tin báo chí
+
+- Bản đồ mặc định chiếm toàn bộ chiều ngang trên điện thoại và máy tính bảng. Mở bộ lọc, tìm tỉnh thành và tra cứu thời gian khi cần.
+- Cập nhật thông điệp **Theo dõi điểm nhiệt, cùng giữ rừng.**, nội dung tìm kiếm song ngữ và [ảnh chia sẻ](web/public/og/home.png).
+- Đồng bộ [PCCCR](docs/pcccr.md) mỗi 30 phút. Đối chiếu phiên ảnh vệ tinh và hiển thị cấp cảnh báo III–V theo địa bàn. Những khoảng lịch sử thiếu dữ liệu vẫn được ghi nhận là chưa có dữ liệu.
+- Bổ sung [hàng chờ đối chiếu báo chí](docs/press-review.md) cho kiểm lâm. Việc ghép tin và điểm vệ tinh không tự xác minh một vụ cháy.
+- Bổ sung hai thay đổi cấu trúc D1 [0028](pipeline/migrations/0028_press_review.sql) và [0029](pipeline/migrations/0029_pcccr.sql).
+
 ## [v2026.12.13](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13) · FireTrace P2 · Xác minh điểm nhiệt
 
 [Mở bản đồ](https://chayrung.vn/) · [Gửi ghi nhận](https://chayrung.vn/ghi-nhan) · [Tra cứu vụ việc](https://chayrung.vn/vu-viec)

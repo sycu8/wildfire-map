@@ -9,6 +9,17 @@
 .case-page .review .case-actions button:first-child {background:transparent;color:inherit;border-color:currentColor}
 .case-page .review>div>label,.case-page .review>div>a {display:block;margin:10px 0}
 .case-page .review [role=status]:empty {display:none}
+.case-page .review .press-item {margin:8px 0;padding:10px 14px}
+.case-page .review .press-item a {line-height:1.6;margin-block:5px}
+.case-page .review .press-item .review-check {display:flex;align-items:center;gap:8px}
+.case-page .review .press-item .review-check input {width:auto;min-height:24px}
+.case-page .review .case-actions label {min-width:0}
+.case-page .review .case-actions select {max-width:100%}
+.case-page .press-stats p {line-height:1.55}
+.case-page .press-stats h2 {margin-top:0;font-size:1.1rem}
+.case-page .press-stats summary {cursor:pointer;font-size:.94rem;font-weight:600}
+.case-page .press-stats summary:hover {text-decoration:underline}
+.case-page .press-stats {font-size:.96rem}
 .case-root {height:100%;overflow:auto;background:#f4f6f5;color:#182d2a;font-family:"Be Vietnam Pro",sans-serif}
 .case-page {max-width:1000px;margin:auto;padding:24px 20px 80px;line-height:1.65}
 .case-page nav {display:flex;flex-wrap:wrap;gap:12px 24px;padding-bottom:24px}

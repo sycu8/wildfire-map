@@ -37,7 +37,7 @@ export async function reviewQueue(db:D1Database,province:string) {
   const archive=await db.prepare(`WITH candidates AS MATERIALIZED (
     SELECT d.id FROM detections d WHERE d.province=? AND d.label='likely_fire'
     AND (d.filter_reason IS NULL OR d.filter_reason='') AND d.landcover_class IN (10,95)
-    AND COALESCE(d.near_built_up,0)=0 AND d.acq_datetime_utc<strftime('%Y-%m-%d','now','-1 year')
+    AND d.acq_datetime_utc<strftime('%Y-%m-%d','now','-1 year')
     AND NOT EXISTS(SELECT 1 FROM incident_observations o WHERE o.detection_id=d.id)
     ORDER BY d.acq_datetime_utc DESC LIMIT 100
   ) SELECT DISTINCT ${fields} FROM candidates c

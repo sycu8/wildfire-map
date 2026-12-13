@@ -1,0 +1,146 @@
+/* Public map only. compact-map follows compactQuery in app.ts. */
+.compact-report, .panel-close, .panel-heading, .dock-handle svg, .dock-handle [data-i18n] { display:none; }
+.panel-actions { display:contents; }
+.compact-map { min-height:0; }
+.compact-map .home-hero, .compact-map .home-identity, .compact-map .home-articles-link,
+.compact-map .header-end [data-testid="about-link"], .compact-map .call-row { display:none; }
+.compact-map .stage { margin:0; border:none; border-radius:0; }
+.shell.compact-map .topbar {
+  padding:calc(4px + env(safe-area-inset-top)) max(8px,env(safe-area-inset-right)) 4px max(8px,env(safe-area-inset-left));
+  gap:4px 8px;
+}
+.compact-map .wordmark { height:24px; }
+.compact-map .header-end { gap:5px; margin-left:auto; }
+.compact-map .compact-report {
+  display:inline-flex; align-items:center; gap:3px; min-height:38px; padding:0 12px;
+  border-radius:20px; color:#14382e; background:#ffda91; font-size:13px; font-weight:700; text-decoration:none;
+}
+.compact-report [aria-hidden] { font-size:16px; }
+.compact-map .emergency-compact { display:inline-flex; background:#ac2029; border-color:#ac2029; color:#fff; font-weight:700; }
+.shell.compact-map .topbar .chip { font-size:13px; min-height:38px; min-width:38px; padding:0 7px; }
+.shell.compact-map .topbar [data-tour="window"] {
+  display:grid; grid-template-columns:1.05fr 1.05fr 1.2fr repeat(3,1fr);
+  width:100%; gap:3px; max-width:560px; margin:auto;
+}
+.shell.compact-map .topbar [data-preset] { min-width:0; padding-inline:0; line-height:1.15; }
+.compact-map .firms, .compact-map .disclaimer { font-size:12px; line-height:1.3; }
+.compact-map .firms-row { padding:3px 12px 0; }
+.compact-map .disclaimer { padding:1px 12px 4px; }
+
+/* A single navigation strip replaces the permanent summary. */
+.compact-map .home-mobile-nav {
+  display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); flex:none;
+  padding:3px env(safe-area-inset-right) calc(3px + env(safe-area-inset-bottom)) env(safe-area-inset-left);
+  background:var(--card); color:var(--ink); border-top:1px solid var(--home-line);
+}
+.compact-map .home-mobile-nav :is(a,button) {
+  display:flex; flex-direction:column; justify-content:center; align-items:center; gap:4px;
+  font:600 clamp(10px,2.95vw,13px)/1.25 var(--ft-font); min-height:50px;
+  text-decoration:none; background:none; color:var(--muted); padding:0; border:0;
+}
+.compact-map .home-mobile-nav svg, .compact-map .dock-handle svg {
+  display:block; width:21px; height:21px; stroke:currentColor; fill:none;
+  stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round;
+}
+.compact-map .home-mobile-nav button[aria-pressed="true"] { color:light-dark(#0d5842,#a4e6c3); font-weight:700; }
+.compact-map .home-mobile-nav button[aria-pressed="true"] svg {
+  box-sizing:content-box; padding:3px 13px; margin-block:-3px; border-radius:14px; background:light-dark(#d6ecdf,#214735);
+}
+.compact-map .panel[data-sheet="peek"] { display:none; }
+.compact-map .panel-actions {
+  display:flex; align-items:center; flex:none; padding:0 6px;
+  background:var(--card); border-bottom:1px solid var(--line);
+}
+.compact-map .panel-close { display:block; margin-left:auto; width:44px; min-height:44px; font-size:26px; background:none; color:var(--ink); border:0; }
+.compact-map .sheet-toggle { flex:1; width:auto; gap:3px; font-size:13px; border:0; padding-left:44px; }
+.compact-map .panel-body { overscroll-behavior:contain; }
+.compact-map .panel { padding-bottom:0; }
+.compact-map .panel[data-sheet="half"]:not(.is-dragging) {
+  height:min(46dvh, 68%); max-height:100%;
+}
+.compact-map .panel[data-sheet="full"]:not(.is-dragging) { height:100%; max-height:100%; }
+.compact-map .panel.is-dragging { max-height:100%; }
+.compact-map .panel.fire-open .detail { display:flex; flex-direction:column; }
+.compact-map .panel.fire-open .fire-card { order:-1; }
+.compact-map .dock {
+  bottom:10px; max-height:calc(100% - 20px); overflow:auto; overscroll-behavior:contain;
+}
+.compact-map .dock.collapsed {
+  left:max(10px,env(safe-area-inset-left)); right:auto; width:auto;
+  border-radius:24px; padding:0;
+}
+.compact-map .dock.collapsed :is(.dock-bar,input,.dock-charts) { display:none; }
+.compact-map .dock-handle { display:inline-flex; gap:5px; font-size:12px; font-weight:600; }
+.compact-map .dock-handle .grip { display:none; }
+.compact-map .dock.collapsed .dock-handle [data-i18n] { display:inline; }
+.compact-map .dock:not(.collapsed) .dock-handle { display:none; }
+.compact-map .dock:not(.collapsed) [data-testid="dock-toggle"] { display:inline-flex; }
+
+@media(max-width:760px) {
+  .shell.compact-map .brand { order:1; }
+  .shell.compact-map .header-end { order:2; }
+  .shell.compact-map .controls { order:3; flex:1 1 100%; }
+  .compact-map .stage:has(.panel:not([data-sheet="peek"])) .dock { visibility:hidden; }
+  .compact-map .panel { z-index:65; }
+  .compact-map .stage:has(.panel[data-sheet="half"]) #map { bottom:min(46dvh, 68%); }
+  .compact-map .stage:has(.panel:not([data-sheet="peek"])) #map .pc-legend { display:none; }
+}
+@media(max-width:374px) {
+  .compact-map .wordmark { height:21px; }
+  .compact-map .compact-report { padding-inline:8px; }
+  .compact-report [aria-hidden] { display:none; }
+  .shell.compact-map .topbar .chip { font-size:12px; }
+}
+@media(min-width:761px), (max-height:500px) and (orientation:landscape) {
+  .shell.compact-map .topbar { flex-wrap:nowrap; }
+  .shell.compact-map .controls { order:1; flex:1 1 auto; }
+  .shell.compact-map .brand { order:0; }
+  .shell.compact-map .header-end { order:2; }
+  .compact-map .home-mobile-nav :is(a,button) { flex-direction:row; gap:8px; min-height:44px; }
+  .compact-map .stage { display:flex; }
+  .compact-map #map { position:relative; inset:auto; }
+  .compact-map .panel:not(.is-dragging) {
+    position:relative; inset:auto; width:min(380px,44vw); max-width:44vw;
+    border-radius:0; box-shadow:none; border-left:1px solid var(--line);
+  }
+  .compact-map .panel[data-sheet]:not(.is-dragging) { height:100%; max-height:100%; }
+  .compact-map .sheet-toggle { display:none; }
+  .compact-map .panel-heading { display:block; padding-left:10px; font-size:15px; }
+  .compact-map .stage:has(.panel[data-sheet="half"]) #map { bottom:auto; }
+}
+@media(max-height:500px) and (orientation:landscape) {
+  .compact-map .home-mobile-nav { padding-block:0 env(safe-area-inset-bottom); }
+  .shell.compact-map .topbar [data-preset] { font-size:clamp(11px,1.6vw,13px); }
+  .compact-map .compact-report { padding-inline:8px; }
+  .compact-map .compact-report [aria-hidden] { display:none; }
+  .compact-map .home-mobile-nav :is(a,button) { font-size:12px; }
+  .compact-map #map .map-layer-panel { max-height:calc(100dvh - 170px); top:0; }
+  .compact-map .dock.collapsed { bottom:6px; }
+  .compact-map .dock.collapsed .dock-handle [data-i18n] { display:none; }
+}
+
+.layers-toggle svg { width:22px; height:22px; margin-right:3px; vertical-align:middle; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linejoin:round; stroke-linecap:round; }
+.compact-map .layers-toggle { min-width:46px; min-height:46px; border-radius:50%; }
+.compact-map .layers-toggle svg { margin:0; }
+.compact-map .layers-toggle span { display:none; }
+.compact-map .map-layer-control { left:8px; top:60px; }
+.compact-map .map-locate-control, .compact-map .flat-zoom { right:8px; }
+.compact-map #map .map-layer-panel { overflow:auto; top:52px; max-height:calc(100dvh - 310px); }
+.compact-map #map .pc-legend {
+  top:auto; left:auto; right:10px; bottom:10px; min-height:46px;
+  display:flex; flex-direction:row; align-items:center; gap:3px; flex-wrap:nowrap;
+  width:auto; max-width:calc(100% - 128px);
+}
+.compact-map #map:has(.dock:not(.collapsed):not([hidden])) .pc-legend { display:none; }
+@media(max-width:510px), (max-height:500px) and (orientation:landscape) {
+  .compact-map #map .pc-legend { display:grid; grid-template-columns:repeat(3,1fr); gap:2px; font-size:11px; width:min(190px,calc(100% - 125px)); }
+  .compact-map #map .pc-legend b { grid-column:1/-1; font-size:11px; line-height:1.2; padding:0; }
+  .compact-map #map .pc-legend span { padding:2px 0; font-size:11px; }
+}
+@media(max-height:500px) and (orientation:landscape) {
+  .compact-map #map .map-layer-panel { top:0; max-height:calc(100dvh - 172px); }
+}
+@media(max-width:370px) {
+  .compact-map .dock.collapsed .dock-handle [data-i18n] { display:none; }
+  .compact-map #map .pc-legend { max-width:calc(100% - 90px); width:180px; }
+}

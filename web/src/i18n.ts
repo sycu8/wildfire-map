@@ -1,3 +1,4 @@
+import { identity } from "../../shared/identity.ts";
 import { HEAT_LEVELS, RELATIVE, SURE_LEVELS, TECH, TREND_TEXT } from "./plain.ts";
 
 export type Lang = "vi" | "en";
@@ -16,14 +17,18 @@ function locales<V extends Dict, E extends { [K in keyof V]: string }>(
 
 export const copy = locales(
   {
-    pageTitle: "FireTrace — Nơi vệ tinh ghi nhận nhiệt",
-    pageDescription:
-      "Bản đồ nhiệt vệ tinh tại Việt Nam. Điểm nhiệt chưa phải là đám cháy đã xác nhận.",
-    subtitle: "Nơi vệ tinh ghi nhận nhiệt",
+    pageTitle: identity.vi.title,
+    pageDescription: identity.vi.description,
+    subtitle: identity.vi.subtitle,
     homeNonprofit: "Dự án phi lợi nhuận · Orange Cloud",
-    homeMission: "Vì những cánh rừng Việt Nam.",
-    homeMissionText: "Theo dõi điểm nhiệt vệ tinh. Hiểu nguy cơ, cùng bảo vệ rừng.",
+    homeSources: "Việt Nam · NASA FIRMS và PCCCR",
+    homeMission: identity.vi.tagline,
+    homeMissionText: identity.vi.summary,
     homeReport: "Ghi nhận vụ việc",
+    shortReport: "Ghi nhận",
+    timelineShort: "Thời gian",
+    expandPanel: "Mở rộng",
+    shrinkPanel: "Thu gọn",
     homeBulletin: "Bản tin",
     homeArticles: "Bài viết",
     homeMap: "Bản đồ",
@@ -411,14 +416,18 @@ export const copy = locales(
       "Chỉ số mô hình gộp độ ẩm, nhiệt độ và gió thành một số từ 0 đến 100. Số càng cao thì trời càng khô, nóng và gió càng mạnh. Đây không phải cảnh báo cháy chính thức.",
   },
   {
-    pageTitle: "FireTrace — Where a satellite recorded heat",
-    pageDescription:
-      "A map of satellite heat in Vietnam. Each dot is where a satellite recorded heat, not a confirmed fire.",
-    subtitle: "Where a satellite recorded heat",
+    pageTitle: identity.en.title,
+    pageDescription: identity.en.description,
+    subtitle: identity.en.subtitle,
     homeNonprofit: "Nonprofit project · Orange Cloud",
-    homeMission: "For Vietnam’s forests.",
-    homeMissionText: "Explore satellite hotspots. Understand the risks and protect forests together.",
+    homeSources: "Vietnam · NASA FIRMS and PCCCR",
+    homeMission: identity.en.tagline,
+    homeMissionText: identity.en.summary,
     homeReport: "Report an incident",
+    shortReport: "Report",
+    timelineShort: "Timeline",
+    expandPanel: "Expand",
+    shrinkPanel: "Reduce",
     homeBulletin: "News",
     homeArticles: "Articles",
     homeMap: "Map",

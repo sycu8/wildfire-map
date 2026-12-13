@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { identity, projectKeywords } from "../../../shared/identity.ts";
 import { createRequire } from "node:module";
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
@@ -173,9 +174,22 @@ test("type is self-hosted Be Vietnam Pro with Vietnamese ranges", async () => {
   assert.equal(html.includes(googleFiles), false);
   assert.match(html, /href="\/favicon\.svg"/);
   assert.match(html, /href="\/site\.webmanifest"/);
-  assert.match(html, /og:image" content="https:\/\/chayrung\.vn\/og\/firetrace-about\.jpg"/);
+  assert.match(html, /og:image" content="https:\/\/chayrung\.vn\/og\/home\.png"/);
   assert.equal(html.match(/name="twitter:card"/g)?.length, 1);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
+});
+
+test("homepage metadata and share card use the project wording", async () => {
+  const html = await readFile(path.join(webRoot, "index.html"), "utf8");
+  assert.ok(html.includes(`<title>${identity.vi.title}</title>`));
+  assert.ok(html.includes(`name="keywords" content="${projectKeywords.join(", ")}"`));
+  for (const locale of Object.values(identity)) assert.ok(html.includes(`content="${locale.description}"`));
+  const svg = await readFile(path.join(webRoot, "public/og/home.svg"), "utf8");
+  assert.ok(svg.includes(identity.vi.tagline));
+  const lines = Array.from(svg.matchAll(/<text [^>]+font-size="(\d+)" font-weight="800"[^>]*>([^<]+)<\/text>/g))
+    .filter(([, size]) => Number(size) >= 64);
+  assert.equal(lines.length, 2);
+  assert.equal(lines.map(([, , line]) => line).join(" "), identity.vi.tagline);
 });
 
 test("map credits remain legible over both street and satellite imagery", async () => {
