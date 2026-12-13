@@ -18,7 +18,7 @@ export const copy = locales(
   {
     pageTitle: "FireTrace — Nơi vệ tinh ghi nhận nhiệt",
     pageDescription:
-      "Bản đồ nhiệt vệ tinh tại Việt Nam. Mỗi điểm là nơi vệ tinh ghi nhận nhiệt, chưa phải đám cháy đã được xác nhận.",
+      "Bản đồ nhiệt vệ tinh tại Việt Nam. Điểm nhiệt chưa phải là đám cháy đã xác nhận.",
     subtitle: "Nơi vệ tinh ghi nhận nhiệt",
     homeNonprofit: "Dự án phi lợi nhuận · Orange Cloud",
     homeMission: "Vì những cánh rừng Việt Nam.",
@@ -69,7 +69,8 @@ export const copy = locales(
     demoShort: "Minh hoạ",
     updated: "Cập nhật",
     until: "Hiện đến",
-    firms: "Mỗi điểm là nơi vệ tinh ghi nhận nhiệt, chưa phải đám cháy đã được xác nhận.",
+    dataMismatch: "Tổng bản đồ và thống kê chưa khớp. Hãy tải lại sau ít phút.",
+    firms: "Điểm nhiệt chưa phải là đám cháy đã xác nhận.",
     loading: "Đang tải…",
     updating: "Đang cập nhật dữ liệu",
     empty: "Chưa có điểm nhiệt đáp ứng bộ lọc trong khoảng thời gian này.",
@@ -452,7 +453,8 @@ export const copy = locales(
     demoShort: "Demo",
     updated: "Updated",
     until: "Show until",
-    firms: "Each dot is a place a satellite recorded heat, not a confirmed fire.",
+    dataMismatch: "Map and statistics totals disagree. Reload in a few minutes.",
+    firms: "A satellite hotspot is not a confirmed fire.",
     loading: "Loading…",
     updating: "Updating data",
     empty: "No hotspots match the filters for this period.",
