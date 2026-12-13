@@ -246,7 +246,14 @@ export function start(root: HTMLElement): void {
         </div>
       </header>
       ${streetDefault ? `<p class="location-status" data-testid="location-status" role="status" hidden></p><section class="nearby-alert" data-testid="nearby-alert" role="alert" hidden><h2></h2><p></p><div><a class="nearby-call" href="tel:114"></a><button type="button" class="chip"></button></div></section>` : ""}
-      ${streetDefault ? `<section class="home-hero" aria-labelledby="home-hero-title"><div><p class="home-kicker" data-i18n="homeNonprofit"></p><h2 id="home-hero-title" data-i18n="homeMission"></h2></div><p data-i18n="homeMissionText"></p></section>` : ""}
+      ${streetDefault ? `<section class="home-hero" aria-labelledby="home-hero-title"><div><p class="home-kicker" data-i18n="homeNonprofit"></p><h2 id="home-hero-title" data-i18n="homeMission"></h2></div><p data-i18n="homeMissionText"></p>
+        <a class="home-report" href="/ghi-nhan">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 10c0 5-8 12-8 12S4 15 4 10a8 8 0 1 1 16 0Z"/><path d="M9 10h6m-3-3v6"/>
+          </svg>
+          <span data-i18n="homeReport"></span>
+        </a>
+      </section>` : ""}
       <p class="stats-fallback" data-testid="stats-fallback" hidden></p>
       <div class="firms-row">
         <p class="firms" data-testid="firms" data-i18n="firms"></p>
