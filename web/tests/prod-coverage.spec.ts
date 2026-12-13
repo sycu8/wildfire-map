@@ -69,8 +69,11 @@ const payloads = {
   "5y": { detections: { ...emptyDetections, total: 40000 }, heat: fiveHeat },
 };
 
-async function mockProd(page: Page): Promise<void> {
+async function mockProd(page: Page, animate = false): Promise<void> {
   await page.addInitScript(() => localStorage.setItem("firetrace-tour", "1"));
+  // These pixel and layout assertions measure settled frames. Avoid repeating
+  // the camera fly-in for every fixture on software-rendered GitHub runners.
+  if (!animate) await page.emulateMedia({ reducedMotion: "reduce" });
   // The recorded October fixture must not age out of the 7d/30d windows.
   await page.clock.setFixedTime(new Date(meta.freshness.latest_detection_utc));
   await page.route("**/api/**", (route) => {
@@ -98,7 +101,7 @@ function frameCount(page: Page): Promise<number> {
 async function waitSettled(page: Page): Promise<void> {
   await page.waitForFunction(() => Number(document.querySelector("#map")?.dataset.frames ?? 0) >= 1);
   // The three.js scene marks camera moves; frame gaps alone can exceed the poll interval on software GL.
-  await page.waitForFunction(() => document.querySelector("#map")?.getAttribute("data-moving") !== "1", undefined, { timeout: 15_000 });
+  await page.waitForFunction(() => document.querySelector("#map")?.getAttribute("data-moving") !== "1", undefined, { timeout: 30_000 });
   let previous = -1;
   for (let attempt = 0; attempt < 20; attempt += 1) {
     const now = await frameCount(page);
@@ -225,21 +228,16 @@ async function paint(page: Page): Promise<{ warm: number; solid: number; largest
   });
 }
 
-test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
-  test.setTimeout(180_000);
-  await mockProd(page);
-  const measured: string[] = [];
-  for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 1366, height: 768 },
-  ]) {
+for (const viewport of [{width:390,height:844}, {width:1366,height:768}]) {
+  test(`prod-shaped fires stay warm without a red slab at ${viewport.width}`, async ({ page }) => {
+    test.setTimeout(180_000);
+    await mockProd(page);
     await page.setViewportSize(viewport);
     for (const preset of ["7d", "30d", "1y", "5y"] as const) {
       await page.goto("/?legacy3d=1&grid=" + preset);
       await showPreset(page, preset, true);
       const color = await paint(page);
       const line = `${viewport.width} ${preset} flat warm=${color.warm.toFixed(4)} largest=${color.largest.toFixed(4)} core=${color.coreLargest.toFixed(4)} solid=${color.solid.toFixed(4)}`;
-      measured.push(line);
       console.log(line);
       const floor = viewport.width === 390 ? WARM_FLOOR[preset] : WARM_FLOOR_DESK[preset];
       expect(color.warm, `${preset} at ${viewport.width} warm ${color.warm} solid ${color.solid} slab ${color.largest}`).toBeGreaterThanOrEqual(floor);
@@ -256,8 +254,11 @@ test("prod-shaped fires stay warm without a red slab", async ({ page }) => {
         expect(overviewDiscPixels(fireDiscRadius(0.4), height)).toBeGreaterThanOrEqual(10);
       }
     }
-  }
-  console.log(measured.join("\n"));
+  });
+}
+
+test("hiding hotspots clears the warm overlay", async ({page}) => {
+  await mockProd(page);
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/?legacy3d=1");
   await showPreset(page, "7d", true);
@@ -440,7 +441,8 @@ test("the Nghệ An label stays clear of the spread caption at 1366, 390 and 412
 
 test("a phone opens tilted, and fires stay flame-sized from the country view to a valley", async ({ page }) => {
   test.setTimeout(150_000);
-  await mockProd(page);
+  // Exercise the actual camera flight and gestures in this interaction test.
+  await mockProd(page, true);
   const map = page.locator("#map");
   const measured: string[] = [];
   for (const viewport of [
