@@ -137,7 +137,7 @@ export function start(root: HTMLElement): void {
   let newsPopup: ReturnType<typeof mountFireNewsPopup> | null = null;
   const params = new URLSearchParams(location.search);
   let initialProvince = params.get("province");
-  const projectCredits = `<p><a href="/vu-viec">Tra cứu vụ việc</a> · <a href="/ghi-nhan">Gửi ghi nhận</a> · <a href="/theo-doi">Theo dõi địa bàn</a></p><p><a href="https://orangecloud.vn/">Orange Cloud</a> · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span></p>`;
+  const projectCredits = `<p><a href="/ban-tin">Bản tin rừng Việt Nam</a> · <a href="/vu-viec">Tra cứu vụ việc</a> · <a href="/ghi-nhan">Gửi ghi nhận</a> · <a href="/theo-doi">Theo dõi địa bàn</a></p><p><a href="https://orangecloud.vn/">Orange Cloud</a> · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span></p>`;
   const streetDefault = params.get("legacy3d") !== "1";
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   let preset: Preset = "7d";
@@ -238,7 +238,7 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-lang="vi" data-testid="lang-vi" data-i18n-aria="langVi">VI</button>
             <button type="button" class="chip" data-lang="en" data-testid="lang-en" data-i18n-aria="langEn">EN</button>
           </div>
-          ${streetDefault ? `<a class="chip home-articles-link" href="/bai-viet" data-i18n="homeArticles"></a>` : ""}
+          ${streetDefault ? `<a class="chip home-articles-link" href="/ban-tin" data-i18n="homeBulletin"></a>` : ""}
           <a class="chip" href="/about" data-testid="about-link" data-i18n="aboutLink"></a>
           ${streetDefault ? `<a href="tel:114" class="chip emergency-compact" data-testid="call-114-compact" data-i18n-aria="call114Title">114</a>` : ""}
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
@@ -455,7 +455,7 @@ export function start(root: HTMLElement): void {
           </div>
         </aside>
       </div>
-      ${streetDefault ? `<nav class="home-mobile-nav" data-i18n-aria="homeNav"><a href="#map" data-i18n="homeMap"></a><button type="button" data-testid="home-provinces" data-i18n="list"></button><a href="#home-education" data-i18n="homeArticles"></a><a href="/about" data-i18n="aboutLink"></a></nav>` : ""}
+      ${streetDefault ? `<nav class="home-mobile-nav" data-i18n-aria="homeNav"><a href="#map" data-i18n="homeMap"></a><button type="button" data-testid="home-provinces" data-i18n="list"></button><a href="/ban-tin" data-i18n="homeBulletin"></a><a href="/about" data-i18n="aboutLink"></a></nav>` : ""}
     </main>
     ${streetDefault ? `<section class="home-education" id="home-education" aria-labelledby="home-education-title"><div class="home-education-head"><h2 id="home-education-title" data-i18n="homeEducation"></h2><a href="/bai-viet" data-i18n="homeReadAll"></a></div><div class="home-article-grid"><a href="/bai-viet/mua-chay-rung"><img class="home-art" src="/article-covers/mua-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSeason"></strong></a><a href="/bai-viet/cach-doc-firetrace"><img class="home-art" src="/article-covers/cach-doc-firetrace.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleMap"></strong></a><a href="/bai-viet/khi-o-gan-chay-rung"><img class="home-art" src="/article-covers/khi-o-gan-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSafety"></strong></a></div><footer class="home-footer site-footer">${projectCredits}</footer></section>` : ""}
     <div class="popover" id="popover" data-testid="popover" role="dialog" hidden>
@@ -2558,4 +2558,3 @@ function formatForecastDay(day: string, lang: Lang): string {
     timeZone: "UTC",
   }).format(date);
 }
-

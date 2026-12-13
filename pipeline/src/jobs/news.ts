@@ -1,6 +1,8 @@
 import { NEWS_MATCH_THRESHOLD } from "../config.ts";
 import { log } from "../log.ts";
-import { NEWS_FEEDS, NEWS_FETCH_HEADERS, NEWS_HOST_GAP_MS, type NewsSource } from "../news/feeds.ts";
+import { collectBulletin } from "../news/collect.ts";
+import type { R2ObjectStore } from "../store/r2.ts";
+import { waitTurn, NEWS_FEEDS, NEWS_FETCH_HEADERS, NEWS_HOST_GAP_MS, type NewsSource } from "../news/feeds.ts";
 import { COMMUNES } from "../news/communes.ts";
 import { GAZETTEER } from "../news/gazetteer.ts";
 import { articleAdmin, articleLede, isReportableFire, matchArticle, type MatchCluster, type NewsArticle } from "../news/match.ts";
@@ -14,7 +16,7 @@ import { isPublicArticleUrl } from "../news/url.ts";
 const PLACES = [...GAZETTEER, ...COMMUNES];
 
 const LOOKBACK_MS = 45 * 86_400_000;
-const hostNext = new Map<string, number>();
+
 
 export interface NewsMatchResult {
   fetched: number;
@@ -37,6 +39,7 @@ export interface NewsCrawlOptions {
   /** When false, robots.txt is not fetched. The cron checks it. */
   polite?: boolean;
   sources?: readonly NewsSource[];
+  bulletin?: R2ObjectStore;
 }
 
 /**
@@ -56,7 +59,22 @@ export async function runNewsMatch(args: NewsCrawlOptions): Promise<NewsMatchRes
   const robots = new Map<string, string | null>();
   const gapMs = args.gapMs ?? NEWS_HOST_GAP_MS;
   const polite = args.polite !== false;
-  const crawl = await fetchArticles(args.fetch, args.sources ?? NEWS_FEEDS, gapMs, polite, robots);
+  async function refreshBulletin(articles: NewsArticle[]) {
+    if (!args.bulletin) return;
+    try {
+      const stats = await collectBulletin(args.bulletin, articles, args.fetch, now);
+      log("info", "bulletin_refresh", stats);
+    } catch {
+      log("warn", "bulletin_refresh_failed", {});
+    }
+  }
+  const crawl = await fetchArticles(args.fetch, args.sources ?? NEWS_FEEDS, gapMs, polite, robots)
+    .catch(async error => {
+      // Tag listings can still be available during a feed outage.
+      await refreshBulletin([]);
+      throw error;
+    });
+  await refreshBulletin(crawl.articles);
   let keyword = 0;
   let matched = 0;
   let stored = 0;
@@ -235,14 +253,6 @@ async function robotsFor(fetchImpl: typeof fetch, target: URL, cache: Map<string
   }
 }
 
-async function waitTurn(host: string, delayMs: number): Promise<void> {
-  if (delayMs <= 0) return;
-  const now = Date.now();
-  const at = hostNext.get(host) ?? 0;
-  const start = Math.max(now, at);
-  hostNext.set(host, start + delayMs);
-  if (start > now) await new Promise((resolve) => setTimeout(resolve, start - now));
-}
 
 async function tableExists(db: D1Database, name: string): Promise<boolean> {
   const table = await db.prepare("SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ?1").bind(name).all<{ ok: number }>();

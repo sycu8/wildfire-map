@@ -20,7 +20,7 @@ export function shell(root: HTMLElement, title: string) {
   root.className="case-root";root.replaceChildren();
   const main=el("main",undefined,"case-page"), nav=el("nav");
   nav.setAttribute("aria-label","Điều hướng");
-  nav.append(link("← Bản đồ","/"),link("Vụ việc","/vu-viec"),link("Gửi ghi nhận","/ghi-nhan"),link("Theo dõi","/theo-doi"),link("Kiểm lâm","/kiem-lam"));
+  nav.append(link("← Bản đồ","/"),link("Bản tin","/ban-tin"),link("Vụ việc","/vu-viec"),link("Gửi ghi nhận","/ghi-nhan"),link("Theo dõi","/theo-doi"),link("Kiểm lâm","/kiem-lam"));
   const heading=el("h1",title),message=el("p");message.setAttribute("role","status");message.setAttribute("aria-live","polite");
   const health=el("div",undefined,"case-data-health");
   health.textContent="Đang kiểm tra độ mới của nguồn dữ liệu…";

@@ -31,7 +31,7 @@ export function sitemapPaths(articles: readonly Article[]): string[] {
     `/tinh/${page.slug}`,
     ...children.map((child) => `/tinh/${child.slug}`),
   ]);
-  return ["/", "/about", "/lam-gi", "/bai-viet", ...provinces, ...articles.map((article) => `/bai-viet/${article.slug}`)];
+  return ["/", "/about", "/lam-gi", "/bai-viet", "/ban-tin", ...provinces, ...articles.map((article) => `/bai-viet/${article.slug}`)];
 }
 
 export function sitemapXml(articles: readonly Article[]): string {
@@ -70,6 +70,7 @@ The canonical site is ${CANONICAL_ORIGIN}.
 ## Pages
 
 - [Bản đồ / Map](${canonicalUrl("/")}): Satellite heat map for Vietnam.
+- [Bản tin rừng Việt Nam / Forest news](${canonicalUrl("/ban-tin")})
 - [Giới thiệu / About](${canonicalUrl("/about")}): Sources, the NASA FIRMS licence, and the hotspot disclaimer.
 ${provinces}
 

@@ -286,7 +286,7 @@ const ABOUT_LANG_SCRIPT = `<script>
 })();
 </script>`;
 
-function pageLang(vi: string, en: string): string {
+export function pageLang(vi: string, en: string): string {
   return `<span data-lang="vi" lang="vi">${vi}</span><span data-lang="en" lang="en" hidden>${en}</span>`;
 }
 
@@ -306,9 +306,9 @@ function localizedFooter(): string {
   return `<footer class="site-footer"><p>${links} · ${pageLang("Dự án phi lợi nhuận","Nonprofit project")}</p></footer>`;
 }
 
-function localizedShell(main: string): string {
+export function localizedShell(main: string, plain = true): string {
   const mark = `<picture><source srcset="/brand/mark-dark.svg" media="(prefers-color-scheme: dark)" /><img class="logo" src="/brand/mark.svg" alt="" width="32" height="32" /></picture>`;
-  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">${pageLang("Bản đồ", "Map")}</a><a href="/bai-viet">${pageLang("Bài viết", "Articles")}</a><a href="/about">${pageLang("Giới thiệu", "About")}</a><button type="button" data-lang-toggle="en" data-testid="page-lang">English</button></nav></header>${main}${localizedPlainAnswer()}${localizedFooter()}${ABOUT_LANG_SCRIPT}`;
+  return `<header><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/">${pageLang("Bản đồ", "Map")}</a><a href="/ban-tin">${pageLang("Bản tin","News")}</a><a href="/bai-viet">${pageLang("Bài viết", "Articles")}</a><a href="/about">${pageLang("Giới thiệu", "About")}</a><button type="button" data-lang-toggle="en" data-testid="page-lang">English</button></nav></header>${main}${plain ? localizedPlainAnswer() : ""}${localizedFooter()}${ABOUT_LANG_SCRIPT}`;
 }
 
 /** One language on screen. The other stays in the HTML so the switcher and search engines can read it. */
@@ -318,7 +318,7 @@ export function aboutBody(): string {
   const firms = escapeHtml(FIRMS_ATTRIBUTION);
   const artistic = escapeHtml(ARTISTIC_ATTRIBUTION);
   return `
-    <header class="about-nav"><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/" data-testid="home-link">${pageLang("Bản đồ", "Map")}</a><a href="/bai-viet">${pageLang("Bài viết", "Articles")}</a><button type="button" data-testid="about-lang" data-lang-toggle="en">English</button></nav></header>
+    <header class="about-nav"><a class="brand" href="/">${mark}${SITE_NAME}</a><nav aria-label="Site"><a href="/" data-testid="home-link">${pageLang("Bản đồ", "Map")}</a><a href="/ban-tin">${pageLang("Bản tin","News")}</a><a href="/bai-viet">${pageLang("Bài viết", "Articles")}</a><button type="button" data-testid="about-lang" data-lang-toggle="en">English</button></nav></header>
     <div data-lang="vi" data-testid="about">
       <section class="about-hero" lang="vi">
         <div>
@@ -757,7 +757,7 @@ ${CSS}
 </head>
 <body${doc.hydrate === "page" ? ' class="seo-page"' : ""}>
 <div id="app" data-hydrate="${doc.hydrate}">
-<main class="seo${doc.path === "/about" ? " about-page" : doc.path?.startsWith("/tinh/") || doc.path?.startsWith("/bai-viet") ? " editorial-subpage" : ""}">
+<main class="seo${doc.path === "/about" ? " about-page" : doc.path === "/ban-tin" || doc.path?.startsWith("/tinh/") || doc.path?.startsWith("/bai-viet") ? " editorial-subpage" : ""}">
 ${doc.body}
 </main>
 </div>

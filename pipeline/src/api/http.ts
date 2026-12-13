@@ -51,6 +51,7 @@ export async function handleRequest(request: Request, deps: HttpDeps): Promise<R
     return handleSite(request, deps.assets ?? null, bundledArticles, {
       api: deps.api,
       notices: deps.notices,
+      objects: deps.objects,
       now: deps.now,
     });
   }
