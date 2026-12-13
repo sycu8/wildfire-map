@@ -13,6 +13,30 @@ test("stats retries wait 2, 4, 8, 16 seconds, then 60 or Retry-After", () => {
   assert.equal(nextSoftDelay(5, 120_000), 120_000);
 });
 
+test("the public history map uses real observations, splits large windows and never draws bin centres", async () => {
+  const previous = globalThis.fetch;
+  const response = (body: unknown, status=200) => new Response(JSON.stringify(body), {status,headers:{"Cache-Control":"no-store"}});
+  let split = false;
+  globalThis.fetch = async input => {
+    const url = new URL(String(input), "https://example.org");
+    if (url.pathname === "/api/detections") return response({cols:[],rows:[],truncated:true,total:2});
+    if (url.pathname === "/api/provinces") return response({type:"FeatureCollection",features:[]});
+    if (url.pathname !== "/api/heat") return response({});
+    assert.equal(url.searchParams.get("format"),"points");
+    if (!split) { split=true; return response({},413); }
+    const from=url.searchParams.get("from")!;
+    return response({points:from.endsWith("-01-01") ? [[108.95428,14.21384,5.36,from,"52"]] : []});
+  };
+  try {
+    const result = await fetchBundle("1y",1,undefined,undefined,false,true);
+    assert.equal(result.heat,null);
+    assert.equal(result.mapPoints?.length,2);
+    assert.equal(result.mapPoints?.[0].lon,108.95428);
+    assert.equal(result.mapPoints?.[0].lat,14.21384);
+    assert.equal(new Set(result.mapPoints?.map(p=>p.id)).size,2);
+  } finally { globalThis.fetch=previous; }
+});
+
 test("history publishes points before slow heat and retains aggregate totals", async () => {
   const previous = globalThis.fetch;
   const started: string[] = [];

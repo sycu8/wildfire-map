@@ -2,7 +2,7 @@ import { createUserMarker } from "./user-marker.ts";
 import { publicHeatColor } from "../plain.ts";
 import { columnIntensity } from "./columns.ts";
 import { centroid } from "../parse.ts";
-import type { CameraTarget, MapAdapterOptions, MapViewState, SelectedFire, FireHover, WildfireMapAdapter } from "./adapter.ts";
+import type { MapFire, CameraTarget, MapAdapterOptions, MapViewState, SelectedFire, FireHover, WildfireMapAdapter } from "./adapter.ts";
 
 type Coord = [number, number];
 type OsmTile = { places: [number, number, string, string][]; roads: [string, string, string, number[][]][]; communes: [string, string, number[][]][] };
@@ -74,7 +74,7 @@ class FlatAdapter implements WildfireMapAdapter {
       if (!this.down) {
         if(e.pointerType === "touch")return;
         const rect=this.canvas.getBoundingClientRect(), x=e.clientX-rect.left,y=e.clientY-rect.top;
-        const hit=[...this.hits].reverse().find(h=>Math.hypot(h.x-x,h.y-y)<10);
+        const hit=this.nearest(x, y);
         this.hoverFire(hit?.fire??null,{x,y});return;
       }
       if(Math.hypot(e.clientX-this.down.x,e.clientY-this.down.y)>6)this.navigate();
@@ -89,7 +89,7 @@ class FlatAdapter implements WildfireMapAdapter {
       if (!start || Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) return;
       const rect = this.canvas.getBoundingClientRect();
       const x = e.clientX - rect.left, y = e.clientY - rect.top;
-      const hit = [...this.hits].reverse().find(h => Math.hypot(h.x - x, h.y - y) < 10);
+      const hit = this.nearest(x, y);
       if (hit && this.options.streetDefault) this.hoverFire(hit.fire,{x,y},true);
       else if (hit) this.fireHandler(hit.fire);
       else {
@@ -135,6 +135,44 @@ class FlatAdapter implements WildfireMapAdapter {
     this.tiles.set(key, null);
     void fetch(`/osm/v1/${key}.json`).then(r => r.ok ? r.json() : null).then((data: OsmTile | null) => { if (data?.roads && data.places) { this.tiles.set(key, data); this.draw(); } }).catch(() => {});
   }
+  private nearest(x: number, y: number) {
+    let best: (typeof this.hits)[number] | undefined;
+    let distance = 100;
+    for (let i = this.hits.length - 1; i >= 0; i--) {
+      const hit = this.hits[i];
+      const d = (hit.x - x) ** 2 + (hit.y - y) ** 2;
+      if (d < distance) { best = hit; distance = d; }
+    }
+    return best;
+  }
+
+  // Only merge symbols that would paint the same screen pixel. Draw the retained
+  // observation at its unrounded coordinates and recalculate on every zoom.
+  private history(ctx: CanvasRenderingContext2D, fires: MapFire[], w: number, h: number) {
+    const scale = this.scale(), centerY = merc(this.center[1]);
+    const pixels = new Map<number, { x: number; y: number; fire: MapFire }>();
+    const foreground: MapFire[] = [];
+    for (const fire of fires) {
+      if (fire.verified || fire.incidentId || fire.suspected) { foreground.push(fire); continue; }
+      const x = w / 2 + (fire.lon - this.center[0]) * scale;
+      if (x < 0 || x >= w) continue;
+      const y = h / 2 - (merc(fire.lat) - centerY) * scale;
+      if (y < 0 || y >= h) continue;
+      const key = Math.floor(y) * w + Math.floor(x);
+      const previous = pixels.get(key);
+      if (!previous || (previous.fire.frp ?? -1) < (fire.frp ?? -1)) pixels.set(key, { x, y, fire });
+    }
+    const radius = Math.max(1.1, Math.min(4, (this.zoom - 4) * .55));
+    for (const hit of pixels.values()) {
+      this.hits.push(hit);
+      ctx.fillStyle = publicHeatColor(hit.fire.frp);
+      ctx.beginPath();
+      ctx.arc(hit.x, hit.y, radius, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    return foreground;
+  }
+
   private draw() {
     if (this.wrapper.parentElement) this.wrapper.parentElement.dataset.zoom = this.zoom.toFixed(2);
     const c = this.canvas, w = this.wrapper.clientWidth, h = this.wrapper.clientHeight;
@@ -215,7 +253,9 @@ class FlatAdapter implements WildfireMapAdapter {
       ctx.beginPath(); ctx.arc(x,y,radius,0,Math.PI*2);ctx.fill();
       ctx.strokeStyle = "rgba(255,255,255,.72)"; ctx.lineWidth = .65; ctx.stroke();
     }
-    if(this.view?.layers.hotspots!==false) for (const fire of [...(this.view?.fires ?? [])].sort((a,b)=>Number(!!a.incidentId)-Number(!!b.incidentId) || Number(!!a.verified)-Number(!!b.verified))) {
+    const fires = this.view?.layers.hotspots === false ? [] : this.view?.fires ?? [];
+    const foreground = fires.length > 2000 ? this.history(ctx, fires, w, h) : fires;
+    for (const fire of [...foreground].sort((a,b)=>Number(!!a.incidentId)-Number(!!b.incidentId) || Number(!!a.verified)-Number(!!b.verified))) {
       const [x,y]=this.project(fire.lon,fire.lat);
       if(x<0||x>w||y<0||y>h)continue;
       ctx.fillStyle = publicHeatColor(fire.frp); ctx.strokeStyle=fire.verified ? "#263238" : "#fff";ctx.lineWidth=fire.verified?2:1;

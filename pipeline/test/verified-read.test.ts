@@ -73,6 +73,18 @@ function seed(): DatabaseSync {
 }
 
 describe("verified public read", () => {
+  it("maps original coordinates with the same IDs and scope as public detections", async () => {
+    const db = seed();
+    const args = {start:"2026-10-01T00:00:00Z",end:"2026-10-11T00:00:00Z",bbox:null,limit:100};
+    for (const selected of [false, true]) {
+      const read = new D1FireRead(asD1(db),selected);
+      const rows = await read.mapPoints(args);
+      const expected = (await read.queryFires(args)).map(p => [p.lon,p.lat,p.frp,p.id,p.province_code]);
+      expect(rows?.sort()).toEqual(expected.sort());
+      expect(rows).toContainEqual([103.9,21.3,8,"yes","14"]);
+      expect(await read.mapPoints({...args,bbox:{minLat:12,maxLat:16,minLon:108,maxLon:109}})).toEqual([]);
+    }
+  });
   it("replaces linked observations with public cases only in suspected mode", async () => {
     const db = seed();
     db.exec(readFileSync(fixturePath("migrations/0016_incident_cases.sql"), "utf8"));

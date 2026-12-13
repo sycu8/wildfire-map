@@ -198,6 +198,11 @@ async function heatResponse(url: URL, deps: ApiDeps): Promise<Response> {
   const parsed = parseHeatQuery(url.searchParams);
   if (!parsed.ok) return json(parsed.error, 400);
   const bounds = mapBounds(url,parsed.window.from, parsed.window.to);
+  if (url.searchParams.get("format") === "points") {
+    if (!deps.api.mapPoints) return unavailable("detections_unavailable");
+    const points = await deps.api.mapPoints({ ...bounds, bbox: parsed.bbox });
+    return points === null ? json({error: "split_window"}, 413) : json({points});
+  }
   const bins = await deps.api.heat({
     start: bounds.start,
     end: bounds.end,

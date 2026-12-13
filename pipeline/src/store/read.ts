@@ -78,6 +78,8 @@ export interface ProvinceCount {
   frp_max: number | null;
 }
 
+export type MapObservation = [lon: number, lat: number, frp: number | null, id: string, province: string];
+
 export interface HeatBin {
   lon: number;
   lat: number;
@@ -148,6 +150,7 @@ export interface FireRead {
    * `landcover_class`. Unclassified points remain hidden.
    */
   landcoverPending?(start: string, end: string): Promise<boolean>;
+  mapPoints?(args: {start: string; end: string; bbox: BBoxQuery | null}): Promise<MapObservation[] | null>;
   heat(args: { start: string; end: string; bbox: BBoxQuery | null; cell: number }): Promise<HeatBin[]>;
   counts(start: string, end: string): Promise<ProvinceCount[]>;
   /** `daily` only when the full-rebuild marker covers `[start, end)`. */
@@ -276,6 +279,23 @@ export class D1FireRead implements FireRead {
     const cols = await this.columns();
     if (cols.has("filter_reason")) return this.countSql(args);
     return (await this.publicPoints({ ...args, limit: Number.MAX_SAFE_INTEGER })).length;
+  }
+
+  // One bounded shard. Keep sensor coordinates and IDs so picking opens the original observation.
+  async mapPoints(args: {start: string; end: string; bbox: BBoxQuery | null}): Promise<MapObservation[] | null> {
+    const cols = await this.columns();
+    const binds: (string | number)[] = [args.start, args.end];
+    let where = "acq_datetime_utc >= ?1 AND acq_datetime_utc < ?2 AND province IS NOT NULL";
+    if (args.bbox) {
+      where += " AND lon >= ?3 AND lat >= ?4 AND lon <= ?5 AND lat <= ?6";
+      binds.push(args.bbox.minLon, args.bbox.minLat, args.bbox.maxLon, args.bbox.maxLat);
+    }
+    where += forestAnd(cols) + urbanAnd(cols) + await this.verifiedAnd("id", args);
+    const sql = indexedPublicReadSql("lon, lat, frp, id, province", where) + " LIMIT 20001";
+    const { results } = await this.db.prepare(sql).bind(...binds)
+      .all<{lon:number; lat:number; frp:number|null; id:string; province:string}>();
+    if (results.length > 20000) return null;
+    return results.map(row => [row.lon, row.lat, row.frp, row.id, row.province]);
   }
 
   async heat(args: { start: string; end: string; bbox: BBoxQuery | null; cell: number }): Promise<HeatBin[]> {
