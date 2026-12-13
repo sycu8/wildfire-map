@@ -1223,3 +1223,23 @@ function storeD1(db: DatabaseSync, sqlLog: string[], batches: number[]): D1Datab
     },
   } as unknown as D1Database;
 }
+
+it("uses covering indexes for history coverage and filtered heat without changing results",()=>{
+ const db=new DatabaseSync(":memory:");
+ for(const name of ["0001_init.sql","0002_landcover.sql","0003_province.sql","0009_filter_reason.sql","0011_verified_fires.sql"]){
+  db.exec(readFileSync(fixturePath("migrations/"+name),"utf8"));
+ }
+ const where="acq_datetime_utc >= '2021-01-01' AND acq_datetime_utc < '2026-12-14'";
+ const query=indexedPublicReadSql("lon,lat,frp",where+" AND landcover_class IN (10, 95) AND province IS NOT NULL AND (near_built_up IS NULL OR near_built_up=0)");
+ for(const [index,klass] of [10,95,40].entries()){
+  db.prepare("INSERT INTO detections(id,satellite,instrument,acq_datetime_utc,lat,lon,lat_e4,lon_e4,confidence,daynight,source,ingested_at,province,landcover_class,frp) VALUES(?,'N','VIIRS','2026-01-01',14,108,?,1080000,'h','D','test','2026-01-01','52',?,?)").run("point-"+index,140000+index,klass,index);
+ }
+ const before=db.prepare(query).all();
+ expect(before).toHaveLength(2);
+ db.exec(readFileSync(fixturePath("migrations/0021_history_reads.sql"),"utf8"));
+ const plan=(sql:string)=>db.prepare("EXPLAIN QUERY PLAN "+sql).all().map(r=>r.detail).join(" ");
+ expect(plan(query)).toContain("COVERING INDEX detection_forest_window");
+ expect(plan("SELECT COUNT(*),SUM(landcover_class IS NULL) FROM detections WHERE "+where)).toContain("COVERING INDEX detection_time_coverage");
+ expect(db.prepare(query).all()).toEqual(before);
+ db.close();
+});
