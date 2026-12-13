@@ -16,7 +16,18 @@ export type IncidentType = keyof typeof incidentTypes;
 export function validIncidentType(value: unknown): value is IncidentType {
   return typeof value === "string" && Object.prototype.hasOwnProperty.call(incidentTypes,value);
 }
-export function decisionLabel(item:Pick<IncidentSummary,"evidence_state"|"fire_kind"|"incident_type">,lang:"vi"|"en"="vi") {
+// One public case can appear in only one forest layer. A source review
+// cannot turn into a field check without a cited inspection record.
+export function forestLayer(item:Pick<IncidentSummary,"source_day"|"evidence_state"|"fire_kind"|"field_verified"|"suggested_type">) {
+  if(item.evidence_state==="confirmed" && item.fire_kind==="forest")return item.field_verified===1?"verified":"source";
+  if(item.evidence_state!=="suspected")return null;
+  if(item.source_day)return "source";
+  return !item.suggested_type||["unknown","forest"].includes(item.suggested_type)?"suspected":null;
+}
+export function decisionLabel(item:Pick<IncidentSummary,"evidence_state"|"fire_kind"|"incident_type"|"source_day"|"field_verified">,lang:"vi"|"en"="vi") {
+  if(forestLayer(item)==="source" && (item.source_day || item.field_verified===0))return lang==="vi"
+    ?"Đã duyệt theo nguồn · Điểm tham khảo · Chưa xác minh thực địa"
+    :"Source reviewed · Reference point · Not field verified";
   const type=item.incident_type;
   if(type && validIncidentType(type) && type!=="unknown" && type!=="forest" && (item.evidence_state==="confirmed"||item.evidence_state==="not_fire")){
     return (lang==="vi"?"Nguồn nhiệt khác · ":"Other heat source · ")+incidentTypes[type][lang==="vi"?0:1];
@@ -27,11 +38,14 @@ export type WorkStatus = "unassigned" | "in_progress" | "closed";
 export interface IncidentSummary {
   id: string; title: string; province_code: string; lat: number; lon: number;
   observed_from: string; observed_to: string; evidence_state: EvidenceState;
+  source_day?: string|null;
+  field_verified?: number;
   incident_type?: IncidentType; suggested_type?: IncidentType;
   fire_kind: FireKind; work_status: WorkStatus; version: number;
   observation_count: number; updated_at: string;
 }
-export interface PublicEvidence { id: string; kind: string; title: string; url: string | null; observed_at: string | null }
+export interface PublicEvidence {
+  area_ha?:number|null; id: string; kind: string; title: string; url: string | null; observed_at: string | null }
 export interface PublicAction { id: string; action: string; summary: string; unit: string; created_at: string }
 export interface IncidentDetail extends IncidentSummary {
   evidence: PublicEvidence[];

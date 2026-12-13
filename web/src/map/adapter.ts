@@ -17,6 +17,7 @@ export type MapFire = SatelliteInfo & {
   verified?: boolean;
 };
 
+export type CasePin = MapFire & { incidentId:string; title:string; layer:"source"|"verified" };
 export type SelectedFire = SatelliteInfo & {
   time?:string;
   incidentId?: string;
@@ -92,6 +93,7 @@ export type MapViewState = {
   flat: boolean;
   selected: string | null;
   fires: MapFire[];
+  casePins?: CasePin[];
   heat: MapHeatBin[] | null;
   provinces: ProvinceCollection;
   labels: MapLabel[];

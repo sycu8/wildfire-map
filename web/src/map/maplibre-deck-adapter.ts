@@ -1,3 +1,4 @@
+import {CasePins} from "./case-pins.ts";
 import * as maplibregl from "maplibre-gl";
 import type { MapFire } from "./adapter.ts";
 import "maplibre-gl/dist/maplibre-gl.css";
@@ -111,6 +112,13 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private markers = new Map<string, maplibregl.Marker>();
   private handler: (code: string) => void = () => {};
   private fireHandler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void = () => {};
+  private pins=new CasePins((...args)=>this.hoverFire(...args));
+  private syncPins = () => {
+    const map=this.map;
+    if(map&&this.view)this.pins.sync(this.view,map.getZoom(),p=>{
+      const {x,y}=map.project([p.lon,p.lat]);return [x,y];
+    });
+  };
   private hoverFire: FireHover = () => {};
   private pendingFly: CameraTarget | null = null;
   private listenersBound = false;
@@ -140,6 +148,10 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       attributionControl: this.options.streetDefault ? { compact: true } : false,
       fadeDuration: 0,
     });
+    this.pins.mount(container);
+    this.map.on("move",this.syncPins);
+    this.map.on("resize",this.syncPins);
+    this.syncPins();
     container.dataset.engine = "maplibre";
     // Fetch the point renderer while the basemap loads; attach only in decorate.
     if (!this.deckReady) this.deckReady = this.loadDeck();
@@ -184,6 +196,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     this.userMarker = null;
     this.markers.forEach((marker) => marker.remove());
     this.markers.clear();
+    this.pins.destroy();
     this.map?.remove();
     this.map = null;
   }
@@ -196,6 +209,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   setViewState(state: MapViewState): void {
     const previous = this.view?.mode;
     this.view = state;
+    this.syncPins();
     this.dirty = true;
     this.syncUserMarker();
     if (!this.map || !this.booted) return;
@@ -391,7 +405,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     map.on("mouseleave", "provinces-fill", () => {
       map.getCanvas().style.cursor = "";
     });
-    map.on("zoomend", () => this.syncDeck());
+    map.on("moveend", () => this.syncDeck());
+    map.on("resize", () => this.syncDeck());
   }
 
   private syncSpread(): void {
@@ -738,7 +753,25 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       this.overlay.setProps({ layers: [...([this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null)), ...locationLayers] });
       return;
     }
-    const observations = this.view.fires.filter(fire => !fire.incidentId);
+    const map=this.map,zoom=map.getZoom(),all=this.view.fires;
+    const cluster=this.options.streetDefault&&this.Icon&&!bins?.length&&zoom<8&&all.length>40;
+    const {singles,groups}=cluster?groupObservations(all,zoom+1,map.getCanvas().clientWidth,map.getCanvas().clientHeight,(lon,lat)=>{
+      const xy=map.project([lon,lat]);return [xy.x,xy.y];
+    }):{singles:all,groups:[]};
+    const observations=singles.filter(f=>!f.incidentId);
+    const groupLayers=this.Icon&&groups.length?[new this.Icon({
+      id:"fire-groups",data:groups,pickable:true,
+      getPosition:(g:{x:number;y:number})=>map.unproject([g.x,g.y]).toArray(),
+      getIcon:(g:{count:number})=>({url:"data:image/svg+xml,"+encodeURIComponent(
+        '<svg xmlns="http://www.w3.org/2000/svg" width="42" height="42"><circle cx="21" cy="21" r="19" fill="#88391c" stroke="white" stroke-width="2"/><text x="21" y="26" text-anchor="middle" font-family="sans-serif" font-size="'+(g.count>999?12:15)+'" font-weight="bold" fill="white">'+g.count+'</text></svg>'),width:42,height:42}),
+      getSize:34,sizeUnits:"pixels",
+      onClick:(info:{object?:{x:number;y:number}})=>{
+        if(!info.object)return;
+        const {x,y}=info.object;
+        map.easeTo({center:map.unproject([x,y]),zoom:zoom+1.65,duration:reducedMotion()?0:400});
+        return true;
+      }
+    })]:[];
     const fires = bins?.length
       ? bins.map((bin) => ({
           lon: bin.lon,
@@ -747,7 +780,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
           provinceCode: "",
         }))
       : observations;
-    if (this.raised() && this.Column && !bins?.length && withinColumnCap(fires.length)) {
+    if (!cluster && this.raised() && this.Column && !bins?.length && withinColumnCap(fires.length)) {
       const glow = new this.Scatter({
         id: "fire-glow",
         data: fires,
@@ -785,7 +818,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       this.overlay.setProps({ layers: [...underColumns, glow, columns, ...this.reportLayers(), ...locationLayers] });
       return;
     }
-    const zoom = this.map.getZoom();
+
     const heatLayer = new this.Heat({
       id: "heat",
       data: fires,
@@ -844,19 +877,18 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       radiusMinPixels: 4,
       radiusMaxPixels: 10,
     }) : null;
-    this.overlay.setProps({ layers: [...under, ...(this.options.streetDefault ? (publicBins ? [publicBins] : []) : [heatLayer]), points, ...this.reportLayers(), ...locationLayers] });
+    this.overlay.setProps({ layers: [...under, ...(this.options.streetDefault ? (publicBins ? [publicBins] : []) : [heatLayer]), points, ...groupLayers, ...this.reportLayers(singles), ...locationLayers] });
   }
 
-  private reportLayers(): unknown[] {
+  private reportLayers(fires=this.view?.fires??[]): unknown[] {
     if (!this.Icon) return [];
-    const fires = this.view?.fires ?? [];
     const reports = fires.filter(fire => fire.verified);
     const cases = fires.filter(fire => fire.incidentId || fire.suspected);
     if (!reports.length && !cases.length) return [];
-    const url = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M12 1L23 12 12 23 1 12Z" fill="#0072b2" stroke="white" stroke-width="2"/></svg>');
+    const url = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect x="4" y="4" width="16" height="16" rx="2" fill="#663493" stroke="white" stroke-width="2"/></svg>');
     const badge = (confirmed: boolean) => "data:image/svg+xml," + encodeURIComponent(
       '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect x="1" y="1" width="22" height="22" rx="5" fill="' +
-      (confirmed ? "#125336" : "#805100") + '" stroke="white" stroke-width="2"/><text x="12" y="18" text-anchor="middle" font-family="sans-serif" font-size="19" font-weight="bold" fill="white">' +
+      (confirmed ? "#125336" : "#b4232c") + '" stroke="white" stroke-width="2"/><text x="12" y="18" text-anchor="middle" font-family="sans-serif" font-size="19" font-weight="bold" fill="white">' +
       (confirmed ? "✓" : "?") + '</text></svg>');
     const green = badge(true), amber = badge(false);
     const Icon = this.Icon;
@@ -959,3 +991,5 @@ function registerSeaLevelTiles(): void {
     }
   });
 }
+
+import {groupObservations} from "./clusters.ts";

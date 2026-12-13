@@ -942,7 +942,8 @@ test("year presets only request suspects and public cases and restore short-peri
   await expect(all).toBeChecked();
   for (const period of ["1y","3y","5y"] as const) {
     await page.locator('[data-preset="'+period+'"]').click();
-    await expect(scope.getByRole("checkbox")).toHaveCount(2);
+    await expect(scope.getByRole("checkbox")).toHaveCount(3);
+    await expect(scope.locator('[value="source"]')).toBeChecked();
     await expect(all).toBeHidden();
     await expect(suspected).toBeChecked();
     await expect(verified).toBeChecked();
@@ -950,6 +951,8 @@ test("year presets only request suspects and public cases and restore short-peri
       url.searchParams.get("from") === rangeFor(period).from)).toBe(true);
   }
   await suspected.uncheck();
+  await expect(verified).toBeEnabled();
+  await scope.locator('[value="source"]').uncheck();
   await expect(verified).toBeDisabled();
   await page.getByTestId("preset-3y").click();
   await expect(page.getByTestId("case-summary")).toHaveText(copy.vi.noVerified);
@@ -979,7 +982,7 @@ test("forest filters show suspects and verified forest cases together or separat
   page.on("pageerror", error => errors.push(error.message));
   const summary = page.getByTestId("case-summary");
   const makeCase = (id: string, evidence_state: string, fire_kind = "unknown") => ({
-    id, evidence_state, fire_kind, title: id, province_code: "48", lat: 16.07, lon: 108.22,
+    id, evidence_state, fire_kind, field_verified:fire_kind==="forest"?1:0, title: id, province_code: "48", lat: 16.07, lon: 108.22,
     observed_from: new Date().toISOString(), observed_to: new Date().toISOString(),
   });
   let failed = false, none = false;
@@ -1003,25 +1006,25 @@ test("forest filters show suspects and verified forest cases together or separat
   expect(errors).toEqual([]);
   await verified.check();
   await expect(all).not.toBeChecked();
-  await expect(summary).toHaveText("✓ Cháy rừng đã xác minh · 1");
+  await expect(summary).toHaveText("✓ Cháy rừng đã xác minh thực địa · 1");
   await expect(page.getByTestId("total")).toBeHidden();
   await page.locator('button[data-code="48"]').first().click();
   await expect(page.locator(".case-link")).toHaveCount(1);
   await expect(page.locator(".case-link")).toHaveAttribute("href","/vu-viec/forest");
   await suspects.check();
   await expect(verified).toBeChecked();
-  await expect(summary).toHaveText("? Hồ sơ nghi vấn · 1 · ✓ Cháy rừng đã xác minh · 1");
+  await expect(summary).toContainText("? Hồ sơ nghi vấn · 1 · ✓ Cháy rừng đã xác minh thực địa · 1");
   await expect(page.locator(".case-link")).toHaveCount(2);
   await expect.poll(()=>detectionUrl).toContain("filter=selected");
   await verified.uncheck();
-  await expect(summary).toHaveText("? Hồ sơ nghi vấn · 1");
+  await expect(summary).toContainText("? Hồ sơ nghi vấn · 1");
   await expect(page.locator(".case-link")).toHaveAttribute("href","/vu-viec/check");
   await suspects.uncheck();
   await expect(all).toBeChecked();
   await expect(summary).toBeHidden();
   none = true;
   await verified.check();
-  await expect(summary).toHaveText(copy.vi.noVerified);
+  await expect(summary).toContainText(copy.vi.noVerified);
   failed = true;
   await suspects.check();
   await expect(summary).toHaveText(copy.vi.casesFailed);
@@ -1153,3 +1156,128 @@ for (const colorScheme of ["light", "dark"] as const) {
     expect(failures).toEqual([]);
   });
 }
+
+test("p0p1 map icons, independently toggled sources and mobile layout",async({page})=>{
+ await mockApi(page);
+ await page.route("**/api/detections**",route=>route.fulfill({json:{...(detectionsFixture as object),truncated:false,total:undefined}}));
+ await page.route("**/api/pcccr/**",route=>{
+   const day=route.request().url().split("/").pop()!;
+   return route.fulfill({json:{day,points:[],fetched:new Date().toISOString(),total:0,forest:0}});
+ });
+ await page.setViewportSize({width:320,height:568});await page.goto("/");
+ await page.locator('[data-preset="7d"]').click();
+ const handle=page.getByTestId("dock-handle");
+ await handle.locator("svg").click();
+ await expect(handle).toHaveAttribute("aria-expanded","true");
+ await page.getByTestId("dock-toggle").click();
+ await page.getByTestId("home-filters").click();
+ await expect.poll(async()=> (await page.locator("#map").boundingBox())!.height).toBeGreaterThan(170);
+ await page.getByTestId("panel-close").click();
+ await page.setViewportSize({width:844,height:390});
+ const layers=page.locator(".layers-toggle");
+ await layers.click();
+ const firms=page.locator(".pc-controls").getByLabel(/FIRMS/);
+ await firms.uncheck();
+ await expect(page.locator(".pc-controls input").nth(1)).toBeChecked();
+ await layers.click();
+ await expect(page.locator(".map-layer-panel")).toBeHidden();
+});
+
+test("p0p1 monthly scopes isolate provinces and avoid duplicating confirmed cases",async({page})=>{
+ await page.setViewportSize({width:320,height:568});
+ await page.route("**/api/incidents**",route=>{
+   const path=new URL(route.request().url()).pathname;
+   return route.fulfill({json:path.endsWith("options")?{provinces:[{name:"Gia Lai",code:"52"}]}:path.endsWith("yearly")?
+   {until:"2026-12-13",items:[{month:"01",province:"52",hotspots:20,pending:3,sourced:2,verified:1},{month:"02",province:"48",hotspots:51,pending:1,verified:2}]}:{items:[]}});
+ });
+ await page.goto("/vu-viec");
+ await page.locator("summary").filter({hasText:"Thống kê theo tỉnh"}).click();
+ const total=page.locator(".trend-table tr").nth(1).locator("td");
+ await expect(total).toHaveText(["71","4","2","3"]);
+ await page.getByLabel("Tỉnh, thành thống kê").selectOption("52");
+ await expect(total).toHaveText(["20","3","2","1"]);
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+});
+test("p0p1 field team sees ranked evidence but no admin metrics",async({page})=>{
+ const now=new Date().toISOString();
+ await page.route("**/api/**",route=>{
+   const path=new URL(route.request().url()).pathname;
+   return route.fulfill({json:path.endsWith("/me")?{email:"tester@example.test",memberships:[{province_code:"52",role:"reviewer",unit:"test"}]}:
+     path.endsWith("/options")?{provinces:[{name:"Gia Lai",code:"52"}]}:
+     path.endsWith("/review")?{items:[{id:"e",start:now,stories:[],detection_count:3,rank:21,recent:true,signals:{reports:2,passes:3,forest:1,urban:0,time:now,lat:14,lon:108}}]}:
+     {total:0,items:[]}});
+ });
+ await page.goto("/kiem-lam");
+ await expect(page.getByText(/2 ghi nhận.*3 lượt vệ tinh/)).toBeVisible();
+ await expect(page.getByText(/Lượt sử dụng ẩn danh/)).toHaveCount(0);
+});
+test("p0p1 local card uses national requests only and disappears on stop",async({page,context,browserName})=>{
+ test.skip(browserName!=="chromium","Chromium geolocation fixture");
+ await context.grantPermissions(["geolocation"]);
+ await context.setGeolocation({latitude:14.11111,longitude:108.34567,accuracy:10});
+ await mockApi(page);
+ const hits:string[]=[];
+ page.on("request",req=>{if(req.url().includes("/api/"))hits.push(req.url())});
+ await page.route("**/api/incidents?**",route=>route.fulfill({json:{items:[]}}));
+ await page.setViewportSize({width:390,height:844});
+ await page.goto("/");
+ await page.locator(".open-local").click();
+ await expect(page.locator(".local-card p")).toContainText("FIRMS + PCCCR");
+ await expect(page.locator(".local-card p")).toContainText("Cháy rừng đã xác minh thực địa · 0");
+ expect(hits.some(u=>u.includes("14.11111")||u.includes("108.34567"))).toBe(false);
+ await page.getByTestId("panel-close").click();
+ await page.getByTestId("locate-me").click();
+ await expect(page.locator(".open-local")).toHaveCount(0);
+});
+
+test("p0p1 reviewed historical record distinguishes the satellite time from the reported date",async({page})=>{
+ await page.setViewportSize({width:390,height:844});
+ await page.route("**/api/incidents/history-test",r=>r.fulfill({json:{id:"history-test",title:"Phù Mỹ Đông",source_day:"2026-07-20",observed_from:"2026-07-21T05:55:00Z",observed_to:"2026-07-21T05:55:00Z",evidence_state:"suspected",fire_kind:"unknown",lat:14.24,lon:109.18,observation_count:1,observations:[],history:[],links:[],evidence:[{title:"Nguồn tin",url:"https://vov.vn/"}]}}));
+ await page.goto("/vu-viec/history-test");
+ await expect(page.getByText(/Đã duyệt theo nguồn.*Điểm tham khảo.*Chưa xác minh thực địa/)).toBeVisible();
+ await expect(page.getByText(/Ngày bắt đầu theo nguồn · 20\/07\/2026/)).toBeVisible();
+ await expect(page.getByRole("link",{name:"Nguồn tin"})).toBeVisible();
+ expect(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
+});
+
+test("source map keeps distinct nearby cases, rejects duplicates and replaces source after field review",async({page})=>{
+ await mockApi(page);
+ const record={id:"ref-a",province_code:"52",title:"A",lat:14.24,lon:109.18,source_day:"2026-07-20",observed_from:"2026-07-21T05:55:00Z",evidence_state:"suspected",fire_kind:"unknown"};
+ const b={...record,id:"ref-b",title:"B",lon:109.19};
+ const field={...record,evidence_state:"confirmed",fire_kind:"forest",field_verified:1};
+ let verified=false;
+ await page.route("**/api/incidents?**",r=>r.fulfill({json:{items:[verified?field:record,b,b,{...b,id:"unreviewed",source_day:null}]}}));
+ await page.goto("/?view=sources");
+ const pins=page.locator(".case-pin");
+ await expect(pins).toHaveCount(2);
+ const pos=await pins.evaluateAll(a=>a.map(e=>e.getBoundingClientRect()));
+ expect(Math.hypot(pos[0].x-pos[1].x,pos[0].y-pos[1].y)).toBeGreaterThan(34);
+ await expect(page.locator('[data-count="source"]')).toHaveText("2");
+ verified=true;
+ await page.locator('[data-testid="forest-scope"] [value="verified"]').check();
+ await expect(page.locator('.case-pin[data-layer="verified"]')).toHaveCount(1);
+ await expect(page.locator('.case-pin[data-layer="source"]')).toHaveCount(1);
+ await expect(page.locator('[data-count="source"]')).toHaveText("1");
+ await page.locator('[data-testid="forest-scope"] [value="source"]').uncheck();
+ await expect(pins).toHaveCount(1);
+ await expect(pins).toHaveAttribute("data-case-id","ref-a");
+});
+
+test("p2 comparison switches paired sensors and displays uncertainty on a phone",async({page})=>{
+  await page.setViewportSize({width:320,height:568});
+  const id="test-imagery",item={id,title:"Gia Lai",evidence_state:"suspected",source_day:"2026-07-20",lat:14,lon:109,observed_from:"2026-07-20T01:00:00Z",observed_to:"2026-07-21T01:00:00Z",observations:[],history:[],links:[],evidence:[],observation_count:0};
+  const image="UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
+  const snap={scene:"scene",image,url:"https://example.com/test"};
+  let empty=false;
+  await page.route("**/api/incidents/test-imagery**",r=>r.fulfill({json:r.request().url().endsWith("/comparison")?{products:empty?[]:["Sentinel-2","Landsat 8/9"].map((sensor,i)=>({sensor,resolution:i?30:20,valid:95,tree:115,decline:2.3,before:{...snap,date:"2026-07-12",green:42},after:{...snap,date:"2026-07-28",green:i?40:39},change:image}))}:item}));
+  await page.goto("/vu-viec/"+id);
+  await expect(page.locator(".eo")).toContainText("giảm 3 ha");
+  await page.getByRole("button",{name:"Landsat 8/9"}).click();
+  await expect(page.locator(".eo")).toContainText("giảm 2 ha");
+  await expect(page.locator(".eo")).toContainText("30 m/pixel");
+  await expect(page.locator(".eo img")).toHaveCount(3);
+  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
+  empty=true;await page.reload();
+  await expect(page.locator(".eo")).toContainText("Chưa có cặp ảnh");
+  await expect(page.locator(".eo img")).toHaveCount(0);
+});

@@ -7,6 +7,7 @@ export type Bundle = {
   mapPoints?: import("./map/adapter.ts").MapFire[];
   total: number;
   truncated: boolean;
+  partialMap?:boolean;
   provinces: ReturnType<typeof parseProvinces>;
   stats: ReturnType<typeof parseStats>;
   statsLive: boolean;

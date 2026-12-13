@@ -1,0 +1,33 @@
+{
+  "as_of": "2026-12-13",
+  "timezone": "Asia/Ho_Chi_Minh",
+  "scope": "Published FireTrace forest fire records only. Each case is counted once. Coverage is incomplete.",
+  "live_feed": "https://chayrung.vn/api/open/v1/incidents",
+  "statistics": "https://chayrung.vn/api/incidents/statistics",
+  "comparison": "https://chayrung.vn/api/incidents/{id}/comparison",
+  "source_reviewed": 14,
+  "field_verified": 0,
+  "source_reviewed_by_start_year": {
+    "2024": 3,
+    "2025": 3,
+    "2026": 8
+  },
+  "source_reviewed_by_province_code": {
+    "11": 1,
+    "15": 1,
+    "19": 1,
+    "22": 1,
+    "38": 1,
+    "40": 1,
+    "44": 3,
+    "51": 1,
+    "52": 2,
+    "08": 2
+  },
+  "imagery_by_case": {
+    "both_sensors": 12,
+    "sentinel_2_only": 1,
+    "landsat_only": 0,
+    "preview_only": 1
+  }
+}

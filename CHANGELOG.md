@@ -1,5 +1,13 @@
 # Lịch sử thay đổi
 
+## 13/12/2026 · Hồ sơ theo nguồn, ảnh trước và sau vụ việc, API mở
+
+- Phân biệt hồ sơ duyệt theo nguồn với hồ sơ có biên bản thực địa trên [bản đồ](https://chayrung.vn/?view=sources), trang tra cứu và thống kê. [Số liệu công khai ngày 13/12](docs/data/2026-12-13.json).
+- Gom các điểm nhiệt khi thu nhỏ bản đồ, tính khoảng cách quanh người dùng trên thiết bị và ưu tiên các cụm cần kiểm tra theo địa bàn. Quản trị viên xem số lượt sử dụng tổng hợp theo ngày.
+- Đối chiếu Sentinel-2 và Landsat 8/9. [Công cụ tạo ảnh](pipeline/scripts/case-imagery.py) chạy theo đợt. Ảnh có độ phủ thấp chỉ dùng để tham khảo.
+- Mở [API JSON và GeoJSON](docs/api.md#open-incident-data-v1) cho hồ sơ công khai đã duyệt, giới hạn theo lượt truy cập và làm tròn tọa độ.
+- Bổ sung D1 [0030](pipeline/migrations/0030_review_insights.sql) và [0031](pipeline/migrations/0031_press_followups.sql) cùng cấu hình giới hạn truy cập `DATA_LIMIT`.
+
 ## 13/12/2026 · Bản đồ trên điện thoại, PCCCR và đối chiếu tin báo chí
 
 - Bản đồ mặc định chiếm toàn bộ chiều ngang trên điện thoại và máy tính bảng. Mở bộ lọc, tìm tỉnh thành và tra cứu thời gian khi cần.

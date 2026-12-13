@@ -18,7 +18,11 @@ it("ranks genuine archived leads, excludes unrelated news and counts a group onl
  INSERT INTO news_matches VALUES('n','a','cluster','https://news.test/1','Cháy rừng','Báo','2026-12-02',1,NULL,'52','2026-12-03'),
  ('wrong','a','cluster','https://news.test/2','Lũ lụt','Báo','2026-12-02',1,NULL,'52','2026-12-03'),
  ('late','a','cluster','https://news.test/3','Cháy rừng','Báo','2026-12-10',1,NULL,'52','2026-12-10')`);
- expect((await reviewQueue(db,"52"))[0].stories).toHaveLength(1);
+ const first=(await reviewQueue(db,"52"))[0];
+ expect(first.stories).toHaveLength(1);
+ expect(first.signals).toMatchObject({passes:2,forest:1,reports:0});
+ sqlite.exec("INSERT INTO reports(id,request_id,receipt_hash,payload_hash,province_code,lat,lon,observed_at,description,created_at,observation_id) VALUES('r','q','h','h','52',14,108,'2026-12-01','test','2026-12-02','a')");
+ expect((await reviewQueue(db,"52"))[0].rank).toBeGreaterThan(first.rank);
  expect(await reviewSelection(db,"52","a",null)).toMatchObject({suggested_type:"forest",items:[{id:"a"},{id:"bb"}]});
  await expect(dispatchOps(new Request("https://test/api/ops/review?province=01"),db,reviewer)).rejects.toMatchObject({status:403});
  const data={province_code:"52",title:"One",reason:"review",request_id:"first",observed_from:"2026-12-01",observed_to:"2026-12-02",observation_ids:["a","bb"]};

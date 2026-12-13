@@ -49,6 +49,40 @@ describe("Press review",()=>{
   const {db,sqlite}=testDb();seed(sqlite,"a");seed(sqlite,"b");seed(sqlite,"c","52",0);
   sqlite.exec("UPDATE incidents SET observed_from='2025-04-17T16:59:00Z',fire_kind='forest',evidence_state='confirmed'; INSERT INTO incident_links VALUES('a','b','merged_into','2025-04-17')");
   const res=await publicIncidents(new Request("https://chayrung.vn/api/incidents/statistics"),db);
-  expect(await res.json()).toEqual({verified:1,verified_april:1,verified_2025:1});
+  expect(await res.json()).toMatchObject({verified:1,verified_april:1,verified_2025:1,sourced:1,field:0});
  });
+});
+
+it("keeps reviewed history separate from verified cases and unresolved leads",async()=>{
+ const {db,sqlite}=setup();seed(sqlite,"hist");
+ await enqueue(db,lead);
+ sqlite.exec(`INSERT INTO press_leads(id,province_code,place,day,note,priority) VALUES('yellow','52','test','2025-04-14','',1);
+ INSERT INTO press_decisions(lead_id,incident_id,actor,reason) VALUES('${req.lead_id}','hist','import','approved');
+ INSERT INTO press_followups VALUES('${req.lead_id}','b',1,'approved','hist','2025-04-14','test','private','next',NULL,NULL,'import','now'),
+ ('yellow','b',2,'recheck',NULL,'2025-04-14','test','private','next',NULL,NULL,'import','now')`);
+ const queue=async(bucket:string)=> (await pressQueue(db,reviewer,new URLSearchParams("province=52&bucket="+bucket))).json<{items:{id:string;public_case:string|null}[]}>();
+ expect((await queue("pending")).items.map(i=>i.id)).toEqual(["yellow"]);
+ expect((await queue("recheck")).items.map(i=>i.id)).toEqual(["yellow"]);
+ expect((await queue("approved")).items[0].public_case).toBe("hist");
+ await expect(queue("bad")).rejects.toThrow("invalid_input");
+ await expect(pressQueue(db,reviewer,new URLSearchParams("province=08&bucket=approved"))).rejects.toThrow("outside_scope");
+ const read=async(path:string)=>(await publicIncidents(new Request("https://chayrung.vn/api/incidents/"+path),db)).text();
+ expect(await read("hist")).toContain('"source_day":"2025-04-14"');
+ expect(await read("hist")).not.toContain("private");
+ expect(await read("statistics")).toContain('"verified":0');
+ sqlite.exec("UPDATE incidents SET is_public=0");
+ expect((await queue("approved")).items[0].public_case).toBeNull();
+ expect(await read("hist")).not.toContain("source_day");
+});
+
+it("requires a signed field record cited by the current confirmation for a field badge",async()=>{
+ const {db,sqlite}=testDb();seed(sqlite,"ref");
+ sqlite.exec(`UPDATE incidents SET evidence_state='confirmed',fire_kind='forest';
+ INSERT INTO incident_evidence(id,incident_id,kind,title,added_by,created_at) VALUES('signed','ref','field','inspection','ranger','now');
+ INSERT INTO incident_actions VALUES('one','ref',1,'one','ranger','unit','verify','reason','{}','{}','["signed"]','abc',NULL,'now');`);
+ const read=async()=> (await publicIncidents(new Request("https://chayrung.vn/api/incidents/ref"),db)).json<{field_verified:number}>();
+ expect((await read()).field_verified).toBe(1);
+ sqlite.exec(`UPDATE incidents SET version=3;
+ INSERT INTO incident_actions VALUES('two','ref',3,'two','ranger','unit','verify','reason','{}','{}','["article"]','def',NULL,'now');`);
+ expect((await read()).field_verified).toBe(0);
 });

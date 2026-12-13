@@ -1,6 +1,7 @@
 import { renderFireEvidence } from "./fire-evidence.ts";
 import { pointStatus } from "./incidents/status.ts";
-import type { IncidentSummary } from "../../shared/incidents.ts";
+import { forestLayer, type IncidentSummary } from "../../shared/incidents.ts";
+import {metric} from "./usage.ts";
 import { mountPcccr } from "./pcccr.ts";
 import { mountFireNewsPopup } from "./fire-news-popup.ts";
 import { mountLocation } from "./location.ts";
@@ -141,10 +142,12 @@ export function start(root: HTMLElement): void {
   const projectCredits = `<p><a href="/ban-tin">Bản tin rừng Việt Nam</a> · <a href="/vu-viec">Tra cứu vụ việc</a> · <a href="/ghi-nhan">Gửi ghi nhận</a> · <a href="/theo-doi">Theo dõi địa bàn</a></p><p><a href="https://orangecloud.vn/">Orange Cloud</a> · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span></p>`;
   const streetDefault = params.get("legacy3d") !== "1";
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
-  let preset: Preset = "7d";
+  const sourceView = streetDefault && !isDemoMode() && params.get("view")==="sources";
+  let preset: Preset = sourceView?"5y":"7d";
+  let showSources = sourceView;
   let showSuspected = false;
   let showVerified = false;
-  const verifiedOnly = () => showVerified && !showSuspected;
+  const casesOnly = () => (showVerified || showSources) && !showSuspected;
   const provincePoints = new Map<string, FirePoint[] | null>();
   let cursor = 1;
   let flat = streetDefault;
@@ -276,6 +279,7 @@ export function start(root: HTMLElement): void {
       <p class="disclaimer" data-testid="disclaimer" data-i18n="disclaimer"></p>
       <div class="stage">
         <div id="map" tabindex="-1">
+          <p class="map-progress" data-testid="map-progress" role="status" hidden></p>
           <div class="map-tools">
             <button type="button" class="chip view-toggle phone-only" data-testid="view-toggle" data-i18n="view2d" data-i18n-aria="viewFlatLabel"></button>
           </div>
@@ -344,6 +348,7 @@ export function start(root: HTMLElement): void {
           <button type="button" class="panel-close" data-i18n-aria="close" data-testid="panel-close">×</button>
           </div>
           <div class="panel-body">
+            ${streetDefault?'<details class="local-card" hidden><summary></summary><p></p><a href="/theo-doi"></a> · <a href="/ghi-nhan"></a></details>':""}
             ${callCardHtml()}
             <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi" data-i18n="checklistLink"></a></p>
             <div class="summary">
@@ -355,20 +360,24 @@ export function start(root: HTMLElement): void {
               <fieldset class="forest-scope" data-testid="forest-scope">
                 <legend data-i18n="forestScope"></legend>
                 <label><input type="checkbox" value="all" checked><span data-i18n="allForest"></span></label>
-                <label><input type="checkbox" value="suspected"><b aria-hidden="true">?</b><span data-i18n="selectedForest"></span></label>
-                <label><input type="checkbox" value="verified"><b aria-hidden="true">✓</b><span data-i18n="verifiedForest"></span></label>
+                <label><input type="checkbox" value="suspected"><b aria-hidden="true">?</b><span data-i18n="selectedForest"></span><strong data-count="suspected" aria-hidden="true"></strong></label>
+                <label><input type="checkbox" value="source"><b aria-hidden="true"></b><span data-i18n="sourceForest"></span><strong data-count="source" aria-hidden="true"></strong></label>
+                <label><input type="checkbox" value="verified"><b aria-hidden="true">✓</b><span data-i18n="verifiedForest"></span><strong data-count="verified" aria-hidden="true"></strong></label>
                 <small data-i18n="scopeHint"></small>
+                <a class="source-history" href="/?view=sources" data-i18n="sourceHistory"></a>
               </fieldset>
+              <small class="point-context" hidden></small>
               <p class="scope-status" data-testid="case-summary" role="status" hidden></p>
               <small data-testid="history-dates" hidden></small>
               <p class="totals">
-                <span data-i18n="total"></span> <strong data-testid="total"></strong>
+                <span data-i18n="total"></span> <span class="source-name"></span> <strong data-testid="total"></strong>
                 ${infoButton("verified", true)}
                 ${infoButton("builtup", true)}
                 <span data-testid="total-trend" hidden></span>
                 <span data-testid="total-heat" hidden></span>
                 ${infoButton("trend", true)}
               </p>
+              <div class="pc-stats" hidden></div>
               <p class="notice landcover-note" data-testid="landcover-note" hidden></p>
               <p class="empty" data-testid="empty" hidden></p>
             </div>
@@ -414,7 +423,6 @@ export function start(root: HTMLElement): void {
               <span data-testid="cursor-label"></span>
               <p class="notice" data-testid="cursor-note" hidden></p>
             </div>
-            <div class="pc-stats" hidden></div>
             <div class="legend" data-testid="legend">
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.low.color}"></span><span data-i18n="levelLow"></span></span>
               <span class="legend-item"><span class="swatch" style="background:${HEAT_LEVELS.medium.color}"></span><span data-i18n="levelMid"></span></span>
@@ -429,6 +437,7 @@ export function start(root: HTMLElement): void {
               <div class="evidence-legend-note">
                 <p><b>○</b> <span data-i18n="legendHeat"></span></p>
                 <p><b>?</b> <span data-i18n="legendSuspected"></span></p>
+                <p><b class="source-mark">◆</b> <span data-i18n="legendSource"></span></p>
                 <p><b>✓</b> <span data-i18n="legendVerifiedCase"></span></p>
                 <p><span data-i18n="legendLimit"></span> <a href="/vu-viec" data-i18n="legendCases"></a></p>
               </div>
@@ -623,7 +632,7 @@ export function start(root: HTMLElement): void {
     userLocation = point;
     pushMap();
     if (point && center) flyPoint(point.lon, point.lat, 11);
-  });
+  },()=>pc);
   applyStatic();
   root.addEventListener("click", onClick);
   ui.cursor.addEventListener("input", () => {
@@ -668,6 +677,17 @@ export function start(root: HTMLElement): void {
 
   provinceSearch?.addEventListener("input", () => render());
   const panelBody = must<HTMLElement>(".panel-body");
+  const localCard=root.querySelector<HTMLDetailsElement>(".local-card");
+  if(localCard){
+    localCard.ontoggle=()=>{if(localCard.open)metric("local")};
+    root.addEventListener("click",e=>{
+      if(!(e.target instanceof Element)||!e.target.closest(".open-local"))return;
+      if(compactMap()){panelSection="filters";dockOpen=false;setSheet("full");render();}
+      localCard.open=true;
+      localCard.querySelector("summary")?.focus({preventScroll:true});
+      panelBody.scrollTop=0;
+    });
+  }
   const homeTabs = root.querySelectorAll<HTMLButtonElement>("[data-home-panel]");
   function closePanel() {
     setSheet("peek");
@@ -773,11 +793,11 @@ export function start(root: HTMLElement): void {
       const group = root.querySelector(selector); if (group) panel.append(group);
     }
     function closeLayers() { panel.hidden = true; toggle.setAttribute("aria-expanded", "false"); }
-    toggle.onclick = () => { panel.hidden = !panel.hidden; toggle.setAttribute("aria-expanded", String(!panel.hidden)); };
+    toggle.onclick = () => { panel.hidden = !panel.hidden; if(!panel.hidden)metric("layers"); toggle.setAttribute("aria-expanded", String(!panel.hidden)); };
     document.addEventListener("click", event => { if (!controls.contains(event.target as Node)) closeLayers(); });
     controls.addEventListener("keydown", event => { if (event.key === "Escape") { closeLayers(); toggle.focus(); } });
     controls.append(toggle, panel);
-    if(!isDemoMode())pc=mountPcccr(ui.map,panel,must<HTMLElement>(".pc-stats"),()=>{if(adapter)pushMap()});
+    if(!isDemoMode())pc=mountPcccr(ui.map,panel,must<HTMLElement>(".pc-stats"),()=>{if(adapter)pushMap();if(userLocation)renderLocation?.()});
     ui.map.append(controls);
     const locate = root.querySelector<HTMLElement>('[data-testid="locate-me"]');
     if (locate) { locate.classList.add("map-locate-control"); ui.map.append(locate); }
@@ -848,21 +868,27 @@ export function start(root: HTMLElement): void {
   const allHotspots = scope.querySelector<HTMLInputElement>('[value="all"]')!;
   const suspected = scope.querySelector<HTMLInputElement>('[value="suspected"]')!;
   const verified = scope.querySelector<HTMLInputElement>('[value="verified"]')!;
-  let shortScope = { suspected: false, verified: false };
+  const sourceBox = scope.querySelector<HTMLInputElement>('[value="source"]')!;
+  sourceBox.checked = showSources;
+  let shortScope = { suspected: false, source:false, verified: false };
   function syncScope() {
     const history = isHistory(preset) && !isDemoMode();
-    if (history && !suspected.checked && !verified.checked) suspected.checked = verified.checked = true;
+    if (history && !suspected.checked && !verified.checked && !sourceBox.checked) suspected.checked = sourceBox.checked = verified.checked = true;
+    showSources = sourceBox.checked;
+    scope.querySelector<HTMLElement>(".source-history")!.hidden = preset==="5y" && showSources && casesOnly() && !verified.checked;
     showSuspected = suspected.checked;
     showVerified = verified.checked;
     allHotspots.closest("label")!.hidden = history;
     allHotspots.disabled = history;
-    allHotspots.checked = !history && !showSuspected && !showVerified;
-    suspected.disabled = history && !showVerified;
-    verified.disabled = history && !showSuspected;
+    allHotspots.checked = !history && !showSuspected && !showVerified && !showSources;
+    suspected.disabled = history && !showVerified && !showSources;
+    sourceBox.disabled = history && !showVerified && !showSuspected;
+    verified.disabled = history && !showSuspected && !showSources;
     scope.querySelector("small")!.dataset.i18n = history ? "historyScopeHint" : "scopeHint";
   }
+  syncScope();
   scope.addEventListener("change", (event) => {
-    if (event.target === allHotspots) suspected.checked = verified.checked = false;
+    if (event.target === allHotspots) suspected.checked = sourceBox.checked = verified.checked = false;
     syncScope();
     layers.hotspots = true;
     must<HTMLInputElement>("[data-layer='hotspots']").checked = true;
@@ -1012,23 +1038,25 @@ export function start(root: HTMLElement): void {
     setStatus("loading");
     cases = [];
     casesPhase = "ready";
-    if (showSuspected || showVerified) {
+    if (showSuspected || showSources || showVerified) {
       casesPhase = "loading";
-      void mapCases(preset, showSuspected, showVerified, controller.signal).then(items => {
+      void mapCases(preset, showSuspected, showVerified, controller.signal, showSources).then(items => {
         if (token !== request) return;
         cases = items;
         casesPhase = "ready";
         render();
         pushMap();
+        const province=selectedProvince();
+        if(province && (showSources||showVerified) && !openFire)fly(province);
       }).catch(() => {
         if (token !== request) return;
         casesPhase = "failed";
         render();
       });
     }
-    if (token > 1 && (showSuspected || showVerified || !bundle)) { render(); pushMap(); }
+    if (token > 1 && (showSuspected || showSources || showVerified || !bundle)) { render(); pushMap(); }
     try {
-      const next = verifiedOnly() ? await caseMapBase(preset, controller.signal) : await loadBundle(
+      const next = casesOnly() ? await caseMapBase(preset, controller.signal) : await loadBundle(
         preset,
         isDemoMode(),
         cursor,
@@ -1128,13 +1156,15 @@ export function start(root: HTMLElement): void {
   function metrics(code: string, fires: FirePoint[]) {
     const heat = heatMetrics(code, fires);
     const local = casesByProvince.get(code) ?? [];
-    const confirmed = local.filter(item => item.evidence_state === "confirmed").length;
-    const pending = local.length - confirmed;
+    const confirmed = local.filter(item => forestLayer(item)==="verified").length;
+    const sourced = local.filter(item => forestLayer(item)==="source").length;
+    const pending = local.length - confirmed - sourced;
     const parts: string[] = [];
-    if (heat.count && !verifiedOnly()) parts.push(heat.count + " " + pointsLabel(heat.count));
+    if (heat.count && !casesOnly()) parts.push(heat.count + " " + pointsLabel(heat.count));
     if (pending) parts.push("? " + pending);
+    if (sourced) parts.push("◆ " + sourced);
     if (confirmed) parts.push("✓ " + confirmed);
-    const label = local.length ? parts.join(" · ") : verifiedOnly() ? "0 " + text("casesUnit") :
+    const label = local.length ? parts.join(" · ") : casesOnly() ? "0 " + text("casesUnit") :
       heat.count + " " + pointsLabel(heat.count ?? 0);
     return { count: local.length ? (heat.count ?? 0) + local.length : heat.count, label, frp: heat.frp, heatCount: heat.count };
   }
@@ -1248,22 +1278,49 @@ export function start(root: HTMLElement): void {
     ui.updated.dateTime = updatedAt ?? "";
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
     must<HTMLElement>(".totals [data-i18n='total']").textContent = text(showSuspected ? "suspectPoints" : "total");
-    ui.total.closest("p")!.hidden = verifiedOnly();
-    ui.updated.closest<HTMLElement>(".fresh")!.hidden = verifiedOnly();
-    must<HTMLElement>("[data-testid='legend']").hidden = verifiedOnly();
-    must<HTMLElement>("[data-testid='map-legend-details']").hidden = verifiedOnly();
+    ui.total.closest("p")!.hidden = casesOnly();
+    must<HTMLElement>(".source-name").textContent=streetDefault&&!bundle?.demo?"FIRMS ·":"";
+    ui.updated.closest<HTMLElement>(".fresh")!.hidden = casesOnly();
+    must<HTMLElement>("[data-testid='legend']").hidden = casesOnly();
+    must<HTMLElement>("[data-testid='map-legend-details']").hidden = false;
     const caseSummary = must<HTMLElement>("[data-testid='case-summary']");
-    const nVerified = activeCases.filter(c => c.evidence_state === "confirmed").length;
-    const nPending = activeCases.length - nVerified;
+    const scopedCases = selected ? casesByProvince.get(selected)??[] : activeCases;
+    const nVerified = scopedCases.filter(c => forestLayer(c)==="verified").length;
+    const nSource = scopedCases.filter(c => forestLayer(c)==="source").length;
+    if(casesOnly()){
+      const note=must<HTMLElement>(".firms");
+      if(showSources){
+        const mark=document.createElement("b");mark.className="source-mark";mark.textContent="◆ ";
+        const count=casesPhase==="ready"?String(nSource):"…";
+        note.replaceChildren(mark,count+(lang==="vi"?" hồ sơ theo nguồn · Vị trí tham khảo":" source-reviewed cases · Reference locations"));
+      }else note.textContent="✓ "+text("verifiedForest");
+    }
+    const nPending = scopedCases.length - nVerified - nSource;
+    const nHeat = selected ? heatMetrics(selected,fires).count : totalCount;
+    for (const [key,enabled,n] of [["source",showSources,nSource],["verified",showVerified,nVerified],["suspected",showSuspected,nPending+(nHeat??0)]] as const) {
+      const counter=scope.querySelector<HTMLElement>('[data-count="'+key+'"]')!;
+      counter.hidden=!enabled;
+      counter.textContent=casesPhase!=="ready" || key==="suspected" && (!bundle || nHeat==null) ? "—" : String(n);
+    }
     const messages = [];
+    const context=must<HTMLElement>(".point-context");
+    context.hidden=!streetDefault||!!bundle?.demo;
+    context.textContent=[
+      casesOnly()?(lang==="vi"?"Hồ sơ công khai":"Public cases"):
+        (showSuspected?(lang==="vi"?"FIRMS và hồ sơ công khai":"FIRMS and public cases"):
+        (preset==="24h"||preset==="7d"?"FIRMS · PCCCR":"FIRMS")),
+      !casesOnly()&&fullCount>40?(lang==="vi"?"Bấm cụm số để xem từng điểm nhiệt.":"Tap counts to zoom in."):""
+    ].filter(Boolean).join(" · ");
     if (casesPhase === "failed") messages.push(text("casesFailed"));
     else if (casesPhase === "loading") messages.push(text("loadingCases"));
     else {
       if (nPending) messages.push("? " + text("suspectCases") + " · " + nPending);
-      if (showVerified) messages.push(nVerified ? "✓ " + text("verifiedForest") + " · " + nVerified : text("noVerified"));
+      if (showSources) messages.push("◆ " + text("sourceForest") + " · " + nSource);
+      if (showVerified) messages.push(nVerified || showSources ? "✓ " + text("verifiedForest") + " · " + nVerified : text("noVerified"));
     }
     caseSummary.hidden = !messages.length;
-    caseSummary.textContent = messages.join(" · ");
+    const area=selectedProvince();
+    caseSummary.textContent = (area && casesPhase==="ready" && messages.length ? (lang==="vi"?area.nameVi:area.nameEn)+" · " : "") + messages.join(" · ");
     ui.total.textContent = !bundle || (statsDown && totalCount === 0) ? "—" : String(totalCount);
     const dates = must<HTMLElement>("[data-testid='history-dates']");
     dates.hidden = !bundle || bundle.demo || !isHistory(preset);
@@ -1279,18 +1336,22 @@ export function start(root: HTMLElement): void {
     ui.landcoverNote.textContent = coverPending ? text("landcoverPending") : "";
     ui.empty.textContent = text("empty");
     const currentMap = preset === "24h" || preset === "7d" || preset === "30d";
-    ui.empty.hidden = verifiedOnly() || casesPhase !== "ready" || activeCases.length > 0 || !((currentMap || showSuspected) && bundle && ui.status.dataset.state === "" && totalCount === 0);
-    const scrub = !bundle?.truncated && !verifiedOnly();
+    ui.empty.hidden = casesOnly() || casesPhase !== "ready" || activeCases.length > 0 || !((currentMap || showSuspected) && bundle && ui.status.dataset.state === "" && totalCount === 0);
+    const scrub = !bundle?.truncated && !casesOnly();
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
     ui.play.disabled = !scrub;
     if (streetDefault) ui.playhead.disabled = !scrub;
-    ui.cursorNote.hidden = scrub || verifiedOnly();
+    ui.cursorNote.hidden = scrub || casesOnly();
     ui.cursorNote.textContent = scrub ? "" : text("cursorOff");
     ui.play.textContent = playing ? text("pause") : text("play");
     const paradeButton = root.querySelector<HTMLButtonElement>("[data-testid='fire-tour']");
     if (paradeButton) paradeButton.setAttribute("aria-pressed", String(paradeTimer !== 0));
     const countedBySpot = preset === "5y" && bundle?.stats.totalsFrom === "detections";
+    const progress=must<HTMLElement>("[data-testid='map-progress']");
+    const partial=streetDefault&&bundle?.truncated&&shownCount!==fullCount&&!casesOnly();
+    progress.hidden=!partial;
+    progress.textContent=partial?((bundle?.partialMap||bundle?.mapPoints?(lang==="vi"?"Tải chưa đủ":"Incomplete"):(lang==="vi"?"Đang tải":"Loading"))+" · "+shownCount+"/"+fullCount+(lang==="vi"?" điểm":" points")):"";
     ui.statsFallback.hidden = !countedBySpot;
     ui.statsFallback.textContent = countedBySpot ? text("fallbackTotals") : "";
     if (drawingColumns) {
@@ -1706,7 +1767,7 @@ export function start(root: HTMLElement): void {
         const evidence = document.createElement("span");
         const hasReport = fire.verified || bundle?.verified?.some(point => point.id && point.id === fire.id);
         evidence.className = hasReport ? "report-badge" : "report-status";
-        evidence.textContent = `${hasReport ? "◆ " : ""}${text(hasReport ? "confirmed" : "noLinkedReport")}`;
+        evidence.textContent = `${hasReport ? "▪ " : ""}${text(hasReport ? "confirmed" : "noLinkedReport")}`;
         button.append(evidence);
         button.addEventListener("click", () => chooseFire(fire));
         item.append(button);
@@ -1718,7 +1779,7 @@ export function start(root: HTMLElement): void {
       const link = document.createElement("a");
       link.href = "/vu-viec/" + encodeURIComponent(item.id);
       link.className = "case-link";
-      link.textContent = (item.evidence_state === "confirmed" ? "✓ " + text("verifiedForest") : "? " + text("selectedForest")) + " · " + item.title;
+      link.textContent = (forestLayer(item)==="verified" ? "✓ " + text("verifiedForest") : forestLayer(item)==="source" ? "◆ "+text("sourceForest") : "? " + text("selectedForest")) + " · " + item.title;
       li.append(link);
       ui.detailFires.append(li);
     }
@@ -2152,6 +2213,16 @@ export function start(root: HTMLElement): void {
   }
 
   function fly(province: ProvinceFeature): void {
+    const local=visibleCases().filter(c=>c.province_code===province.code);
+    if((showSources||showVerified)&&local.length){
+      // MapLibre uses a 512 px world at zoom 0. Allow for controls and the bottom sheet.
+      const xs=local.map(c=>c.lon),ys=local.map(c=>c.lat);
+      const west=Math.min(...xs),east=Math.max(...xs),south=Math.min(...ys),north=Math.max(...ys);
+      const width=Math.max(100,ui.map.clientWidth-154),height=Math.max(100,ui.map.clientHeight-220);
+      const scale=Math.min(width/Math.max(.01,east-west),height/Math.max(.01,(north-south)*1.12));
+      flyPoint((west+east)/2,(north+south)/2,Math.min(9,Math.log2(scale*360/512)));
+      return;
+    }
     const [lon, lat] = centroid(province.geometry);
     flyPoint(lon, lat, isIsland(province) ? 6.8 : 9.0);
   }
@@ -2236,7 +2307,7 @@ export function start(root: HTMLElement): void {
   }
 
   function togglePlay(): void {
-    if (bundle?.truncated || verifiedOnly()) return;
+    if (bundle?.truncated || casesOnly()) return;
     playing = !playing;
     window.clearInterval(playTimer);
     if (!playing) {
@@ -2318,6 +2389,14 @@ export function start(root: HTMLElement): void {
   function pushMap(): void {
     const fires = visibleFires();
     const { main, islands } = splitProvinces(bundle?.provinces ?? []);
+    const markers:MapViewState["fires"] = [];
+    const casePins:NonNullable<MapViewState["casePins"]> = [];
+    for (const item of visibleCases()) {
+      const layer=forestLayer(item);
+      const marker={id:"case-"+item.id,incidentId:item.id,incidentState:item.evidence_state,fireKind:item.fire_kind,lat:item.lat,lon:item.lon,frp:null,provinceCode:item.province_code};
+      if(streetDefault && (layer==="source"||layer==="verified"))casePins.push({...marker,layer,title:item.title});
+      else markers.push(marker);
+    }
     const view: MapViewState = {
       mode,
       flat,
@@ -2332,7 +2411,8 @@ export function start(root: HTMLElement): void {
               frpMax: bin.frpMax,
             }))
           : null,
-      fires: cases.length ? [...mapFires(fires, bundle),...visibleCases().map(item=>({id:"case-"+item.id,incidentId:item.id,incidentState:item.evidence_state,fireKind:item.fire_kind,lat:item.lat,lon:item.lon,frp:null,provinceCode:item.province_code}))] : mapFires(fires, bundle),
+      casePins,
+      fires: markers.length ? [...mapFires(fires,bundle),...markers] : mapFires(fires,bundle),
       layers,
       lang,
       playhead: cursor,
@@ -2364,14 +2444,14 @@ export function start(root: HTMLElement): void {
       risk: riskCells(),
     };
     const window=rangeMillis(preset);
-    pc?.apply(view,!!bundle&&!bundle.demo&&(preset==="7d"||preset==="24h"),!showSuspected&&!showVerified,window.fromMs,window.fromMs+(window.toMs-window.fromMs)*cursor);
-    newsPopup?.reconcile(view.fires);
+    pc?.apply(view,!!bundle&&!bundle.demo&&(preset==="7d"||preset==="24h"),!showSuspected&&!showVerified&&!showSources,window.fromMs,window.fromMs+(window.toMs-window.fromMs)*cursor);
+    newsPopup?.reconcile(casePins.length ? [...casePins,...view.fires] : view.fires);
     adapter?.setViewState(view);
   }
 
   function onClick(event: Event): void {
     const target = event.target;
-    if (!(target instanceof HTMLElement)) return;
+    if (!(target instanceof Element)) return;
     const button = target.closest("button");
     if (!(button instanceof HTMLButtonElement)) return;
     const hours = button.dataset.spreadHours;
@@ -2438,12 +2518,14 @@ export function start(root: HTMLElement): void {
     ) {
       const next = button.dataset.preset;
       if (!isHistory(preset) && isHistory(next)) {
-        shortScope = { suspected: showSuspected, verified: showVerified };
+        shortScope = { suspected: showSuspected, source:showSources, verified: showVerified };
       } else if (isHistory(preset) && !isHistory(next)) {
         suspected.checked = shortScope.suspected;
+        sourceBox.checked = shortScope.source;
         verified.checked = shortScope.verified;
       }
       preset = next;
+      if(["1y","3y","5y"].includes(next))metric("history");
       syncScope();
       playing = false;
       window.clearInterval(playTimer);

@@ -2,7 +2,8 @@ import {incidentTypes,type IncidentDetail,type IncidentType} from "../../../shar
 import {button,el,field,json,link,select,time} from "../incidents/ui.ts";
 import {post} from "./page.ts";
 
-type Lead={id:string;start:string;detection_count:number;stories:{title:string;url:string}[]};
+import {unpack,vnDay,contains,type Warnings} from "../../../shared/pcccr.ts";
+type Lead={rank:number;recent:boolean;signals:{lat:number;lon:number;time:string;passes:number;reports:number;forest:number;urban:number;linked:number};id:string;start:string;detection_count:number;stories:{title:string;url:string}[]};
 type Preview={incident_id?:string;suggested_type:IncidentType;stories:Lead["stories"];items:{id:string;time:string;lat:number;lon:number;satellite:string}[]};
 type Open=(id:string)=>Promise<void>;
 function source(title:string,url:string) {
@@ -48,13 +49,27 @@ export async function queue(parent:HTMLElement,province:string,open:Open,prefill
   }
   if(prefill)await choose("observation="+encodeURIComponent(prefill));
   if(!section.isConnected)return;
-  const data=await json<{items:Lead[]}>(base);
+  const day=vnDay(Date.now());
+  const [data,warning]=await Promise.all([json<{items:Lead[]}>(base),
+    fetch("/api/pcccr/warnings/"+day,{signal:AbortSignal.timeout(3500)}).then(async r=>r.ok?unpack(await r.json()):undefined).catch(()=>undefined)]);
+  if(!section.isConnected)return;
+  function priority(lead:Lead,warning?:Warnings){
+    const s=lead.signals;
+    const level=warning?.day===day&&vnDay(Date.parse(s.time))===day?
+      warning.regions.features.find(f=>contains(f.geometry.coordinates,s.lon,s.lat))?.properties.level:undefined;
+    const score=lead.rank+(level==="V"?5:level==="IV"?3:level?1:0);
+    const why=[lead.recent?"24 giờ qua":"",s.reports?s.reports+" ghi nhận":"",level?"PCCCR cùng ngày cấp "+level:"",
+      s.linked?"Có điểm PCCCR":"",s.forest?"Trong rừng":"",s.passes+" lượt vệ tinh",s.urban?"Gần khu xây dựng":""
+    ].filter(Boolean).join(" · ");
+    return {lead,score,why};
+  }
   const count=data.items.filter(i=>i.stories.length).length;
   rows.append(el("summary","Cụm ưu tiên · "+data.items.length+" nhóm, "+count+" có tin đối chiếu"));
   rows.open=!prefill;
-  for(const lead of data.items){
+  rows.append(el("p","Ưu tiên tín hiệu mới và ghi nhận hiện trường. Cấp PCCCR áp dụng tại điểm mới nhất cùng ngày. Thứ tự này chỉ hỗ trợ chọn việc.","case-muted"));
+  for(const {lead,why} of data.items.map(l=>priority(l,warning)).sort((a,b)=>b.score-a.score)){
     const description=lead.stories.length?lead.stories.length+" tin · "+lead.stories[0].title:"Cụm vệ tinh";
-    rows.append(button(description+" · "+lead.detection_count+" quan sát · "+time(lead.start),()=>choose("event="+encodeURIComponent(lead.id))));
+    rows.append(button(description+" · "+lead.detection_count+" quan sát · "+time(lead.start),()=>choose("event="+encodeURIComponent(lead.id))),el("p",why,"case-muted"));
   }
 }
 

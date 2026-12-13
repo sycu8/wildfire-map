@@ -1,4 +1,4 @@
-import type { IncidentSummary } from "../../shared/incidents.ts";
+import {forestLayer, type IncidentSummary } from "../../shared/incidents.ts";
 import { isHistory, rangeMillis } from "./parse.ts";
 import { demoBundle, type Bundle } from "./demo.ts";
 import {
@@ -263,6 +263,7 @@ export async function fetchBundle(
   // need an extra heat query, even for a multi-year history preset.
   const heatRequest = page.truncated && !exactMap ? earlyGrid ?? grid() : null;
   let mapPoints: Bundle["mapPoints"];
+  let partialMap=false;
   let heat: ReturnType<typeof parseHeat> | null = null;
   const parsedProvinces = parseProvinces(provinces);
   const build = (): Bundle => {
@@ -272,7 +273,7 @@ export async function fetchBundle(
       mapPoints,
       heat: heat && heat.length ? heat : null,
       total: page.total,
-      truncated: page.truncated,
+      truncated: page.truncated,partialMap,
       provinces: parsedProvinces,
       stats,
       statsLive: statsBody != null,
@@ -295,6 +296,7 @@ export async function fetchBundle(
     } catch (error) {
       signal?.throwIfAborted();
       // Preserve the genuine preview and the explicit partial-count notice on a failed shard.
+      partialMap=true;
       console.warn("Could not load full observation map", error);
     }
   }
@@ -344,10 +346,10 @@ export async function caseMapBase(preset: Preset, signal: AbortSignal): Promise<
     meta: parseMeta(null), statsLive: true, metaLive: true };
 }
 
-export async function mapCases(preset: Preset, suspects: boolean, verified: boolean, signal: AbortSignal) {
+export async function mapCases(preset: Preset, suspects: boolean, verified: boolean, signal: AbortSignal, sources=true) {
   const { fromMs, toMs } = rangeMillis(preset);
   const query = new URLSearchParams({ from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString(), limit: "100" });
-  if (!suspects || !verified) query.set("state", suspects ? "suspected" : "confirmed");
+  if (!sources && (!suspects || !verified)) query.set("state", suspects ? "suspected" : "confirmed");
   const cases = new Map<string, IncidentSummary>();
   const cursors = new Set<string>();
   for (;;) {
@@ -355,8 +357,8 @@ export async function mapCases(preset: Preset, suspects: boolean, verified: bool
     if (!response.ok) throw new ApiError(response.status, response.url);
     const page = await response.json() as {items: IncidentSummary[]; next_cursor?: string | null};
     for (const item of page.items) {
-      if ((suspects && item.evidence_state === "suspected" && (!item.suggested_type || ["unknown","forest"].includes(item.suggested_type))) ||
-          (verified && item.evidence_state === "confirmed" && item.fire_kind === "forest")) cases.set(item.id, item);
+      const layer=forestLayer(item);
+      if ((suspects && layer==="suspected") || (sources && layer==="source") || (verified && layer==="verified")) cases.set(item.id,item);
     }
     if (!page.next_cursor) break;
     if (cursors.has(page.next_cursor)) throw new Error("Repeated incident cursor");

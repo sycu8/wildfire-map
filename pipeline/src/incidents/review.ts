@@ -30,6 +30,11 @@ export async function reviewQueue(db:D1Database,province:string) {
   const news=await db.prepare(`SELECT ${fields},n.title,n.url,n.published_at,n.event_id FROM news_matches n
     CROSS JOIN fire_events f ON f.id=n.event_id WHERE n.province_code=? AND ${storyWhere} AND ${free}
     ORDER BY n.match_score DESC,n.published_at DESC LIMIT 200`).bind(province).all<Event & Story>();
+  const reported=await db.prepare(`SELECT DISTINCT ${fields} FROM reports r
+    CROSS JOIN event_detections ed ON ed.detection_id=r.observation_id
+    CROSS JOIN fire_events f ON f.id=ed.event_id
+    WHERE r.province_code=? AND r.state IN ('approved','pending') AND f.province=r.province_code
+    AND ${free} ORDER BY f.end DESC LIMIT 50`).bind(province).all<Event>();
   const recent=await db.prepare(`SELECT ${fields} FROM fire_events f WHERE f.province=? AND ${free}
     ORDER BY f.end DESC LIMIT 30`).bind(province).all<Event>();
   // Include older recurring signals even where no article is currently linked.
@@ -44,10 +49,29 @@ export async function reviewQueue(db:D1Database,province:string) {
     CROSS JOIN event_detections ed ON ed.detection_id=c.id CROSS JOIN fire_events f ON f.id=ed.event_id
     WHERE f.province=? ORDER BY f.detection_count DESC,f.end DESC LIMIT 10`).bind(province,province).all<Event>();
   const items=new Map<string,Event & {stories:Story[]}>();
-  for(const {id,start,end,detection_count} of [...news.results,...recent.results,...archive.results]){
+  for(const {id,start,end,detection_count} of [...news.results,...reported.results,...recent.results,...archive.results]){
     if(!items.has(id))items.set(id,{id,start,end,detection_count,stories:news.results.filter(n=>n.event_id===id)});
   }
-  return [...items.values()].sort((a,b)=>b.stories.length-a.stories.length||Math.min(b.detection_count,8)-Math.min(a.detection_count,8)||b.end.localeCompare(a.end));
+  if(!items.size)return [];
+  type Signals={id:string;forest:number;urban:number;passes:number;reports:number;linked:number;lat:number;lon:number;time:string};
+  const signals=await db.prepare(`WITH matched AS (
+    SELECT e.event_id,d.*,row_number() OVER(PARTITION BY e.event_id ORDER BY d.acq_datetime_utc DESC,d.id) newest
+    FROM event_detections e CROSS JOIN detections d ON d.id=e.detection_id
+    WHERE e.event_id IN (SELECT value FROM json_each(?)) AND d.province=?
+      AND NOT EXISTS(SELECT 1 FROM incident_observations o WHERE o.detection_id=d.id)
+  ) SELECT d.event_id id,
+    max(CASE WHEN d.landcover_class IN(10,95) AND coalesce(d.filter_reason,'')='' THEN 1 ELSE 0 END) forest,
+    max(coalesce(d.near_built_up,0)) urban,count(DISTINCT d.satellite||'/'||d.acq_datetime_utc) passes,
+    sum((SELECT count(*) FROM reports r WHERE r.observation_id=d.id AND r.province_code=d.province AND r.state IN ('approved','pending'))) reports,
+    max(EXISTS(SELECT 1 FROM pcccr_observations p WHERE p.detection_id=d.id)) linked,
+    max(CASE WHEN newest=1 THEN d.lat END) lat,max(CASE WHEN newest=1 THEN d.lon END) lon,
+    max(d.acq_datetime_utc) time FROM matched d GROUP BY d.event_id`).bind(JSON.stringify([...items.keys()]),province).all<Signals>();
+  return signals.results.map(s=>{
+    const item=items.get(s.id)!;
+    const recent=Date.parse(s.time)>=Date.now()-86400000;
+    const rank=(recent?12:0)+(s.reports?10:0)+(item.stories.length?5:0)+3*s.forest+Math.min(3,s.passes)+2*s.linked-3*s.urban;
+    return {...item,signals:s,rank,recent};
+  }).sort((a,b)=>b.rank-a.rank||b.end.localeCompare(a.end));
 }
 const columns=`d.id,d.acq_datetime_utc AS time,d.lat,d.lon,d.confidence,d.satellite,d.landcover_class,d.filter_reason,o.incident_id`;
 export async function reviewSelection(db:D1Database,province:string,observation:string|null,event:string|null) {

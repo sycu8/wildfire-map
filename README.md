@@ -27,9 +27,20 @@
 | --- | --- | --- |
 | 🟠 Tất cả điểm nhiệt | Quan sát vệ tinh qua bộ lọc vị trí và lớp phủ rừng. Màu chấm thể hiện mức nhiệt. | 24 giờ, 7 ngày, 30 ngày |
 | ❓ Nghi vấn cháy rừng | Tín hiệu cần kiểm tra, chẳng hạn nhiều lượt quan sát gần nhau hoặc có tin báo liên quan. | Mọi mốc, kể cả 1, 3 và 5 năm |
-| ✅ Cháy rừng đã xác minh | Hồ sơ đã được người có thẩm quyền xác minh là cháy rừng và cho phép công khai. | Mọi mốc, kể cả 1, 3 và 5 năm |
+| ◆ Cháy rừng theo nguồn | Hồ sơ công khai đã được duyệt theo tài liệu. Vị trí tham khảo, chưa xác minh thực địa. | Mọi mốc, kể cả 1, 3 và 5 năm |
+| ✓ Cháy rừng đã xác minh thực địa | Người xác minh đã dùng biên bản kiểm tra thực địa làm căn cứ cho kết luận công khai. | Mọi mốc, kể cả 1, 3 và 5 năm |
 
-Có thể bật **nghi vấn** và **đã xác minh** cùng lúc. Khi một hồ sơ công khai thay thế các quan sát liên quan, các điểm này rời nhóm nghi vấn tự động. Những trường hợp được kết luận là đốt rơm rạ, đốt rác hoặc nguồn nhiệt khác vẫn tra cứu được tại [Vụ việc](https://chayrung.vn/vu-viec).
+Có thể bật nhiều lớp hồ sơ cùng lúc. Các điểm nhiệt gần nhau được gom khi thu nhỏ bản đồ. Bấm vào cụm để xem từng quan sát. Khi bạn cho phép định vị, trình duyệt tính khoảng cách đến các điểm gần bạn ngay trên thiết bị. [Tra cứu vụ việc](https://chayrung.vn/vu-viec) còn có các kết luận về đốt ruộng, đốt rác và nguồn nhiệt khác.
+
+## Hồ sơ công khai và ảnh vệ tinh
+
+[**Xem hồ sơ 5 năm trên bản đồ**](https://chayrung.vn/?view=sources) · [Thống kê theo tỉnh, tháng và năm](https://chayrung.vn/vu-viec) · [Dữ liệu tổng hợp ngày 13/12/2026](docs/data/2026-12-13.json)
+
+Ngày 13/12/2026, FireTrace có **14 hồ sơ theo nguồn** và **0 hồ sơ xác minh thực địa**. Trong số 14 hồ sơ, 3 vụ bắt đầu năm 2024, 3 vụ năm 2025 và 8 vụ năm 2026. Mỗi hồ sơ được tính một lần theo ngày bắt đầu tại Việt Nam, dù vệ tinh có thể ghi nhận nhiều lượt. Số liệu chỉ phản ánh hồ sơ công khai của dự án.
+
+Mở [hồ sơ Quy Nhơn Nam, Gia Lai](https://chayrung.vn/vu-viec/history-2026-08-27-52-quy-nhon-nam) để xem ảnh trước và sau, chọn Sentinel-2 hoặc Landsat 8/9 và kiểm tra ảnh gốc. **13/14 hồ sơ** có thể so sánh định lượng, trong đó 12 hồ sơ có cả hai nguồn ảnh. Hồ sơ còn lại chỉ có ảnh tham khảo. Biến động độ xanh và chỉ số cháy (dNBR) có thể chịu ảnh hưởng của mùa vụ. Cần kiểm tra thực địa để kết luận diện tích thiệt hại.
+
+**API công khai** · [JSON toàn quốc](https://chayrung.vn/api/open/v1/incidents) · [GeoJSON Gia Lai 2026](https://chayrung.vn/api/open/v1/incidents?province=52&year=2026&format=geojson) · [Bộ lọc, phân trang và giới hạn](docs/api.md#open-incident-data-v1). Khi sử dụng, ghi nguồn FireTrace và dẫn lại hồ sơ để người đọc kiểm tra các đính chính.
 
 ## Từ quan sát đến xác minh
 
@@ -40,7 +51,7 @@ Có thể bật **nghi vấn** và **đã xác minh** cùng lúc. Khi một hồ
 *Hai ảnh đầu chụp từ chayrung.vn. Ảnh kiểm lâm dùng dữ liệu thử nghiệm. Các số liệu trong ảnh chỉ phản ánh thời điểm chụp.*
 
 1. **Người dân** chọn **Xác minh** trên một điểm nhiệt. Biểu mẫu điền sẵn tọa độ. Hãy nhập thời gian bạn thực sự quan sát, chọn loại nguồn nhiệt và mô tả điều đã thấy. Có thể đính kèm ảnh nếu an toàn và không để lộ thông tin riêng tư.
-2. **Kiểm lâm** nhận ghi nhận qua chuông tại [không gian kiểm lâm](https://chayrung.vn/kiem-lam) hoặc Web Push nếu đã đăng ký. Người duyệt kiểm tra các quan sát, tài liệu gốc và phạm vi địa bàn. Duyệt một ghi nhận và xác minh một vụ cháy là hai quyết định riêng.
+2. **Kiểm lâm** nhận ghi nhận qua chuông tại [không gian kiểm lâm](https://chayrung.vn/kiem-lam) hoặc Web Push nếu đã đăng ký. Hàng chờ ưu tiên các cụm mới có ghi nhận hiện trường. Người duyệt kiểm tra các quan sát, tài liệu gốc và phạm vi địa bàn. Duyệt một ghi nhận và xác minh một vụ cháy là hai quyết định riêng.
 3. **Người có quyền xác minh** cần một nguồn chính thức, một biên bản kiểm tra hoặc hai nguồn độc lập phù hợp. Hồ sơ lưu lý do và lịch sử, cho phép thu hồi kết luận. [Xem quy trình thí điểm tại Gia Lai](docs/p2-review.md).
 
 <details>
@@ -48,7 +59,7 @@ Có thể bật **nghi vấn** và **đã xác minh** cùng lúc. Khi một hồ
 
 | Phân loại | Hiển thị khi có kết luận |
 | --- | --- |
-| 🌲 Cháy rừng | Cháy rừng đã xác minh |
+| 🌲 Cháy rừng | Theo nguồn hoặc xác minh thực địa, tùy căn cứ |
 | 🌾 Đốt ruộng, rơm rạ · 🪵 Đốt nương, thực bì · 🗑️ Đốt rác | Nguồn nhiệt khác |
 | 🏠 Cháy nhà, công trình · 🏭 Nhiệt công nghiệp · 🔥 Cháy khác | Nguồn nhiệt khác |
 | ❔ Chưa xác định | Chờ xác minh |

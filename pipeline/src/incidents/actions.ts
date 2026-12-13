@@ -45,8 +45,16 @@ export async function mutate(db:D1Database,actor:Actor,id:string,input:Record<st
     if(!url)throw new CaseError(400,"invalid_url");
     if(kind==="document"&&!new URL(url).hostname.endsWith(".gov.vn"))throw new CaseError(400,"official_url_required");
     const publicFlag=input.public===true?1:0;if(publicFlag)requireRole(actor,row.province_code,["reviewer"]);
+    const evidenceId=crypto.randomUUID();
     extra.push(db.prepare("INSERT INTO incident_evidence(id,incident_id,kind,title,url,observed_at,added_by,public,created_at) VALUES(?,?,?,?,?,?,?,?,?)")
-      .bind(crypto.randomUUID(),id,kind,title,url,observed,actor.email,publicFlag,now));
+      .bind(evidenceId,id,kind,title,url,observed,actor.email,publicFlag,now));
+    if(input.area_ha!=null){
+      requireRole(actor,row.province_code,["reviewer"]);
+      const area=input.area_ha;
+      if(typeof area!=="number"||!Number.isFinite(area)||area<0||area>35000000)throw new CaseError(400,"invalid_input");
+      extra.push(db.prepare("INSERT OR REPLACE INTO incident_impacts(incident_id,area_ha,evidence_id) VALUES(?,?,?)").bind(id,area,evidenceId));
+      refs=[evidenceId];
+    }
   } else if(action==="verify"||action==="not_fire"||action==="insufficient"){
     if(row.evidence_state==="confirmed"||row.evidence_state==="not_fire")throw new CaseError(409,"revoke_first");
     if(action==="insufficient"){

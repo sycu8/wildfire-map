@@ -68,6 +68,20 @@ export async function startOps(root:HTMLElement) {
     const header=el("div",undefined,"case-actions");header.append(button("Tải lại",list),link("Xuất CSV","/api/ops/export?province="+scope));
     content.append(header);
     pressPanel(content,scope,isAdmin(),labels.provinces,can,detail);
+    if(isAdmin()){
+      const usage=el("details",undefined,"case-card"),summary=el("summary","Lượt sử dụng ẩn danh · 30 ngày"),body=el("p");
+      usage.append(summary,body);content.append(usage);
+      usage.ontoggle=async()=>{
+        if(!usage.open)return;
+        body.textContent="Đang tải…";
+        try{
+          const {items}=await json<{items:{event:string;n:number}[]}>("/api/ops/usage");
+          const values=Object.fromEntries(items.map(r=>[r.event,r.n]));
+          const labels={map:"Bản đồ",layers:"Lớp dữ liệu",local:"Quanh tôi",history:"Lịch sử",cases:"Tra cứu",case:"Xem hồ sơ",follow:"Trang theo dõi",report:"Mở biểu mẫu",submitted:"Gửi thành công"};
+          body.textContent=Object.entries(labels).map(([k,v])=>v+" "+(values[k]??0)).join(" · ")+". Tỷ lệ gửi trên lượt mở "+(values.report?((values.submitted||0)*100/values.report).toFixed(1)+"%":"—")+". Mỗi thao tác tính tối đa một lần mỗi lần tải trang. Chỉ số ước tính, có thể thiếu lượt do cài đặt riêng tư.";
+        }catch{body.textContent="Không tải được thống kê."}
+      };
+    }
     if(isAdmin())header.append(link("Duyệt bài viết","/kiem-lam?tab=bai-viet"));
     if(can("reviewer"))header.append(link("Duyệt ghi nhận hiện trường","/kiem-lam/duyet?province="+scope));
     if(can("admin")){
@@ -161,8 +175,10 @@ export async function startOps(root:HTMLElement) {
       url.input.required=true;
       const sourceKind=select("Loại căn cứ",[["news","Báo chí"],["field","Biên bản kiểm tra thực địa"],["document","Thông báo cơ quan chức năng (.gov.vn)"]]);
       const publish=select("Phạm vi căn cứ",reviewer?[["0","Nội bộ"],["1","Công khai — đã rà thông tin riêng tư"]]:[["0","Nội bộ"]]);
-      content.append(form("Thêm căn cứ",[title.wrap,url.wrap,sourceKind.wrap,publish.wrap],"Lưu căn cứ",async()=>{
-        await post("/api/ops/incidents/"+id+"/actions",{action:"evidence",version:item.version,reason:"Bổ sung căn cứ",title:title.input.value,url:url.input.value,kind:sourceKind.input.value,public:publish.input.value==="1"});await detail(id);
+      const area=field("Diện tích thiệt hại theo nguồn này (ha, bỏ trống nếu chưa rõ)","area","number");
+      area.input.min="0";area.input.step="any";area.input.max="35000000";
+      content.append(form("Thêm căn cứ",[title.wrap,url.wrap,sourceKind.wrap,publish.wrap,...(reviewer?[area.wrap]:[])],"Lưu căn cứ",async()=>{
+        await post("/api/ops/incidents/"+id+"/actions",{action:"evidence",version:item.version,area_ha:area.input.value?Number(area.input.value):undefined,reason:area.input.value?"Diện tích theo tài liệu · "+area.input.value+" ha":"Bổ sung căn cứ",title:title.input.value,url:url.input.value,kind:sourceKind.input.value,public:publish.input.value==="1"});await detail(id);
       }));
     }
     if(reviewer){

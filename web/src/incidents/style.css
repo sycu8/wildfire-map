@@ -88,3 +88,25 @@
 .case-page summary{cursor:pointer}
 .case-page .review-item{border-top:1px solid #89988f;padding:16px 0;display:grid;gap:12px}
 @media(max-width:520px){.report-pair{grid-template-columns:1fr}.case-page nav{gap:10px 16px;padding-bottom:12px}.case-page .report-form section,.report-footer{padding:14px}.case-page input[type=datetime-local]{appearance:none}}
+
+.report-form section, .report-form .report-footer, .report-footer > * {min-width:0;max-width:100%;overflow-wrap:anywhere}
+@media(max-width:500px){.report-form .report-footer {grid-template-columns:minmax(0,1fr)}}
+
+.trend-table{table-layout:fixed;border-collapse:collapse;width:100%;margin-block:14px;font-size:clamp(12px,2vw,16px);font-variant-numeric:tabular-nums}
+.trend-table :is(th,td){border-bottom:1px solid currentColor;text-align:right;padding:7px 3px;overflow-wrap:anywhere}
+.trend-table th:first-child{text-align:left;width:16%}
+.trend-table tr:nth-child(2){font-weight:700;background:#45897025}
+
+.eo .eo-options {display:flex;flex-wrap:wrap;gap:8px}
+.eo-options button[aria-pressed=false]{background:transparent;color:inherit;border:1px solid currentColor}
+.eo-pair,.eo-chart {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,2vw,22px);align-items:center}
+.eo figure {margin:0;min-width:0}
+.eo figcaption{display:flex;gap:0 6px;justify-content:space-between;flex-wrap:wrap;font-variant-numeric:tabular-nums}
+.eo img {display:block;aspect-ratio:1;width:100%;border-radius:9px;margin:8px 0}
+.eo small {display:block;color:var(--ft-muted);font-size:13px}
+.eo figure>strong {font-size:1.25em;font-variant-numeric:tabular-nums}
+.eo-chart {border-block:1px solid #879b9370;padding-block:10px;grid-template-columns:minmax(0,33%) 1fr}
+.eo-key{white-space:pre-line;font-size:.9em}
+.eo details {padding-top:14px;overflow-wrap:anywhere}
+.eo summary{font-weight:bold}
+@media(max-width:560px){.eo-chart{grid-template-columns:1fr;gap:2px}.eo-chart img{max-width:255px;justify-self:center}.eo figcaption{font-size:.88em}.eo figure>strong{font-size:1.05em}}

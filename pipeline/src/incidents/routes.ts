@@ -1,3 +1,4 @@
+import {usage} from "./insights.ts";
 import { publicIncidents } from "./public-api.ts";
 import { response } from "./model.ts";
 import { IncidentStore } from "./store.ts";
@@ -9,10 +10,12 @@ import { reportApi } from "../reports/api.ts";
 import { subscriptionApi } from "../notifications/api.ts";
 export interface P1Env extends AuthEnv, PushEnv {
   DB: D1Database; WEB: {fetch(request:Request):Promise<Response>};
+  DATA_LIMIT?:import("./open.ts").ExplorerEnv["DATA_LIMIT"];
   P1_ENABLED?: string;
 }
 export async function communityRoutes(request: Request, env?: P1Env, ctx?:Pick<ExecutionContext,"waitUntil">): Promise<Response|null> {
   const url=new URL(request.url);
+  if(url.pathname==="/api/usage"&&env?.P1_ENABLED==="true")return usage(request,env.DB);
   if(url.pathname==="/theo-doi"||url.pathname==="/api/subscriptions"){
     if(env?.P1_ENABLED!=="true")return response({error:"subscriptions_unavailable"},503);
     return url.pathname==="/theo-doi"?appShell(request,env):subscriptionApi(request,env);

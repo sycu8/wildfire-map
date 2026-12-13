@@ -5,6 +5,9 @@
   "workers_dev": false,
   "account_id": "4c15704ef706b9c8954cd6f9feb678d8",
   "main": "src/worker.ts",
+  "ratelimits": [
+    { "name":"DATA_LIMIT", "namespace_id":"813091", "simple":{"limit":60,"period":60} }
+  ],
   "compatibility_date": "2026-10-18",
   "compatibility_flags": ["nodejs_compat"],
   "upload_source_maps": true,

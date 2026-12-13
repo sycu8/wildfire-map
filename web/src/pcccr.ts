@@ -59,18 +59,18 @@ async function read<T>(kind:string,day:string):Promise<T>{
 }
 export function mountPcccr(map:HTMLElement,panel:HTMLElement,stats:HTMLElement,update:()=>void){
   const block=document.createElement("div");block.className="pc-controls";
-  block.innerHTML='<label><input type="checkbox" checked> <span></span></label><label><input type="checkbox" checked> <span></span></label><small></small><a href="https://v2.pcccr.vn/" target="_blank" rel="noopener noreferrer">PCCCR ↗</a>';
+  block.innerHTML='<label><input type="checkbox" checked> <span></span></label><label><input type="checkbox" checked> <span></span></label><label><input type="checkbox" checked> <span></span></label><small></small><a href="https://v2.pcccr.vn/" target="_blank" rel="noopener noreferrer">PCCCR ↗</a>';
   panel.append(block);
-  const [risk,spots]=Array.from(block.querySelectorAll("input"));
+  const [risk,spots,firms]=Array.from(block.querySelectorAll("input"));
   const labels=block.querySelectorAll("span"),status=block.querySelector("small")!;
-  risk.onchange=spots.onchange=update;
+  risk.onchange=spots.onchange=firms.onchange=update;
   const key=document.createElement("button");key.type="button";key.className="pc-legend";
   key.hidden=true;key.onclick=()=>{if(panel.hidden)panel.parentElement?.querySelector<HTMLButtonElement>(".layers-toggle")?.click();risk.focus()};
   map.append(key);
   let warning:Warnings|undefined,days:PassDay[]=[],loading=true;
   async function refresh(){
     const now=Date.now();
-    const jobs=Array.from({length:7},(_,i)=>read<PassDay>("passes",vnDay(now-i*86400000)));
+    const jobs=Array.from({length:8},(_,i)=>read<PassDay>("passes",vnDay(now-i*86400000)));
     const alert=read<Packed>("warnings",vnDay(now)).then(unpack).catch(()=>undefined);
     void alert.then(a=>{warning=a;update()});
     const data=await Promise.allSettled(jobs);
@@ -85,10 +85,13 @@ export function mountPcccr(map:HTMLElement,panel:HTMLElement,stats:HTMLElement,u
     const vi=view.lang==="vi";
     const active=recent&&!!warning&&warning.day===vnDay(Date.now())&&!view.forecast?.length&&!view.risk?.length;
     const show=recent&&all&&view.layers.hotspots;
-    risk.disabled=!active;spots.disabled=!show;
+    risk.disabled=!active;spots.disabled=firms.disabled=!show;
+    labels[2].textContent=vi?"Điểm trong rừng FIRMS":"FIRMS forest hotspots";
     labels[0].textContent=vi?"Cấp cảnh báo PCCCR":"PCCCR warnings";
     labels[1].textContent=vi?"Điểm trong rừng PCCCR":"PCCCR forest hotspots";
-    const points=days.flatMap(d=>d.points).filter(p=>Date.parse(p.time)>=from&&Date.parse(p.time)<=to);
+    const points=[...new Map(days.flatMap(d=>d.points).filter(p=>Date.parse(p.time)>=from&&Date.parse(p.time)<=to).map(p=>[p.key,p])).values()];
+    const required=Array.from({length:Math.max(1,Math.round((Date.parse(vnDay(to))-Date.parse(vnDay(from)))/86400000)+1)},(_,i)=>vnDay(to-i*86400000));
+    const missing=required.filter(day=>!days.some(d=>d.day===day));
     const today=days.find(x=>x.day===vnDay(Date.now()));
     const message=vi?"Chọn 24h hoặc 7 ngày và tất cả điểm nhiệt.":"Select 24h or 7 days and all hotspots.";
     status.textContent=!recent?message:loading?"…":[
@@ -96,18 +99,27 @@ export function mountPcccr(map:HTMLElement,panel:HTMLElement,stats:HTMLElement,u
       active?(vi?"Số xã theo cấp · III cao, IV nguy hiểm, V cực kỳ nguy hiểm.":"Areas · III high, IV dangerous, V extremely dangerous."):"",
       today?(vi?"Hôm nay · "+today.forest+"/"+today.total+" điểm trong rừng.":"Today · "+today.forest+"/"+today.total+" forest points."):(vi?"Chưa có điểm PCCCR hôm nay.":"Today's points unavailable."),
       show?(vi?"Viền tím · "+points.length+" điểm ghép được phiên ảnh trong khoảng chọn.":"Purple outline · "+points.length+" points with image passes."):message,
-      days.length<7?(vi?"Thiếu một số ngày.":"Some days missing."):"",
+      missing.length?(vi?"Thiếu ngày ":"Missing ")+missing.join(", "):"",
       today?(vi?"Cập nhật ":"Updated ")+today.day+" "+new Date(today.fetched).toLocaleTimeString("en-GB",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit"})+" ICT":""
     ].filter(Boolean).join(" ");
-    stats.hidden=!(show&&spots.checked&&points.length);
+    stats.hidden=!show;
     if(!stats.hidden){
-      const base=view.fires.length;
-      view.fires=mergePoints(view.fires,points);
-      const extra=view.fires.length-base;
+      const incidents=view.fires.filter(f=>f.incidentId);
+      const base=view.fires.length-incidents.length;
+      const merged=mergePoints(view.fires,points);
+      const extra=merged.length-view.fires.length;
+      const unmatched=points.filter(p=>!p.match).length;
+      if(!firms.checked)view.fires=spots.checked?mergePoints(incidents,points):incidents;
+      else if(spots.checked)view.fires=merged;
       const names=[...new Set(points.map(x=>"VT "+x.satellite))].sort().join(" · ");
-      stats.textContent=(vi?"◉ Viền tím PCCCR · ":"◉ Purple · PCCCR · ")+points.length+
-        (vi?" điểm, gồm ":" points, including ")+(points.length-extra)+(vi?" trùng trên bản đồ và ":" already shown and ")+extra+
-        (vi?" bổ sung.\n":" additional.\n")+names;
+      const shown=view.fires.length-incidents.length;
+      stats.textContent=(vi?"Đang hiển thị · ":"Visible · ")+shown+(vi?" điểm nhiệt.\n":" hotspots.\n")+
+        (loading?"…":(vi?"Theo nguồn":"By source")+" · FIRMS "+base+" · PCCCR "+points.length+
+        (vi?" · Trùng ":" · In both ")+(points.length-extra)+
+        (vi?". PCCCR bổ sung ":". Additional PCCCR ")+extra+
+        (vi?" (đã ghép ngoài bộ lọc ":" (linked outside filter ")+(extra-unmatched)+(vi?", chưa ghép ":", unlinked ")+unmatched+").\n"+names);
+      if(warning&&active)stats.textContent+="\n"+warning.day+" · "+(warning.counts.III+warning.counts.IV+warning.counts.V)+(vi?" xã cảnh báo III–V":" areas at levels III–V");
+      if(!loading && missing.length)stats.textContent+=(vi?" · Thiếu PCCCR ngày ":" · Missing PCCCR ")+missing.join(", ");
     }
     key.hidden=!(active&&risk.checked);
     if(active&&risk.checked&&warning){
@@ -119,5 +131,5 @@ export function mountPcccr(map:HTMLElement,panel:HTMLElement,stats:HTMLElement,u
       key.setAttribute("aria-label",key.title);
     }
   }
-  return {apply,current:()=>warning?.day===vnDay(Date.now())?warning:undefined};
+  return {apply,passes:()=>days,current:()=>warning?.day===vnDay(Date.now())?warning:undefined};
 }

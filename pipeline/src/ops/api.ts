@@ -25,6 +25,11 @@ export async function dispatchOps(request:Request,db:D1Database,actor:Actor):Pro
   const url=new URL(request.url),path=url.pathname,store=new IncidentStore(db);
   if(request.method==="GET"){
     if(path==="/api/ops/me")return response(actor);
+    if(path==="/api/ops/usage"){
+      if(!actor.memberships.some(m=>m.role==="admin"))throw new CaseError(403,"admin_required");
+      const rows=await db.prepare("SELECT event,sum(n) n FROM usage_daily WHERE day>=date('now','+7 hours','-29 days') GROUP BY event").all();
+      return response({items:rows.results});
+    }
     if (path === "/api/ops/data-health") {
       if (!actor.memberships.some(m => m.role === "admin")) throw new CaseError(403, "admin_required");
       const read = new D1FireRead(db);

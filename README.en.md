@@ -27,9 +27,20 @@
 | --- | --- | --- |
 | 🟠 All hotspots | Satellite observations that pass geographic and forest cover filters. Color indicates heat intensity. | 24 hours, 7 days, 30 days |
 | ❓ Suspected forest fires | Signals that warrant review, such as repeat detections or a related news story. | All windows, including 1, 3 and 5 years |
-| ✅ Confirmed forest fires | Published cases that an authorized reviewer has verified as forest fires. | All windows, including 1, 3 and 5 years |
+| ◆ Source-reviewed forest fires | Published cases reviewed against documentary sources. Locations are approximate and field verification is pending. | All windows, including 1, 3 and 5 years |
+| ✓ Field-verified forest fires | The published determination cites a field inspection record. | All windows, including 1, 3 and 5 years |
 
-Enable both suspected and confirmed incidents to compare them. A published case supersedes its linked observations in the suspected view. [Incident search](https://chayrung.vn/vu-viec) also includes published findings such as crop residue burning, waste burning or industrial heat.
+Combine incident layers to compare them. Zoom into a group of hotspots to see individual observations. If you share your location, the browser calculates nearby distances on your device. [Incident search](https://chayrung.vn/vu-viec) also includes published findings such as crop residue burning, waste burning or industrial heat.
+
+## Public cases and satellite imagery
+
+[**Five-year case map**](https://chayrung.vn/?view=sources) · [Monthly and yearly counts by province](https://chayrung.vn/vu-viec) · [Aggregate data for 13 December 2026](docs/data/2026-12-13.json)
+
+On 13 December 2026, FireTrace listed **14 source-reviewed cases** and **0 field-verified cases**. Three began in 2024, three in 2025 and eight in 2026. Each case counts once by its start date in Vietnam, even when multiple satellites detect it. These totals cover the project's published records only.
+
+Open [Quy Nhơn Nam, Gia Lai](https://chayrung.vn/vu-viec/history-2026-08-27-52-quy-nhon-nam) to switch between Sentinel-2 and Landsat 8/9, compare dates and inspect the original scenes. **13 of 14 cases** have enough usable imagery for quantitative comparison, including 12 with both sensors. One has previews only. Seasonal changes can affect greenness and the differenced Normalized Burn Ratio (dNBR). Estimating damage requires field checks.
+
+**Public API** · [Vietnam JSON](https://chayrung.vn/api/open/v1/incidents) · [Gia Lai 2026 GeoJSON](https://chayrung.vn/api/open/v1/incidents?province=52&year=2026&format=geojson) · [Filters, pagination and limits](docs/api.md#open-incident-data-v1). Credit FireTrace and link to each case so readers can check for corrections.
 
 ## From observation to review
 
@@ -40,7 +51,7 @@ Enable both suspected and confirmed incidents to compare them. A published case 
 *The first two images show the public site. The staff screenshot uses test data. Counts reflect the time of capture.*
 
 1. **Residents** select **Xác minh** on a hotspot. The form fills in the coordinates. Enter the time you observed the event, the heat source and what you saw. Only attach photos when safe and free of personal information.
-2. **Rangers** see pending reports in the [staff workspace](https://chayrung.vn/kiem-lam) and can opt in to Web Push. Approving a community report and confirming an incident are separate decisions.
+2. **Rangers** see pending reports in the [staff workspace](https://chayrung.vn/kiem-lam) and can opt in to Web Push. The queue prioritizes recent signals and field reports. Approving a community report and confirming an incident are separate decisions.
 3. **Authorized reviewers** need an official source, a field inspection record or two independent sources that support the finding. The case retains a decision history and supports revocation. See the [Gia Lai pilot guide in Vietnamese](docs/p2-review.md).
 
 <details>
@@ -48,7 +59,7 @@ Enable both suspected and confirmed incidents to compare them. A published case 
 
 | Classification | Public interpretation |
 | --- | --- |
-| 🌲 Forest fire | Confirmed forest fire after review and publication |
+| 🌲 Forest fire | Source-reviewed or field-verified according to the evidence |
 | 🌾 Crop residue burning · 🪵 Vegetation clearing · 🗑️ Waste burning | Other heat source |
 | 🏠 Structure fire · 🏭 Industrial heat · 🔥 Other fire | Other heat source |
 | ❔ Unknown | Awaiting verification |

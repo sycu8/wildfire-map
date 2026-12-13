@@ -1,6 +1,7 @@
 import {pointContext} from "./pcccr.ts";
 import { fetchFire } from "./api.ts";
-import {decisionLabel} from "../../shared/incidents.ts";
+import {plainSatellite} from "./parse.ts";
+import {forestLayer,decisionLabel} from "../../shared/incidents.ts";
 import {statusSymbol} from "./incidents/status.ts";
 import type { FireDetail } from "./parse.ts";
 import type { FireHover, MapFire, SelectedFire } from "./map/adapter.ts";
@@ -44,16 +45,52 @@ export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", de
     if (!current) return;
     const id = current.id, request = ++token;
     if(current.incidentId){
-      const caseId=current.incidentId;box.hidden=false;status.textContent="Đang tải hồ sơ…";body.replaceChildren();retry.hidden=true;
+      const caseId=current.incidentId,vi=lang()==="vi";
+      box.hidden=false;heading.textContent=vi?"Hồ sơ vụ việc":"Case details";
+      status.textContent=vi?"Đang tải hồ sơ…":"Loading case…";body.replaceChildren();retry.hidden=true;
       try{
         const response=await fetch("/api/incidents/"+caseId,{cache:"no-store"});
         if(!response.ok)throw new Error();
-        const item=await response.json() as import("../../shared/incidents.ts").IncidentSummary;
-        if(request!==token)return;
-        lastLang=lang();heading.textContent=item.title;status.textContent=statusSymbol(item.evidence_state)+" "+decisionLabel(item,lang());
-        const note=document.createElement("p");note.textContent=item.observation_count+" quan sát vệ tinh · "+item.lat.toFixed(5)+", "+item.lon.toFixed(5);
-        const link=document.createElement("a");link.href="/vu-viec/"+caseId;link.textContent="Xem hồ sơ và căn cứ";body.append(note,link);
-      }catch{if(request===token)status.textContent="Không tải được hồ sơ. Chưa thể kiểm tra kết luận mới nhất.";}
+        const item=await response.json() as import("../../shared/incidents.ts").IncidentDetail;
+        if(request!==token || item.id!==caseId)return;
+        lastLang=lang();heading.textContent=item.title;
+        const layer=forestLayer(item);
+        status.textContent=layer==="verified"?(vi?"✓ Cháy rừng đã xác minh thực địa":"✓ Field-verified forest fire"):
+          (layer==="source"?"◆ ":statusSymbol(item.evidence_state)+" ")+decisionLabel(item,lang());
+        const point=item.observations.find(p=>p.lat===item.lat&&p.lon===item.lon)??item.observations[0];
+        const note=document.createElement("p");
+        note.textContent=[item.lat.toFixed(5)+", "+item.lon.toFixed(5),
+          point&&plainSatellite(point.satellite),
+          point&&new Date(point.time).toLocaleString(vi?"vi-VN":"en-GB",{timeZone:"Asia/Ho_Chi_Minh"})+" ICT"].filter(Boolean).join(" · ");
+        body.append(note);
+        const summary=item.history.find(a=>a.action==="create")?.summary;
+        if(layer==="source"&&vi&&summary){
+          const p=document.createElement("p");
+          const text=summary.replace(/^Duyệt theo nguồn, chưa xác minh thực địa\. /,"");
+          p.textContent=text.match(/^.{80,180}[.!?](?=\s|$)/u)?.[0]??text;
+          body.append(p);
+        }
+        const refs=document.createElement("div");refs.className="case-refs";
+        for(const e of item.evidence){
+          if(!e.url?.startsWith("https://"))continue;
+          const a=document.createElement("a");a.href=e.url;a.target="_blank";a.rel="noopener noreferrer";a.title=e.title;
+          const host=a.hostname.replace(/^www\./,"");
+          const names:Record<string,string>={"vov.vn":"VOV","nhandan.vn":"Nhân Dân","baogialai.com.vn":"Báo Gia Lai","new.baogialai.com.vn":"Báo Gia Lai","mps.gov.vn":"Bộ Công an","vietnamplus.vn":"VietnamPlus","tuoitre.vn":"Tuổi Trẻ"};
+          const name=names[host]??host;
+          const related=[...refs.querySelectorAll("a")].filter(r=>r.dataset.name===name);
+          if(related.length===1)related[0].textContent=name+" (1)";
+          a.dataset.name=name;a.textContent=related.length?name+" ("+(related.length+1)+")":name;
+          refs.append(a);
+        }
+        const nav=document.createElement("div");nav.className="case-nav";
+        const link=document.createElement("a");link.href="/vu-viec/"+caseId;link.textContent=vi?"Xem hồ sơ":"View case";nav.append(link);
+        if(point){
+          const add=document.createElement("a");
+          add.href="/ghi-nhan?"+new URLSearchParams({observation:point.id,case:caseId});
+          add.textContent=vi?"Bổ sung thông tin":"Add information";nav.append(add);
+        }
+        body.append(refs,nav);
+      }catch{if(request===token){status.textContent=vi?"Không tải được hồ sơ.":"Could not load the case.";retry.hidden=false;retry.textContent=vi?"Thử lại":"Retry";}}
       return;
     }
     detail = null; state = demo() ? "demo" : id ? "loading" : "missing";

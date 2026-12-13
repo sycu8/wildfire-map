@@ -1,4 +1,5 @@
 import "./brand/fonts.css";
+import {metric} from "./usage.ts";
 import { start } from "./app.ts";
 import { installBeacon } from "./beacon.ts";
 import { slugFromPath } from "./slug.ts";
@@ -9,6 +10,8 @@ const FIRE_PATH = /^\/fire\/([A-Za-z0-9_-]{1,96})\/?$/;
 
 const root = document.querySelector("#app");
 if (root instanceof HTMLElement) {
+  const view=({"/":"map","/vu-viec":"cases","/ghi-nhan":"report","/theo-doi":"follow"} as Record<string,string>)[location.pathname];
+  if(view||location.pathname.startsWith("/vu-viec/"))metric(view||"case");
   const fireId = FIRE_PATH.exec(location.pathname)?.[1];
   // The Worker owns /about and article HTML. A province page hydrates the server-rendered view.
   // A /tinh path on the map shell (no server page) still opens the province view.
