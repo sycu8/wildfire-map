@@ -526,13 +526,17 @@ h1 {
   max-width: min(360px, calc(100% - 16px));
 }
 
+.flat-credit, .credit-toggle, .credit-body {
+  background: rgba(255, 255, 255, .94);
+  color: #163e36;
+  border: 1px solid rgba(22, 62, 54, .18);
+  box-shadow: 0 1px 3px rgba(22, 62, 54, .12);
+}
+
 .credit-toggle {
   min-width: 44px;
   min-height: 44px;
   border-radius: 999px;
-  border: 1px solid var(--line);
-  background: var(--ft-card);
-  color: var(--ink);
   font-weight: 700;
 }
 
@@ -542,8 +546,6 @@ h1 {
   max-width: min(260px, calc(100vw - 24px));
   max-height: 7.5rem;
   overflow: auto;
-  background: var(--ft-card);
-  color: var(--ink);
   font-size: 12px;
   line-height: 1.35;
   border-radius: 8px;
@@ -1548,7 +1550,26 @@ body.seo-page .disclaimer {
 }
 .flat-map { position:absolute; inset:0; overflow:hidden; background:#e3edf1; }
 .flat-map canvas { position:absolute; inset:0; }
-.flat-credit { position:absolute; left:56px; top:8px; max-width:calc(100% - 120px); padding:3px 5px; background:var(--card); color:var(--label); border-radius:3px; font-size:10px; }
+.flat-credit {
+  position: absolute;
+  left: 58px;
+  top: 8px;
+  max-width: calc(100% - 120px);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  column-gap: 7px;
+  padding: 4px 6px;
+  border-radius: 7px;
+  font: 500 11px/1.4 system-ui, sans-serif;
+}
+.flat-credit a {
+  color: inherit;
+  white-space: nowrap;
+  text-underline-offset: 2px;
+}
+.flat-credit a:hover, .flat-credit a:focus-visible { color: #004f88; }
+.flat-credit a:focus-visible, .credit-toggle:focus-visible { outline: 2px solid #004f88; }
 .flat-zoom { position:absolute; right:12px; top:66px; display:grid; gap:4px; z-index:1; }
 
 .simplified .emergency-compact { display:none; }
