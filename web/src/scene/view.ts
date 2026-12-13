@@ -1,3 +1,4 @@
+import { isHistory } from "../parse.ts";
 import * as THREE from "three";
 import type { MapControls } from "three/addons/controls/MapControls.js";
 import { FIRE_COLUMN_CAP, GIBS_CLOSE_MAX_ZOOM, GIBS_CLOSE_TILES, SATELLITE_VIEW_MAX_ZOOM } from "../config.ts";
@@ -735,7 +736,7 @@ export class FireScene {
             .slice(0, cap)
             .map((item) => item.index)
             .sort((a, b) => a - b);
-    const history = this.view?.preset === "1y" || this.view?.preset === "5y";
+    const history = isHistory(this.view?.preset);
     if (history) {
       for (let index = 0; index < spots.length; index += 1) {
         if (spots[index]?.verified && !this.flameOf.includes(index)) this.flameOf.push(index);
@@ -905,7 +906,7 @@ export class FireScene {
         widest = Math.max(widest, width / mpp);
         flame += 1;
       }
-      const history = this.view?.preset === "1y" || this.view?.preset === "5y";
+      const history = isHistory(this.view?.preset);
       if (history && spot.verified) glow *= 1.7;
       this.placeHalo(index, spot.lon, spot.lat, base, glow, color);
     });
@@ -2194,7 +2195,7 @@ function cellHeight(values: Float32Array, cols: number, rows: number, gx: number
 
 function columnSpots(state: MapViewState | null): ColumnSpot[] {
   if (!state) return [];
-  const history = state.preset === "1y" || state.preset === "5y";
+  const history = isHistory(state.preset);
   const marks = state.fires
     .filter((fire) => Number.isFinite(fire.lon) && Number.isFinite(fire.lat))
     .map((fire) => ({

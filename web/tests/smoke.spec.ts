@@ -926,6 +926,53 @@ test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.camera)).toBe("jump");
 });
 
+test("year presets only request suspects and public cases and restore short-period filters", async ({ page }) => {
+  await mockApi(page);
+  await page.route("**/api/incidents?**", route => route.fulfill({json:{items:[]}}));
+  const reads: URL[] = [];
+  page.on("request", request => {
+    const url = new URL(request.url());
+    if (/^\/api\/(stats|detections|heat)$/.test(url.pathname) && !url.searchParams.has("period")) reads.push(url);
+  });
+  await page.goto("/");
+  const scope = page.getByTestId("forest-scope");
+  const all = scope.locator('input[value="all"]');
+  const suspected = scope.locator('input[value="suspected"]');
+  const verified = scope.locator('input[value="verified"]');
+  await expect(all).toBeChecked();
+  for (const period of ["1y","3y","5y"] as const) {
+    await page.locator('[data-preset="'+period+'"]').click();
+    await expect(scope.getByRole("checkbox")).toHaveCount(2);
+    await expect(all).toBeHidden();
+    await expect(suspected).toBeChecked();
+    await expect(verified).toBeChecked();
+    await expect.poll(()=>reads.some(url => url.pathname === "/api/detections" &&
+      url.searchParams.get("from") === rangeFor(period).from)).toBe(true);
+  }
+  await suspected.uncheck();
+  await expect(verified).toBeDisabled();
+  await page.getByTestId("preset-3y").click();
+  await expect(page.getByTestId("case-summary")).toHaveText(copy.vi.noVerified);
+  await expect(suspected).not.toBeChecked();
+  await expect(verified).toBeChecked();
+  await suspected.check();
+  await verified.uncheck();
+  await expect(suspected).toBeDisabled();
+  await page.locator('[data-preset="30d"]').click();
+  await expect(all).toBeVisible();
+  await expect(all).toBeChecked();
+  await expect(suspected).toBeEnabled();
+  await expect(verified).toBeEnabled();
+  await verified.check();
+  await page.getByTestId("preset-3y").click();
+  await expect(verified).toBeChecked();
+  await suspected.check();
+  await page.locator('[data-preset="24h"]').click();
+  await expect(verified).toBeChecked();
+  await expect(suspected).not.toBeChecked();
+  expect(reads.every(url=>url.searchParams.get("filter")==="selected")).toBe(true);
+});
+
 test("forest filters show suspects and verified forest cases together or separately", async ({ page }) => {
   await mockApi(page);
   const errors: string[] = [];

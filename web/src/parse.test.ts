@@ -83,6 +83,8 @@ test("ranges are calendar days the API accepts", () => {
   const span = (Date.parse(`${year.to}T00:00:00Z`) - Date.parse(`${year.from}T00:00:00Z`)) / 86_400_000;
   assert.equal(year.from, "2025-01-01");
   assert.ok(span > 366);
+  assert.deepEqual(rangeFor("3y", now), { from: "2023-01-01", to: year.to });
+  assert.equal(rangeMillis("3y", now).fromMs, Date.parse("2023-01-01T00:00:00Z"));
   const history = rangeFor("5y", now);
   assert.equal(history.from, "2021-01-01");
   assert.equal(history.to, "2026-10-18");
@@ -108,7 +110,7 @@ test("ranges are calendar days the API accepts", () => {
 
 test("presets pass the real date validator", () => {
   const now = Date.parse("2026-10-18T12:00:00Z");
-  const presets: Preset[] = ["24h", "7d", "30d", "1y", "5y"];
+  const presets: Preset[] = ["24h", "7d", "30d", "1y", "3y", "5y"];
   for (const preset of presets) {
     const stats = rangeFor(preset, now);
     const statsResult = parseStatsQuery(new URLSearchParams(stats));

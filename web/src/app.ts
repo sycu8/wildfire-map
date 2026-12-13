@@ -49,6 +49,7 @@ import { communeLabel, plainAdmin } from "./place.ts";
 import {
   centroid,
   filterByCursor,
+  isHistory,
   isIsland,
   plainSatellite,
   rangeMillis,
@@ -227,6 +228,7 @@ export function start(root: HTMLElement): void {
             <button type="button" class="chip" data-preset="7d" data-i18n="d7"></button>
             <button type="button" class="chip" data-preset="30d" data-i18n="d30"></button>
             <button type="button" class="chip" data-preset="1y" data-i18n="y1"></button>
+            <button type="button" class="chip" data-preset="3y" data-testid="preset-3y" data-i18n="y3"></button>
             <button type="button" class="chip" data-preset="5y" data-testid="preset-5y" data-i18n="y5"></button>
             ${infoButton("window", true)}
           </div>
@@ -771,11 +773,22 @@ export function start(root: HTMLElement): void {
   const allHotspots = scope.querySelector<HTMLInputElement>('[value="all"]')!;
   const suspected = scope.querySelector<HTMLInputElement>('[value="suspected"]')!;
   const verified = scope.querySelector<HTMLInputElement>('[value="verified"]')!;
-  scope.addEventListener("change", (event) => {
-    if (event.target === allHotspots) suspected.checked = verified.checked = false;
+  let shortScope = { suspected: false, verified: false };
+  function syncScope() {
+    const history = isHistory(preset) && !isDemoMode();
+    if (history && !suspected.checked && !verified.checked) suspected.checked = verified.checked = true;
     showSuspected = suspected.checked;
     showVerified = verified.checked;
-    allHotspots.checked = !showSuspected && !showVerified;
+    allHotspots.closest("label")!.hidden = history;
+    allHotspots.disabled = history;
+    allHotspots.checked = !history && !showSuspected && !showVerified;
+    suspected.disabled = history && !showVerified;
+    verified.disabled = history && !showSuspected;
+    scope.querySelector("small")!.dataset.i18n = history ? "historyScopeHint" : "scopeHint";
+  }
+  scope.addEventListener("change", (event) => {
+    if (event.target === allHotspots) suspected.checked = verified.checked = false;
+    syncScope();
     layers.hotspots = true;
     must<HTMLInputElement>("[data-layer='hotspots']").checked = true;
     cursor = 1;
@@ -1143,7 +1156,7 @@ export function start(root: HTMLElement): void {
         for (const el of root.querySelectorAll<HTMLElement>(selector)) el.hidden = !visible;
       };
       show(".compare", false); // Only verified before/after images in the selected fire card.
-      show("[data-testid='play']", preset === "1y" || preset === "5y");
+      show("[data-testid='play']", isHistory(preset));
       show("[data-testid='fire-tour']", false);
       show("[data-testid='layer-contours']", raised);
       show("label:has([data-testid='layer-contours'])", raised);
@@ -1178,8 +1191,8 @@ export function start(root: HTMLElement): void {
     caseSummary.textContent = messages.join(" · ");
     ui.total.textContent = !bundle || (statsDown && totalCount === 0) ? "—" : String(totalCount);
     const dates = must<HTMLElement>("[data-testid='history-dates']");
-    dates.hidden = !bundle || bundle.demo || (preset !== "1y" && preset !== "5y");
-    if (!dates.hidden && bundle) dates.textContent = `${bundle.from} – ${bundle.to} (UTC)`;
+    dates.hidden = !bundle || bundle.demo || !isHistory(preset);
+    dates.textContent = !dates.hidden && bundle ? `${bundle.from} – ${bundle.to} (UTC)` : "";
     const level = heatLevel(totalFrp);
     ui.totalHeat.hidden = streetDefault || level == null;
     ui.totalHeat.replaceChildren(level ? levelChip(level) : "");
@@ -2319,10 +2332,21 @@ export function start(root: HTMLElement): void {
       button.dataset.preset === "7d" ||
       button.dataset.preset === "30d" ||
       button.dataset.preset === "1y" ||
+      button.dataset.preset === "3y" ||
       button.dataset.preset === "5y"
     ) {
-      preset = button.dataset.preset;
-      if (showSuspected || showVerified) bundle = null;
+      const next = button.dataset.preset;
+      if (!isHistory(preset) && isHistory(next)) {
+        shortScope = { suspected: showSuspected, verified: showVerified };
+      } else if (isHistory(preset) && !isHistory(next)) {
+        suspected.checked = shortScope.suspected;
+        verified.checked = shortScope.verified;
+      }
+      preset = next;
+      syncScope();
+      playing = false;
+      window.clearInterval(playTimer);
+      bundle = null;
       newsPopup?.hide();
       clearFire();
       cursor = 1;
