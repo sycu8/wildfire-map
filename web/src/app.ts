@@ -178,6 +178,7 @@ export function start(root: HTMLElement): void {
   let dockOpen = false;
   let bundle: Bundle | null = null;
   let cases: IncidentSummary[] = [];
+  const casesByProvince = new Map<string, IncidentSummary[]>();
   let casesPhase: "ready" | "loading" | "failed" = "ready";
   let request = 0;
   let live: AbortController | null = null;
@@ -936,7 +937,7 @@ export function start(root: HTMLElement): void {
         render();
       });
     }
-    if (showSuspected || showVerified || !bundle) { render(); pushMap(); }
+    if (token > 1 && (showSuspected || showVerified || !bundle)) { render(); pushMap(); }
     try {
       const next = verifiedOnly() ? await caseMapBase(preset, controller.signal) : await loadBundle(
         preset,
@@ -1034,7 +1035,6 @@ export function start(root: HTMLElement): void {
     return cases.filter(item => Date.parse(item.observed_from) <= cutoff);
   }
 
-  const casesByProvince = new Map<string, IncidentSummary[]>();
   function metrics(code: string, fires: FirePoint[]) {
     const heat = heatMetrics(code, fires);
     const local = casesByProvince.get(code) ?? [];

@@ -928,6 +928,8 @@ test("reduced motion disables the glow and uses a jump", async ({ page }) => {
 
 test("forest filters show suspects and verified forest cases together or separately", async ({ page }) => {
   await mockApi(page);
+  const errors: string[] = [];
+  page.on("pageerror", error => errors.push(error.message));
   const summary = page.getByTestId("case-summary");
   const makeCase = (id: string, evidence_state: string, fire_kind = "unknown") => ({
     id, evidence_state, fire_kind, title: id, province_code: "48", lat: 16.07, lon: 108.22,
@@ -950,6 +952,8 @@ test("forest filters show suspects and verified forest cases together or separat
   const suspects = filters.getByLabel("Nghi vấn cháy rừng");
   const verified = filters.getByLabel("Cháy rừng đã xác minh");
   await expect(all).toBeChecked();
+  await expect(page.getByTestId("total")).toHaveText(/^[0-9]+$/);
+  expect(errors).toEqual([]);
   await verified.check();
   await expect(all).not.toBeChecked();
   await expect(summary).toHaveText("✓ Cháy rừng đã xác minh · 1");
@@ -977,6 +981,7 @@ test("forest filters show suspects and verified forest cases together or separat
   await all.check();
   await expect(suspects).not.toBeChecked();
   await expect(verified).not.toBeChecked();
+  expect(errors).toEqual([]);
 });
 
 test("homepage opens the field report form", async ({ page }) => {
