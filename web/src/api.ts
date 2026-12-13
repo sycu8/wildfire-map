@@ -1,5 +1,5 @@
 import type { IncidentSummary } from "../../shared/incidents.ts";
-import { rangeMillis } from "./parse.ts";
+import { isHistory, rangeMillis } from "./parse.ts";
 import { demoBundle, type Bundle } from "./demo.ts";
 import {
   parseDetections,
@@ -163,7 +163,7 @@ export async function provinceRecent(preset: Preset, province: string, selectedO
   const {from, to} = mapWindow(preset, 1);
   const query = new URLSearchParams({from, to, province, limit: "5", bbox: QUERY_BBOX});
   if (selectedOnly) query.set("filter", "selected");
-  if (preset !== "1y" && preset !== "5y") {
+  if (!isHistory(preset)) {
     query.set("period",preset);
     query.set("asof",String(Math.floor(Date.now()/300000)*300000));
   }
@@ -236,7 +236,7 @@ export async function fetchBundle(
   const windowQuery = new URLSearchParams({ from: points.from, to: points.to, bbox: QUERY_BBOX, cell: HEAT_CELL });
   const detectionQuery = new URLSearchParams({ from: points.from, to: points.to, bbox: QUERY_BBOX, limit: DETECT_LIMIT });
   const statsQuery = new URLSearchParams({ from: statsRange.from, to: statsRange.to });
-  const historical = preset === "1y" || preset === "5y";
+  const historical = isHistory(preset);
   const cutoff = String(Math.floor(Date.now()/300000)*300000);
   if (historical && !selectedOnly) detectionQuery.set("limit","80");
   for (const query of [statsQuery,detectionQuery,windowQuery]) {

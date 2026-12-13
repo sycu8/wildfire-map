@@ -136,7 +136,13 @@ export type HeatBin = {
   frpMax: number | null;
 };
 
-export type Preset = "24h" | "7d" | "30d" | "1y" | "5y";
+const historyYears = { "1y": 1, "3y": 3, "5y": 5 } as const;
+type HistoryPreset = keyof typeof historyYears;
+export type Preset = "24h" | "7d" | "30d" | HistoryPreset;
+
+export function isHistory(preset?: Preset): preset is HistoryPreset {
+  return preset !== undefined && Object.hasOwn(historyYears, preset);
+}
 
 /** `/api/heat` cell sizes, in degrees. `0.25` is the API default. */
 export const HEAT_CELLS = ["0.1", "0.25", "0.5"] as const;
@@ -441,11 +447,10 @@ export function parseMeta(body: unknown): Meta {
   };
 }
 
-function presetSpan(preset: Exclude<Preset, "5y">): number {
+function presetSpan(preset: Exclude<Preset, HistoryPreset>): number {
   if (preset === "24h") return 86_400_000;
   if (preset === "7d") return 7 * 86_400_000;
-  if (preset === "30d") return 30 * 86_400_000;
-  return 365 * 86_400_000;
+  return 30 * 86_400_000;
 }
 
 /** Calendar day in Vietnam (UTC+7). */
@@ -466,8 +471,7 @@ function shiftDay(day: string, days: number): string {
 /** Calendar days for the stats query. `to` is the Vietnam day. `from` counts back from that day. */
 export function rangeFor(preset: Preset, now = Date.now()): { from: string; to: string } {
   const to = vietnamDay(now);
-  if (preset === "5y") return { from: yearsBack(now, 5), to };
-  if (preset === "1y") return { from: yearsBack(now, 1), to };
+  if (isHistory(preset)) return { from: yearsBack(now, historyYears[preset]), to };
   const back = preset === "24h" ? 1 : preset === "7d" ? 7 : 30;
   return { from: shiftDay(to, -back), to };
 }
@@ -479,7 +483,7 @@ export function mapWindow(preset: Preset, _cursor = 1, now = Date.now()): { from
 
 /** Match calendar history boundaries used by the API, rather than a rolling year. */
 export function rangeMillis(preset: Preset, now = Date.now()): { fromMs: number; toMs: number } {
-  if (preset === "5y" || preset === "1y") {
+  if (isHistory(preset)) {
     return { fromMs: Date.parse(`${rangeFor(preset, now).from}T00:00:00Z`), toMs: now };
   }
   return { fromMs: now - presetSpan(preset), toMs: now };

@@ -1546,6 +1546,12 @@ body.seo-page .disclaimer {
   .shell.simplified .controls { order:3; flex:1 1 100%; flex-wrap:wrap; overflow:visible; gap:4px; }
   .shell.simplified .group { flex-wrap:wrap; gap:3px; }
   .shell.simplified .topbar .chip { min-height:36px; min-width:36px; padding:0 8px; font-size:12px; }
+  .shell.simplified .topbar [data-tour="window"] {
+    display:grid;
+    grid-template-columns:1.05fr 1.05fr 1.2fr repeat(3,1fr);
+    width:100%;
+  }
+  .shell.simplified .topbar [data-preset] { min-width:0; padding-inline:1px; line-height:1.15; }
   .shell.simplified .header-end { margin-left:auto; }
 }
 .flat-map { position:absolute; inset:0; overflow:hidden; background:#e3edf1; }
