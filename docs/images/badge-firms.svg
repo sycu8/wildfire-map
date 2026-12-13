@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="112" height="24" role="img" aria-label="NASA FIRMS">
+  <title>NASA FIRMS</title>
+  <clipPath id="pill"><rect width="112" height="24" rx="5"/></clipPath>
+  <g clip-path="url(#pill)">
+    <path fill="#203733" d="M0 0h112v24H0z"/>
+    <path fill="#16598a" d="M54 0h58v24H54z"/>
+  </g>
+  <g fill="#fff" font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle">
+    <text x="27" y="16.5">NASA</text>
+    <text x="83" y="16.5" font-weight="bold">FIRMS</text>
+  </g>
+</svg>

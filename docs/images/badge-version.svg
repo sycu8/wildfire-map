@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="130" height="24" role="img" aria-label="P2 v2026.12.13">
+  <title>P2 v2026.12.13</title>
+  <clipPath id="pill"><rect width="130" height="24" rx="5"/></clipPath>
+  <g clip-path="url(#pill)">
+    <path fill="#203733" d="M0 0h130v24H0z"/>
+    <path fill="#146950" d="M36 0h94v24H36z"/>
+  </g>
+  <g fill="#fff" font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle">
+    <text x="18" y="16.5">P2</text>
+    <text x="83" y="16.5" font-weight="bold">v2026.12.13</text>
+  </g>
+</svg>

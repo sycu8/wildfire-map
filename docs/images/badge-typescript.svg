@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="124" height="24" role="img" aria-label="TypeScript 5.9">
+  <title>TypeScript 5.9</title>
+  <clipPath id="pill"><rect width="124" height="24" rx="5"/></clipPath>
+  <g clip-path="url(#pill)">
+    <path fill="#203733" d="M0 0h124v24H0z"/>
+    <path fill="#235e9f" d="M86 0h38v24H86z"/>
+  </g>
+  <g fill="#fff" font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle">
+    <text x="43" y="16.5">TypeScript</text>
+    <text x="105" y="16.5" font-weight="bold">5.9</text>
+  </g>
+</svg>

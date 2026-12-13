@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="152" height="24" role="img" aria-label="Cloudflare Workers">
+  <title>Cloudflare Workers</title>
+  <clipPath id="pill"><rect width="152" height="24" rx="5"/></clipPath>
+  <g clip-path="url(#pill)">
+    <path fill="#203733" d="M0 0h152v24H0z"/>
+    <path fill="#a64415" d="M82 0h70v24H82z"/>
+  </g>
+  <g fill="#fff" font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle">
+    <text x="41" y="16.5">Cloudflare</text>
+    <text x="117" y="16.5" font-weight="bold">Workers</text>
+  </g>
+</svg>

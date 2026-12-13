@@ -2,7 +2,7 @@
 
 Base URL: `https://chayrung.vn`. The site is public. Cloudflare Access protects the staff area and its API.
 
-JSON routes are UTF-8, GET and HEAD. OPTIONS returns 204 for the same host. Tile routes return image bytes or an empty 404.
+Map reads use GET and HEAD with UTF-8 JSON. Same-host OPTIONS on these routes returns 204. Tile routes return image bytes or an empty 404. Community submissions and staff actions have their own method, authentication and consent checks.
 
 ## CORS
 
@@ -13,6 +13,7 @@ Same-origin only. A missing `Origin` sends no `Access-Control-Allow-Origin`. A p
 | Path | `Cache-Control` |
 | --- | --- |
 | `/api/detections`, `/api/fires`, `/api/heat`, `/api/stats` | `public, max-age=300` |
+| The same map endpoints with `filter=selected` | `no-store` |
 | `/api/fwi` when a grid is stored | `public, max-age=600` |
 | `/api/fwi` when no grid is stored | `503`, `no-store` |
 | `/api/risk` | `public, max-age=600` |
@@ -26,11 +27,29 @@ Same-origin only. A missing `Origin` sends no `Access-Control-Allow-Origin`. A p
 | `/tiles/sentinel/...`, `/tiles/terrain/...` when the object exists | `public, max-age=31536000, immutable` |
 | those tile paths when the object is missing | `public, max-age=60` |
 
-Successful JSON and both tile statuses are also stored in the Workers Cache API, except `GET /api/spread` when `mode` is `simulation`. Tile entries use the request URL. JSON entries use that URL with the Worker version id (`CF_VERSION_METADATA.id`) in the path, so a deploy does not serve the previous JSON. Error JSON uses `Cache-Control: no-store`.
+Cacheable JSON and both tile statuses are also stored in the Workers Cache API, except `GET /api/spread` when `mode` is `simulation`. Tile entries use the request URL. JSON entries use that URL with the Worker version id (`CF_VERSION_METADATA.id`) in the path, so a deploy does not serve the previous JSON. Error JSON uses `Cache-Control: no-store`.
 
 ## `GET /health`
 
 `{ "ok": true, "service": "vn-wildfire" }`
+
+## Hotspots, cases and review
+
+For `/api/detections`, `/api/heat` and `/api/stats` the default is all eligible forest detections. With `filter=selected` the query keeps `likely_fire` observations or matches to qualifying news and omits detections already linked to a public case. Load published cases separately. Never sum detections to count unique incidents.
+
+The legacy `verified` flag and `verified_fire_id` refer to news matching. For a verified forest fire, check the **published incident** with `evidence_state=confirmed` and `fire_kind=forest`. Use `incident_type` for classification. A `suggested_type` is a review hint only.
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/incidents` | Browse public cases by `province`, `state`, `incident_type`, `from` or `to`. Use `cursor` for pagination and `limit` from 1 to 100 (default 50). |
+| `GET /api/incidents/{id}` | Read a public case and its visible evidence. |
+| `GET /api/incidents/observation/{id}` | Resolve a detection to its public case decision. |
+| `POST /api/reports` | Submit multipart form data with Turnstile verification. For a linked report, `observation_id` must match the submitted coordinates. `reported_type` defaults to `unknown`. |
+| `GET /api/ops/review?province={code}` | Authorized officers and reviewers can request a queue or select an `observation` or `event` in their province. |
+| `GET /api/ops/notifications` | Pending linked reports by authorized area. An administrator can see aggregate counts nationwide. |
+| `POST /api/ops/notifications` | Check, enable with consent or disable a staff push endpoint using `status`, `enable` or `disable`. |
+
+See [shared type definitions](../shared/incidents.ts), [report validation](../pipeline/src/reports/api.ts) and the [review guide](p2-review.md). Staff routes require Cloudflare Access and application permissions.
 
 ## `GET /api/detections`
 
@@ -39,15 +58,15 @@ Successful JSON and both tile statuses are also stored in the Workers Cache API,
 | Param | Required | Rule |
 | --- | --- | --- |
 | `from` | yes | `YYYY-MM-DD`, inclusive, years 2000–2100 |
-| `to` | yes | `YYYY-MM-DD`, inclusive, `from` ≤ `to`, span ≤ 366 days |
+| `to` | yes | `YYYY-MM-DD`, inclusive, `from` ≤ `to`, span ≤ 2,200 days |
 | `bbox` | no | `minLon,minLat,maxLon,maxLat`. `min < max`. Longitude −180..180, latitude −90..90 |
 | `limit` | no | integer 1..10000, default 5000 |
 
-The window is UTC. `from` starts at `T00:00:00Z`. `to` includes that calendar day.
+The window is UTC. `from` starts at `T00:00:00Z`. `to` includes that calendar day. For rolling map windows, the client can supply `period=24h|7d|30d` and `asof` (Unix milliseconds). The end must be within the final two days of the requested range, otherwise the date window applies.
 
 `400` is `{ "error", "param" }` with `error` one of `invalid_date`, `invalid_range`, `invalid_bbox`, `invalid_limit`.
 
-Rows are ordered by `acq_datetime_utc` descending, then `id` descending, so a capped window keeps the newest detections. `total` is the full match count before the limit. `truncated` is true when `total` is greater than the number of rows returned. `landcoverPending` is true when more than 5% of detections in that window have a null `landcover_class`. The read then returns every other public point (a province is set, and `filter_reason` is null or empty), including rows that are not class 10 or 95. Exactly 5% keeps the forest rule and sets `landcoverPending` to false. The same flag is on `/api/fires`, `/api/heat`, and `/api/stats`.
+Rows are ordered by `acq_datetime_utc` descending, then `id` descending, so a capped window keeps the newest detections. `total` is the full match count before the limit. `truncated` is true when `total` is greater than the number of rows returned. `landcoverPending` is true when more than 5% of detections in that window have a null `landcover_class`. This flag does not relax the forest filter. Points awaiting classification remain hidden.
 
 ```json
 {
@@ -62,7 +81,7 @@ Rows are ordered by `acq_datetime_utc` descending, then `id` descending, so a ca
 
 `frp` and `province_code` may be null. `province_code` is `hoang-sa` or `truong-sa` when the point is on that archipelago, otherwise the Decision 19 code.
 
-Rows are public heat inside Vietnam. A point is left out when it is outside the OpenStreetMap land boundary (including China and Hainan), when FIRMS `type` is not vegetation, when a stored ESA WorldCover class is not tree cover (10) or mangrove (95), or when the same ~1 km cell is detected in at least 8 distinct months of a rolling 12-month window and those days are not concentrated in February–April. Repeat burning across years is not persistent. A null `landcover_class` is not public. It counts as `not_forest`. WorldCover cropland (40), including Sơn La, is `cropland` and is not public. Only tree cover (10) and mangrove (95) stay. A forest point within 400 m of WorldCover class 50, or within 500 m of OpenStreetMap residential, commercial, or retail land, is `urban` and is not public. A forest point within 1 km of OpenStreetMap industrial land, a factory (`man_made=works`), a power plant, or a named KCN, KCX, or CCN polygon is `industrial` and is not public. A forest point closer than 5 km (`BUILTUP_MIN_DISTANCE_KM`) to the bundled built-up layer is `near_built_up` and is not public on any window, including 1 year and 5 years. That layer is OpenStreetMap residential, commercial, and retail land, city, town, and suburb nodes, industrial land, works, plants, and the KCN/KCX/factory list. Villages are not in it. The 24-hour, 7-day, and 30-day news gate still applies on top of this distance: there is no unconfirmed layer. The same ~375 m pixel on at least 12 distinct days in 3 years, when those days are not mostly February–April, is `static` and is not public. A stored `filter_reason` hides the point on the 24-hour, 7-day, 30-day, 1-year, and 5-year maps and on the province stats. When `news_matches` exists, the 24-hour, 7-day, and 30-day windows also require a cluster match with `match_score` at least 0.75. The 1-year and 5-year windows are not news-gated. Kept rows are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point and 24 hours, so a fire front is not chained into one dot. `id` is the representative detection. `label` on a public point is `heat` or `likely_fire`. Both use điểm nhiệt trong vùng rừng / hotspot in forest. `likely_fire` is a hotspot in forest. It is not a confirmed fire. It needs forest cover, confidence that is not low, and a second satellite or pass in that 1 km / 24 hour window. A single forest detection stays the internal label `heat` and uses that same wording. `agricultural_burning` is not issued. A row still stored with that label is returned as `heat` with the forest wording. Times stay UTC. The map shows them in UTC+7. Coordinates are stored as FIRMS sent them and shown to 4 decimal degrees. A phường, or an old thành phố, thị xã, or thị trấn stored on the detection, is `urban_unit` and is not public unless the pixel is WorldCover 10 or 95 and the cluster has a news match of at least 0.75. The firms ingest writes `commune_vi`, `commune_en`, `commune_kind`, `district_vi`, `district_en`, and `district_kind` from the bundled OpenStreetMap commune polygons (ODbL 1.0) and sets that reason before insert. `urban`, `industrial`, and `static` are unchanged. An English popup uses `commune_en` and, when that is empty, the Vietnamese commune name. `GET /api/fire/:id` adds `commune_vi`, `commune_en`, `district_vi`, and `district_en` from migration 0012. Those names are OpenStreetMap, ODbL 1.0.
+Rows are public heat inside Vietnam. A point is left out when it is outside the OpenStreetMap land boundary (including China and Hainan), when FIRMS `type` is not vegetation, when a stored ESA WorldCover class is not tree cover (10) or mangrove (95), or when the same ~1 km cell is detected in at least 8 distinct months of a rolling 12-month window and those days are not concentrated in February–April. Repeat burning across years is not persistent. A null `landcover_class` is not public. It counts as `not_forest`. WorldCover cropland (40), including Sơn La, is `cropland` and is not public. Only tree cover (10) and mangrove (95) stay. A forest point within 400 m of WorldCover class 50, or within 500 m of OpenStreetMap residential, commercial, or retail land, is `urban` and is not public. A forest point within 1 km of OpenStreetMap industrial land, a factory (`man_made=works`), a power plant, or a named KCN, KCX, or CCN polygon is `industrial` and is not public. A forest point closer than 5 km (`BUILTUP_MIN_DISTANCE_KM`) to the bundled built-up layer is `near_built_up` and is not public on any window, including 1 year and 5 years. That layer is OpenStreetMap residential, commercial, and retail land, city, town, and suburb nodes, industrial land, works, plants, and the KCN/KCX/factory list. Villages are not in it. The same ~375 m pixel on at least 12 distinct days in 3 years, when those days are not mostly February–April, is `static` and is not public. A stored `filter_reason` hides the point on the 24-hour, 7-day, 30-day, 1-year, 3-year, and 5-year maps and on the province stats. Kept rows are deduped across MODIS, VIIRS, and NOAA within 1 km of the earliest point and 24 hours, so a fire front is not chained into one dot. `id` is the representative detection. `label` on a public point is `heat` or `likely_fire`. Both use điểm nhiệt trong vùng rừng / hotspot in forest. `likely_fire` is a hotspot in forest. It is not a confirmed fire. It needs forest cover, confidence that is not low, and a second satellite or pass in that 1 km / 24 hour window. A single forest detection stays the internal label `heat` and uses that same wording. `agricultural_burning` is not issued. A row still stored with that label is returned as `heat` with the forest wording. Times stay UTC. The map shows them in UTC+7. Coordinates are stored as FIRMS sent them and shown to 4 decimal degrees. A phường, or an old thành phố, thị xã, or thị trấn stored on the detection, is `urban_unit` and is not public unless the pixel is WorldCover 10 or 95 and the cluster has a news match of at least 0.75. The firms ingest writes `commune_vi`, `commune_en`, `commune_kind`, `district_vi`, `district_en`, and `district_kind` from the bundled OpenStreetMap commune polygons (ODbL 1.0) and sets that reason before insert. `urban`, `industrial`, and `static` are unchanged. An English popup uses `commune_en` and, when that is empty, the Vietnamese commune name. `GET /api/fire/:id` adds `commune_vi`, `commune_en`, `district_vi`, and `district_en` from migration 0012. Those names are OpenStreetMap, ODbL 1.0.
 
 `GET /api/filter-summary` returns counts for each drop reason and for `kept` and `public`. It does not return coordinates.
 
@@ -70,7 +89,9 @@ Checked-in examples of this body, and of heat, stats, and meta, are in `pipeline
 
 ## `GET /api/heat`
 
-Aggregated grid for a window that is too large to draw as points. `from`, `to`, and `bbox` follow `/api/detections`.
+By default this route returns grid aggregates. `from`, `to` and `bbox` follow `/api/detections`. Cell centers are unsuitable as observation coordinates.
+
+For the point map use `format=points`. Each entry in `points` is `[lon, lat, frp, id, province]` at the original detection location. If a query exceeds 20,000 entries, split the window and retry on HTTP 413 `split_window`.
 
 | Param | Required | Rule |
 | --- | --- | --- |
@@ -113,7 +134,7 @@ The same geometries, without `in_scope`, are the public files below.
 
 ## `GET /api/stats`
 
-`from` and `to` use the same date rules as `/api/detections`, except the inclusive span may be up to 2,200 days. A span of 366 days or less is counted from `detections`, grouped by `detections.province`. A longer span is the sum of `province_daily_stats` (one row per province per UTC day, built from those same detections) only when `province_daily_coverage` covers that window. The coverage row is written by a full rebuild and holds an inclusive `start_day` and an exclusive `end_day`. `end_day` means coverage is complete through that day. The read compares it with the Vietnam dates converted to UTC: the `from` day starts at 17:00Z on the previous date, and `to` runs through 17:00Z on that date, so the exclusive UTC end is the next date. The read does not change `start_day`. The cron does not insert the marker. After a successful run it rewrites every UTC day from the day before `end_day` through today UTC and through the UTC day that contains the end of the current Vietnam day, including a day with no fires, in the same transaction as the `end_day` update. That same batch also rewrites empty days through the Vietnam day that contains three hours after the run, matching the `0 */3 * * *` slot, and `end_day` becomes the later of the current bound and the exclusive UTC day that covers that Vietnam day. The past-day range does not change. A gap in that set does not move `end_day`. A failed batch leaves `end_day` where it is. A partial table, a gap, or a cleared marker uses the detection query instead, and the JSON sets `totals_from` to `detections`. A covered window sets `totals_from` to `daily`. A detection is attributed to the province stored on the detection in both windows, not to the event's province. `Cache-Control` on a 200 is `public, max-age=300`. If the read fails, the route retries once and then returns 503 `{ "error": "stats_unavailable" }` with `Cache-Control: no-store` and `Retry-After: 30`. It does not answer 200 with empty totals, and that 503 is not cached.
+`from` and `to` use the same date rules as `/api/detections`, including the 2,200-day maximum. A span of 366 days or less is counted from `detections`, grouped by `detections.province`. A longer span is the sum of `province_daily_stats` (one row per province per UTC day, built from those same detections) only when `province_daily_coverage` covers that window. The coverage row is written by a full rebuild and holds an inclusive `start_day` and an exclusive `end_day`. `end_day` means coverage is complete through that day. The read compares it with the Vietnam dates converted to UTC: the `from` day starts at 17:00Z on the previous date, and `to` runs through 17:00Z on that date, so the exclusive UTC end is the next date. The read does not change `start_day`. The cron does not insert the marker. After a successful run it rewrites every UTC day from the day before `end_day` through today UTC and through the UTC day that contains the end of the current Vietnam day, including a day with no fires, in the same transaction as the `end_day` update. That same batch also rewrites empty days through the Vietnam day that contains three hours after the run, matching the `0 */3 * * *` slot, and `end_day` becomes the later of the current bound and the exclusive UTC day that covers that Vietnam day. The past-day range does not change. A gap in that set does not move `end_day`. A failed batch leaves `end_day` where it is. A partial table, a gap, or a cleared marker uses the detection query instead, and the JSON sets `totals_from` to `detections`. Eligible covered windows set `totals_from` to `daily` subject to the overrides below. A detection is attributed to the province stored on the detection in both windows, not to the event's province. The default cache duration is 300 seconds. Selected queries bypass this cache. If the read fails, the route retries once and then returns 503 `{ "error": "stats_unavailable" }` with `Cache-Control: no-store` and `Retry-After: 30`. It does not answer 200 with empty totals, and that 503 is not cached.
 
 While `landcoverPending` is true for this window, the total is counted from `detections` even when `province_daily_coverage` covers a longer span, and `totals_from` is `detections`. A detection with `province` null is outside Vietnam and is omitted from `/api/detections`, `/api/heat`, and these totals (one year, five years, and any other window). Hoàng Sa (`hoang-sa`) and Trường Sa (`truong-sa`) have province codes and are included. The rows stay in D1. The predicate is `publicWhere`, which composes `vietnamScopeWhere` (`province IS NOT NULL`). A later forest filter is added in `publicWhere` only.
 
@@ -301,11 +322,11 @@ One public fire. `id` is the detection id returned in `/api/detections`. A missi
 
 `weather` is a NASA POWER daily point for the UTC+7 date, or null when that call is not configured or returns nothing. It is not Open-Meteo. A hit is cached with the fire response.
 
-`verified_fire_id`, when present, is the id of the news-verified fire this detection belongs to. The fire card then links to `/fire/{verified_fire_id}`.
+`verified_fire_id`, when present, is the id of the news-linked cluster this detection belongs to. The fire card then links to `/fire/{verified_fire_id}`.
 
 ## `GET /api/verified-fires/{id}`
 
-The deep dive for one news-verified forest fire. `id` is the cluster's `event_id` (`evt_…`) and matches `[A-Za-z0-9_-]{1,96}`. A fire is served when `news_matches` has an http(s) article for that event with `match_score` of at least 0.75, and the event still has a detection the public map shows. Its points are the event's members that the filter kept, newest 1,500 plus the earliest. Anything else, including every id before migration 0011 or while `news_matches` is empty, is `404` `{ "error": "not_found" }`. `/api/fire/{id}` returns the same id as `verified_fire_id`. `VERIFIED_FIRES_DEMO=true` (local `wrangler dev` only) serves two fixtures instead, `demo-nghe-an` and `demo-lao-cai`, with `demo: true`.
+The deep dive for one news-linked satellite cluster. `id` is the cluster's `event_id` (`evt_…`) and matches `[A-Za-z0-9_-]{1,96}`. A fire is served when `news_matches` has an http(s) article for that event with `match_score` of at least 0.75, and the event still has a detection the public map shows. Its points are the event's members that the filter kept, newest 1,500 plus the earliest. Anything else, including every id before migration 0011 or while `news_matches` is empty, is `404` `{ "error": "not_found" }`. `/api/fire/{id}` returns the same id as `verified_fire_id`. `VERIFIED_FIRES_DEMO=true` (local `wrangler dev` only) serves two fixtures instead, `demo-nghe-an` and `demo-lao-cai`, with `demo: true`.
 
 Every derived field carries `estimate: true`.
 

@@ -1,0 +1,102 @@
+<a href="https://chayrung.vn/"><img src="docs/images/firetrace-en.png" width="100%" alt="FireTrace · Forest hotspot monitoring for Vietnam"></a>
+
+<p align="center">
+  <a href="https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13"><img src="docs/images/badge-version.svg" alt="FireTrace P2 v2026.12.13"></a>
+  <a href="https://firms.modaps.eosdis.nasa.gov/"><img src="docs/images/badge-firms.svg" alt="NASA FIRMS"></a>
+  <a href="web/package.json"><img src="docs/images/badge-map.svg" alt="MapLibre GL JS"></a>
+  <a href="shared/incidents.ts"><img src="docs/images/badge-typescript.svg" alt="TypeScript 5.9"></a>
+  <a href="pipeline/wrangler.jsonc"><img src="docs/images/badge-worker.svg" alt="Cloudflare Workers"></a>
+</p>
+
+[Tiếng Việt](README.md) · **English**　|　[**Open map**](https://chayrung.vn/) · [Report a sighting](https://chayrung.vn/ghi-nhan) · [Browse incidents](https://chayrung.vn/vu-viec) · [Follow an area](https://chayrung.vn/theo-doi)
+
+**FireTrace** helps communities and forest rangers in Vietnam investigate satellite hotspots together. Select a point to see when it was detected, compare local reporting with satellite observations, or contribute a firsthand account.
+
+[![Vietnam map with the 30-day window, filters and province totals](docs/images/map-30-days.png)](https://chayrung.vn/)
+
+> [!IMPORTANT]
+> **A red dot indicates high heat.** Check the incident record and its evidence for a forest fire determination. Multiple satellite passes may capture the same incident.
+
+## Reading the map
+
+| Filter | What it shows | Available windows |
+| --- | --- | --- |
+| 🟠 All hotspots | Satellite observations that pass geographic and forest cover filters. Color indicates heat intensity. | 24 hours, 7 days, 30 days |
+| ❓ Suspected forest fires | Signals that warrant review, such as repeat detections or a related news story. | All windows, including 1, 3 and 5 years |
+| ✅ Confirmed forest fires | Published cases that an authorized reviewer has verified as forest fires. | All windows, including 1, 3 and 5 years |
+
+Enable both suspected and confirmed incidents to compare them. A published case supersedes its linked observations in the suspected view. [Incident search](https://chayrung.vn/vu-viec) also includes published findings such as crop residue burning, waste burning or industrial heat.
+
+## From observation to review
+
+| 1 · Select a point | 2 · Submit a report | 3 · Review the evidence |
+| :---: | :---: | :---: |
+| ![Mobile map and filters](docs/images/mobile-map.png) | ![Public form with prefilled coordinates](docs/images/field-report.png) | ![Ranger review form using test evidence](docs/images/ranger-review-demo.png) |
+
+*The first two images show the public site. The staff screenshot uses test data. Counts reflect the time of capture.*
+
+1. **Residents** select **Xác minh** on a hotspot. The form fills in the coordinates. Enter the time you observed the event, the heat source and what you saw. Only attach photos when safe and free of personal information.
+2. **Rangers** see pending reports in the [staff workspace](https://chayrung.vn/kiem-lam) and can opt in to Web Push. Approving a community report and confirming an incident are separate decisions.
+3. **Authorized reviewers** need an official source, a field inspection record or two independent sources that support the finding. The case retains a decision history and supports revocation. See the [Gia Lai pilot guide in Vietnamese](docs/p2-review.md).
+
+<details>
+<summary><strong>Eight classifications</strong></summary>
+
+| Classification | Public interpretation |
+| --- | --- |
+| 🌲 Forest fire | Confirmed forest fire after review and publication |
+| 🌾 Crop residue burning · 🪵 Vegetation clearing · 🗑️ Waste burning | Other heat source |
+| 🏠 Structure fire · 🏭 Industrial heat · 🔥 Other fire | Other heat source |
+| ❔ Unknown | Awaiting verification |
+
+If crop burning spreads into a forest, classify the incident as a forest fire and document its origin in the notes when supported by evidence.
+
+</details>
+
+## Explore
+
+| [Map layers](https://chayrung.vn/) | [Community articles](https://chayrung.vn/bai-viet) |
+| --- | --- |
+| [![Satellite view and layer picker](docs/images/satellite.png)](https://chayrung.vn/) | [![Forest education and prevention articles](docs/images/articles.png)](https://chayrung.vn/bai-viet) |
+| Switch between streets, satellite imagery and 3D terrain. Basemap imagery can predate the observation. | Read about fire prevention and forest protection technologies, or follow the [Vietnam forest bulletin](https://chayrung.vn/ban-tin) for links to the original reporting. |
+
+## Run locally
+
+Use **Node.js 22.x (22.13 or later)** and npm with read access to the repository.
+
+```bash
+git clone https://github.com/sycu8/wildfire-map.git
+cd wildfire-map
+npm ci --prefix web
+npm run dev --prefix web
+```
+
+Open the [sample map](http://localhost:5173/?demo=1) or follow the URL printed by Vite. The demo runs without D1. Production data failures never silently switch to sample data.
+
+<details>
+<summary><strong>Test and build</strong></summary>
+
+```bash
+npm test --prefix web
+npm run build --prefix web
+npm ci --prefix pipeline
+npm run typecheck --prefix pipeline
+npm test --prefix pipeline
+```
+
+The frontend build writes to `web/dist`. The root `build.sh` script also deploys to Cloudflare. Read the [deployment guide](docs/deploy.md) before running it.
+
+</details>
+
+## Code and documentation
+
+| Component | Responsibility | Further reading |
+| --- | --- | --- |
+| [`web/`](web/) | Vietnamese and English map UI with TypeScript, Vite, MapLibre GL JS and Three.js | [Map rendering](docs/map-rendering.md) |
+| [`pipeline/`](pipeline/) | Cloudflare Workers ingest observations and serve the API. D1 stores records and R2 stores files. | [Pipeline](pipeline/README.md) · [API reference](docs/api.md) |
+| [`shared/`](shared/incidents.ts) | Incident types and evidence states | [Review process](docs/p2-review.md) |
+| [`pipeline/migrations/`](pipeline/migrations/) | Versioned D1 schema changes | [Data integrity](docs/data-integrity.md) · [Operations](docs/runbook.md) |
+
+**Data credits** include NASA FIRMS MODIS and VIIRS, ESA WorldCover, ECMWF and ERA5, OpenFreeMap, OpenMapTiles and © OpenStreetMap contributors. Consult the [source acknowledgements and terms](docs/LICENSES.md) before reuse. Data terms are separate from source code permissions.
+
+[P2 release](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13) · [Changelog](CHANGELOG.md) · [Reading FireTrace in Vietnamese](https://chayrung.vn/bai-viet/cach-doc-firetrace)

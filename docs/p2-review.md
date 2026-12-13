@@ -9,6 +9,10 @@
 
 ## Chuông kiểm lâm
 
+<img src="images/notifications-demo.png" width="295" alt="Ví dụ chuông có một ghi nhận tại Gia Lai trên tài khoản thử nghiệm">
+
+*Ảnh minh họa dùng tài khoản và dữ liệu thử nghiệm.*
+
 Sau khi đăng nhập tại /kiem-lam, chọn biểu tượng chuông và “Bật thông báo trình duyệt” trên từng thiết bị muốn nhận Web Push. Có thể tắt riêng kênh này mà vẫn giữ đăng ký công khai ở /theo-doi.
 
 Chuông đếm các ghi nhận gửi từ điểm nhiệt còn chờ duyệt. Quản trị viên thấy số lượng theo tỉnh trên toàn quốc. Cán bộ và người duyệt thấy số lượng tại tỉnh mình phụ trách. Quyền mở nội dung, xem ảnh và duyệt vẫn yêu cầu vai trò người duyệt tại tỉnh đó. Không đưa tọa độ, nội dung hoặc ảnh lên màn hình khóa.
@@ -21,6 +25,6 @@ Danh sách lấy tin đã liên kết với sự kiện cùng tỉnh và có đi
 
 ## Rà soát sau khi nhập dữ liệu lịch sử
 
-Sau khi cập nhật lớp phủ đất, chạy từ pipeline với Node 22.13 trở lên. Dùng tsx scripts/recheck-history.ts --query YYYY để xuất câu truy vấn đọc cho mỗi năm. Dùng Wrangler D1 execute với --json để lưu kết quả UTF-8 thành audit-YYYY.json trong thư mục riêng, đủ các năm liên tiếp để xử lý cụm qua giao thừa. Chạy tsx scripts/recheck-history.ts <thư-mục> để tạo repair.sql và restore.sql trên máy. Script tự kiểm tra áp dụng hai lần và hoàn tác bằng SQLite trong bộ nhớ.
+Sau khi cập nhật lớp phủ đất, chạy từ pipeline với Node 22.13 trở lên. Dùng tsx scripts/recheck-history.ts --query YYYY để xuất câu truy vấn đọc cho mỗi năm. Dùng Wrangler D1 execute với --json để lưu kết quả UTF-8 thành audit-YYYY.json trong thư mục riêng, đủ các năm liên tiếp để xử lý cụm qua giao thừa. Chạy `tsx scripts/recheck-history.ts <thư-mục>` để tạo repair.sql và restore.sql trên máy. Script tự kiểm tra áp dụng hai lần và hoàn tác bằng SQLite trong bộ nhớ.
 
 Chỉ bổ sung nhãn cho điểm đại diện heat còn công khai vượt qua bước phân loại lại. Bỏ qua điểm liên kết hồ sơ. So sánh tổng theo năm, kiểm tra mã điểm trước và sau khi áp dụng bằng Wrangler. Giữ lại bản sao đầu vào và tệp khôi phục đúng đợt. Không dùng tệp khôi phục cũ sau khi đã phân loại lại các điểm cùng mã.

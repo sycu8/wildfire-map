@@ -1,40 +1,102 @@
-# wildfire-map
+<a href="https://chayrung.vn/"><img src="docs/images/firetrace-vi.png" width="100%" alt="FireTrace · Vì những cánh rừng Việt Nam"></a>
 
-Vietnam wildfire 3D map. Live site: [https://chayrung.vn](https://chayrung.vn) (`chayrung.vn`). Cloudflare Access protects the staff area and its API. The hub is [https://orangecloud.vn](https://orangecloud.vn).
+<p align="center">
+  <a href="https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13"><img src="docs/images/badge-version.svg" alt="FireTrace P2 v2026.12.13"></a>
+  <a href="https://firms.modaps.eosdis.nasa.gov/"><img src="docs/images/badge-firms.svg" alt="NASA FIRMS"></a>
+  <a href="web/package.json"><img src="docs/images/badge-map.svg" alt="MapLibre GL JS"></a>
+  <a href="shared/incidents.ts"><img src="docs/images/badge-typescript.svg" alt="TypeScript 5.9"></a>
+  <a href="pipeline/wrangler.jsonc"><img src="docs/images/badge-worker.svg" alt="Cloudflare Workers"></a>
+</p>
 
-The data pipeline (NASA FIRMS, Canadian FWI from ECMWF and ERA5, Sentinel-2 lookups, province boundaries, D1 migrations) lives in [`pipeline/`](pipeline/README.md). Licences: [`docs/LICENSES.md`](docs/LICENSES.md). The HTTP API and map tiles: [`docs/api.md`](docs/api.md).
+**Tiếng Việt** · [English](README.en.md)　|　[**Mở bản đồ**](https://chayrung.vn/) · [Gửi ghi nhận](https://chayrung.vn/ghi-nhan) · [Tra cứu vụ việc](https://chayrung.vn/vu-viec) · [Theo dõi địa bàn](https://chayrung.vn/theo-doi)
 
-`./build.sh` builds `web/` and runs `wrangler deploy`. It does not apply migrations or set secrets. Pull requests must not deploy.
+**FireTrace** giúp người dân và kiểm lâm Việt Nam cùng theo dõi điểm nhiệt trong rừng. Chọn một điểm trên bản đồ để xem vệ tinh đã quan sát thấy gì, đối chiếu với tin địa phương và bổ sung thông tin từ hiện trường.
 
-Bilingual (Vietnamese / English) map of satellite heat detections for Vietnam.
+[![Bản đồ FireTrace trong 30 ngày, kèm bộ lọc và thống kê theo tỉnh](docs/images/map-30-days.png)](https://chayrung.vn/)
 
-The production frontend is in [`web/`](web/). It reads same-origin data:
+> [!IMPORTANT]
+> **Một chấm đỏ cho biết mức nhiệt cao.** Để biết có cháy rừng hay chưa, hãy xem trạng thái hồ sơ và căn cứ xác minh. Nhiều lượt vệ tinh đi qua có thể cùng ghi nhận một vụ.
 
-- `GET /api/detections?from=&to=&bbox=&limit=` (`from` and `to` are `YYYY-MM-DD`; the client asks for 5,000 rows)
-- `GET /api/heat?cell=0.25`
-- `GET /api/provinces`
-- `GET /api/stats?from=&to=`
-- `GET /api/meta`
+## Đọc bản đồ
 
-Sample detections are shown only with `?demo=1`, or while running the Vite dev server. A production build never substitutes sample data when those endpoints fail.
+| Bộ lọc | Ý nghĩa | Khi nào có thể chọn |
+| --- | --- | --- |
+| 🟠 Tất cả điểm nhiệt | Quan sát vệ tinh qua bộ lọc vị trí và lớp phủ rừng. Màu chấm thể hiện mức nhiệt. | 24 giờ, 7 ngày, 30 ngày |
+| ❓ Nghi vấn cháy rừng | Tín hiệu cần kiểm tra, chẳng hạn nhiều lượt quan sát gần nhau hoặc có tin báo liên quan. | Mọi mốc, kể cả 1, 3 và 5 năm |
+| ✅ Cháy rừng đã xác minh | Hồ sơ đã được người có thẩm quyền xác minh là cháy rừng và cho phép công khai. | Mọi mốc, kể cả 1, 3 và 5 năm |
 
-Satellite mode drapes NASA GIBS Blue Marble Next Generation (January 2004, native zoom 8), including Hoàng Sa and Trường Sa. The credit is the GIBS acknowledgement. Sharper public GIBS layers were checked and not used: daily VIIRS and MODIS true colour are cloudier over Vietnam, and Landsat WELD is sharper on land but returns black tiles over Hoàng Sa and Trường Sa. Blue Marble stays the basemap and the fallback. After the manual mosaic workflow has filled R2, set `VITE_SATELLITE_TILES=/tiles/sentinel/{z}/{x}/{y}.jpg` so satellite mode uses the Sentinel-2 mosaic and the Copernicus notice. Artistic mode keeps that same cleared imagery and draws it on an off-white ground with contour lines. Commercial-use notes are in [`docs/LICENSES.md`](docs/LICENSES.md).
+Có thể bật **nghi vấn** và **đã xác minh** cùng lúc. Khi một hồ sơ công khai thay thế các quan sát liên quan, các điểm này rời nhóm nghi vấn tự động. Những trường hợp được kết luận là đốt rơm rạ, đốt rác hoặc nguồn nhiệt khác vẫn tra cứu được tại [Vụ việc](https://chayrung.vn/vu-viec).
 
-The 3D view is a lazy-loaded three.js scene, pitched at 58°. A Terrarium elevation grid baked from SRTM covers Vietnam, including Hoàng Sa and Trường Sa. Columns use a log scale of heat, stay within 30 km, and stop at 1,200 columns, the same cap and notice as the MapLibre view. Past that cap, or when the land is flat or the style is artistic, both views aggregate the heat. Phones and weak GPUs start flat and draw a coarser mesh. Without WebGL2 the page draws a static map. If WebGL2 is present but the three.js scene fails to mount, the page uses the MapLibre adapter. Same-origin `/tiles/terrain` can refine the mesh. The page does not request AWS elevation tiles at runtime.
+## Từ quan sát đến xác minh
 
-Each news-verified forest fire has a deep-dive page at `/fire/{id}`, linked from the fire card as “Xem chi tiết” / “See details”. It shows the origin point, NOAA GFS wind, humidity, and temperature, a severity estimate, the projected 24-hour spread, and nearby communes, settlements, and roads from a bundled OpenStreetMap extract, all labelled as estimates. The page also has a lazy local 3D scene of the 10–20 km around the fire: Copernicus DEM relief, GIBS Landsat imagery, and trees placed by ESA WorldCover class, with an animated front, smoke, and a burn scar. The scene picks a GPU tier, lowers quality when frames are slow, and respects reduced motion. `?quality=low|mid|high` forces a tier. The API is described under `/api/verified-fires/{id}` in [`docs/api.md`](docs/api.md).
+| 1 · Chọn điểm | 2 · Gửi ghi nhận | 3 · Kiểm lâm đối chiếu |
+| :---: | :---: | :---: |
+| ![Bản đồ di động và bộ lọc](docs/images/mobile-map.png) | ![Biểu mẫu nhận tọa độ từ điểm đã chọn](docs/images/field-report.png) | ![Biểu mẫu kiểm lâm với căn cứ giả lập](docs/images/ranger-review-demo.png) |
 
-The Worker is expected to serve `web/dist` plus `/tiles/sentinel/*` and `/tiles/terrain/*` from R2 bucket `vn-wildfire-assets`. This repository does not upload those tiles or change Cloudflare config. The mosaic job is [`.github/workflows/sentinel-mosaic.yml`](.github/workflows/sentinel-mosaic.yml), manual dispatch on `main`.
+*Hai ảnh đầu chụp từ chayrung.vn. Ảnh kiểm lâm dùng dữ liệu thử nghiệm. Các số liệu trong ảnh chỉ phản ánh thời điểm chụp.*
+
+1. **Người dân** chọn **Xác minh** trên một điểm nhiệt. Biểu mẫu điền sẵn tọa độ. Hãy nhập thời gian bạn thực sự quan sát, chọn loại nguồn nhiệt và mô tả điều đã thấy. Có thể đính kèm ảnh nếu an toàn và không để lộ thông tin riêng tư.
+2. **Kiểm lâm** nhận ghi nhận qua chuông tại [không gian kiểm lâm](https://chayrung.vn/kiem-lam) hoặc Web Push nếu đã đăng ký. Người duyệt kiểm tra các quan sát, tài liệu gốc và phạm vi địa bàn. Duyệt một ghi nhận và xác minh một vụ cháy là hai quyết định riêng.
+3. **Người có quyền xác minh** cần một nguồn chính thức, một biên bản kiểm tra hoặc hai nguồn độc lập phù hợp. Hồ sơ lưu lý do và lịch sử, cho phép thu hồi kết luận. [Xem quy trình thí điểm tại Gia Lai](docs/p2-review.md).
+
+<details>
+<summary><strong>8 loại nguồn nhiệt và cách xử lý trường hợp chưa rõ</strong></summary>
+
+| Phân loại | Hiển thị khi có kết luận |
+| --- | --- |
+| 🌲 Cháy rừng | Cháy rừng đã xác minh |
+| 🌾 Đốt ruộng, rơm rạ · 🪵 Đốt nương, thực bì · 🗑️ Đốt rác | Nguồn nhiệt khác |
+| 🏠 Cháy nhà, công trình · 🏭 Nhiệt công nghiệp · 🔥 Cháy khác | Nguồn nhiệt khác |
+| ❔ Chưa xác định | Chờ xác minh |
+
+Ví dụ, nếu đốt rơm rạ làm lửa lan vào rừng, chọn **Cháy rừng** và ghi nguồn phát sinh trong phần ghi chú khi có căn cứ.
+
+</details>
+
+## Khám phá thêm
+
+| [Lớp bản đồ](https://chayrung.vn/) | [Bài viết cộng đồng](https://chayrung.vn/bai-viet) |
+| --- | --- |
+| [![Chế độ vệ tinh và bảng chọn lớp](docs/images/satellite.png)](https://chayrung.vn/) | [![Chuyên mục giáo dục và bảo vệ rừng](docs/images/articles.png)](https://chayrung.vn/bai-viet) |
+| Chuyển giữa đường phố, ảnh vệ tinh và địa hình 3D. Ảnh nền có thể được chụp khác ngày vệ tinh phát hiện điểm nhiệt. | Tìm hiểu phòng cháy và công nghệ bảo vệ rừng. Xem thêm [Bản tin rừng Việt Nam](https://chayrung.vn/ban-tin) để đọc tin tại nguồn. |
+
+## Chạy trên máy
+
+Dùng **Node.js 22.13 trở lên trong nhánh 22** và npm. Tài khoản GitHub cần có quyền đọc kho mã.
 
 ```bash
-cd web
-npm ci
-npm run dev
+git clone https://github.com/sycu8/wildfire-map.git
+cd wildfire-map
+npm ci --prefix web
+npm run dev --prefix web
 ```
 
-`npm run build` writes `web/dist`, including the baked elevation grid in `web/public/dem`. It does not fetch or upload Copernicus terrain tiles.
+Mở [bản chạy thử với dữ liệu mẫu](http://localhost:5173/?demo=1) hoặc dùng địa chỉ Vite in ra. Bản demo giao diện chạy độc lập với D1. Trên trang thật, lỗi tải dữ liệu không tự chuyển sang dữ liệu mẫu.
 
-Earlier prototypes stay in the repo and are not what `./build.sh` or the deploy workflow publish:
+<details>
+<summary><strong>Kiểm thử và đóng gói</strong></summary>
 
-- [`prototypes/engine-spike/`](prototypes/engine-spike/README.md) — CesiumJS and MapLibre GL + deck.gl comparison
-- [`prototypes/look/`](prototypes/look/README.md) — FireTrace command-center look draft
+```bash
+npm test --prefix web
+npm run build --prefix web
+npm ci --prefix pipeline
+npm run typecheck --prefix pipeline
+npm test --prefix pipeline
+```
+
+Kết quả đóng gói nằm tại `web/dist`. Tập lệnh `build.sh` ở thư mục gốc có bước triển khai lên Cloudflare. Xem [hướng dẫn triển khai](docs/deploy.md) trước khi sử dụng.
+
+</details>
+
+## Mã nguồn và tài liệu
+
+| Thành phần | Vai trò | Tài liệu |
+| --- | --- | --- |
+| [`web/`](web/) | Giao diện Việt và Anh, TypeScript, Vite, MapLibre GL JS và Three.js | [Hiển thị bản đồ](docs/map-rendering.md) |
+| [`pipeline/`](pipeline/) | Cloudflare Workers nhận dữ liệu, phục vụ API, lưu hồ sơ trong D1 và tệp trong R2 | [Luồng dữ liệu](pipeline/README.md) · [API](docs/api.md) |
+| [`shared/`](shared/incidents.ts) | Định nghĩa dùng chung cho phân loại và trạng thái hồ sơ | [Hướng dẫn xác minh](docs/p2-review.md) |
+| [`pipeline/migrations/`](pipeline/migrations/) | Thay đổi cấu trúc D1 theo phiên bản | [Toàn vẹn dữ liệu](docs/data-integrity.md) · [Vận hành](docs/runbook.md) |
+
+**Nguồn dữ liệu** gồm điểm nhiệt MODIS và VIIRS từ NASA FIRMS, lớp phủ đất ESA WorldCover, thời tiết ECMWF và ERA5, bản đồ OpenFreeMap, OpenMapTiles và © OpenStreetMap contributors. Xem [ghi công và điều khoản từng nguồn](docs/LICENSES.md) trước khi sử dụng lại. Các điều khoản dữ liệu được quản lý riêng với quyền sử dụng mã nguồn.
+
+[Phiên bản P2](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13) · [Lịch sử thay đổi](CHANGELOG.md) · [Cách đọc FireTrace](https://chayrung.vn/bai-viet/cach-doc-firetrace)
