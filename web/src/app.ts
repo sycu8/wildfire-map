@@ -457,7 +457,7 @@ export function start(root: HTMLElement): void {
       </div>
       ${streetDefault ? `<nav class="home-mobile-nav" data-i18n-aria="homeNav"><a href="#map" data-i18n="homeMap"></a><button type="button" data-testid="home-provinces" data-i18n="list"></button><a href="/ban-tin" data-i18n="homeBulletin"></a><a href="/about" data-i18n="aboutLink"></a></nav>` : ""}
     </main>
-    ${streetDefault ? `<section class="home-education" id="home-education" aria-labelledby="home-education-title"><div class="home-education-head"><h2 id="home-education-title" data-i18n="homeEducation"></h2><a href="/bai-viet" data-i18n="homeReadAll"></a></div><div class="home-article-grid"><a href="/bai-viet/mua-chay-rung"><img class="home-art" src="/article-covers/mua-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSeason"></strong></a><a href="/bai-viet/cach-doc-firetrace"><img class="home-art" src="/article-covers/cach-doc-firetrace.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleMap"></strong></a><a href="/bai-viet/khi-o-gan-chay-rung"><img class="home-art" src="/article-covers/khi-o-gan-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSafety"></strong></a></div><footer class="home-footer site-footer">${projectCredits}</footer></section>` : ""}
+    ${streetDefault ? `<section class="home-education" id="home-education" aria-labelledby="home-education-title"><section class="home-news" hidden><div class="home-education-head"><h2 data-i18n="latestForestNews"></h2><a href="/ban-tin" data-i18n="homeReadAll"></a></div><div class="home-news-grid"></div></section><div class="home-education-head"><h2 id="home-education-title" data-i18n="homeEducation"></h2><a href="/bai-viet" data-i18n="homeReadAll"></a></div><div class="home-article-grid"><a href="/bai-viet/mua-chay-rung"><img class="home-art" src="/article-covers/mua-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSeason"></strong></a><a href="/bai-viet/cach-doc-firetrace"><img class="home-art" src="/article-covers/cach-doc-firetrace.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleMap"></strong></a><a href="/bai-viet/khi-o-gan-chay-rung"><img class="home-art" src="/article-covers/khi-o-gan-chay-rung.webp" alt="" width="960" height="540" loading="lazy" decoding="async"><strong data-i18n="homeArticleSafety"></strong></a></div><footer class="home-footer site-footer">${projectCredits}</footer></section>` : ""}
     <div class="popover" id="popover" data-testid="popover" role="dialog" hidden>
       <p data-testid="popover-body"></p>
       <button type="button" class="chip" data-testid="popover-close" data-i18n="close"></button>
@@ -474,6 +474,19 @@ export function start(root: HTMLElement): void {
     </div>
     <div class="tour-ring" data-testid="tour-ring" hidden></div>
   `;
+
+  if (streetDefault) {
+    const section = root.querySelector<HTMLElement>(".home-education");
+    if (section) {
+      const loadReading = () => void import("./home-reading.ts").then(m=>m.loadReading(section)).catch(()=>{});
+      if ("IntersectionObserver" in window) {
+        const observer = new IntersectionObserver(entries=>{
+          if (entries.some(entry=>entry.isIntersecting)) { observer.disconnect(); loadReading(); }
+        }, {rootMargin:"320px"});
+        observer.observe(section);
+      } else loadReading();
+    }
+  }
 
   const ui = {
     banner: must<HTMLElement>("[data-testid='demo-banner']"),

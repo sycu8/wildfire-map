@@ -56,7 +56,7 @@ export function bulletinDocument(
           fold(s.title + " " + s.source + " " + (names.get(s.province ?? "") ?? "")).includes(search),
         )),
   );
-  const size = 15;
+  const size = 6;
   const last = Math.max(1, Math.ceil(filtered.length / size));
   const page = Math.min(last, Math.max(1, Math.trunc(Number(params.get("page"))) || 1));
   function link(section: string, p = 1) {

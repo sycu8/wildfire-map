@@ -168,7 +168,7 @@ function textResponse(body: string, contentType: string, method: string, request
 function htmlResponse(html: string, status: number, method: string, requestUrl: string): Response {
   const headers = new Headers({
     "content-type": "text/html; charset=utf-8",
-    "Cache-Control": status === 200 ? "public, max-age=300" : "no-store",
+    "Cache-Control": status !== 200 ? "no-store" : new URL(requestUrl).pathname.startsWith("/bai-viet") ? "no-cache" : "public, max-age=300",
     "X-Content-Type-Options": "nosniff",
   });
   markNonCanonical(headers, requestUrl, status === 404);

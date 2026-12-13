@@ -121,7 +121,8 @@ describe("Vietnam forest news", () => {
       url: "https://thanhnien.vn/" + i + ".htm",
       publishedAt: new Date(+now - i * 86400000 * 4).toISOString(),
     }));
-    expect(render(stories, "page=2").match(/class="forest-story"/g)).toHaveLength(1);
+    expect(render(stories).match(/class="forest-story"/g)).toHaveLength(6);
+    expect(render(stories, "page=3").match(/class="forest-story"/g)).toHaveLength(4);
   });
   it("keeps the snapshot on outage and respects robots and 429", async () => {
     const putJson = vi.fn();

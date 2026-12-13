@@ -1,0 +1,73 @@
+.weekly-editor {
+  max-width: 52rem;
+  margin: 1rem auto;
+}
+.weekly-editor summary {
+  cursor: pointer;
+  font-weight: 700;
+  line-height: 1.5;
+}
+.weekly-editor .case-card {
+  background: var(--card);
+  color: var(--ink);
+  border-color: var(--line);
+}
+.weekly-editor .case-card a {
+  color: inherit;
+  text-decoration: underline;
+}
+.weekly-editor img {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+}
+.weekly-editor label {
+  display: block;
+  margin: 16px 0;
+  font-weight: 600;
+}
+.weekly-editor textarea {
+  display: block;
+  margin-top: 6px;
+  width: 100%;
+  padding: 12px;
+  border-radius: 8px;
+  background: var(--card);
+  color: var(--ink);
+  border: 1px solid currentColor;
+  font: 400 16px/1.6 system-ui;
+  resize: vertical;
+}
+.weekly-preview {
+  line-height: 1.8;
+  font-size: 17px;
+  margin: 24px auto;
+  max-width: 65ch;
+}
+.weekly-preview h2,
+.weekly-preview h3 {
+  line-height: 1.4;
+  margin: 1.25em 0 0.65em;
+  text-wrap: balance;
+}
+.weekly-editor .weekly-preview p {
+  margin: 1em 0;
+}
+.weekly-editor .weekly-check {
+  flex-direction: row;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  cursor: pointer;
+}
+.weekly-editor .weekly-check input {
+  flex: 0 0 22px;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+}
+.weekly-editor .case-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
