@@ -52,14 +52,27 @@ export function renderFireEvidence(target: HTMLElement, point: EvidencePoint, de
   const model = fireEvidence(point, detail, lang, state);
   const vi = lang === "vi";
   target.classList.add("fire-evidence");
+  // Keep a user's choice while the same observation finishes loading or changes language.
+  const pointKey = point.id || [point.lat, point.lon, point.time].join(":");
+  const previous = target.querySelector<HTMLDetailsElement>("details.fire-cautions");
+  const samePoint = previous?.dataset.point === pointKey;
+  const keepFocus = samePoint && previous.querySelector("summary") === document.activeElement;
   target.replaceChildren();
   function section(title: string, lines: string[], key: string) {
-    const section = document.createElement("section"), heading = document.createElement("h4");
+    const collapsible = key === "cautions";
+    const section = document.createElement(collapsible ? "details" : "section");
+    const heading = document.createElement(collapsible ? "summary" : "h4");
+    if (section instanceof HTMLDetailsElement) {
+      section.className = "fire-cautions";
+      section.dataset.point = pointKey;
+      section.open = samePoint && previous.open;
+    }
     section.dataset.testid = `evidence-${key}`;
     heading.textContent = title;
     section.append(heading);
     for (const line of lines) { const p = document.createElement("p"); p.textContent = line; section.append(p); }
     target.append(section);
+    if (collapsible && keepFocus) heading.focus({preventScroll: true});
   }
   section(vi ? "Tọa độ & thời gian" : "Coordinates & time", [model.coords + (vi ? " (vĩ độ, kinh độ)" : " (latitude, longitude)"), model.when], "coordinates");
   section(vi ? "Giải thích" : "Explanation", model.explanation, "explanation");
