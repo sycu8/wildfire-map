@@ -1,3 +1,5 @@
+import type { IncidentSummary } from "../../shared/incidents.ts";
+import { rangeMillis } from "./parse.ts";
 import { demoBundle, type Bundle } from "./demo.ts";
 import {
   parseDetections,
@@ -264,6 +266,36 @@ export async function fetchBundle(
     }
   }
   return build();
+}
+
+// A confirmed-only map needs boundaries, not a multi-year satellite query.
+export async function caseMapBase(preset: Preset, signal: AbortSignal): Promise<Bundle> {
+  const provinces = parseProvinces(await readJson("/api/provinces", signal));
+  return { ...rangeFor(preset), provinces, fires: [], verified: [], heat: null, total: 0,
+    truncated: false, demo: false, landcoverPending: false, stats: parseStats(null),
+    meta: parseMeta(null), statsLive: true, metaLive: true };
+}
+
+export async function mapCases(preset: Preset, suspects: boolean, verified: boolean, signal: AbortSignal) {
+  const { fromMs, toMs } = rangeMillis(preset);
+  const query = new URLSearchParams({ from: new Date(fromMs).toISOString(), to: new Date(toMs).toISOString(), limit: "100" });
+  if (!suspects || !verified) query.set("state", suspects ? "suspected" : "confirmed");
+  const cases = new Map<string, IncidentSummary>();
+  const cursors = new Set<string>();
+  for (;;) {
+    const response = await fetch("/api/incidents?" + query, { cache: "no-store", signal });
+    if (!response.ok) throw new ApiError(response.status, response.url);
+    const page = await response.json() as {items: IncidentSummary[]; next_cursor?: string | null};
+    for (const item of page.items) {
+      if ((suspects && item.evidence_state === "suspected") ||
+          (verified && item.evidence_state === "confirmed" && item.fire_kind === "forest")) cases.set(item.id, item);
+    }
+    if (!page.next_cursor) break;
+    if (cursors.has(page.next_cursor)) throw new Error("Repeated incident cursor");
+    cursors.add(page.next_cursor);
+    query.set("cursor", page.next_cursor);
+  }
+  return [...cases.values()].sort((a, b) => Number(a.evidence_state === "confirmed") - Number(b.evidence_state === "confirmed"));
 }
 
 export function loadBundle(

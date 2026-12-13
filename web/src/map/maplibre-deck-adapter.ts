@@ -710,6 +710,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       this.overlay.setProps({ layers: [...([this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null)), ...locationLayers] });
       return;
     }
+    const observations = this.view.fires.filter(fire => !fire.incidentId);
     const fires = bins?.length
       ? bins.map((bin) => ({
           lon: bin.lon,
@@ -717,7 +718,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
           frp: columnIntensity({ frp: bin.frp, frpMax: bin.frpMax, count: bin.count }),
           provinceCode: "",
         }))
-      : this.view.fires;
+      : observations;
     if (this.raised() && this.Column && !bins?.length && withinColumnCap(fires.length)) {
       const glow = new this.Scatter({
         id: "fire-glow",
@@ -769,7 +770,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     });
     const points = new this.Scatter({
       id: "fires",
-      data: bins?.length ? this.view.fires : fires,
+      data: bins?.length ? observations : fires,
       pickable: true,
       stroked: true,
       getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
@@ -820,20 +821,29 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   private reportLayers(): unknown[] {
     if (!this.Icon) return [];
-    const data = this.view?.fires.filter(fire => fire.verified || fire.incidentId) ?? [];
-    if (!data.length) return [];
+    const fires = this.view?.fires ?? [];
+    const reports = fires.filter(fire => fire.verified);
+    const cases = fires.filter(fire => fire.incidentId || fire.suspected);
+    if (!reports.length && !cases.length) return [];
     const url = "data:image/svg+xml," + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><path d="M12 1L23 12 12 23 1 12Z" fill="#0072b2" stroke="white" stroke-width="2"/></svg>');
-    return [new this.Icon({
-      id: "fire-report-badges", data, pickable: true,
-      getIcon: (fire: MapFire) => ({url: fire.incidentId ? "data:image/svg+xml,"+encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect x="1" y="1" width="22" height="22" rx="5" fill="'+(fire.incidentState==="confirmed"?"#125336":"#6b4a00")+'" stroke="white" stroke-width="2"/><text x="12" y="18" text-anchor="middle" font-family="sans-serif" font-size="19" font-weight="bold" fill="white">'+(fire.incidentState==="confirmed"?"✓":fire.incidentState==="not_fire"?"×":fire.incidentState==="insufficient"?"…":"?")+'</text></svg>') : url, width:24, height:24, anchorY:12}),
-      getSize: 20, sizeUnits: "pixels", getPixelOffset: [12, -12],
+    const badge = (confirmed: boolean) => "data:image/svg+xml," + encodeURIComponent(
+      '<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24"><rect x="1" y="1" width="22" height="22" rx="5" fill="' +
+      (confirmed ? "#125336" : "#805100") + '" stroke="white" stroke-width="2"/><text x="12" y="18" text-anchor="middle" font-family="sans-serif" font-size="19" font-weight="bold" fill="white">' +
+      (confirmed ? "✓" : "?") + '</text></svg>');
+    const green = badge(true), amber = badge(false);
+    const Icon = this.Icon;
+    const layer = (data: MapFire[], report: boolean) => new Icon({
+      id: report ? "fire-report-badges" : "fire-case-badges", data, pickable: true,
+      getIcon: (fire: MapFire) => ({url: report ? url : fire.incidentState === "confirmed" ? green : amber, width:24, height:24, anchorY:12}),
+      getSize: report ? 20 : 24, sizeUnits: "pixels", getPixelOffset: report ? [12, -12] : [0, 0],
       getPosition: (fire: {lon:number; lat:number; frp:number|null}) => [fire.lon, fire.lat,
         this.raised() && !this.view?.heat?.length && withinColumnCap(this.view?.fires.length ?? 0) ? columnHeightMeters(fire.frp) : 0],
       onHover: (info: {object?: SelectedFire; x:number; y:number}) => this.hoverFire(info.object ?? null, info),
       onClick: (info: {object?: SelectedFire; x:number; y:number}) => {
         if (info.object) { this.hoverFire(info.object, info, true); return true; }
       },
-    })];
+    });
+    return [...(cases.length ? [layer(cases, false)] : []), ...(reports.length ? [layer(reports, true)] : [])];
   }
 
   private riskLayer(): unknown | null {

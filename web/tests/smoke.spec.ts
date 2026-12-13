@@ -926,6 +926,59 @@ test("reduced motion disables the glow and uses a jump", async ({ page }) => {
   await expect.poll(() => page.evaluate(() => document.documentElement.dataset.camera)).toBe("jump");
 });
 
+test("forest filters show suspects and verified forest cases together or separately", async ({ page }) => {
+  await mockApi(page);
+  const summary = page.getByTestId("case-summary");
+  const makeCase = (id: string, evidence_state: string, fire_kind = "unknown") => ({
+    id, evidence_state, fire_kind, title: id, province_code: "48", lat: 16.07, lon: 108.22,
+    observed_from: new Date().toISOString(), observed_to: new Date().toISOString(),
+  });
+  let failed = false, none = false;
+  await page.route("**/api/incidents?**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (failed) return route.fulfill({status:503,json:{error:"unavailable"}});
+    if (none) return route.fulfill({json:{items:[]}});
+    return route.fulfill({json:params.has("cursor") ? {items:[makeCase("forest","confirmed","forest")]} : {
+      items:[makeCase("check","suspected"),makeCase("other","confirmed","other"),
+        makeCase("unknown","confirmed"),makeCase("false","not_fire"),makeCase("unsure","insufficient")],
+      next_cursor:"next"
+    }});
+  });
+  await page.goto("/");
+  const filters = page.getByTestId("forest-scope");
+  const all = filters.getByLabel("Tất cả điểm nhiệt");
+  const suspects = filters.getByLabel("Nghi vấn cháy rừng");
+  const verified = filters.getByLabel("Cháy rừng đã xác minh");
+  await expect(all).toBeChecked();
+  await verified.check();
+  await expect(all).not.toBeChecked();
+  await expect(summary).toHaveText("✓ Cháy rừng đã xác minh · 1");
+  await expect(page.getByTestId("total")).toBeHidden();
+  await page.locator('button[data-code="48"]').first().click();
+  await expect(page.locator(".case-link")).toHaveCount(1);
+  await expect(page.locator(".case-link")).toHaveAttribute("href","/vu-viec/forest");
+  await suspects.check();
+  await expect(verified).toBeChecked();
+  await expect(summary).toHaveText("? Hồ sơ nghi vấn · 1 · ✓ Cháy rừng đã xác minh · 1");
+  await expect(page.locator(".case-link")).toHaveCount(2);
+  await expect.poll(()=>detectionUrl).toContain("filter=selected");
+  await verified.uncheck();
+  await expect(summary).toHaveText("? Hồ sơ nghi vấn · 1");
+  await expect(page.locator(".case-link")).toHaveAttribute("href","/vu-viec/check");
+  await suspects.uncheck();
+  await expect(all).toBeChecked();
+  await expect(summary).toBeHidden();
+  none = true;
+  await verified.check();
+  await expect(summary).toHaveText(copy.vi.noVerified);
+  failed = true;
+  await suspects.check();
+  await expect(summary).toHaveText(copy.vi.casesFailed);
+  await all.check();
+  await expect(suspects).not.toBeChecked();
+  await expect(verified).not.toBeChecked();
+});
+
 test("homepage opens the field report form", async ({ page }) => {
   await mockApi(page);
   await page.goto("/");

@@ -73,6 +73,23 @@ function seed(): DatabaseSync {
 }
 
 describe("verified public read", () => {
+  it("replaces linked observations with public cases only in suspected mode", async () => {
+    const db = seed();
+    db.exec(readFileSync(fixturePath("migrations/0016_incident_cases.sql"), "utf8"));
+    db.exec(`INSERT INTO incidents(id,title,province_code,lat,lon,observed_from,observed_to,evidence_state,fire_kind,is_public,created_at,updated_at)
+      VALUES ('c','Example','14',21,104,'2026-10-10','2026-10-10','confirmed','forest',1,'2026-10-10','2026-10-10');
+      INSERT INTO incident_observations VALUES ('yes','c');`);
+    const range = {start:"2026-10-01T00:00:00Z",end:"2026-10-11T00:00:00Z",bbox:null,limit:10};
+    const read = new D1FireRead(asD1(db),true);
+    expect((await read.queryFires(range)).map(p => p.id)).toEqual(["no"]);
+    expect(await read.countFires(range)).toBe(1);
+    expect(await read.getFire("yes")).toBeNull();
+    expect(await read.verifiedFires(range)).toEqual([]);
+    expect((await read.counts(range.start,range.end))[0].count).toBe(1);
+    expect((await new D1FireRead(asD1(db)).queryFires(range)).some(p=>p.id==="yes")).toBe(true);
+    db.exec("UPDATE incidents SET is_public=0");
+    expect(await read.countFires(range)).toBe(2);
+  });
   it("shares schema and land-cover scans across concurrent history reads", async () => {
     const queries: string[] = [];
     const read = new D1FireRead(asD1(seed(), sql => { queries.push(sql); }));
