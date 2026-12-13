@@ -1,7 +1,7 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "vn-wildfire",
-  // The public site is firetrace.orangecloud.vn. A workers.dev hostname would be a second copy.
+  // The public site is chayrung.vn. A workers.dev hostname would be a second copy.
   "workers_dev": false,
   "account_id": "4c15704ef706b9c8954cd6f9feb678d8",
   "main": "src/worker.ts",
@@ -44,7 +44,12 @@
   },
   "images": { "binding": "IMAGES" },
   // Public site; Access protects only /kiem-lam* and /api/ops/*.
-  "routes": [{ "pattern": "firetrace.orangecloud.vn", "custom_domain": true }, { "pattern": "chayrung.orangecloud.vn", "custom_domain": true }],
+  // The orangecloud.vn zone redirects both legacy hosts before Worker execution.
+  "routes": [
+    { "pattern": "chayrung.vn", "custom_domain": true },
+    { "pattern": "firetrace.orangecloud.vn", "custom_domain": true },
+    { "pattern": "chayrung.orangecloud.vn", "custom_domain": true }
+  ],
   // Frontend build from web/. Binding is WEB because R2 already uses ASSETS.
   // "/*" runs the Worker first for the API, tiles, /data, HTML routes,
   // /robots.txt, /sitemap.xml, /llms.txt, and unknown pages (real 404s).

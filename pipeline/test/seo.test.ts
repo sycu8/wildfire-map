@@ -139,7 +139,7 @@ describe("public SEO files", () => {
     expect(body).toContain("User-agent: Bingbot\nAllow: /");
     expect(body).toContain(`Sitemap: ${CANONICAL_ORIGIN}/sitemap.xml`);
     expect(body).not.toMatch(/Disallow:\s+\//);
-    expect(body).not.toContain("chayrung");
+    expect(body).not.toMatch(/(?:firetrace|chayrung)\.orangecloud\.vn/);
   });
 
   it("lists the home page, about, and every province in the sitemap", async () => {
@@ -151,6 +151,8 @@ describe("public SEO files", () => {
     expect(locs).toEqual(sitemapPaths(bundledArticles).map((pathname) => canonicalUrl(pathname)));
     expect(locs).toContain(`${CANONICAL_ORIGIN}/`);
     expect(locs).toContain(`${CANONICAL_ORIGIN}/about`);
+    expect(locs).toContain("https://chayrung.vn/lam-gi");
+    expect(locs.every((loc) => new URL(loc).origin === "https://chayrung.vn")).toBe(true);
     expect(locs).toContain(`${CANONICAL_ORIGIN}/bai-viet`);
     expect(locs.filter((loc) => loc.includes("/tinh/"))).toHaveLength(36);
     const daNangAt = locs.indexOf(`${CANONICAL_ORIGIN}/tinh/da-nang`);
@@ -175,7 +177,7 @@ describe("public SEO files", () => {
       expect(locs).toContain(`${CANONICAL_ORIGIN}/bai-viet/${slug}`);
     }
     expect(new Set(locs).size).toBe(locs.length);
-    expect(body).not.toContain("chayrung");
+    expect(body).not.toMatch(/(?:firetrace|chayrung)\.orangecloud\.vn/);
     expect(PROVINCE_PAGES).toHaveLength(36);
   });
 
@@ -195,7 +197,7 @@ describe("public SEO files", () => {
     expect(body).toMatch(/\/tinh\/khanh-hoa\):[^\n]*\n  - \[Đặc khu Trường Sa/);
     expect(body).not.toMatch(/island group/i);
     expect(body).toContain(`${CANONICAL_ORIGIN}/bai-viet/diem-nhiet-ve-tinh`);
-    expect(body).not.toContain("chayrung");
+    expect(body).not.toMatch(/(?:firetrace|chayrung)\.orangecloud\.vn/);
   });
 
   it("serves a published article with the disclaimer as text, not raw markdown", async () => {
@@ -326,12 +328,12 @@ describe("server-rendered pages", () => {
     const canonicalHome = await text("/");
     expect(canonicalHome.headers.get("X-Robots-Tag")).toBeNull();
     expect(html).toContain('property="og:title"');
-    expect(html).toContain('property="og:url" content="https://firetrace.orangecloud.vn/"');
+    expect(html).toContain('property="og:url" content="https://chayrung.vn/"');
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html.match(/name="twitter:card"/g)).toHaveLength(1);
     expect(html).toContain("a.brand { display: inline-flex; flex-direction: row;");
-    expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/firetrace-about.jpg"');
-    expect(html).toContain('name="twitter:image" content="https://firetrace.orangecloud.vn/og/firetrace-about.jpg"');
+    expect(html).toContain('property="og:image" content="https://chayrung.vn/og/firetrace-about.jpg"');
+    expect(html).toContain('name="twitter:image" content="https://chayrung.vn/og/firetrace-about.jpg"');
     expect(html).toContain('property="og:image:width" content="1179"');
     expect(html).toContain('property="og:image:height" content="1419"');
     expect(html).toContain('property="og:image:type" content="image/jpeg"');
@@ -350,7 +352,7 @@ describe("server-rendered pages", () => {
     expect(html).not.toContain('class="seo-page"');
     expect(html).toContain('src="/assets/index-abc.js"');
     expect(html).toContain('href="/tinh/ha-noi"');
-    expect(html).not.toContain("chayrung");
+    expect(html).not.toMatch(/(?:firetrace|chayrung)\.orangecloud\.vn/);
     expect(html).not.toContain('id="app"></div>');
     expect(validateGraph(graphs(html), false)).toEqual([]);
   });
@@ -419,8 +421,8 @@ describe("server-rendered pages", () => {
     expect(idOf(home, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/#faq`);
     expect(idOf(about, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/about#faq`);
     expect(idOf(haNoi, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/tinh/ha-noi#faq`);
-    expect(haNoi).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/province.png"');
-    expect(about).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/firetrace-about.jpg"');
+    expect(haNoi).toContain('property="og:image" content="https://chayrung.vn/og/province.png"');
+    expect(about).toContain('property="og:image" content="https://chayrung.vn/og/firetrace-about.jpg"');
     expect(home).toContain("Điểm nhiệt tại Việt Nam");
     expect(about).toContain("Điểm nhiệt trên FireTrace");
     expect(about).not.toContain("tại FireTrace");
@@ -493,7 +495,7 @@ describe("server-rendered pages", () => {
     expect(html).toContain('href="tel:114"');
     expect(html).toContain("Điểm nhiệt không phải đám cháy đã xác nhận");
     expect(html).toContain('data-lang="en" lang="en" hidden');
-    expect(html).toContain('rel="canonical" href="https://firetrace.orangecloud.vn/lam-gi"');
+    expect(html).toContain('rel="canonical" href="https://chayrung.vn/lam-gi"');
     expect(html).toBe(readFileSync(join(repoRoot, "web/public/lam-gi.html"), "utf8"));
     const alias = await text("/lam-gi.html");
     expect(alias.status).toBe(301);
@@ -529,8 +531,8 @@ describe("server-rendered pages", () => {
     expect(html).toContain('property="og:type" content="article"');
     expect(html.match(/name="twitter:card"/g)).toHaveLength(1);
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
-    expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/article.png"');
-    expect(html).toContain('name="twitter:image" content="https://firetrace.orangecloud.vn/og/article.png"');
+    expect(html).toContain('property="og:image" content="https://chayrung.vn/og/article.png"');
+    expect(html).toContain('name="twitter:image" content="https://chayrung.vn/og/article.png"');
     expect(html).toContain(`"image":"${CANONICAL_ORIGIN}/og/article.png"`);
     expect(html).not.toMatch(/og:image" content="[^"]*(eox|googleapis|esri|bing\.com|openfreemap)/i);
     expect(html).not.toContain("Câu hỏi thường gặp");
@@ -703,7 +705,7 @@ Paragraph one.
 
   it("keeps canonical tags on the Vite shell", () => {
     const html = readFileSync(join(repoRoot, "web/index.html"), "utf8");
-    expect(html).toContain('rel="canonical" href="https://firetrace.orangecloud.vn/"');
+    expect(html).toContain('rel="canonical" href="https://chayrung.vn/"');
     expect(html).toContain('hreflang="vi"');
     expect(html).toContain('hreflang="en"');
     expect(html).toMatch(/name="description"\s+lang="vi"/);
@@ -714,10 +716,10 @@ Paragraph one.
     expect(html).toContain(DISCLAIMER);
     expect(html).toContain('data-hydrate="map"');
     expect(html).not.toContain("<div id=\"app\"></div>");
-    expect(html).not.toContain("chayrung");
+    expect(html).not.toMatch(/(?:firetrace|chayrung)\.orangecloud\.vn/);
     expect(html).not.toContain("fonts.googleapis.com");
     expect(html).not.toContain("tiles.openfreemap.org");
-    expect(html).toContain('property="og:image" content="https://firetrace.orangecloud.vn/og/firetrace-about.jpg"');
+    expect(html).toContain('property="og:image" content="https://chayrung.vn/og/firetrace-about.jpg"');
     expect(html.match(/name="twitter:card"/g)).toHaveLength(1);
     expect(html).not.toContain("data:image/svg+xml");
     expect(html).toContain('name="twitter:image:alt"');

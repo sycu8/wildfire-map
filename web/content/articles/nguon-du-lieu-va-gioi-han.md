@@ -9,7 +9,7 @@ schema: Article, FAQPage
 keywords: "NASA FIRMS, VNDMS, giới hạn dữ liệu, chỉ số mô hình"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
 disclaimer_en: "A hotspot is not a confirmed fire."
-sources: [{"id": "firms-faq", "title_vi": "Hỏi đáp NASA FIRMS về điểm nhiệt đang cháy", "title_en": "NASA FIRMS active-fire FAQ", "url": "https://www.earthdata.nasa.gov/data/tools/firms/faq", "checked": "2026-10-18"}, {"id": "vndms", "title_vi": "Trang chủ Hệ thống giám sát thiên tai Việt Nam", "title_en": "Vietnam Disaster Monitoring System home page", "url": "https://vndms.gov.vn/", "checked": "2026-10-18"}, {"id": "son-la-2017", "title_vi": "File PDF bài báo VNU 2017 về bản đồ nguy cơ cháy rừng Sơn La", "title_en": "PDF of the 2017 VNU paper on a Sơn La forest-fire risk map", "url": "https://js.vnu.edu.vn/EES/article/view/4088/3830", "checked": "2026-10-18"}, {"id": "firetrace", "title_vi": "Chữ trên bản đồ FireTrace", "title_en": "Labels on the FireTrace map", "url": "https://firetrace.orangecloud.vn", "checked": "2026-10-18"}, {"id": "son-la-report", "title_vi": "Nhân Dân, vụ cháy rừng tại Sơn La", "title_en": "Nhân Dân report on the Sơn La fire", "url": "https://nhandan.vn/son-la-chay-rung-trong-dem-thiet-hai-khoang-4ha-post868409.html", "checked": "2026-12-09"}]
+sources: [{"id": "firms-faq", "title_vi": "Hỏi đáp NASA FIRMS về điểm nhiệt đang cháy", "title_en": "NASA FIRMS active-fire FAQ", "url": "https://www.earthdata.nasa.gov/data/tools/firms/faq", "checked": "2026-10-18"}, {"id": "vndms", "title_vi": "Trang chủ Hệ thống giám sát thiên tai Việt Nam", "title_en": "Vietnam Disaster Monitoring System home page", "url": "https://vndms.gov.vn/", "checked": "2026-10-18"}, {"id": "son-la-2017", "title_vi": "File PDF bài báo VNU 2017 về bản đồ nguy cơ cháy rừng Sơn La", "title_en": "PDF of the 2017 VNU paper on a Sơn La forest-fire risk map", "url": "https://js.vnu.edu.vn/EES/article/view/4088/3830", "checked": "2026-10-18"}, {"id": "firetrace", "title_vi": "Chữ trên bản đồ FireTrace", "title_en": "Labels on the FireTrace map", "url": "https://chayrung.vn", "checked": "2026-10-18"}, {"id": "son-la-report", "title_vi": "Nhân Dân, vụ cháy rừng tại Sơn La", "title_en": "Nhân Dân report on the Sơn La fire", "url": "https://nhandan.vn/son-la-chay-rung-trong-dem-thiet-hai-khoang-4ha-post868409.html", "checked": "2026-12-09"}]
 faq: [{"q_vi": "FireTrace có phải danh sách cháy rừng đã xác nhận không?", "q_en": "Is FireTrace a list of confirmed forest fires?", "a_vi": "Bản đồ hiển thị các quan sát đã qua bộ lọc. Hãy mở từng điểm để xem nhãn và nguồn đối chiếu, nếu có.", "a_en": "The map displays filtered observations. Open a point to see its label and any supporting report."}, {"q_vi": "VNDMS có phát hiện cháy rừng không?", "q_en": "Does VNDMS detect forest fires?", "a_vi": "VNDMS cung cấp thông tin giám sát thiên tai. Các điểm nhiệt trên FireTrace lấy từ NASA FIRMS.", "a_en": "VNDMS provides disaster-monitoring information. FireTrace gets its satellite hotspots from NASA FIRMS."}, {"q_vi": "Bài báo Sơn La năm 2017 dùng được cho cả nước không?", "q_en": "Does the 2017 Sơn La paper cover the whole country?", "a_vi": "Nghiên cứu dùng dữ liệu địa phương để lập bản đồ nguy cơ cho Sơn La. Kết quả cần được đọc trong phạm vi tỉnh và thời kỳ nghiên cứu.", "a_en": "The researchers used local data to map risk in Sơn La. Read the findings in the context of that province and study period."}]
 ---
 
@@ -49,7 +49,7 @@ Kèm đường dẫn gốc, địa danh, thời điểm quan sát hoặc ngày x
 - Hỏi đáp NASA FIRMS: https://www.earthdata.nasa.gov/data/tools/firms/faq [firms-faq]
 - VNDMS: https://vndms.gov.vn/ [vndms]
 - Nghiên cứu Sơn La (2017): https://doi.org/10.25073/2588-1094/vnuees.4088 [son-la-2017]
-- Chữ trên bản đồ FireTrace: https://firetrace.orangecloud.vn [firetrace]
+- Chữ trên bản đồ FireTrace: https://chayrung.vn [firetrace]
 
 ---en---
 
@@ -89,4 +89,4 @@ Give the original link, the locality and the pass time or incident date. If a la
 - NASA FIRMS FAQ: https://www.earthdata.nasa.gov/data/tools/firms/faq [firms-faq]
 - VNDMS: https://vndms.gov.vn/ [vndms]
 - Sơn La study (2017): https://doi.org/10.25073/2588-1094/vnuees.4088 [son-la-2017]
-- Labels on the FireTrace map: https://firetrace.orangecloud.vn [firetrace]
+- Labels on the FireTrace map: https://chayrung.vn [firetrace]

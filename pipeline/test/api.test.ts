@@ -178,13 +178,13 @@ describe("fire query validation", () => {
     expect(parseFireQuery(long).ok).toBe(true);
     expect(parseStatsQuery(new URLSearchParams("from=2021-01-01&to=2027-01-11")).ok).toBe(false);
     const response = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/stats?from=2021-01-01&to=2026-10-18"),
+      new Request("https://chayrung.vn/api/stats?from=2021-01-01&to=2026-10-18"),
       deps(),
     );
     expect(response.status).toBe(200);
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=300");
     const detections = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/detections?from=2021-01-01&to=2026-10-18"),
+      new Request("https://chayrung.vn/api/detections?from=2021-01-01&to=2026-10-18"),
       deps(),
     );
     expect(detections.status).toBe(200);
@@ -199,7 +199,7 @@ describe("fire query validation", () => {
       if (++calls === 1) throw new Error("busy");
       return original(args);
     };
-    const url = "https://firetrace.orangecloud.vn/api/detections?from=2026-10-01&to=2026-10-18";
+    const url = "https://chayrung.vn/api/detections?from=2026-10-01&to=2026-10-18";
     expect((await handleRequest(new Request(url), deps(undefined, api))).status).toBe(200);
     expect(calls).toBe(2);
     api.queryFires = async () => { throw new Error("busy"); };
@@ -214,7 +214,7 @@ describe("fire query validation", () => {
   it("retries a stats read once, then returns 503 without caching empty totals", async () => {
     const once = new BusyStats(1);
     const recovered = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      new Request("https://chayrung.vn/api/stats?from=2026-10-01&to=2026-10-18"),
       deps(undefined, once),
     );
     expect(recovered.status).toBe(200);
@@ -223,7 +223,7 @@ describe("fire query validation", () => {
 
     const down = new BusyStats(10);
     const failed = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      new Request("https://chayrung.vn/api/stats?from=2026-10-01&to=2026-10-18"),
       deps(undefined, down),
     );
     expect(failed.status).toBe(503);
@@ -233,7 +233,7 @@ describe("fire query validation", () => {
     expect(await failed.json()).toEqual({ error: "stats_unavailable" });
     const cache = new MapCache();
     const again = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/stats?from=2026-10-01&to=2026-10-18"),
+      new Request("https://chayrung.vn/api/stats?from=2026-10-01&to=2026-10-18"),
       deps(cache, down),
     );
     expect(again.status).toBe(503);
@@ -243,20 +243,20 @@ describe("fire query validation", () => {
 
   it("retries a meta read once, then returns 503 with Retry-After and does not cache it", async () => {
     const once = new BusyMeta(1);
-    const recovered = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(undefined, once));
+    const recovered = await handleRequest(new Request("https://chayrung.vn/api/meta"), deps(undefined, once));
     expect(recovered.status).toBe(200);
     expect(once.seen).toBe(2);
     expect(recovered.headers.get("Cache-Control")).toBe("public, max-age=120");
 
     const down = new BusyMeta(10);
     const cache = new MapCache();
-    const failed = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(cache, down));
+    const failed = await handleRequest(new Request("https://chayrung.vn/api/meta"), deps(cache, down));
     expect(failed.status).toBe(503);
     expect(down.seen).toBe(2);
     expect(failed.headers.get("Cache-Control")).toBe("no-store");
     expect(failed.headers.get("Retry-After")).toBe("30");
     expect(await failed.json()).toEqual({ error: "meta_unavailable" });
-    const again = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/meta"), deps(cache, down));
+    const again = await handleRequest(new Request("https://chayrung.vn/api/meta"), deps(cache, down));
     expect(again.status).toBe(503);
     expect(cache.puts).toBe(0);
     expect(down.seen).toBe(4);
@@ -267,7 +267,7 @@ describe("read API", () => {
   it("returns columnar fires and caches the JSON", async () => {
     const cache = new MapCache();
     const first = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/fires?from=2024-01-01&to=2024-12-31&bbox=107,15,109,17"),
+      new Request("https://chayrung.vn/api/fires?from=2024-01-01&to=2024-12-31&bbox=107,15,109,17"),
       deps(cache),
     );
     expect(first.status).toBe(200);
@@ -279,7 +279,7 @@ describe("read API", () => {
     expect(body.truncated).toBe(false);
     expect(body.limit).toBe(5000);
     const second = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/fires?from=2024-01-01&to=2024-12-31&bbox=107,15,109,17"),
+      new Request("https://chayrung.vn/api/fires?from=2024-01-01&to=2024-12-31&bbox=107,15,109,17"),
       deps(cache),
     );
     expect(await second.json()).toEqual(body);
@@ -288,7 +288,7 @@ describe("read API", () => {
 
   it("stores each deploy version under its own API cache key", async () => {
     const cache = new MapCache();
-    const url = "https://firetrace.orangecloud.vn/api/fires?from=2024-01-01&to=2024-12-31&bbox=107,15,109,17";
+    const url = "https://chayrung.vn/api/fires?from=2024-01-01&to=2024-12-31&bbox=107,15,109,17";
     const first = await handleRequest(new Request(url), { ...deps(cache), cacheVersion: "build-a" });
     expect(first.status).toBe(200);
     const firstBody = await first.json();
@@ -301,22 +301,22 @@ describe("read API", () => {
     const keys = cache.urls();
     expect(keys.some((key) => key.includes("/__cache/build-a/"))).toBe(true);
     expect(keys.some((key) => key.includes("/__cache/build-b/"))).toBe(true);
-    expect(keys.every((key) => !key.startsWith("https://firetrace.orangecloud.vn/api/"))).toBe(true);
+    expect(keys.every((key) => !key.startsWith("https://chayrung.vn/api/"))).toBe(true);
   });
 
   it("returns FIRMS and province attribution and rejects another origin", async () => {
     const cross = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/meta", { headers: { Origin: "https://evil.example" } }),
+      new Request("https://chayrung.vn/api/meta", { headers: { Origin: "https://evil.example" } }),
       deps(),
     );
     expect(cross.status).toBe(403);
     const same = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/meta", {
-        headers: { Origin: "https://firetrace.orangecloud.vn" },
+      new Request("https://chayrung.vn/api/meta", {
+        headers: { Origin: "https://chayrung.vn" },
       }),
       deps(),
     );
-    expect(same.headers.get("Access-Control-Allow-Origin")).toBe("https://firetrace.orangecloud.vn");
+    expect(same.headers.get("Access-Control-Allow-Origin")).toBe("https://chayrung.vn");
     const meta = (await same.json()) as {
       attribution: string[];
       sources: { id: string; name: string; attribution: string }[];
@@ -340,7 +340,7 @@ describe("read API", () => {
     expect(provinces?.attribution).toContain("OpenStreetMap");
     expect(provinces?.attribution).toContain("odbl");
     expect(provinces?.attribution).toBe(
-      "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://firetrace.orangecloud.vn/data/provinces.geojson https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson",
+      "© OpenStreetMap contributors. https://www.openstreetmap.org/copyright https://opendatacommons.org/licenses/odbl/1-0/ https://chayrung.vn/data/provinces.geojson https://chayrung.vn/data/provinces_with_fires.geojson",
     );
     expect(meta.attribution.some((line) => line.includes("FIRMS"))).toBe(true);
     expect(meta.runs).toEqual([expect.objectContaining({ source: "FIRMS", status: "ok", detail: null })]);
@@ -349,7 +349,7 @@ describe("read API", () => {
 
   it("counts the 34 catalog provinces and folds unknown codes into unassigned", async () => {
     const response = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/stats?from=2024-01-01&to=2024-12-31"),
+      new Request("https://chayrung.vn/api/stats?from=2024-01-01&to=2024-12-31"),
       deps(),
     );
     const body = (await response.json()) as {
@@ -388,7 +388,7 @@ describe("read API", () => {
   it("serves the pipeline province GeoJSON with in_scope", async () => {
     expect(provinceCodeAt(bundledProvinceIndex, 112.34, 16.83)).toBe("hoang-sa");
     expect(provinceCodeAt(bundledProvinceIndex, 111.92, 8.64)).toBe("truong-sa");
-    const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/provinces"), deps());
+    const response = await handleRequest(new Request("https://chayrung.vn/api/provinces"), deps());
     expect(response.headers.get("Cache-Control")).toBe("public, max-age=3600");
     const body = (await response.json()) as {
       type: string;
@@ -424,11 +424,11 @@ describe("read API", () => {
   });
 
   it("returns JSON 404 for /api and serves the public boundary files", async () => {
-    const missing = await handleRequest(new Request("https://firetrace.orangecloud.vn/api"), deps());
+    const missing = await handleRequest(new Request("https://chayrung.vn/api"), deps());
     expect(missing.status).toBe(404);
     expect(missing.headers.get("content-type")).toContain("application/json");
     expect(await missing.json()).toEqual({ error: "not_found" });
-    const file = await handleRequest(new Request("https://firetrace.orangecloud.vn/data/provinces.geojson"), deps());
+    const file = await handleRequest(new Request("https://chayrung.vn/data/provinces.geojson"), deps());
     expect(file.status).toBe(200);
     expect(file.headers.get("content-type")).toContain("application/geo+json");
     expect(file.headers.get("Cache-Control")).toBe("public, max-age=86400");
@@ -436,7 +436,7 @@ describe("read API", () => {
     expect(text).toContain("ODbL-1.0");
     expect(text).toContain("OpenStreetMap");
     expect(text).toContain("hoang-sa");
-    const fires = await handleRequest(new Request("https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson"), deps());
+    const fires = await handleRequest(new Request("https://chayrung.vn/data/provinces_with_fires.geojson"), deps());
     expect(fires.status).toBe(200);
     const firesText = await fires.text();
     expect(firesText).toContain("truong-sa");
@@ -444,7 +444,7 @@ describe("read API", () => {
     expect(firesText).toContain('"counts":"snapshot"');
 
     let assetFetches = 0;
-    const unknown = await handleRequest(new Request("https://firetrace.orangecloud.vn/data/missing.geojson"), {
+    const unknown = await handleRequest(new Request("https://chayrung.vn/data/missing.geojson"), {
       ...deps(),
       assets: {
         async fetch() {
@@ -460,7 +460,7 @@ describe("read API", () => {
     expect(await unknown.json()).toEqual({ error: "not_found" });
 
     assetFetches = 0;
-    const bare = await handleRequest(new Request("https://firetrace.orangecloud.vn/data"), {
+    const bare = await handleRequest(new Request("https://chayrung.vn/data"), {
       ...deps(),
       assets: {
         async fetch() {

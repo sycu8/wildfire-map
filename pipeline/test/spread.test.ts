@@ -152,7 +152,7 @@ describe("spread cache", () => {
       ],
     });
     const fetchMock = vi.fn();
-    const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/spread"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/spread"), {
       api: emptyRead,
       now,
       objects,
@@ -167,7 +167,7 @@ describe("spread cache", () => {
   });
 
   it("returns a labelled simulation when the cache is empty", async () => {
-    const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/spread"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/spread"), {
       api: emptyRead,
       objects: new MemoryObjects(),
       cache: null,
@@ -180,7 +180,7 @@ describe("spread cache", () => {
   it("does not store a simulated spread reply", async () => {
     const put = vi.fn(async () => {});
     const match = vi.fn(async () => undefined);
-    const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/spread"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/spread"), {
       api: emptyRead,
       objects: new MemoryObjects(),
       cache: { match, put },
@@ -213,7 +213,7 @@ describe("spread cache", () => {
       ],
     });
     const put = vi.fn(async () => {});
-    const response = await handleRequest(new Request("https://firetrace.orangecloud.vn/api/spread"), {
+    const response = await handleRequest(new Request("https://chayrung.vn/api/spread"), {
       api: emptyRead,
       now,
       objects,

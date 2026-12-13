@@ -244,7 +244,7 @@ describe("province pages", () => {
     expect(notices.status).toBe(200);
     expect(notices.headers.get("Cache-Control")).toBe("no-store");
     expect(await notices.json()).toMatchObject({ province_slug: "da-nang", notices: [{ id: 4 }] });
-    const html = await handleRequest(new Request("https://firetrace.orangecloud.vn/tinh/da-nang"), deps);
+    const html = await handleRequest(new Request("https://chayrung.vn/tinh/da-nang"), deps);
     expect(html.status).toBe(200);
     const markup = await html.text();
     expect(markup).toContain('href="tel:114"');

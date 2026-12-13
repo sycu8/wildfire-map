@@ -4,7 +4,7 @@ Offline backfill and a Cloudflare Worker cron that load NASA FIRMS active-fire d
 
 The Cloudflare account for this project is Enterprise. This pipeline does not create databases, buckets, or Worker versions.
 
-The public Worker is `vn-wildfire` on `https://firetrace.orangecloud.vn` (`firetrace.orangecloud.vn`). It serves the JSON API, `web/dist`, and R2 map tiles. Province geometry is the file this pipeline already commits (`boundaries/vietnam_provinces_34.geojson`). FIRMS history stays the country-CSV backfill below. There is no second boundary file and no second backfill. API, deploy, and tile details: [`docs/api.md`](../docs/api.md), [`docs/deploy.md`](../docs/deploy.md).
+The public Worker is `vn-wildfire` on `https://chayrung.vn` (`chayrung.vn`). It serves the JSON API, `web/dist`, and R2 map tiles. Province geometry is the file this pipeline already commits (`boundaries/vietnam_provinces_34.geojson`). FIRMS history stays the country-CSV backfill below. There is no second boundary file and no second backfill. API, deploy, and tile details: [`docs/api.md`](../docs/api.md), [`docs/deploy.md`](../docs/deploy.md).
 
 ## Data shapes
 
@@ -191,7 +191,7 @@ Event regrouping for a backfill is one UTC day per request, not a cron. `POST /a
 cd pipeline
 npx wrangler secret put REGROUP_TOKEN
 for day in 2026-10-13 2026-10-14 2026-10-15 2026-10-16 2026-10-17 2026-10-18; do
-  curl -sS -X POST "https://firetrace.orangecloud.vn/api/admin/regroup?day=$day" \
+  curl -sS -X POST "https://chayrung.vn/api/admin/regroup?day=$day" \
     -H "Authorization: Bearer $REGROUP_TOKEN"
 done
 ```
@@ -207,11 +207,11 @@ start=2021-01-01
 end=$(date -u +%F)
 day=$start
 while [ "$day" != "$end" ]; do
-  curl -sS -X POST "https://firetrace.orangecloud.vn/api/admin/builtup?day=$day" \
+  curl -sS -X POST "https://chayrung.vn/api/admin/builtup?day=$day" \
     -H "Authorization: Bearer $REGROUP_TOKEN"
   day=$(date -u -d "$day + 1 day" +%F)
 done
-curl -sS -X POST "https://firetrace.orangecloud.vn/api/admin/builtup?day=$end" \
+curl -sS -X POST "https://chayrung.vn/api/admin/builtup?day=$end" \
   -H "Authorization: Bearer $REGROUP_TOKEN"
 ```
 

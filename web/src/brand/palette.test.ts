@@ -173,7 +173,7 @@ test("type is self-hosted Be Vietnam Pro with Vietnamese ranges", async () => {
   assert.equal(html.includes(googleFiles), false);
   assert.match(html, /href="\/favicon\.svg"/);
   assert.match(html, /href="\/site\.webmanifest"/);
-  assert.match(html, /og:image" content="https:\/\/firetrace\.orangecloud\.vn\/og\/firetrace-about\.jpg"/);
+  assert.match(html, /og:image" content="https:\/\/chayrung\.vn\/og\/firetrace-about\.jpg"/);
   assert.equal(html.match(/name="twitter:card"/g)?.length, 1);
   assert.match(html, /name="twitter:card" content="summary_large_image"/);
 });

@@ -1,0 +1,4 @@
+# The Worker bundles web content and compares it with the static copies.
+content/articles/*.md text eol=lf
+content/articles.json text eol=lf
+public/lam-gi.html text eol=lf

@@ -9,7 +9,7 @@ schema: Article, FAQPage
 keywords: "FireTrace, cách đọc bản đồ, độ chắc, độ nóng, chỉ số mô hình"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
 disclaimer_en: "A hotspot is not a confirmed fire."
-sources: [{"id":"firetrace","title_vi":"Chữ trên bản đồ FireTrace","title_en":"Labels on the FireTrace map","url":"https://firetrace.orangecloud.vn","checked":"2026-10-18"},{"id":"firms-faq","title_vi":"Hỏi đáp NASA FIRMS về điểm nhiệt đang cháy","title_en":"NASA FIRMS active-fire FAQ","url":"https://www.earthdata.nasa.gov/data/tools/firms/faq","checked":"2026-10-18"}]
+sources: [{"id":"firetrace","title_vi":"Chữ trên bản đồ FireTrace","title_en":"Labels on the FireTrace map","url":"https://chayrung.vn","checked":"2026-10-18"},{"id":"firms-faq","title_vi":"Hỏi đáp NASA FIRMS về điểm nhiệt đang cháy","title_en":"NASA FIRMS active-fire FAQ","url":"https://www.earthdata.nasa.gov/data/tools/firms/faq","checked":"2026-10-18"}]
 faq: [{"q_vi": "Một điểm trên bản đồ nghĩa là gì?", "q_en": "What does a dot on the map mean?", "a_vi": "Đó là tâm một ô ảnh mà vệ tinh ghi nhận nhiệt bất thường. Bạn có thể mở thẻ điểm để xem cảm biến và giờ quan sát.", "a_en": "It marks the centre of a pixel where a satellite detected unusual heat. Open the point to see the sensor and observation time."}, {"q_vi": "Độ tin cậy cao có xác nhận cháy không?", "q_en": "Does high certainty confirm a fire?", "a_vi": "Độ tin cậy cao cho biết tín hiệu phát hiện rõ hơn. Để xác nhận cháy rừng, vẫn cần thông tin từ hiện trường.", "a_en": "High confidence means the sensor detected a clearer signal. Confirmation of a forest fire still requires evidence from the ground."}, {"q_vi": "Chỉ số thời tiết cháy trên bản đồ có phải cấp dự báo I đến V không?", "q_en": "Is the fire-weather number on the map forecast level I to V?", "a_vi": "FWI là chỉ số mô hình. Cấp I–V là cấp dự báo do địa phương công bố. Hãy đọc cấp ghi trên thông báo của nơi bạn quan tâm.", "a_en": "FWI is a model index. For the official level from I to V, read the notice issued for the locality."}]
 ---
 
@@ -20,7 +20,7 @@ faq: [{"q_vi": "Một điểm trên bản đồ nghĩa là gì?", "q_en": "What 
 Chọn khoảng thời gian bạn muốn xem rồi mở một điểm trên bản đồ. Nếu chọn 30 ngày, một dấu chấm còn hiện hôm nay có thể là quan sát từ nhiều tuần trước. Khi thu nhỏ bản đồ, một cụm có thể gộp nhiều quan sát. [firetrace]
 
 ![Bộ lọc 30 ngày đang được chọn, cạnh bản đồ là danh sách tỉnh có điểm nhiệt.](/article-media/range-vi.webp)
-Bước 1. Chọn “30 ngày” ở thanh trên. Danh sách bên phải cho biết tỉnh nào có điểm trong khoảng đã chọn. Ảnh chụp ngày 10/12/2026. [Mở bản đồ FireTrace](https://firetrace.orangecloud.vn/). Nền bản đồ: OpenFreeMap, OpenMapTiles, [© OpenStreetMap](https://www.openstreetmap.org/copyright).
+Bước 1. Chọn “30 ngày” ở thanh trên. Danh sách bên phải cho biết tỉnh nào có điểm trong khoảng đã chọn. Ảnh chụp ngày 10/12/2026. [Mở bản đồ FireTrace](https://chayrung.vn/). Nền bản đồ: OpenFreeMap, OpenMapTiles, [© OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ## Ba con số kể ba chuyện khác nhau
 
@@ -29,7 +29,7 @@ Giờ quan sát cho biết lúc vệ tinh ghi nhận tín hiệu. Độ tin cậ
 FWI là chỉ số mô hình về thời tiết cháy. Để biết cấp dự báo I–V đang áp dụng ở nơi mình sống, hãy xem thông báo của địa phương. Nếu thẻ điểm có bài báo, hãy đối chiếu cả địa danh lẫn ngày xảy ra vụ việc. [firetrace]
 
 ![Bản đồ phóng vào Nghệ An, danh sách bên phải mở chi tiết của tỉnh.](/article-media/province-vi.webp)
-Bước 2. Chọn “Nghệ An” trong danh sách để xem điểm quan sát và thời gian ghi nhận. Nhãn “Vừa” đi với điểm nhiệt đang xem. Ảnh chụp ngày 10/12/2026. [Mở bản đồ FireTrace](https://firetrace.orangecloud.vn/). Nền bản đồ: OpenFreeMap, OpenMapTiles, [© OpenStreetMap](https://www.openstreetmap.org/copyright).
+Bước 2. Chọn “Nghệ An” trong danh sách để xem điểm quan sát và thời gian ghi nhận. Nhãn “Vừa” đi với điểm nhiệt đang xem. Ảnh chụp ngày 10/12/2026. [Mở bản đồ FireTrace](https://chayrung.vn/). Nền bản đồ: OpenFreeMap, OpenMapTiles, [© OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ## Vì sao bản đồ 7 ngày có nhiều chấm hơn bản đồ 24 giờ?
 
@@ -41,7 +41,7 @@ Một ảnh chụp chỉ có chấm đỏ rất dễ bị hiểu là tin cháy v
 
 ## Nguồn
 
-- Chữ trên bản đồ FireTrace, đọc ngày 18/10/2026: https://firetrace.orangecloud.vn [firetrace]
+- Chữ trên bản đồ FireTrace, đọc ngày 18/10/2026: https://chayrung.vn [firetrace]
 - Hỏi đáp NASA FIRMS: https://www.earthdata.nasa.gov/data/tools/firms/faq [firms-faq]
 
 ---en---
@@ -53,7 +53,7 @@ Một ảnh chụp chỉ có chấm đỏ rất dễ bị hiểu là tin cháy v
 Choose a time window and open a point on the map. In the 30-day view, a dot you see today may come from a pass several weeks ago. Zoom out and several observations may appear as one cluster. [firetrace]
 
 ![The 30-day filter is selected above the map and the province list is on the right.](/article-media/range-en.webp)
-Step 1. Select “30 days” in the top bar. The list shows which provinces have observations in that window. Screenshot taken 10 December 2026. [Open the FireTrace map](https://firetrace.orangecloud.vn/). Basemap: OpenFreeMap, OpenMapTiles, [© OpenStreetMap](https://www.openstreetmap.org/copyright).
+Step 1. Select “30 days” in the top bar. The list shows which provinces have observations in that window. Screenshot taken 10 December 2026. [Open the FireTrace map](https://chayrung.vn/). Basemap: OpenFreeMap, OpenMapTiles, [© OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ## Read each number on its own terms
 
@@ -62,7 +62,7 @@ The timestamp tells you when the satellite passed. Confidence describes the dete
 The Fire Weather Index (FWI) is a model index. Check your local notice for the official level on the I–V scale. When a point links to a news report, compare both the place and the date of the incident. [firetrace]
 
 ![The map zooms to Nghe An and the side panel shows its observations.](/article-media/province-en.webp)
-Step 2. Select “Nghe An” in the list to see the observation and its time. “Medium” refers to the hotspot shown here. Screenshot taken 10 December 2026. [Open the FireTrace map](https://firetrace.orangecloud.vn/). Basemap: OpenFreeMap, OpenMapTiles, [© OpenStreetMap](https://www.openstreetmap.org/copyright).
+Step 2. Select “Nghe An” in the list to see the observation and its time. “Medium” refers to the hotspot shown here. Screenshot taken 10 December 2026. [Open the FireTrace map](https://chayrung.vn/). Basemap: OpenFreeMap, OpenMapTiles, [© OpenStreetMap](https://www.openstreetmap.org/copyright).
 
 ## Why does the seven-day view show more dots than the 24-hour view?
 
@@ -74,5 +74,5 @@ A screenshot of a red dot can look like breaking news. Include the locality, the
 
 ## Sources
 
-- Labels on the FireTrace map, read on 18 October 2026: https://firetrace.orangecloud.vn [firetrace]
+- Labels on the FireTrace map, read on 18 October 2026: https://chayrung.vn [firetrace]
 - NASA FIRMS FAQ: https://www.earthdata.nasa.gov/data/tools/firms/faq [firms-faq]

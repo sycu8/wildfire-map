@@ -251,8 +251,8 @@ test("checked-in API fixtures match the detections contract", () => {
   const meta = parseMeta(fixture("meta.json"));
   assert.equal(meta.latestDetection, "2024-02-21T07:25:00Z");
   const boundaries = meta.sources.map((source) => source.attribution).join(" ");
-  assert.match(boundaries, /https:\/\/firetrace\.orangecloud\.vn\/data\/provinces\.geojson/);
-  assert.match(boundaries, /https:\/\/firetrace\.orangecloud\.vn\/data\/provinces_with_fires\.geojson/);
+  assert.match(boundaries, /https:\/\/chayrung\.vn\/data\/provinces\.geojson/);
+  assert.match(boundaries, /https:\/\/chayrung\.vn\/data\/provinces_with_fires\.geojson/);
 });
 
 test("a fire record keeps stored fields and drops a guessed picture", () => {

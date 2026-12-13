@@ -55,19 +55,19 @@ describe("public read while landcover is pending", () => {
     expect(heat.reduce((sum, bin) => sum + bin.count, 0)).toBe(1);
 
     const detections = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/detections?from=2024-04-01&to=2024-04-02"),
+      new Request("https://chayrung.vn/api/detections?from=2024-04-01&to=2024-04-02"),
       { api: read },
     );
     const fires = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/fires?from=2024-04-01&to=2024-04-02"),
+      new Request("https://chayrung.vn/api/fires?from=2024-04-01&to=2024-04-02"),
       { api: read },
     );
     const stats = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/stats?from=2024-04-01&to=2024-04-02"),
+      new Request("https://chayrung.vn/api/stats?from=2024-04-01&to=2024-04-02"),
       { api: read },
     );
     const heatResponse = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/heat?from=2024-04-01&to=2024-04-02"),
+      new Request("https://chayrung.vn/api/heat?from=2024-04-01&to=2024-04-02"),
       { api: read },
     );
     expect(detections.status).toBe(200);
@@ -90,7 +90,7 @@ describe("public read while landcover is pending", () => {
     expect((await read.queryFires({ ...may, limit: 30 })).map((point) => point.id ?? "")).not.toContain("may-null");
     expect(await read.countFires(may)).toBe(19);
     const mayApi = await handleRequest(
-      new Request("https://firetrace.orangecloud.vn/api/detections?from=2024-05-01&to=2024-05-02"),
+      new Request("https://chayrung.vn/api/detections?from=2024-05-01&to=2024-05-02"),
       { api: read },
     );
     expect(await mayApi.json()).toMatchObject({ landcoverPending: false, total: 19 });

@@ -270,7 +270,7 @@ describe("committed province boundaries", () => {
     };
     expect(fires.vn_wildfire.licence).toBe("ODbL-1.0");
     expect(fires.vn_wildfire.attribution).toContain("OpenStreetMap");
-    expect(fires.vn_wildfire.public_fires_url).toBe("https://firetrace.orangecloud.vn/data/provinces_with_fires.geojson");
+    expect(fires.vn_wildfire.public_fires_url).toBe("https://chayrung.vn/data/provinces_with_fires.geojson");
     expect(fires.vn_wildfire.as_of).toBe("2025-12-31T00:00:00.000Z");
     expect(fires.vn_wildfire.counts).toBe("snapshot");
     expect(fires.vn_wildfire.counts_note).toContain("newest acquisition date");
