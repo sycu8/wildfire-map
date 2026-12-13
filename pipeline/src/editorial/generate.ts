@@ -52,16 +52,19 @@ async function write(ai: Ai, plan: ReturnType<typeof issue>, recent: string[], a
       {
         role: "system",
         content:
-          "Bạn là biên tập viên báo chí tiếng Việt chuyên mảng lâm nghiệp cho người dân sống gần rừng. Viết một bài chuyên đề gốc, mạch lạc, tự nhiên, giàu chi tiết quan sát, giọng điềm tĩnh, dùng tiếng Việt chuẩn. Chỉ dùng sự kiện trong hồ sơ đã kiểm chứng, nêu tên cơ quan trong câu có thông tin từ nguồn. Mọi tình huống minh họa phải bắt đầu bằng từ Giả sử hoặc Thử hình dung. Không nhận xét thời tiết, diễn biến, xu hướng, địa điểm hay sự kiện hiện tại. Không bịa lời kể, nhân vật, phát ngôn, số liệu, địa danh hoặc trải nghiệm thực địa. Không quảng cáo, không cổ vũ tự chữa cháy hay tiếp cận nguy hiểm, không hướng dẫn đốt. Phân biệt ví dụ giả định và thực tế. Không đưa URL, HTML, nguồn cuối bài hoặc lời giới thiệu bản thân.",
+          "Bạn viết báo phổ biến kiến thức bảo vệ rừng và phòng cháy cho gia đình, học sinh và người dân Việt Nam. Viết một bài chuyên đề gốc, mạch lạc, tự nhiên, giàu chi tiết quan sát, giọng điềm tĩnh, dùng tiếng Việt chuẩn. Chỉ dùng sự kiện trong hồ sơ đã kiểm chứng, nêu tên cơ quan trong câu có thông tin từ nguồn. Nếu cần ví dụ giả định, nói rõ đó là minh họa, không dựng phóng sự. Không nhận xét thời tiết, diễn biến, xu hướng, địa điểm hay sự kiện hiện tại. Không bịa lời kể, nhân vật, phát ngôn, số liệu, địa danh hoặc trải nghiệm thực địa. Không quảng cáo, không cổ vũ tự chữa cháy hay tiếp cận nguy hiểm, không hướng dẫn đốt. Phân biệt ví dụ giả định và thực tế. Không đưa URL, HTML, nguồn cuối bài hoặc lời giới thiệu bản thân.",
       },
       {
         role: "user",
         content: [
-          "Đề tài: " + plan.angle + ". Tìm góc kể cụ thể riêng cho kỳ " + plan.week + ".",
+          "Chuyên mục: " + plan.topic + ". Câu hỏi trọng tâm: " + plan.angle,
+          "Trả lời ngay trong đoạn dẫn. Chọn một hiểu lầm dễ gặp, giải thích nguyên nhân bằng ngôn ngữ đời thường. Để người đọc làm được một việc cụ thể sau khi đọc, ví dụ hướng dẫn trẻ quan sát, đọc đúng một bản đồ hoặc đổi một thói quen có nguy cơ gây cháy.",
+          "Với công nghệ, nêu thiết bị đo gì, một ứng dụng có thật, giới hạn và quyết định của người dùng. Không suy diễn nguyên nhân hay quy mô cháy từ điểm nhiệt. Không dùng bản đồ trống để kết luận an toàn.",
+          "Nếu có hoạt động giáo dục, chỉ dùng mô hình, ảnh hoặc vật liệu sẵn có ở nhà, không thử với lửa. Không viết hướng dẫn mua giống, trồng dặm, đếm cây hay lập báo cáo nội bộ.",
           "Tránh lặp các bài: " + JSON.stringify(recent) + ".",
           "Dữ kiện dùng được: " + plan.sources.map((s) => s.name + ". " + s.facts).join("\n"),
-          "Dòng đầu là nhan đề hấp dẫn dưới 100 ký tự. Dòng thứ hai là đoạn dẫn 2 câu dưới 400 ký tự. Không ghi nhãn Tiêu đề hay Sapo. Sau đó viết thân bài 850–1050 từ, 3 hoặc 4 đề mục bắt đầu bằng ## và dấu cách. Mỗi mục có 3–4 đoạn văn. Cách đoạn bằng dòng trống. Không liệt kê, không dùng câu sáo rỗng. Mở bằng một câu hỏi hoặc một tình huống cụ thể, giải thích cơ chế và giới hạn, liên hệ việc người dân Việt Nam có thể làm. Kết thúc bằng một chi tiết đáng nhớ.",
-          "Mỗi đoạn phải đóng góp một dữ kiện, một quan sát hoặc một ví dụ mới. Mô tả một tình huống giả định cụ thể xuyên suốt. Không chép câu từ hồ sơ, không lặp ý, không đặt mục Kết luận, tránh các cụm từ chung chung như đóng vai trò quan trọng, điều này giúp, hiệu quả và bền vững. Mỗi đoạn trả lời một câu hỏi mới. Không bịa tên người.",
+          "Dòng đầu là nhan đề hấp dẫn dưới 100 ký tự. Dòng thứ hai là đoạn dẫn 2 câu dưới 400 ký tự. Không ghi nhãn Tiêu đề hay Sapo. Sau đó viết thân bài 650–850 từ, 3 hoặc 4 đề mục bắt đầu bằng ## và dấu cách. Mỗi mục có 2–4 đoạn văn ngắn. Cách đoạn bằng dòng trống. Không liệt kê, không dùng câu sáo rỗng. Kết thúc bằng một việc cụ thể, an toàn mà độc giả có thể áp dụng.",
+          "Mỗi đoạn phải đóng góp một dữ kiện, một quan sát hoặc một ví dụ mới. Không kéo dài bài bằng chuyện tưởng tượng. Không chép câu từ hồ sơ, không lặp ý, không đặt mục Kết luận, tránh các cụm từ chung chung như đóng vai trò quan trọng, điều này giúp, hiệu quả và bền vững. Mỗi đoạn trả lời một câu hỏi mới. Không bịa tên người.",
           attempt > 1 ? "Viết lại trọn vẹn, lưu ý đủ độ dài, đề mục và câu kết." : "",
         ].join("\n"),
       },
@@ -106,7 +109,7 @@ export async function generateWeekly(env: WriterEnv, now: Date) {
   const claim = await db
     .prepare(
       `INSERT INTO weekly_articles(week,slug,topic,state,changed) VALUES(?,?,?,'writing',?)
- ON CONFLICT(week) DO UPDATE SET state='writing', attempts=attempts+1,changed=excluded.changed,failure=NULL
+ ON CONFLICT(week) DO UPDATE SET state='writing',slug=excluded.slug,topic=excluded.topic,attempts=attempts+1,changed=excluded.changed,failure=NULL
  WHERE state IN ('failed','writing') AND attempts<3 AND changed<? RETURNING attempts`,
     )
     .bind(plan.week, plan.slug, plan.topic, stamp, new Date(+now - 20 * 60000).toISOString())
