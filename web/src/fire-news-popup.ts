@@ -23,6 +23,7 @@ export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", de
   function hide() {
     window.clearTimeout(timer); token++; current = null; pinned = false; box.hidden = true;
     if (box.contains(document.activeElement)) previousFocus?.focus();
+    body.replaceChildren();
   }
   function render() {
     if (!current) return;

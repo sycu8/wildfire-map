@@ -34,6 +34,17 @@ test("verified map point reveals its matched article on hover and tap; outside c
   await expect(popup).toBeHidden();
   await page.mouse.click(x,y);
   await expect(popup).toBeVisible();
+  const cautions = popup.getByTestId("evidence-cautions");
+  const toggle = cautions.locator("summary");
+  const note = cautions.locator("p").first();
+  await expect(toggle).toHaveText("Điểm lưu ý");
+  await expect(note).toBeHidden();
+  await toggle.click();
+  await expect(note).toBeVisible();
+  await expect(cautions.locator("p")).toHaveCount(4);
+  await toggle.press("Enter");
+  await expect(note).toBeHidden();
+  await expect(popup.getByTestId("evidence-sources")).toBeVisible();
   await popup.getByRole("button",{name:"Đóng / Close"}).click();
   await expect(popup).toBeHidden();
 });

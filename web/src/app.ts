@@ -1500,6 +1500,7 @@ export function start(root: HTMLElement): void {
 
   function clearFire(): void {
     openFire = null;
+    ui.fireEvidence.replaceChildren();
     fireDetail = null;
     fireNote = "local";
     fireToken += 1;
