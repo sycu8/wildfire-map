@@ -942,3 +942,51 @@ test("editorial home keeps map first and provides mobile province navigation", a
   await page.getByTestId("home-provinces").click();
   await expect(page.getByTestId("home-province-search")).toBeFocused();
 });
+
+for (const colorScheme of ["light", "dark"] as const) {
+  test("advanced map panels keep readable contrast in " + colorScheme, async ({ page }) => {
+    await page.emulateMedia({ colorScheme });
+    const mobile = colorScheme === "light";
+    if (mobile) await page.setViewportSize({ width: 390, height: 844 });
+    await mockApi(page);
+    await page.goto(mobile ? "/" : "/?legacy3d=1");
+    if (mobile) {
+      const toggle = page.getByTestId("sheet-toggle");
+      await toggle.click();
+      await toggle.click();
+      await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "full");
+      const covered = await page.locator(".layers-toggle").evaluate(button => {
+        const box = button.getBoundingClientRect();
+        return !!document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest(".panel");
+      });
+      expect(covered).toBe(true);
+    }
+    await page.locator(".advanced-tools > summary").click();
+    await expect(page.getByTestId("fwi-legend").locator("li")).toHaveCount(5);
+    const failures = await page.evaluate(() => {
+      const brightness = (rgb: string) => {
+        const values = (rgb.match(/\d+/g) ?? []).slice(0, 3).map(x => {
+          const c = Number(x) / 255;
+          return c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
+        });
+        return values[0] * .2126 + values[1] * .7152 + values[2] * .0722;
+      };
+      const problems: string[] = [];
+      for (const panel of document.querySelectorAll(".forecast, .dock, .compare, .map-layer-panel, .map-news-popup, .disclaimer")) {
+        const bg = getComputedStyle(panel).backgroundColor;
+        if (matchMedia("(prefers-color-scheme: dark)").matches && brightness(bg) > .3) problems.push(panel.className);
+        for (const node of [panel, ...panel.querySelectorAll("h2, .notice, .status, .forecast-credit, .fwi-legend li, .chip")]) {
+          const style = getComputedStyle(node);
+          const a = brightness(style.color);
+          const surface = style.backgroundColor === "rgba(0, 0, 0, 0)" ? bg : style.backgroundColor;
+          // Collapsed map controls have a transparent wrapper and an opaque button.
+          if (surface === "rgba(0, 0, 0, 0)") continue;
+          const b = brightness(surface);
+          if ((Math.max(a,b)+.05)/(Math.min(a,b)+.05) < 4.5) problems.push(node.className + " " + style.color + " over " + bg);
+        }
+      }
+      return problems;
+    });
+    expect(failures).toEqual([]);
+  });
+}
