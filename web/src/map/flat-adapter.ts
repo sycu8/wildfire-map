@@ -21,6 +21,12 @@ function decode(line: number[]): Coord[] {
 class FlatAdapter implements WildfireMapAdapter {
   private canvas = document.createElement("canvas");
   private wrapper = document.createElement("div");
+  private background = new Image();
+  private pixelRatio = 1;
+  private zoomed = false;
+  camera(): CameraTarget { return {center: this.center, zoom:this.zoom-1}; }
+  onNavigate?: ()=>void;
+  private navigate() { this.zoomed=true; this.onNavigate?.(); }
   private userMarker = createUserMarker();
   private credit = document.createElement("small");
   private view: MapViewState | null = null;
@@ -40,9 +46,14 @@ class FlatAdapter implements WildfireMapAdapter {
     container.dataset.pitch = "0";
     container.dataset.relief = "off";
     this.wrapper.className = "flat-map";
+    this.background.onload=()=>this.draw();
+    this.background.src="/region-v1.webp";
     this.canvas.dataset.testid = "flat-map-canvas";
     this.canvas.setAttribute("aria-label", "Bản đồ 2D / 2D map");
     this.canvas.tabIndex = 0;
+    this.canvas.addEventListener("keydown",event=>{
+      if(event.key==="+"||event.key==="="||event.key==="-"){event.preventDefault();this.zoomBy(event.key==="-"?-.5:.5);}
+    });
     this.credit.className = "flat-credit";
     const controls = document.createElement("div");
     controls.className = "flat-zoom";
@@ -66,6 +77,7 @@ class FlatAdapter implements WildfireMapAdapter {
         const hit=[...this.hits].reverse().find(h=>Math.hypot(h.x-x,h.y-y)<10);
         this.hoverFire(hit?.fire??null,{x,y});return;
       }
+      if(Math.hypot(e.clientX-this.down.x,e.clientY-this.down.y)>6)this.navigate();
       const scale = this.scale();
       this.center = [Math.max(95, Math.min(125,this.down.center[0] - (e.clientX - this.down.x) / scale)), Math.max(0,Math.min(30,unmerc(merc(this.down.center[1]) + (e.clientY - this.down.y) / scale)))];
       this.draw();
@@ -85,31 +97,29 @@ class FlatAdapter implements WildfireMapAdapter {
         if (!ctx) return;
         for (const f of this.view?.provinces.features ?? []) {
           const path = this.path(f.geometry);
-          if (ctx.isPointInPath(path, x, y, "evenodd")) { this.handler(f.id); break; }
+          if (ctx.isPointInPath(path, x*this.pixelRatio, y*this.pixelRatio, "evenodd")) { this.handler(f.id); break; }
         }
       }
     });
     this.observer = new ResizeObserver(() => this.resize());
     this.observer.observe(this.wrapper);
-    const scale = Math.min(this.wrapper.clientWidth / 20, this.wrapper.clientHeight / 19);
-    if (scale > 0) this.zoom = Math.max(3.5, Math.min(5.8, Math.log2(scale * 360 / 256)));
     this.resize();
   }
-  destroy() { this.observer?.disconnect(); this.wrapper.remove(); }
+  destroy() { this.background.onload=null;this.observer?.disconnect(); this.wrapper.remove(); }
   resize() { this.draw(); }
   setViewState(state: MapViewState) { this.view = state; this.draw(); }
-  flyTo(target: CameraTarget) { this.center = target.center; this.zoom = target.zoom; this.draw(); }
+  flyTo(target: CameraTarget) { this.center = target.center; this.zoom = target.zoom+1; this.navigate(); this.draw(); }
   onSelectProvince(handler: (code: string) => void) { this.handler = handler; }
   onSelectFire(handler: (fire: SelectedFire) => void) { this.fireHandler = handler; }
   onHoverFire(handler: FireHover) { this.hoverFire = handler; }
   whenReady() { return Promise.resolve(); }
   playIntro() {}
   hasRelief() { return false; }
-  private zoomBy(delta: number) { this.zoom = Math.max(3.5, Math.min(13, this.zoom + delta)); this.draw(); }
+  private zoomBy(delta: number) { this.zoom = Math.max(3.5, Math.min(13, this.zoom + delta)); this.navigate(); this.draw(); }
   private scale() { return 256 * 2 ** this.zoom / 360; }
   private project(lon: number, lat: number): Coord {
     const s = this.scale();
-    return [this.canvas.width / 2 + (lon - this.center[0]) * s, this.canvas.height / 2 - (merc(lat) - merc(this.center[1])) * s];
+    return [this.canvas.width / this.pixelRatio / 2 + (lon - this.center[0]) * s, this.canvas.height / this.pixelRatio / 2 - (merc(lat) - merc(this.center[1])) * s];
   }
   private path(geometry: { type: string; coordinates: unknown }): Path2D {
     const path = new Path2D();
@@ -129,10 +139,20 @@ class FlatAdapter implements WildfireMapAdapter {
     if (this.wrapper.parentElement) this.wrapper.parentElement.dataset.zoom = this.zoom.toFixed(2);
     const c = this.canvas, w = this.wrapper.clientWidth, h = this.wrapper.clientHeight;
     if (!w || !h) return;
-    if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    if(!this.zoomed) this.zoom=Math.max(3.5,Math.log2(Math.min(w/19,h/20)*360/256));
+    this.pixelRatio=Math.min(2,window.devicePixelRatio||1);
+    const pw=Math.round(w*this.pixelRatio),ph=Math.round(h*this.pixelRatio);
+    if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; c.style.width=w+"px";c.style.height=h+"px"; }
     const ctx = c.getContext("2d"); if (!ctx) return;
+    ctx.setTransform(this.pixelRatio,0,0,this.pixelRatio,0,0);
     ctx.fillStyle = "#e3edf1"; ctx.fillRect(0,0,w,h);
     const satellite = this.view?.mode === "satellite";
+    const regional=!satellite&&this.background.naturalWidth>0;
+    if(regional) {
+      const [x,y]=this.project(108.6,15.4);
+      const scale=2**(this.zoom-6);
+      ctx.drawImage(this.background,x-1024*scale,y-576*scale,2048*scale,1152*scale);
+    }
     if (satellite) {
       const z = Math.max(0, Math.min(this.options.satelliteMaxZoom, Math.floor(this.zoom)));
       const n = 2 ** z, size = 256 * 2 ** (this.zoom-z);
@@ -149,9 +169,9 @@ class FlatAdapter implements WildfireMapAdapter {
           if (img.complete && img.naturalWidth) ctx.drawImage(img,w/2+(x-cx)*size,h/2+(y-cy)*size,size,size);
         }
     }
-    for (const f of this.view?.provinces.features ?? []) {
+    if(this.view?.layers.provinces!==false) for (const f of this.view?.provinces.features ?? []) {
       const path = this.path(f.geometry);
-      ctx.fillStyle = satellite ? "rgba(85,125,90,.07)" : f.id === this.view?.selected ? "#c5dfac" : "#e7edda";
+      ctx.fillStyle = satellite ? "rgba(85,125,90,.07)" : f.id === this.view?.selected ? "#c5dfac" : regional?"rgba(173,207,154,.20)":"#e7edda";
       ctx.fill(path,"evenodd"); ctx.strokeStyle = "#7c8e78"; ctx.lineWidth = 1; ctx.stroke(path);
     }
     if (!satellite && this.zoom >= 7) {
@@ -182,11 +202,11 @@ class FlatAdapter implements WildfireMapAdapter {
       }
     }
     this.hits = [];
-    for (const bin of this.view?.heat ?? []) {
+    if(this.view?.layers.hotspots!==false) for (const bin of this.view?.heat ?? []) {
       const [x,y]=this.project(bin.lon,bin.lat);
       ctx.fillStyle = publicHeatColor(columnIntensity(bin)); ctx.beginPath(); ctx.arc(x,y,Math.min(13,3+Math.sqrt(bin.count)),0,Math.PI*2);ctx.fill();
     }
-    for (const fire of [...(this.view?.fires ?? [])].sort((a,b)=>Number(Boolean(a.verified))-Number(Boolean(b.verified)))) {
+    if(this.view?.layers.hotspots!==false) for (const fire of [...(this.view?.fires ?? [])].sort((a,b)=>Number(Boolean(a.verified))-Number(Boolean(b.verified)))) {
       const [x,y]=this.project(fire.lon,fire.lat);
       if(x<0||x>w||y<0||y>h)continue;
       ctx.fillStyle = publicHeatColor(fire.frp); ctx.strokeStyle=fire.verified ? "#263238" : "#fff";ctx.lineWidth=fire.verified?2:1;
@@ -215,15 +235,26 @@ class FlatAdapter implements WildfireMapAdapter {
       const r=Math.abs(edge-x);
       ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle="rgba(37,99,235,.10)";ctx.fill();ctx.strokeStyle="#2563eb";ctx.lineWidth=2;ctx.stroke();
     }
-    ctx.font="bold 12px sans-serif"; ctx.fillStyle="#34463b";
+    ctx.font="bold 12px sans-serif"; ctx.fillStyle="#263f39";
+    ctx.strokeStyle="rgba(255,255,255,.9)";ctx.lineWidth=3;ctx.lineJoin="round";ctx.textAlign="center";
+    if (this.view?.layers.labels!==false && this.zoom<7) {
+      const cities:[string,number,number][]=[["Hà Nội",105.85,21.03],["Huế",107.59,16.46],["Đà Nẵng",108.2,16.06],["TP. Hồ Chí Minh",106.69,10.78],["Cần Thơ",105.78,10.04],["Nha Trang",109.2,12.24],["Vinh",105.68,18.68],["Pleiku",108,13.98],["Lào Cai",103.97,22.48]];
+      const placed:number[][]=[];
+      for(const [name,lon,lat] of cities){
+        const [x,y]=this.project(lon,lat),width=ctx.measureText(name).width;
+        if(placed.some(([a,b])=>Math.abs(a-x)<75&&Math.abs(b-y)<18)||this.hits.some(hit=>Math.abs(hit.x-x)<width/2+6&&Math.abs(hit.y-y+5)<11))continue;
+        placed.push([x,y]);ctx.strokeText(name,x,y);ctx.fillText(name,x,y);
+      }
+    }
     for (const f of this.view?.provinces.features ?? []) {
       if (this.view?.labels.some(l => l.code === f.id)) continue;
       const [lon,lat] = centroid(f.geometry);
       const [x,y] = this.project(lon,lat);
-      if (this.zoom >= 5.5 || f.id === this.view?.selected) ctx.fillText(this.view?.lang === "en" ? f.properties.name_en : f.properties.name_vi,x,y);
+      if (this.view?.layers.labels!==false && (this.zoom >= 7 || f.id === this.view?.selected)) ctx.fillText(this.view?.lang === "en" ? f.properties.name_en : f.properties.name_vi,x,y);
     }
     for(const label of this.view?.labels ?? []) {const [x,y]=this.project(label.lon,label.lat);ctx.fillText(label.text,x,y);}
-    this.credit.textContent = satellite ? this.options.satelliteAttribution : "© OpenStreetMap contributors · ODbL 1.0";
+    if(satellite)this.credit.textContent=this.options.satelliteAttribution;
+    else if(!this.credit.firstElementChild)this.credit.innerHTML='<a href="https://openfreemap.org/" target="_blank" rel="noopener">OpenFreeMap</a> · <a href="https://openmaptiles.org/" target="_blank" rel="noopener">OpenMapTiles</a> · <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>';
   }
 }
-export function createFlatAdapter(options: MapAdapterOptions): WildfireMapAdapter { return new FlatAdapter(options); }
+export function createFlatAdapter(options: MapAdapterOptions) { return new FlatAdapter(options); }

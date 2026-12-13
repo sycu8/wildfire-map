@@ -34,3 +34,13 @@ it("keeps source receipt time separate from observation and complete publication
   expect(health.sources[0]).toMatchObject({ status: "ok", observations: 0, latest_observation_utc: null, received_at: "2026-12-11T12:01:00Z" });
   expect(health.last_complete_refresh_at).toBeNull();
 });
+
+it("distinguishes the checked period, missing classifications and empty refreshes", () => {
+  const coverage = {from: "2021-01-01", to: "2026-12-08", partial: false, missing: []};
+  const bad = {...row("ok"), job: "fwi", detail: '{"reason":"no_usable_weather"}'};
+  const health = dataHealth([bad], {...freshness, coverage, missing_landcover: 4, crons: [bad]}, [], now);
+  expect(health.history).toMatchObject({status: "checked", coverage});
+  expect(health.missing_landcover).toBe(4);
+  expect(health.jobs[1]).toMatchObject({status:"missing", last_success_at:null});
+  expect(health.status).toBe("degraded");
+});

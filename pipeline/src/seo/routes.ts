@@ -292,10 +292,17 @@ export async function handleSite(
   if (page.kind === "province") {
     const province = provinceBySlug(page.slug);
     if (!province) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method, request.url);
-    const data = await loadProvincePage(page.slug, {
+    const load = () => loadProvincePage(page.slug, {
       api: read?.api ?? emptyPageRead,
       notices: read?.notices,
       now: read?.now,
+    });
+    const data = await load().catch(async () => {
+      await new Promise(resolve => setTimeout(resolve, 200 + Math.random() * 300));
+      return load().catch(() => undefined);
+    });
+    if (data === undefined) return new Response("Dữ liệu tỉnh tạm thời chưa tải được. Vui lòng thử lại sau.", {
+      status: 503, headers: { "Retry-After": "30", "Cache-Control": "no-store", "Content-Type": "text/plain; charset=utf-8" },
     });
     if (!data) return htmlResponse(renderDocument(notFoundDocument()), 404, request.method, request.url);
     return htmlResponse(renderDocument(provinceDocument(province, data, tags)), 200, request.method, request.url);

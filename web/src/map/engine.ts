@@ -29,6 +29,10 @@ export function sceneDetail(): SceneDetail {
 export async function createWildfireMap(
   options: MapAdapterOptions,
 ): Promise<{ adapter: WildfireMapAdapter; engine: MapEngine }> {
+  if(options.streetDefault && !options.provincePage) {
+    const { overview } = await import("./overview.ts");
+    return { adapter: overview(options), engine: "flat" };
+  }
   if (webgl2Available()) {
     try {
       if (options.streetDefault) {
@@ -54,4 +58,3 @@ export async function createWildfireMap(
   const module = await import("./static-adapter.ts");
   return { adapter: module.createStaticAdapter(), engine: "static" };
 }
-

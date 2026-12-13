@@ -6,14 +6,10 @@ import { copy, type CopyKey } from "./i18n.ts";
 test("empty map describes the scope of the filters", () => {
   assert.equal(copy.vi.empty, "Chưa có điểm nhiệt đáp ứng bộ lọc trong khoảng thời gian này.");
   assert.equal(copy.en.empty, "No hotspots match the filters for this period.");
-  assert.equal(
-    copy.vi.infoVerified,
-    "Mọi khoảng thời gian chỉ hiện điểm rừng đã đối chiếu tin cháy hoặc nghi cháy được nhiều lượt vệ tinh ghi nhận. Hai nhóm không thay thế xác minh tại hiện trường.",
-  );
-  assert.equal(
-    copy.en.infoVerified,
-    "All periods show forest points corroborated by news or repeat satellite observations. Neither replaces field verification.",
-  );
+  assert.match(copy.vi.infoVerified, /Mặc định hiện mọi điểm nhiệt/);
+  assert.ok(copy.vi.infoVerified.includes(copy.vi.selectedForest));
+  assert.match(copy.en.infoVerified, /All forest hotspots are shown by default/);
+  assert.ok(copy.en.infoVerified.includes(copy.en.selectedForest));
   assert.equal(copy.vi.confirmed, "Có tin báo liên quan");
   assert.equal(copy.en.confirmed, "Related news report");
   assert.equal(copy.vi.suspectedFire, "Có dấu hiệu cháy (phát hiện nhiều lần)");

@@ -187,8 +187,8 @@ function verifiedSource(env: EnvWithDemo | undefined, db: D1Database | undefined
   return db && typeof db.prepare === "function" ? new D1VerifiedFireSource(db) : null;
 }
 
-function fireRead(db: D1Database | undefined): FireRead {
-  if (db && typeof db.prepare === "function") return new D1FireRead(db);
+function fireRead(db: D1Database | undefined, selectedOnly = false): FireRead {
+  if (db && typeof db.prepare === "function") return new D1FireRead(db, selectedOnly);
   return emptyRead;
 }
 
@@ -213,7 +213,7 @@ export default {
     }
     const db = env?.DB;
     return handleRequest(request, {
-      api: fireRead(db),
+      api: fireRead(db, url.pathname.startsWith("/api/") && url.searchParams.get("filter")==="selected"),
       published: db ? path=>publishedArticles(db,path) : undefined,
       notices: db && typeof db.prepare === "function" ? new D1NoticeRead(db) : null,
       cache: defaultCache(),

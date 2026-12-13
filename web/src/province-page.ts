@@ -421,9 +421,13 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
   async function load(): Promise<void> {
     if (!hydrate) ui.status.textContent = text("loading");
     try {
-      const response = await fetch(`/api/tinh/${slug}`);
-      if (!response.ok) throw new Error(String(response.status));
-      const parsed = parseProvincePage(await response.json());
+      const initial = document.getElementById("province-data")?.textContent;
+      let parsed = initial ? parseProvincePage(JSON.parse(initial)) : null;
+      if (!parsed || parsed.slug !== slug) {
+        const response = await fetch(`/api/tinh/${slug}`);
+        if (!response.ok) throw new Error(String(response.status));
+        parsed = parseProvincePage(await response.json());
+      }
       if (!parsed) throw new Error("shape");
       page = parsed;
       ui.status.textContent = "";
