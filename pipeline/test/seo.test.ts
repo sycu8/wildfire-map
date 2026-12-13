@@ -96,6 +96,17 @@ async function text(pathname: string, init?: RequestInit): Promise<Response> {
 }
 
 describe("public SEO files", () => {
+  it("renders the credited inline art for both languages", () => {
+    for (const [slug, name] of [["cach-doc-firetrace","chia-se-ban-do"],["cap-du-bao-chay-rung","loi-vao-rung"],["diem-nhiet-ve-tinh","may-che-tan-rung"],["khi-o-gan-chay-rung","cau-qua-suoi"],["mua-chay-rung","hai-suon-doi"],["nguon-du-lieu-va-gioi-han","doi-chieu-anh"]]) {
+      const article = bundledArticles.find((a) => a.slug === slug)!;
+      const html = articleBody(article);
+      const src = "/article-media/" + name + ".webp";
+      expect(html.split('src="' + src + '"')).toHaveLength(3);
+      expect(html).toContain("Tranh minh họa do Workers AI tạo.");
+      expect(html).toContain("Illustration generated with Workers AI.");
+      expect(readFileSync(join(repoRoot, "web/public", src), "utf8").slice(0, 16)).toMatch(/^RIFF.*WEBP/s);
+    }
+  });
   it("embeds bilingual map screenshots with dimensions, captions and a full-size link", async () => {
     const html = await (await text("/bai-viet/cach-doc-firetrace")).text();
     for (const lang of ["vi", "en"]) {

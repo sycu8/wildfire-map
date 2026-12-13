@@ -4,7 +4,7 @@ title_vi: "Cách đọc bản đồ FireTrace"
 title_en: "How to read the FireTrace map"
 description_vi: "Để đọc một điểm trên FireTrace, hãy xem giờ vệ tinh bay qua, tên cảm biến và nguồn đối chiếu. Khoảng thời gian đang chọn quyết định những điểm nào xuất hiện trên bản đồ."
 description_en: "To read a FireTrace point, check the satellite pass time, sensor and supporting report. The selected time window determines which observations appear on the map."
-updated: 2026-12-10
+updated: 2026-12-13
 schema: Article, FAQPage
 keywords: "FireTrace, cách đọc bản đồ, độ chắc, độ nóng, chỉ số mô hình"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -39,6 +39,9 @@ Thử chọn một tỉnh và giữ nguyên mức thu phóng. Xem trong 24 giờ
 
 Một ảnh chụp chỉ có chấm đỏ rất dễ bị hiểu là tin cháy vừa xảy ra. Hãy ghi tên địa phương, khoảng thời gian đang xem và giờ quan sát trên thẻ điểm. Nếu có bài báo, gửi cả đường dẫn để người nhận đọc bối cảnh. Ví dụ, một chú thích như “quan sát vệ tinh trong 7 ngày qua, chưa rõ tình trạng hiện tại” nói chính xác hơn “ở đây đang cháy”.
 
+![Hai người cùng xem các điểm trên bản đồ điện thoại.](/article-media/chia-se-ban-do.webp)
+Khi chia sẻ bản đồ, hãy kèm khoảng thời gian đã chọn và giờ quan sát. Tranh minh họa do Workers AI tạo.
+
 ## Nguồn
 
 - Chữ trên bản đồ FireTrace, đọc ngày 18/10/2026: https://chayrung.vn [firetrace]
@@ -71,6 +74,9 @@ Keep the province and zoom level fixed. Start with 24 hours, switch to seven day
 ## What should I include when I share the map?
 
 A screenshot of a red dot can look like breaking news. Include the locality, the selected time window and the pass time shown on the point card. Share the original report if one is linked. A caption such as “Satellite observation from the past seven days; current conditions unknown” gives the reader the information needed to interpret the image.
+
+![Two people looking at map markers on a phone.](/article-media/chia-se-ban-do.webp)
+Include the selected date range and observation time when sharing a map. Illustration generated with Workers AI.
 
 ## Sources
 

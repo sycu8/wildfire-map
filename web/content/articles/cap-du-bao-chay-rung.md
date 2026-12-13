@@ -4,7 +4,7 @@ title_vi: "Hiểu 5 cấp dự báo cháy rừng"
 title_en: "Understanding the five forest-fire forecast levels"
 description_vi: "Cấp I đến V cho biết mức nguy hiểm cháy rừng tại địa phương. Khi thấy một biển dự báo, hãy kiểm tra cấp, địa bàn và ngày áp dụng trước khi lên kế hoạch vào rừng."
 description_en: "Levels I to V describe local forest-fire danger. Before a forest visit, check the rating, the area it applies to and when the notice was issued."
-updated: 2026-12-10
+updated: 2026-12-13
 schema: Article, FAQPage
 keywords: "cấp dự báo cháy rừng, cấp I, cấp V, Kiểm lâm, chỉ số mô hình"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -20,6 +20,9 @@ faq: [{"q_vi": "Có mấy cấp dự báo cháy rừng?", "q_en": "How many fore
 Cấp dự báo mô tả nguy cơ cháy rừng. Khi thấy một thông báo được chia sẻ lại, hãy kiểm tra tên địa phương, thời điểm áp dụng và hướng dẫn đi kèm. Một biển báo cấp cao tự nó chưa cho biết có đám cháy ở đâu.
 
 Điều 46 Nghị định 156/2018/NĐ-CP, trong bản Công báo năm 2018, quy định năm cấp từ I đến V và giao tỉnh có rừng ban hành cấp dự báo cùng bảng tra. Vì vậy, thông báo của tỉnh là nơi cần xem khi chuẩn bị vào rừng. [nd-156]
+
+![Du khách dừng trước rào chắn trên lối vào rừng thông.](/article-media/loi-vao-rung.webp)
+Trước khi vào rừng, hãy xem thông báo mới nhất của địa phương và tuân thủ hướng dẫn tại lối vào. Tranh minh họa do Workers AI tạo.
 
 ## Khi xem thêm bản đồ
 
@@ -51,6 +54,9 @@ Trong thang năm cấp, nguy cơ tăng dần từ I đến V. Cấp IV và V n�
 A forest-fire danger level describes the risk of fire. If someone forwards you a notice, check the locality, the dates and the instructions. A high rating alone cannot tell you where a fire is burning.
 
 Article 46 of Decree 156/2018, in the 2018 official gazette, sets out five levels from I to V. Provinces with forest issue the levels and their lookup tables. The provincial notice is a useful first stop before a forest visit. [nd-156]
+
+![Visitors pausing at a barrier on a pine forest trail.](/article-media/loi-vao-rung.webp)
+Check local notices and follow the instructions at the trail entrance. Illustration generated with Workers AI.
 
 ## Where the map fits
 

@@ -4,7 +4,7 @@ title_vi: "Mùa cháy rừng ở Việt Nam"
 title_en: "Forest-fire season in Vietnam"
 description_vi: "Mùa có nguy cơ cháy cao thay đổi theo địa phương. Để biết một cánh rừng có đáng lo trong tuần này hay không, hãy đọc thông báo sở tại cùng diễn biến thời tiết gần đây."
 description_en: "The months of greatest fire danger vary by locality. To judge conditions in a particular forest this week, read the current local notice alongside recent weather."
-updated: 2026-12-10
+updated: 2026-12-13
 schema: Article, FAQPage
 keywords: "mùa cháy rừng, cấp dự báo, Sơn La, Kiểm lâm"
 disclaimer_vi: "Điểm nhiệt không phải đám cháy đã xác nhận"
@@ -26,6 +26,9 @@ Một nghiên cứu giúp hiểu đặc điểm lâu dài của một vùng. Đ�
 ## Vì sao hai sườn đồi gần nhau có thể khô khác nhau?
 
 Cùng một buổi chiều, bãi cỏ trống hứng gió có thể khô hơn lớp lá dưới một tán rừng ẩm. Khi xem bản tin, hãy để ý mưa gần đây, độ ẩm và gió, rồi đối chiếu với loại thảm thực vật ở nơi mình đến. Những yếu tố ấy giúp giải thích vì sao người địa phương chú ý đến một thời điểm cụ thể trong mùa khô. Chúng chưa đủ để khẳng định có cháy tại một tọa độ. [son-la-2017]
+
+![Hai sườn đồi đối diện, một bên đón nắng và một bên rợp bóng cây.](/article-media/hai-suon-doi.webp)
+Hai sườn đồi ở gần nhau có thể nhận lượng nắng khác nhau. Màu cây trong tranh không biểu thị cấp dự báo cháy. Tranh minh họa do Workers AI tạo.
 
 ## Đọc một bản đồ nghiên cứu như thế nào?
 
@@ -56,6 +59,9 @@ Research helps explain a region over time. For a particular trip, look up the ra
 ## Why can two nearby slopes dry out differently?
 
 On the same afternoon, grass exposed to wind can be drier than leaf litter beneath a damp canopy. Read recent rainfall, humidity and wind alongside the vegetation at your destination. Together they help explain why a particular part of the dry season matters locally. That information alone cannot establish that a fire is burning at a particular coordinate. [son-la-2017]
+
+![Opposite slopes of a valley, one sunlit and the other shaded.](/article-media/hai-suon-doi.webp)
+Nearby slopes can receive different amounts of sunlight. The colours here do not indicate fire danger levels. Illustration generated with Workers AI.
 
 ## What does a research map actually show?
 

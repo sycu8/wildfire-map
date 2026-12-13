@@ -10,6 +10,7 @@ export interface ArticleFaq {
 
 export interface Article {
   topic?: string;
+  inlineImages?: import("../../../shared/article-images.ts").Illustration[];
   slug: string;
   titleVi: string;
   titleEn: string;
