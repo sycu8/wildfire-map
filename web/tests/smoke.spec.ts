@@ -935,6 +935,12 @@ test("reduced motion disables the glow and uses a jump", async ({ page }) => {
 test("year presets only request suspects and public cases and restore short-period filters", async ({ page }) => {
   await mockApi(page);
   await page.route("**/api/incidents?**", route => route.fulfill({json:{items:[]}}));
+  // Historical requests must use real points, even when a preview is truncated.
+  await page.route("**/api/heat**", route => {
+    const params = new URL(route.request().url()).searchParams;
+    if (params.has("period")) return route.fallback();
+    return route.fulfill({json:{points:[[108.22,16.07,12,"test-"+params.get("from"),"48"]]}});
+  });
   const reads: URL[] = [];
   page.on("request", request => {
     const url = new URL(request.url());
@@ -947,6 +953,7 @@ test("year presets only request suspects and public cases and restore short-peri
   const verified = scope.locator('input[value="verified"]');
   await expect(all).toBeChecked();
   for (const period of ["1y","3y","5y"] as const) {
+    const since = reads.length;
     await page.locator('[data-preset="'+period+'"]').click();
     await expect(scope.getByRole("checkbox")).toHaveCount(3);
     await expect(scope.locator('[value="source"]')).toBeChecked();
@@ -955,6 +962,10 @@ test("year presets only request suspects and public cases and restore short-peri
     await expect(verified).toBeChecked();
     await expect.poll(()=>reads.some(url => url.pathname === "/api/detections" &&
       url.searchParams.get("from") === rangeFor(period).from)).toBe(true);
+    await expect.poll(()=>reads.slice(since).some(url => url.pathname === "/api/heat" &&
+      url.searchParams.get("from") === rangeFor(period).from)).toBe(true);
+    expect(reads.filter(url=>url.pathname==="/api/heat").every(url=>
+      url.searchParams.get("format")==="points" && !url.searchParams.has("cell"))).toBe(true);
   }
   await suspected.uncheck();
   await expect(verified).toBeEnabled();

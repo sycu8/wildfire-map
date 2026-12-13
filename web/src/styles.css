@@ -1354,8 +1354,7 @@ body.seo-page .disclaimer {
   }
   .panel[data-sheet="peek"] .panel-body {
     overflow: hidden;
-    padding-top: 2px;
-    padding-bottom: 4px;
+    padding-block: 1px;
   }
   /* Keep the collapsed legacy panel to one summary line. Filters and
      per-source counts remain available when the sheet opens. */

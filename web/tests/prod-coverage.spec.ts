@@ -466,7 +466,17 @@ test("a phone opens tilted, and fires stay flame-sized from the country view to 
     await waitSettled(page);
     const box = await map.boundingBox();
     expect(box).toBeTruthy();
-    await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height * 0.45);
+    // The province sheet covers part of the canvas on a phone.
+    const target = await map.locator("canvas").first().evaluate(canvas => {
+      const box = canvas.getBoundingClientRect();
+      for (let y = box.top + 70; y < box.bottom; y += 24) {
+        for (let x = box.left + 24; x < box.right; x += 24) {
+          if (document.elementFromPoint(x,y) === canvas) return {x,y};
+        }
+      }
+      throw new Error("No exposed map canvas after province selection");
+    });
+    await page.mouse.move(target.x, target.y);
     for (let step = 0; step < 12 && Number(await map.getAttribute("data-zoom")) < 9.5; step += 1) {
       await page.mouse.wheel(0, -240);
       await page.waitForTimeout(200);

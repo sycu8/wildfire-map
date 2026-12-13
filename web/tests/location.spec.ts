@@ -66,6 +66,8 @@ for (const fallback of [false, true]) {
     await expect(page.getByTestId("locate-me")).toHaveAttribute("aria-pressed", "false");
     await expect(marker).toBeHidden();
     await page.getByTestId("locate-me").click();
+    if (!fallback) await expect(page.getByTestId("flat-map-canvas")).toHaveCount(0);
+    await expect(marker).toHaveCount(1);
     await expect(marker).toBeVisible();
   });
 }
