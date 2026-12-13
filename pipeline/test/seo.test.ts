@@ -63,6 +63,9 @@ const assets: SiteAssets = {
     if (url.pathname === "/index.html") {
       return new Response(shell, { status: 200, headers: { "content-type": "text/html; charset=utf-8" } });
     }
+    if (url.pathname === "/og/home.png") {
+      return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
+    }
     if (url.pathname === "/assets/app.js") {
       return new Response("export {}", { status: 200, headers: { "content-type": "text/javascript" } });
     }
@@ -322,10 +325,13 @@ describe("server-rendered pages", () => {
     expect(html).toContain(`<link rel="alternate" hreflang="vi" href="${CANONICAL_ORIGIN}/" />`);
     expect(html).toContain(`<link rel="alternate" hreflang="en" href="${CANONICAL_ORIGIN}/" />`);
     expect(html).toContain(`hreflang="x-default" href="${CANONICAL_ORIGIN}/"`);
-    expect(html).toContain('name="description" lang="vi" content="Bản đồ điểm nhiệt vệ tinh tại Việt Nam. Điểm nhiệt không phải đám cháy đã xác nhận."');
-    expect(html).toContain('name="description" lang="en" content="A map of satellite hotspots in Vietnam. A hotspot is not a confirmed fire."');
+    expect(html).toContain('name="description" lang="vi" content="Tra cứu điểm nhiệt vệ tinh tại Việt Nam, cấp cảnh báo cháy rừng theo xã và các vụ việc đã xác minh. Đối chiếu dữ liệu NASA FIRMS và PCCCR."');
+    expect(html).toContain('name="description" lang="en" content="Explore satellite hotspots, local wildfire danger levels and verified incidents in Vietnam. Compare NASA FIRMS and PCCCR data."');
     expect(html).toContain('property="og:description" lang="en"');
     expect(html).toContain('name="twitter:description" lang="vi"');
+    expect(html).toContain('<title>FireTrace — Bản đồ điểm nhiệt và nguy cơ cháy rừng Việt Nam</title>');
+    expect(html).toContain('Theo dõi điểm nhiệt, cùng giữ rừng.');
+    expect(html).toContain('name="keywords" content="bản đồ cháy rừng Việt Nam, điểm nhiệt vệ tinh, nguy cơ cháy rừng, cấp cảnh báo cháy rừng theo xã, NASA FIRMS, PCCCR, ghi nhận hiện trường, xác minh cháy rừng"');
     expect(html).toContain('property="og:locale:alternate" content="en_US"');
     expect(html).toContain('href="https://orangecloud.vn/"');
     expect(html).toContain("https://www.linkedin.com/in/sycule/");
@@ -343,11 +349,11 @@ describe("server-rendered pages", () => {
     expect(html).toContain('name="twitter:card" content="summary_large_image"');
     expect(html.match(/name="twitter:card"/g)).toHaveLength(1);
     expect(html).toContain("a.brand { display: inline-flex; flex-direction: row;");
-    expect(html).toContain('property="og:image" content="https://chayrung.vn/og/firetrace-about.jpg"');
-    expect(html).toContain('name="twitter:image" content="https://chayrung.vn/og/firetrace-about.jpg"');
-    expect(html).toContain('property="og:image:width" content="1179"');
-    expect(html).toContain('property="og:image:height" content="1419"');
-    expect(html).toContain('property="og:image:type" content="image/jpeg"');
+    expect(html).toContain('property="og:image" content="https://chayrung.vn/og/home.png"');
+    expect(html).toContain('name="twitter:image" content="https://chayrung.vn/og/home.png"');
+    expect(html).toContain('property="og:image:width" content="1200"');
+    expect(html).toContain('property="og:image:height" content="630"');
+    expect(html).toContain('property="og:image:type" content="image/png"');
     expect(html).toContain('href="/favicon.svg"');
     expect(html).toContain('href="/favicon.ico"');
     expect(html).toContain('rel="apple-touch-icon" href="/apple-touch-icon.png"');
@@ -433,7 +439,7 @@ describe("server-rendered pages", () => {
     expect(idOf(about, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/about#faq`);
     expect(idOf(haNoi, "FAQPage")).toBe(`${CANONICAL_ORIGIN}/tinh/ha-noi#faq`);
     expect(haNoi).toContain('property="og:image" content="https://chayrung.vn/og/province.png"');
-    expect(about).toContain('property="og:image" content="https://chayrung.vn/og/firetrace-about.jpg"');
+    expect(about).toContain('property="og:image" content="https://chayrung.vn/og/home.png"');
     expect(home).toContain("Điểm nhiệt tại Việt Nam");
     expect(about).toContain("Điểm nhiệt trên FireTrace");
     expect(about).not.toContain("tại FireTrace");
@@ -641,12 +647,15 @@ describe("server-rendered pages", () => {
     expect(oldHost.status).toBe(301);
     expect(oldHost.headers.get("Location")).toBe("https://chayrung.orangecloud.vn/");
 
+    const projectCard = await text("/og/home.png");
+    expect(projectCard.status).toBe(200);
+    expect(projectCard.headers.get("Content-Type")).toBe("image/png");
     const legacyOg = await text("/og.png");
     expect(legacyOg.status).toBe(301);
-    expect(legacyOg.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/og/firetrace-about.jpg`);
+    expect(legacyOg.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/og/home.png`);
     const legacyOgSlash = await text("/og.png/");
     expect(legacyOgSlash.status).toBe(301);
-    expect(legacyOgSlash.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/og/firetrace-about.jpg`);
+    expect(legacyOgSlash.headers.get("Location")).toBe(`${CANONICAL_ORIGIN}/og/home.png`);
   });
 
   it("rejects a dataset graph that omits the licence", () => {
@@ -730,12 +739,14 @@ Paragraph one.
     expect(html).not.toMatch(/(?:firetrace|chayrung)\.orangecloud\.vn/);
     expect(html).not.toContain("fonts.googleapis.com");
     expect(html).not.toContain("tiles.openfreemap.org");
-    expect(html).toContain('property="og:image" content="https://chayrung.vn/og/firetrace-about.jpg"');
+    expect(html).toContain('property="og:image" content="https://chayrung.vn/og/home.png"');
     expect(html.match(/name="twitter:card"/g)).toHaveLength(1);
     expect(html).not.toContain("data:image/svg+xml");
     expect(html).toContain('name="twitter:image:alt"');
-    const photo = readFileSync(join(repoRoot, "web/public/og/firetrace-about.jpg"));
-    expect([...photo.subarray(0, 3)]).toEqual([0xff, 0xd8, 0xff]);
-    expect([...photo.subarray(-2)]).toEqual([0xff, 0xd9]);
+    const photo = readFileSync(join(repoRoot, "web/public/og/home.png"));
+    expect([...photo.subarray(0, 8)]).toEqual([137, 80, 78, 71, 13, 10, 26, 10]);
+    const size = new DataView(photo.buffer, photo.byteOffset, photo.byteLength);
+    expect(size.getUint32(16)).toBe(1200);
+    expect(size.getUint32(20)).toBe(630);
   });
 });

@@ -39,6 +39,9 @@
     "wrangler": "^4.42.0"
   },
   "dependencies": {
-    "@block65/webcrypto-web-push": "2.0.0"
+    "@block65/webcrypto-web-push": "2.0.0",
+    "@mapbox/vector-tile": "^3.0.0",
+    "fflate": "^0.8.2",
+    "pbf": "^5.0.0"
   }
 }

@@ -5,63 +5,64 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
     <meta name="theme-color" content="#f3f0e8" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1c1917" media="(prefers-color-scheme: dark)" />
-    <title>FireTrace — Nơi vệ tinh thấy nhiệt</title>
+    <title>FireTrace — Bản đồ điểm nhiệt và nguy cơ cháy rừng Việt Nam</title>
     <meta
       name="description"
       lang="vi"
-      content="Bản đồ điểm nhiệt vệ tinh tại Việt Nam. Điểm nhiệt không phải đám cháy đã xác nhận."
+      content="Tra cứu điểm nhiệt vệ tinh tại Việt Nam, cấp cảnh báo cháy rừng theo xã và các vụ việc đã xác minh. Đối chiếu dữ liệu NASA FIRMS và PCCCR."
     />
     <meta
       name="description"
       lang="en"
-      content="A map of satellite hotspots in Vietnam. A hotspot is not a confirmed fire."
+      content="Explore satellite hotspots, local wildfire danger levels and verified incidents in Vietnam. Compare NASA FIRMS and PCCCR data."
     />
+    <meta name="keywords" content="bản đồ cháy rừng Việt Nam, điểm nhiệt vệ tinh, nguy cơ cháy rừng, cấp cảnh báo cháy rừng theo xã, NASA FIRMS, PCCCR, ghi nhận hiện trường, xác minh cháy rừng" />
     <link rel="canonical" href="https://chayrung.vn/" />
     <link rel="alternate" hreflang="vi" href="https://chayrung.vn/" />
     <link rel="alternate" hreflang="en" href="https://chayrung.vn/" />
     <link rel="alternate" hreflang="x-default" href="https://chayrung.vn/" />
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="FireTrace" />
-    <meta property="og:title" content="FireTrace — Nơi vệ tinh thấy nhiệt" />
+    <meta property="og:title" content="FireTrace — Bản đồ điểm nhiệt và nguy cơ cháy rừng Việt Nam" />
     <meta
       property="og:description"
       lang="vi"
-      content="Bản đồ điểm nhiệt vệ tinh tại Việt Nam. Điểm nhiệt không phải đám cháy đã xác nhận."
+      content="Tra cứu điểm nhiệt vệ tinh tại Việt Nam, cấp cảnh báo cháy rừng theo xã và các vụ việc đã xác minh. Đối chiếu dữ liệu NASA FIRMS và PCCCR."
     />
     <meta
       property="og:description"
       lang="en"
-      content="A map of satellite hotspots in Vietnam. A hotspot is not a confirmed fire."
+      content="Explore satellite hotspots, local wildfire danger levels and verified incidents in Vietnam. Compare NASA FIRMS and PCCCR data."
     />
     <meta property="og:url" content="https://chayrung.vn/" />
     <meta property="og:locale" content="vi_VN" />
     <meta property="og:locale:alternate" content="en_US" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="FireTrace — Nơi vệ tinh thấy nhiệt" />
+    <meta name="twitter:title" content="FireTrace — Bản đồ điểm nhiệt và nguy cơ cháy rừng Việt Nam" />
     <meta
       name="twitter:description"
       lang="vi"
-      content="Bản đồ điểm nhiệt vệ tinh tại Việt Nam. Điểm nhiệt không phải đám cháy đã xác nhận."
+      content="Tra cứu điểm nhiệt vệ tinh tại Việt Nam, cấp cảnh báo cháy rừng theo xã và các vụ việc đã xác minh. Đối chiếu dữ liệu NASA FIRMS và PCCCR."
     />
     <meta
       name="twitter:description"
       lang="en"
-      content="A map of satellite hotspots in Vietnam. A hotspot is not a confirmed fire."
+      content="Explore satellite hotspots, local wildfire danger levels and verified incidents in Vietnam. Compare NASA FIRMS and PCCCR data."
     />
     <link rel="icon" href="/favicon.ico" sizes="any" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/site.webmanifest" />
-    <meta property="og:image" content="https://chayrung.vn/og/firetrace-about.jpg" />
-    <meta property="og:image:type" content="image/jpeg" />
-    <meta property="og:image:width" content="1179" />
-    <meta property="og:image:height" content="1419" />
+    <meta property="og:image" content="https://chayrung.vn/og/home.png" />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
     <meta
       property="og:image:alt"
-      content="FireTrace — Vì những cánh rừng Việt Nam. Minh họa núi, rừng thông và mặt trời từ trang Giới thiệu."
+      content="FireTrace — Theo dõi điểm nhiệt, cùng giữ rừng. Minh họa rừng thông lúc bình minh."
     />
-    <meta name="twitter:image:alt" content="FireTrace — Vì những cánh rừng Việt Nam. Minh họa núi, rừng thông và mặt trời từ trang Giới thiệu." />
-    <meta name="twitter:image" content="https://chayrung.vn/og/firetrace-about.jpg" />
+    <meta name="twitter:image:alt" content="FireTrace — Theo dõi điểm nhiệt, cùng giữ rừng. Minh họa rừng thông lúc bình minh." />
+    <meta name="twitter:image" content="https://chayrung.vn/og/home.png" />
     <link rel="preconnect" href="https://gibs.earthdata.nasa.gov" crossorigin />
     <script type="application/ld+json">
       {
@@ -73,7 +74,8 @@
             "applicationCategory": "MapApplication",
             "operatingSystem": "Web",
             "inLanguage": ["vi", "en"],
-            "description": "Bản đồ nhiệt vệ tinh tại Việt Nam. Mỗi điểm là chỗ vệ tinh thấy nhiệt, chưa phải cháy đã xác nhận.",
+            "description": "Tra cứu điểm nhiệt vệ tinh tại Việt Nam, cấp cảnh báo cháy rừng theo xã và các vụ việc đã xác minh. Đối chiếu dữ liệu NASA FIRMS và PCCCR.",
+            "keywords": "bản đồ cháy rừng Việt Nam, điểm nhiệt vệ tinh, nguy cơ cháy rừng, cấp cảnh báo cháy rừng theo xã, NASA FIRMS, PCCCR, ghi nhận hiện trường, xác minh cháy rừng",
             "author": { "@id": "https://orangecloud.vn/#person" },
             "publisher": { "@id": "https://orangecloud.vn/#person" }
           },
@@ -102,12 +104,12 @@
     <div id="app" data-hydrate="map">
       <main class="seo">
         <h1>FireTrace</h1>
-        <p>Nơi vệ tinh thấy nhiệt / Where a satellite saw heat.</p>
+        <p>Theo dõi điểm nhiệt, cùng giữ rừng. / Track hotspots. Protect Vietnam’s forests.</p>
         <p class="disclaimer">
           <strong>Điểm nhiệt không phải đám cháy đã xác nhận / A hotspot is not a confirmed fire</strong>
         </p>
         <p>
-          Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. Tên tỉnh theo Nghị quyết
+          Tra cứu điểm nhiệt vệ tinh tại Việt Nam, cấp cảnh báo cháy rừng theo xã và các vụ việc đã xác minh. Đối chiếu dữ liệu NASA FIRMS và PCCCR. Explore satellite hotspots, local wildfire danger levels and verified incidents in Vietnam. Compare NASA FIRMS and PCCCR data. Tên tỉnh theo Nghị quyết
           202/2025/QH15. Province names follow Resolution 202/2025/QH15.
         </p>
         <p><a href="/about">Giới thiệu / About</a></p>

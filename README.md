@@ -1,4 +1,4 @@
-<a href="https://chayrung.vn/"><img src="docs/images/firetrace-vi.png" width="100%" alt="FireTrace · Vì những cánh rừng Việt Nam"></a>
+<a href="https://chayrung.vn/"><img src="web/public/og/home.png" width="100%" alt="FireTrace · Theo dõi điểm nhiệt, cùng giữ rừng."></a>
 
 <p align="center">
   <a href="https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13"><img src="docs/images/badge-version.svg" alt="FireTrace P2 v2026.12.13"></a>
@@ -10,14 +10,18 @@
 
 **Tiếng Việt** · [English](README.en.md)　|　[**Mở bản đồ**](https://chayrung.vn/) · [Gửi ghi nhận](https://chayrung.vn/ghi-nhan) · [Tra cứu vụ việc](https://chayrung.vn/vu-viec) · [Theo dõi địa bàn](https://chayrung.vn/theo-doi)
 
-**FireTrace** giúp người dân và kiểm lâm Việt Nam cùng theo dõi điểm nhiệt trong rừng. Chọn một điểm trên bản đồ để xem vệ tinh đã quan sát thấy gì, đối chiếu với tin địa phương và bổ sung thông tin từ hiện trường.
+**FireTrace** giúp người dân và kiểm lâm cùng theo dõi nguy cơ cháy rừng ở Việt Nam. Bạn có thể đối chiếu điểm nhiệt NASA FIRMS với cấp cảnh báo theo xã từ [PCCCR](https://v2.pcccr.vn/), gửi ghi nhận hiện trường và xem căn cứ xác minh từng vụ việc.
 
-[![Bản đồ FireTrace trong 30 ngày, kèm bộ lọc và thống kê theo tỉnh](docs/images/map-30-days.png)](https://chayrung.vn/)
+[![Bản đồ điểm nhiệt 7 ngày, cấp cảnh báo PCCCR và ô tìm tỉnh thành](docs/images/map-7-days.png)](https://chayrung.vn/)
 
 > [!IMPORTANT]
 > **Một chấm đỏ cho biết mức nhiệt cao.** Để biết có cháy rừng hay chưa, hãy xem trạng thái hồ sơ và căn cứ xác minh. Nhiều lượt vệ tinh đi qua có thể cùng ghi nhận một vụ.
 
 ## Đọc bản đồ
+
+**Trên điện thoại và máy tính bảng**, bản đồ mở rộng hết chiều ngang. Bấm **Bộ lọc** để chọn nhóm điểm, **Tỉnh thành** để tìm địa phương hoặc **Thời gian** để xem diễn biến. Bấm **Bản đồ** để đóng bảng đang mở. [Xem giao diện máy tính bảng](docs/images/tablet-map.png).
+
+**Cách đọc lớp PCCCR** · Cấp III–V cho biết nguy cơ cháy rừng theo địa bàn. Viền tím cho biết điểm có trong dữ liệu PCCCR. Ở mốc 24 giờ và 7 ngày, FireTrace đối chiếu các quan sát trước khi vẽ thêm điểm. Nếu hai hệ thống cùng ghi nhận một lượt vệ tinh, người duyệt chỉ tính đó là một nguồn căn cứ. [Phạm vi và giới hạn dữ liệu](docs/pcccr.md) · [Cách kiểm lâm đối chiếu tin báo chí](docs/press-review.md)
 
 | Bộ lọc | Ý nghĩa | Khi nào có thể chọn |
 | --- | --- | --- |
@@ -31,7 +35,7 @@ Có thể bật **nghi vấn** và **đã xác minh** cùng lúc. Khi một hồ
 
 | 1 · Chọn điểm | 2 · Gửi ghi nhận | 3 · Kiểm lâm đối chiếu |
 | :---: | :---: | :---: |
-| ![Bản đồ di động và bộ lọc](docs/images/mobile-map.png) | ![Biểu mẫu nhận tọa độ từ điểm đã chọn](docs/images/field-report.png) | ![Biểu mẫu kiểm lâm với căn cứ giả lập](docs/images/ranger-review-demo.png) |
+| ![Bản đồ di động với thanh điều hướng bên dưới](docs/images/mobile-map.png) | ![Biểu mẫu nhận tọa độ từ điểm đã chọn](docs/images/field-report.png) | ![Biểu mẫu kiểm lâm với căn cứ giả lập](docs/images/ranger-review-demo.png) |
 
 *Hai ảnh đầu chụp từ chayrung.vn. Ảnh kiểm lâm dùng dữ liệu thử nghiệm. Các số liệu trong ảnh chỉ phản ánh thời điểm chụp.*
 
@@ -97,6 +101,6 @@ Kết quả đóng gói nằm tại `web/dist`. Tập lệnh `build.sh` ở thư
 | [`shared/`](shared/incidents.ts) | Định nghĩa dùng chung cho phân loại và trạng thái hồ sơ | [Hướng dẫn xác minh](docs/p2-review.md) |
 | [`pipeline/migrations/`](pipeline/migrations/) | Thay đổi cấu trúc D1 theo phiên bản | [Toàn vẹn dữ liệu](docs/data-integrity.md) · [Vận hành](docs/runbook.md) |
 
-**Nguồn dữ liệu** gồm điểm nhiệt MODIS và VIIRS từ NASA FIRMS, lớp phủ đất ESA WorldCover, thời tiết ECMWF và ERA5, bản đồ OpenFreeMap, OpenMapTiles và © OpenStreetMap contributors. Xem [ghi công và điều khoản từng nguồn](docs/LICENSES.md) trước khi sử dụng lại. Các điều khoản dữ liệu được quản lý riêng với quyền sử dụng mã nguồn.
+**Nguồn dữ liệu** gồm điểm nhiệt MODIS và VIIRS từ NASA FIRMS, [PCCCR](https://v2.pcccr.vn/), lớp phủ đất ESA WorldCover, thời tiết ECMWF và ERA5, bản đồ OpenFreeMap, OpenMapTiles và © OpenStreetMap contributors. Xem [ghi công và điều khoản từng nguồn](docs/LICENSES.md) trước khi sử dụng lại. Các điều khoản dữ liệu được quản lý riêng với quyền sử dụng mã nguồn.
 
 [Phiên bản P2](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13) · [Lịch sử thay đổi](CHANGELOG.md) · [Cách đọc FireTrace](https://chayrung.vn/bai-viet/cach-doc-firetrace)

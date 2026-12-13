@@ -3,6 +3,10 @@ import { decodeHtml } from "./rss.ts";
 
 export const BULLETIN_KEY = "news/vietnam-forest-v1.json";
 export const sources: Record<string, { name: string; weight: number }> = {
+  "vov.vn": { name: "VOV", weight: 5 },
+  "vnforest.gov.vn": { name: "Cục Lâm nghiệp và Kiểm lâm", weight: 7 },
+  "baohatinh.vn": { name: "Báo Hà Tĩnh", weight: 3 },
+  "baolaocai.vn": { name: "Báo Lào Cai", weight: 3 },
   "baochinhphu.vn": { name: "Báo Chính phủ", weight: 6 },
   "nhandan.vn": { name: "Nhân Dân", weight: 5 },
   "vietnamplus.vn": { name: "VietnamPlus", weight: 5 },
@@ -128,7 +132,7 @@ function topicFor(text: string): Section {
 // Keep only a bottom-k sketch of five-word phrases. No article body is stored.
 export function articleEvidence(html: string) {
   const start =
-    /<(?:div|article|section)\b[^>]*(?:itemprop=["']articleBody|cms-body|fck_detail|detail-content afcbc-body)[^>]*>/i.exec(
+    /<(?:div|article|section)\b[^>]*(?:itemprop=["']articleBody|cms-body|article-content|entry-content|fck_detail|detail-content afcbc-body)[^>]*>/i.exec(
       html,
     );
   if (!start) return {};

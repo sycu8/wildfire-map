@@ -47,7 +47,6 @@ class FlatAdapter implements WildfireMapAdapter {
     container.dataset.relief = "off";
     this.wrapper.className = "flat-map";
     this.background.onload=()=>this.draw();
-    this.background.src="/region-v1.webp";
     this.canvas.dataset.testid = "flat-map-canvas";
     this.canvas.setAttribute("aria-label", "Bản đồ 2D / 2D map");
     this.canvas.tabIndex = 0;
@@ -106,7 +105,11 @@ class FlatAdapter implements WildfireMapAdapter {
     this.resize();
   }
   destroy() { this.background.onload=null;this.observer?.disconnect(); this.wrapper.remove(); }
-  resize() { this.draw(); }
+  resize() {
+    const source = this.wrapper.closest(".compact-map") ? "/region-wide.webp" : "/region-v1.webp";
+    if (this.background.getAttribute("src") !== source) this.background.src = source;
+    this.draw();
+  }
   setViewState(state: MapViewState) { this.view = state; this.draw(); }
   flyTo(target: CameraTarget) { this.center = target.center; this.zoom = target.zoom+1; this.navigate(); this.draw(); }
   onSelectProvince(handler: (code: string) => void) { this.handler = handler; }
@@ -153,7 +156,7 @@ class FlatAdapter implements WildfireMapAdapter {
     const pixels = new Map<number, { x: number; y: number; fire: MapFire }>();
     const foreground: MapFire[] = [];
     for (const fire of fires) {
-      if (fire.verified || fire.incidentId || fire.suspected) { foreground.push(fire); continue; }
+      if (fire.pc || fire.verified || fire.incidentId || fire.suspected) { foreground.push(fire); continue; }
       const x = w / 2 + (fire.lon - this.center[0]) * scale;
       if (x < 0 || x >= w) continue;
       const y = h / 2 - (merc(fire.lat) - centerY) * scale;
@@ -173,16 +176,46 @@ class FlatAdapter implements WildfireMapAdapter {
     return foreground;
   }
 
+  private areas?: MapViewState["warnings"];
+  private warningPaths:{color:string;path:Path2D}[]=[];
+  private drawWarnings(ctx:CanvasRenderingContext2D){
+    const a=this.view?.warnings;
+    if(!a)return;
+    if(this.areas!==a){
+      this.areas=a;
+      this.warningPaths=a.regions.features.map(f=>{
+        const path=new Path2D();
+        for(const ring of f.geometry.coordinates){
+          ring.forEach(([lon,lat],i)=>i?path.lineTo(lon,-merc(lat)):path.moveTo(lon,-merc(lat)));
+          path.closePath();
+        }
+        return {color:({III:"#ffdc7a",IV:"#ff841c",V:"#dc272d"})[f.properties.level],path};
+      });
+    }
+    const [x,y]=this.project(0,0),scale=this.scale();
+    ctx.save();ctx.translate(x,y);ctx.scale(scale,scale);
+    ctx.globalAlpha=.59;ctx.strokeStyle="#844120";ctx.lineWidth=.75/scale;
+    for(const {color,path} of this.warningPaths){ctx.fillStyle=color;ctx.fill(path,"evenodd");ctx.stroke(path)}
+    ctx.restore();
+  }
   private draw() {
-    if (this.wrapper.parentElement) this.wrapper.parentElement.dataset.zoom = this.zoom.toFixed(2);
     const c = this.canvas, w = this.wrapper.clientWidth, h = this.wrapper.clientHeight;
     if (!w || !h) return;
-    if (!this.zoomed) {
+    const compact = !!this.wrapper.closest(".compact-map");
+    if (!this.zoomed && compact) {
+      // Keep the whole country (including the islands) between the credits and legend.
+      const short = h < 380 && w > 560;
+      const top = short ? 36 : 54, bottom = short ? 16 : 66;
+      const scale = Math.min((w - 16) / 16.5, Math.max(100, h - top - bottom) / 18.3);
+      this.zoom = Math.log2(scale * 360 / 256);
+      this.center = [109.6, unmerc((merc(23.5) + merc(6.5)) / 2 + (top - bottom) / (2 * scale))];
+    } else if (!this.zoomed) {
       const timeline = this.wrapper.parentElement?.querySelector<HTMLElement>(".dock");
       const inset = Math.min(h * 0.2, timeline?.offsetHeight ?? 0);
       this.zoom = Math.max(3.5, Math.log2(Math.min(w / 19, (h - inset) / 20) * 360 / 256));
       this.center = [108.6, unmerc(merc(15.4) - inset / (2 * this.scale()))];
     }
+    if (this.wrapper.parentElement) this.wrapper.parentElement.dataset.zoom = this.zoom.toFixed(2);
     this.pixelRatio=Math.min(2,window.devicePixelRatio||1);
     const pw=Math.round(w*this.pixelRatio),ph=Math.round(h*this.pixelRatio);
     if (c.width !== pw || c.height !== ph) { c.width = pw; c.height = ph; c.style.width=w+"px";c.style.height=h+"px"; }
@@ -193,8 +226,9 @@ class FlatAdapter implements WildfireMapAdapter {
     const regional=!satellite&&this.background.naturalWidth>0;
     if(regional) {
       const [x,y]=this.project(108.6,15.4);
-      const scale=2**(this.zoom-6);
-      ctx.drawImage(this.background,x-1024*scale,y-576*scale,2048*scale,1152*scale);
+      const scale = 2 ** (this.zoom - (this.background.currentSrc.endsWith("/region-wide.webp") ? 5 : 6));
+      const bw = this.background.naturalWidth * scale, bh = this.background.naturalHeight * scale;
+      ctx.drawImage(this.background, x - bw / 2, y - bh / 2, bw, bh);
     }
     if (satellite) {
       const z = Math.max(0, Math.min(this.options.satelliteMaxZoom, Math.floor(this.zoom)));
@@ -217,6 +251,7 @@ class FlatAdapter implements WildfireMapAdapter {
       ctx.fillStyle = satellite ? "rgba(85,125,90,.07)" : f.id === this.view?.selected ? "#c5dfac" : regional?"rgba(173,207,154,.20)":"#e7edda";
       ctx.fill(path,"evenodd"); ctx.strokeStyle = "#7c8e78"; ctx.lineWidth = 1; ctx.stroke(path);
     }
+    this.drawWarnings(ctx);
     if (!satellite && this.zoom >= 7) {
       const s = this.scale();
       const west = Math.max(100, Math.floor(this.center[0]-w/2/s)), east = Math.min(119,Math.floor(this.center[0]+w/2/s));
@@ -255,11 +290,23 @@ class FlatAdapter implements WildfireMapAdapter {
     }
     const fires = this.view?.layers.hotspots === false ? [] : this.view?.fires ?? [];
     const foreground = fires.length > 2000 ? this.history(ctx, fires, w, h) : fires;
+    const textCells=new Set<string>();
     for (const fire of [...foreground].sort((a,b)=>Number(!!a.incidentId)-Number(!!b.incidentId) || Number(!!a.verified)-Number(!!b.verified))) {
       const [x,y]=this.project(fire.lon,fire.lat);
       if(x<0||x>w||y<0||y>h)continue;
       ctx.fillStyle = publicHeatColor(fire.frp); ctx.strokeStyle=fire.verified ? "#263238" : "#fff";ctx.lineWidth=fire.verified?2:1;
-      ctx.beginPath();ctx.arc(x,y,fire.verified?5:3.5,0,Math.PI*2);ctx.fill();ctx.stroke();
+      const size=this.zoom<6?(w<540?1.1:1.6):this.zoom<8?2.5:4;
+      if(fire.pc){ctx.strokeStyle="#632591";ctx.lineWidth=size*.59;if(!fire.id)ctx.fillStyle="#f4e7ff"}
+      ctx.beginPath();ctx.arc(x,y,fire.verified?5:size,0,Math.PI*2);ctx.fill();ctx.stroke();
+      if(fire.pc&&this.zoom>=9){
+        const cell=Math.floor(x/84)+"/"+Math.floor(y/26);
+        if(!textCells.has(cell)){
+          ctx.save();ctx.textAlign="left";ctx.font="bold 11px system-ui";
+          ctx.strokeStyle="#fff";ctx.lineWidth=3;ctx.fillStyle="#3e175c";
+          ctx.strokeText("VT "+fire.pc.satellite,x+7,y+4);ctx.fillText("VT "+fire.pc.satellite,x+7,y+4);
+          ctx.restore();textCells.add(cell);
+        }
+      }
       if (fire.verified && !fire.suspected) {
         ctx.fillStyle = "#0072b2"; ctx.strokeStyle = "#fff"; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.moveTo(x+6,y-14); ctx.lineTo(x+13,y-7);

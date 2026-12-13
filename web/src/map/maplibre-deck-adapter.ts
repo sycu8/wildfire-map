@@ -38,6 +38,11 @@ function tourIsOpen(): boolean {
 
 function padding(provincePage = false): maplibregl.PaddingOptions {
   if(provincePage) return {top:16,right:16,bottom:16,left:16};
+  const compact = document.querySelector<HTMLElement>(".compact-map #map");
+  if (compact) {
+    const short = compact.clientHeight < 380 && compact.clientWidth > 560;
+    return { top: short ? 36 : 54, right: 8, bottom: short ? 16 : 66, left: 8 };
+  }
   const mobile = window.matchMedia(PHONE_MEDIA).matches;
   if (!mobile) return { top: 24, right: 16, bottom: 16, left: 12 };
   const open = document.querySelector("[data-testid='sheet']")?.classList.contains("fire-open");
@@ -325,6 +330,28 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     }
   }
 
+  private warningData?:MapViewState["warnings"];
+  private syncWarnings(){
+    const m=this.map, data=this.view?.warnings;
+    if(!m)return;
+    if(!data){
+      if(m.getLayer("pc-fill")&&m.getLayoutProperty("pc-fill","visibility")!=="none")m.setLayoutProperty("pc-fill","visibility","none");
+      return;
+    }
+    if(!m.getSource("pc-areas")){
+      m.addSource("pc-areas",{type:"geojson",data:data.regions as never});
+      const before=m.getStyle().layers.find(l=>l.type==="symbol")?.id??"provinces-line";
+      m.addLayer({id:"pc-fill",type:"fill",source:"pc-areas",paint:{
+        "fill-color":["match",["get","level"],"III","#ffdc7a","IV","#ff841c","#dc272d"],
+        "fill-opacity":0.59,"fill-outline-color":"#844120"
+      }},before);
+    }else{
+      if(this.warningData!==data)(m.getSource("pc-areas") as maplibregl.GeoJSONSource).setData(data.regions as never);
+      if(m.getLayoutProperty("pc-fill","visibility")==="none")m.setLayoutProperty("pc-fill","visibility","visible");
+    }
+    this.warningData=data;
+  }
+
   private addProvinces(): void {
     const map = this.map;
     const view = this.view;
@@ -447,6 +474,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       else { this.map.dragRotate.enable(); this.map.touchZoomRotate.enableRotation(); }
       this.addProvinces();
       this.syncProtectedAreas();
+      this.syncWarnings();
       this.syncSpread();
       this.paintSelection();
       this.syncLabels();
@@ -772,16 +800,16 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       id: "fires",
       data: bins?.length ? observations : fires,
       pickable: true,
-      stroked: observations.length <= 2000,
+      stroked: observations.length <= 2000 || observations.some(f=>!!f.pc),
       getPosition: (fire: { lon: number; lat: number }) => [fire.lon, fire.lat],
-      getFillColor: (fire: { frp: number; verified?: boolean }) => [...hexRgb(publicHeatColor(fire.frp)), 255],
-      getLineColor: (fire: { verified?: boolean }) => this.options.streetDefault && fire.verified ? [38, 50, 56, 255] : [255, 252, 247, 230],
+      getFillColor: (fire: { frp: number; verified?: boolean;pc?:unknown;id?:string }) => fire.pc&&!fire.id?[244,231,255,255]:[...hexRgb(publicHeatColor(fire.frp)), 255],
+      getLineColor: (fire: { verified?: boolean;pc?:unknown }) => fire.pc?[102,38,167,255]:this.options.streetDefault && fire.verified ? [38, 50, 56, 255] : [255, 252, 247, 230],
       getRadius: (fire: { frp: number | null }) => 900 + (fire.frp ?? 0) * 50,
       radiusUnits: "meters",
-      radiusMinPixels: observations.length > 2000 ? 1.2 : zoom < 6 ? 5 : 7,
+      radiusMinPixels: observations.length > 2000 ? 1.2 : zoom < 6 ? 2 : 6,
       radiusMaxPixels: observations.length > 2000 ? 4 : 16,
       lineWidthMinPixels: 1,
-      getLineWidth: (fire: { verified?: boolean }) => this.options.streetDefault && fire.verified ? 2 : 1,
+      getLineWidth: (fire: { verified?: boolean;pc?:unknown }) => fire.pc?(zoom<6?1:2.5):this.options.streetDefault && fire.verified ? 2 : 1,
       lineWidthUnits: "pixels",
       onHover: (info: {object?: SelectedFire; x:number; y:number}) => this.hoverFire(info.object??null,info),
       onClick: (info: {object?: SelectedFire; x:number; y:number}) => {

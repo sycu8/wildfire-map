@@ -1061,6 +1061,52 @@ test("editorial home keeps map first and provides mobile province navigation", a
   await expect(page.getByTestId("home-province-search")).toBeFocused();
 });
 
+test("compact homepage keeps the map clear until filters or provinces are requested", async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/");
+  const panel = page.getByTestId("sheet");
+  const map = page.locator("#map");
+  for (const [width, height] of [[390,844], [320,568], [768,1024], [1024,768]]) {
+    await page.setViewportSize({ width, height });
+    await expect(panel).toBeHidden();
+    await expect(map).toBeVisible();
+    const box = (await map.boundingBox())!;
+    expect(box.width).toBe(width);
+    expect(box.height).toBeGreaterThan(height * 0.65);
+    expect(await page.locator(".home-mobile-nav").evaluate(nav => nav.scrollWidth <= nav.clientWidth)).toBeTruthy();
+    await page.getByTestId("home-filters").click();
+    await expect(page.getByTestId("forest-scope")).toBeInViewport();
+    const open = (await panel.boundingBox())!;
+    const available = (await map.boundingBox())!;
+    if (width <= 760) expect(available.y + available.height).toBeLessThanOrEqual(open.y + 1);
+    else expect(available.x + available.width).toBeLessThanOrEqual(open.x + 1);
+    await page.getByTestId("panel-close").click();
+    await expect(panel).toBeHidden();
+    await page.getByTestId("home-provinces").click();
+    await expect(page.getByTestId("home-province-search")).toBeFocused();
+    await page.locator(".province").first().click();
+    await expect(page.getByTestId("detail").getByRole("heading").first()).toBeInViewport();
+    await page.getByTestId("home-map").click();
+    await expect(panel).toBeHidden();
+  }
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(panel).toBeVisible();
+  await expect(page.locator(".home-mobile-nav")).toBeHidden();
+});
+
+test("switches the regional base when a desktop window narrows", async ({ page }) => {
+  await mockApi(page);
+  await page.setViewportSize({ width: 1350, height: 850 });
+  const desktop = page.waitForResponse("**/region-v1.webp", { timeout: 5000 });
+  await page.goto("/");
+  expect((await desktop).ok()).toBeTruthy();
+  const phone = page.waitForResponse("**/region-wide.webp", { timeout: 5000 });
+  await page.setViewportSize({ width: 390, height: 844 });
+  expect((await phone).ok()).toBeTruthy();
+  await expect(page.getByTestId("sheet")).toBeHidden();
+});
+
 for (const colorScheme of ["light", "dark"] as const) {
   test("advanced map panels keep readable contrast in " + colorScheme, async ({ page }) => {
     await page.emulateMedia({ colorScheme });
@@ -1069,9 +1115,8 @@ for (const colorScheme of ["light", "dark"] as const) {
     await mockApi(page);
     await page.goto(mobile ? "/" : "/?legacy3d=1");
     if (mobile) {
-      const toggle = page.getByTestId("sheet-toggle");
-      await toggle.click();
-      await toggle.click();
+      await page.getByTestId("home-filters").click();
+      await page.getByTestId("sheet-toggle").click();
       await expect(page.getByTestId("sheet")).toHaveAttribute("data-sheet", "full");
       const covered = await page.locator(".layers-toggle").evaluate(button => {
         const box = button.getBoundingClientRect();

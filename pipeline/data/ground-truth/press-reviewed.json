@@ -1,0 +1,737 @@
+[
+  {
+    "day": "2021-01-03",
+    "province": "22",
+    "place": "Hùng Thắng",
+    "title": "Hàng trăm người thức xuyên đêm dập cháy rừng tại Hạ Long",
+    "url": "https://vov.vn/xa-hoi/hang-tram-nguoi-thuc-xuyen-dem-dap-chay-rung-tai-ha-long-828484.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2022-11-02",
+    "province": "01",
+    "place": "Minh Phú",
+    "title": "Rừng ở Sóc Sơn, Hà Nội bốc cháy dữ dội, 355 người leo núi dập lửa",
+    "url": "https://vov.vn/xa-hoi/rung-o-soc-son-ha-noi-boc-chay-du-doi-355-nguoi-leo-nui-dap-lua-post981612.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2023-03-25",
+    "province": "11",
+    "place": "Noong Luống",
+    "title": "Kịp thời dập tắt đám cháy rừng lớn xảy ra trong đêm ở Điện Biên",
+    "url": "https://vov.vn/xa-hoi/kip-thoi-dap-tat-dam-chay-rung-lon-xay-ra-trong-dem-o-dien-bien-post1009785.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2023-07-05",
+    "province": "44",
+    "place": "Võ Ninh",
+    "title": "Rừng ven biển Quảng Bình cháy giữa trưa nắng nóng",
+    "url": "https://vov.vn/xa-hoi/rung-ven-bien-quang-binh-chay-giua-trua-nang-nong-post1030832.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2023-09-03",
+    "province": "44",
+    "place": "Triệu Sơn",
+    "title": "Quảng Trị: Cháy 10 hec ta rừng phòng hộ",
+    "url": "https://vov.vn/xa-hoi/quang-tri-chay-10-hec-ta-rung-phong-ho-post1043575.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2023-05-18",
+    "province": "22",
+    "place": "Vũ Oai",
+    "title": "Cháy rừng gây mất điện cục bộ tại Hạ Long",
+    "url": "https://vov.vn/xa-hoi/chay-rung-gay-mat-dien-cuc-bo-tai-ha-long-post1021120.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2024-03-13",
+    "province": "51",
+    "place": "Tu Mơ Rông",
+    "title": "Cháy rừng trồng ở Kon Tum do bất cẩn",
+    "url": "https://vov.vn/xa-hoi/chay-rung-trong-o-kon-tum-do-bat-can-post1082773.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2024-08-06",
+    "province": "44",
+    "place": "Quảng Minh",
+    "title": "Tổ viên tổ bảo vệ an ninh trật tự tử vong sau khi tham gia chữa cháy rừng",
+    "url": "https://vov.vn/xa-hoi/to-vien-to-bao-ve-an-ninh-trat-tu-tu-vong-sau-khi-tham-gia-chua-chay-rung-post1112899.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2025-01-09",
+    "province": "22",
+    "place": "Bãi Cháy",
+    "title": "Quảng Ninh huy động nhiều lực lượng dập tắt cháy rừng tại 2 thành phố",
+    "url": "https://vov.vn/xa-hoi/quang-ninh-huy-dong-nhieu-luc-luong-dap-tat-chay-rung-tai-2-thanh-pho-post1147793.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2025-09-04",
+    "province": "46",
+    "place": "Phú Vinh",
+    "title": "Dập lửa cháy rừng ở xã Phú Vinh, Huế, phát hiện thi thể một người đàn ông",
+    "url": "https://vov.vn/xa-hoi/dap-lua-chay-rung-o-xa-phu-vinh-hue-phat-hien-thi-the-mot-nguoi-dan-ong-post1227834.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2026-06-29",
+    "province": "51",
+    "place": "Đông Sơn",
+    "title": "Cháy rừng keo tại Quảng Ngãi",
+    "url": "https://vov.vn/xa-hoi/chay-rung-keo-tai-quang-ngai-post1310934.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2026-06-21",
+    "province": "44",
+    "place": "Kim Ngân",
+    "title": "Nắng nóng gay gắt, liên tiếp xảy ra 2 vụ cháy rừng ở Quảng Trị",
+    "url": "https://vov.vn/xa-hoi/nang-nong-gay-gat-lien-tiep-xay-ra-2-vu-chay-rung-o-quang-tri-post1308447.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2026-06-21",
+    "province": "44",
+    "place": "Đông Trạch",
+    "title": "Nắng nóng gay gắt, liên tiếp xảy ra 2 vụ cháy rừng ở Quảng Trị",
+    "url": "https://vov.vn/xa-hoi/nang-nong-gay-gat-lien-tiep-xay-ra-2-vu-chay-rung-o-quang-tri-post1308447.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2026-06-21",
+    "province": "40",
+    "place": "Thiên Nhẫn",
+    "title": "Hàng trăm người xuyên đêm dập lửa cứu rừng ở Nghệ An",
+    "url": "https://vov.vn/xa-hoi/hang-tram-nguoi-xuyen-dem-dap-lua-cuu-rung-o-nghe-an-post1308513.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2026-06-07",
+    "province": "51",
+    "place": "Mỏ Cày",
+    "title": "Truy tìm điểm phát lửa gây ra vụ cháy rừng phòng hộ ven biển Quảng Ngãi",
+    "url": "https://vov.vn/xa-hoi/truy-tim-diem-phat-lua-gay-ra-vu-chay-rung-phong-ho-ven-bien-quang-ngai-post1304976.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2026-04-10",
+    "province": "40",
+    "place": "Tân Châu",
+    "title": "Cháy rừng sản xuất tại Nghệ An, hơn 1ha cây keo bị thiêu rụi",
+    "url": "https://vov.vn/xa-hoi/chay-rung-san-xuat-tai-nghe-an-hon-1ha-cay-keo-bi-thieu-rui-post1282894.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2025-03-04",
+    "province": "14",
+    "place": "Nặm Păm",
+    "title": "Hơn 300 người chữa cháy rừng lau lách ở Sơn La",
+    "url": "https://vov.vn/xa-hoi/hon-300-nguoi-chua-chay-rung-lau-lach-o-son-la-post1158890.vov",
+    "note": "Ngày sự việc theo VOV. Kiểm tra vị trí thực tế trước khi lập hồ sơ."
+  },
+  {
+    "day": "2025-03-21",
+    "province": "08",
+    "place": "Hoàng Khai",
+    "note": "Núi Nghiêm, Yên Sơn. Hoàng Khai nay thuộc An Tường. Bốn lượt quan sát, điểm đại diện gần khu xây dựng.",
+    "title": "VOV · 17/4 · Hoàng Khai",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov",
+    "point": "21.75362,105.17487"
+  },
+  {
+    "day": "2025-03-21",
+    "province": "08",
+    "place": "Hoàng Khai",
+    "note": "Núi Nghiêm, Yên Sơn. Hoàng Khai nay thuộc An Tường. Bốn lượt quan sát, điểm đại diện gần khu xây dựng.",
+    "title": "UBND Yên Sơn · Hoàng Khai",
+    "url": "https://yenson.tuyenquang.gov.vn/vi/tin-bai/khan-truong-chua-chay-rung-tai-hoang-khai?id=141655&type=NEWS",
+    "point": "21.75362,105.17487"
+  },
+  {
+    "day": "2025-04-16",
+    "province": "25",
+    "place": "Chi Nê – Ba Sao",
+    "note": "Giáp ranh Lạc Thủy và Kim Bảng. Nguồn nêu khác huyện, kiểm tra đường biên. Tránh đếm hai lần.",
+    "title": "VOV · 17/4 · Chi Nê – Ba Sao",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov",
+    "point": "20.5232,105.7884"
+  },
+  {
+    "day": "2025-04-16",
+    "province": "25",
+    "place": "Chi Nê – Ba Sao",
+    "note": "Giáp ranh Lạc Thủy và Kim Bảng. Nguồn nêu khác huyện, kiểm tra đường biên. Tránh đếm hai lần.",
+    "title": "VOV · 19/4 · Chi Nê – Ba Sao",
+    "url": "https://vov.vn/xa-hoi/ca-nuoc-ghi-nhan-129-vu-chay-rung-post1193203.vov",
+    "point": "20.5232,105.7884"
+  },
+  {
+    "day": "2025-04-16",
+    "province": "25",
+    "place": "Chi Nê – Ba Sao",
+    "note": "Giáp ranh Lạc Thủy và Kim Bảng. Nguồn nêu khác huyện, kiểm tra đường biên. Tránh đếm hai lần.",
+    "title": "Báo Chính phủ · Kim Bảng · Chi Nê – Ba Sao",
+    "url": "https://baochinhphu.vn/chay-rung-tai-kim-bang-ha-nam-khong-anh-huong-den-he-thong-truyen-tai-dien-quoc-gia-1022504171047582.htm",
+    "point": "20.5232,105.7884"
+  },
+  {
+    "day": "2025-04-14",
+    "province": "20",
+    "place": "Na Sầm",
+    "note": "Tín hiệu ngày 15/4 sau khi báo đã khống chế lửa tối 14/4. Cần đối chiếu.",
+    "title": "VOV · 17/4 · Na Sầm",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov",
+    "point": "22.16932,106.5623"
+  },
+  {
+    "day": "2025-04-14",
+    "province": "20",
+    "place": "Na Sầm",
+    "note": "Tín hiệu ngày 15/4 sau khi báo đã khống chế lửa tối 14/4. Cần đối chiếu.",
+    "title": "VnExpress · miền Bắc · Na Sầm",
+    "url": "https://vnexpress.net/lien-tiep-chay-rung-o-vung-nui-phia-bac-4874582.html",
+    "point": "22.16932,106.5623"
+  },
+  {
+    "day": "2025-04-14",
+    "province": "20",
+    "place": "Bắc Hùng",
+    "note": "Thôn Thanh Hảo, Văn Lãng. Không ghép tự động với Na Sầm.",
+    "title": "VOV · 17/4 · Bắc Hùng",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2025-04-14",
+    "province": "20",
+    "place": "Bắc Hùng",
+    "note": "Thôn Thanh Hảo, Văn Lãng. Không ghép tự động với Na Sầm.",
+    "title": "VnExpress · miền Bắc · Bắc Hùng",
+    "url": "https://vnexpress.net/lien-tiep-chay-rung-o-vung-nui-phia-bac-4874582.html"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "22",
+    "place": "Bình Liêu",
+    "note": "Pắc Liêng, tiểu khu 290. Không đồng nhất với tín hiệu ngày 15/4.",
+    "title": "UBND Quảng Ninh · 83/BC-UBND · Bình Liêu",
+    "url": "https://quangninh.gov.vn/Trang/ChiTietTinTuc.aspx?nid=153289"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "22",
+    "place": "Bình Liêu",
+    "note": "Pắc Liêng, tiểu khu 290. Không đồng nhất với tín hiệu ngày 15/4.",
+    "title": "VOV · 17/4 · Bình Liêu",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "22",
+    "place": "Nà Cắp, Vô Ngại",
+    "note": "Tiểu khu 284.",
+    "title": "UBND Quảng Ninh · 83/BC-UBND · Nà Cắp, Vô Ngại",
+    "url": "https://quangninh.gov.vn/Trang/ChiTietTinTuc.aspx?nid=153289"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "22",
+    "place": "Nà Nhái, Vô Ngại",
+    "note": "Tiểu khu 285.",
+    "title": "UBND Quảng Ninh · 83/BC-UBND · Nà Nhái, Vô Ngại",
+    "url": "https://quangninh.gov.vn/Trang/ChiTietTinTuc.aspx?nid=153289"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "22",
+    "place": "Đại Yên",
+    "note": "Hạ Long, tiểu khu 96B.",
+    "title": "UBND Quảng Ninh · 83/BC-UBND · Đại Yên",
+    "url": "https://quangninh.gov.vn/Trang/ChiTietTinTuc.aspx?nid=153289"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "22",
+    "place": "Đại Yên",
+    "note": "Hạ Long, tiểu khu 96B.",
+    "title": "VOV · 17/4 · Đại Yên",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2025-04-15",
+    "province": "25",
+    "place": "Đạo Trù",
+    "note": "Thôn Lục Liễu, Tam Đảo.",
+    "title": "VOV · 17/4 · Đạo Trù",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2025-04-15",
+    "province": "25",
+    "place": "Đạo Trù",
+    "note": "Thôn Lục Liễu, Tam Đảo.",
+    "title": "Nhân Dân · Tam Đảo · Đạo Trù",
+    "url": "https://nhandan.vn/chay-lon-thieu-rui-6-ha-rung-san-xuat-o-ngoai-vi-rung-quoc-gia-tam-dao-post872695.html"
+  },
+  {
+    "day": "2025-04-13",
+    "province": "04",
+    "place": "Chí Thảo",
+    "note": "Ngày 13–14/4, giờ chưa xác định. Nay thuộc Quảng Uyên.",
+    "title": "VOV · 17/4 · Chí Thảo",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2025-04-13",
+    "province": "04",
+    "place": "Chí Thảo",
+    "note": "Ngày 13–14/4, giờ chưa xác định. Nay thuộc Quảng Uyên.",
+    "title": "Báo Cao Bằng · Chí Thảo",
+    "url": "https://baocaobang.vn/quyet-liet-dong-bo-hieu-qua-cac-giai-phap-ve-phong-chay-chua-chay-rung-3176561.html"
+  },
+  {
+    "day": "2025-04-13",
+    "province": "04",
+    "place": "Quang Trung",
+    "note": "Hòa An. Ngày 13–14/4, giờ chưa xác định.",
+    "title": "Báo Cao Bằng · Quang Trung",
+    "url": "https://baocaobang.vn/quyet-liet-dong-bo-hieu-qua-cac-giai-phap-ve-phong-chay-chua-chay-rung-3176561.html"
+  },
+  {
+    "day": "2025-04-13",
+    "province": "04",
+    "place": "Sông Bằng",
+    "note": "Ngày 13–14/4. Đối chiếu với tin nhắc tới Hòa Chung.",
+    "title": "Báo Cao Bằng · Sông Bằng",
+    "url": "https://baocaobang.vn/quyet-liet-dong-bo-hieu-qua-cac-giai-phap-ve-phong-chay-chua-chay-rung-3176561.html"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "An Lạc",
+    "note": "Sơn Động, 12–13/4. Nguồn nêu hai vụ khác nhau. Cần tách theo vị trí.",
+    "title": "Cục Môi trường · An Lạc",
+    "url": "https://vea.mae.gov.vn/tin-tuc-su-kien/12531/lien-tiep-xay-ra-9-vu-chay-rung-o-bac-giang"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "An Lạc",
+    "note": "Sơn Động, 12–13/4. Nguồn nêu hai vụ khác nhau. Cần tách theo vị trí.",
+    "title": "VOV · 17/4 · An Lạc",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "Yên Định",
+    "note": "Sơn Động, 12–13/4. Kiểm tra ngày thực tế.",
+    "title": "Cục Môi trường · Yên Định",
+    "url": "https://vea.mae.gov.vn/tin-tuc-su-kien/12531/lien-tiep-xay-ra-9-vu-chay-rung-o-bac-giang"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "Yên Định",
+    "note": "Sơn Động, 12–13/4. Kiểm tra ngày thực tế.",
+    "title": "VOV · 17/4 · Yên Định",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "Phúc Sơn",
+    "note": "Sơn Động, 12–13/4. Kiểm tra ngày thực tế.",
+    "title": "Cục Môi trường · Phúc Sơn",
+    "url": "https://vea.mae.gov.vn/tin-tuc-su-kien/12531/lien-tiep-xay-ra-9-vu-chay-rung-o-bac-giang"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "Phúc Sơn",
+    "note": "Sơn Động, 12–13/4. Kiểm tra ngày thực tế.",
+    "title": "VOV · 17/4 · Phúc Sơn",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "Giáo Liêm",
+    "note": "Sơn Động, 12–13/4. Kiểm tra ngày thực tế.",
+    "title": "Cục Môi trường · Giáo Liêm",
+    "url": "https://vea.mae.gov.vn/tin-tuc-su-kien/12531/lien-tiep-xay-ra-9-vu-chay-rung-o-bac-giang"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "Giáo Liêm",
+    "note": "Sơn Động, 12–13/4. Kiểm tra ngày thực tế.",
+    "title": "VOV · 17/4 · Giáo Liêm",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "Vân Sơn",
+    "note": "Sơn Động, 12–13/4. Kiểm tra ngày thực tế.",
+    "title": "Cục Môi trường · Vân Sơn",
+    "url": "https://vea.mae.gov.vn/tin-tuc-su-kien/12531/lien-tiep-xay-ra-9-vu-chay-rung-o-bac-giang"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "Vân Sơn",
+    "note": "Sơn Động, 12–13/4. Kiểm tra ngày thực tế.",
+    "title": "VOV · 17/4 · Vân Sơn",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "Hữu Sản",
+    "note": "Sơn Động, 12–13/4. Kiểm tra ngày thực tế.",
+    "title": "Cục Môi trường · Hữu Sản",
+    "url": "https://vea.mae.gov.vn/tin-tuc-su-kien/12531/lien-tiep-xay-ra-9-vu-chay-rung-o-bac-giang"
+  },
+  {
+    "day": "2025-04-12",
+    "province": "24",
+    "place": "Hữu Sản",
+    "note": "Sơn Động, 12–13/4. Kiểm tra ngày thực tế.",
+    "title": "VOV · 17/4 · Hữu Sản",
+    "url": "https://vov.vn/xa-hoi/nguyen-nhan-chay-rung-lien-tiep-o-mien-bac-post1192744.vov"
+  },
+  {
+    "day": "2021-07-30",
+    "province": "52",
+    "place": "Bùi Thị Xuân",
+    "title": "Hơn 300 cán bộ, chiến sĩ của quân đội, công an dập tắt vụ cháy rừng trồng",
+    "url": "https://baogialai.com.vn/hon-300-can-bo-chien-si-cua-quan-doi-cong-an-dap-tat-vu-chay-rung-trong-post400776.html",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2021-07-30",
+    "province": "52",
+    "place": "Bùi Thị Xuân",
+    "title": "Cháy rừng trồng ở phường Bùi Thị Xuân",
+    "url": "https://baogialai.com.vn/chay-rung-trong-o-phuong-bui-thi-xuan-post400797.html",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2023-05-23",
+    "province": "15",
+    "place": "Giao Bình, Xuân Giao",
+    "title": "Xã Xuân Giao, Bảo Thắng: 2 vụ cháy rừng liên tiếp gây thiệt hại 7 ha rừng",
+    "url": "https://baolaocai.vn/xa-xuan-giao-bao-thang-2-vu-chay-rung-lien-tiep-gay-thiet-hai-7-ha-rung-post728948.html",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2023-05-25",
+    "province": "15",
+    "place": "Cầu Suối Trát, Xuân Giao",
+    "title": "Xã Xuân Giao, Bảo Thắng: 2 vụ cháy rừng liên tiếp gây thiệt hại 7 ha rừng",
+    "url": "https://baolaocai.vn/xa-xuan-giao-bao-thang-2-vu-chay-rung-lien-tiep-gay-thiet-hai-7-ha-rung-post728948.html",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2023-05-21",
+    "province": "15",
+    "place": "Nam Cường",
+    "title": "Đang điều tra vụ cháy rừng ở phường Nam Cường",
+    "url": "https://baolaocai.vn/dang-dieu-tra-vu-chay-rung-o-phuong-nam-cuong-post368719.html",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2021-05-21",
+    "province": "15",
+    "place": "Quang Kim – Bát Xát",
+    "title": "Kịp thời dập tắt đám cháy rừng tại huyện Bát Xát",
+    "url": "https://baolaocai.vn/kip-thoi-dap-tat-dam-chay-rung-tai-huyen-bat-xat-post211711.html",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2023-04-18",
+    "province": "15",
+    "place": "Tả Phìn",
+    "title": "Kịp thời dập tắt 2 điểm cháy rừng tại thị xã Sa Pa",
+    "url": "https://baolaocai.vn/kip-thoi-dap-tat-2-diem-chay-rung-tai-thi-xa-sa-pa-post367446.html",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2023-04-18",
+    "province": "15",
+    "place": "Trung Chải",
+    "title": "Kịp thời dập tắt 2 điểm cháy rừng tại thị xã Sa Pa",
+    "url": "https://baolaocai.vn/kip-thoi-dap-tat-2-diem-chay-rung-tai-thi-xa-sa-pa-post367446.html",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2023-02-12",
+    "province": "15",
+    "place": "Ngũ Chỉ Sơn – Nậm Pung",
+    "title": "Huy động hơn 300 người chữa cháy rừng tại xã Nậm Pung",
+    "url": "https://baolaocai.vn/huy-dong-hon-300-nguoi-chua-chay-rung-tai-xa-nam-pung-post364651.html",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2021-02-23",
+    "province": "15",
+    "place": "Phường Lào Cai",
+    "title": "Kịp thời dập tắt đám cháy đồi cây rừng tái sinh gần khu dân cư phường Lào Cai",
+    "url": "https://baolaocai.vn/kip-thoi-dap-tat-dam-chay-doi-cay-rung-tai-sinh-gan-khu-dan-cu-phuong-lao-cai-post12251.html",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2021-08-07",
+    "province": "46",
+    "place": "Phong Xuân",
+    "title": "Thừa Thiên-Huế: Nắng nóng gay gắt, liên tiếp xảy ra 7 vụ cháy rừng",
+    "url": "https://www.vietnamplus.vn/thua-thien-hue-nang-nong-gay-gat-lien-tiep-xay-ra-7-vu-chay-rung-post732310.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2021-08-07",
+    "province": "46",
+    "place": "Thượng Lộ",
+    "title": "Thừa Thiên-Huế: Nắng nóng gay gắt, liên tiếp xảy ra 7 vụ cháy rừng",
+    "url": "https://www.vietnamplus.vn/thua-thien-hue-nang-nong-gay-gat-lien-tiep-xay-ra-7-vu-chay-rung-post732310.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2021-08-07",
+    "province": "46",
+    "place": "Thượng Nhật",
+    "title": "Thừa Thiên-Huế: Nắng nóng gay gắt, liên tiếp xảy ra 7 vụ cháy rừng",
+    "url": "https://www.vietnamplus.vn/thua-thien-hue-nang-nong-gay-gat-lien-tiep-xay-ra-7-vu-chay-rung-post732310.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2021-08-07",
+    "province": "46",
+    "place": "Thủy Bằng",
+    "title": "Thừa Thiên-Huế: Nắng nóng gay gắt, liên tiếp xảy ra 7 vụ cháy rừng",
+    "url": "https://www.vietnamplus.vn/thua-thien-hue-nang-nong-gay-gat-lien-tiep-xay-ra-7-vu-chay-rung-post732310.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2021-08-07",
+    "province": "46",
+    "place": "An Tây",
+    "title": "Thừa Thiên-Huế: Nắng nóng gay gắt, liên tiếp xảy ra 7 vụ cháy rừng",
+    "url": "https://www.vietnamplus.vn/thua-thien-hue-nang-nong-gay-gat-lien-tiep-xay-ra-7-vu-chay-rung-post732310.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2021-08-07",
+    "province": "46",
+    "place": "Phong Hiền",
+    "title": "Thừa Thiên-Huế: Nắng nóng gay gắt, liên tiếp xảy ra 7 vụ cháy rừng",
+    "url": "https://www.vietnamplus.vn/thua-thien-hue-nang-nong-gay-gat-lien-tiep-xay-ra-7-vu-chay-rung-post732310.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2021-08-05",
+    "province": "51",
+    "place": "Sơn Linh",
+    "title": "Cháy rừng gây sự cố nghiêm trọng đường dây 500 kV Dốc Sỏi-Pleiku 2",
+    "url": "https://www.vietnamplus.vn/chay-rung-gay-su-co-nghiem-trong-duong-day-500-kv-doc-soi-pleiku-2-post731919.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2023-06-04",
+    "province": "01",
+    "place": "Minh Trí",
+    "title": "Dập tắt một vụ cháy gara ôtô và 2 vụ cháy rừng tại Hà Nội",
+    "url": "https://www.vietnamplus.vn/dap-tat-mot-vu-chay-gara-oto-va-2-vu-chay-rung-tai-ha-noi-post866566.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2023-06-05",
+    "province": "01",
+    "place": "Hiền Ninh – Nam Sơn",
+    "title": "Dập tắt một vụ cháy gara ôtô và 2 vụ cháy rừng tại Hà Nội",
+    "url": "https://www.vietnamplus.vn/dap-tat-mot-vu-chay-gara-oto-va-2-vu-chay-rung-tai-ha-noi-post866566.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2023-06-04",
+    "province": "22",
+    "place": "Đại Yên",
+    "title": "Cháy rừng ở tỉnh Quảng Ninh khiến hai người dân tử vong",
+    "url": "https://www.vietnamplus.vn/chay-rung-o-tinh-quang-ninh-khien-hai-nguoi-dan-tu-vong-post866438.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "day": "2023-06-04",
+    "province": "22",
+    "place": "Phương Đông",
+    "title": "Cháy rừng ở tỉnh Quảng Ninh khiến hai người dân tử vong",
+    "url": "https://www.vietnamplus.vn/chay-rung-o-tinh-quang-ninh-khien-hai-nguoi-dan-tu-vong-post866438.vnp",
+    "note": "Kiểm tra vị trí, thời điểm và phạm vi thiệt hại theo bài gốc."
+  },
+  {
+    "url": "https://vnforest.gov.vn/2025/04/24/cap-bang-to-quoc-ghi-cong-cho-2-kiem-lam-vien-hy-sinh-khi-chua-chay-rung/",
+    "title": "Cục Lâm nghiệp và Kiểm lâm · Tây Côn Lĩnh",
+    "day": "2024-04-26",
+    "place": "Phương Tiến, Lao Chải, Xín Chải",
+    "province": "08",
+    "note": "Vùng giáp ranh ba xã ở Tây Côn Lĩnh. Bài đăng năm 2025 nói về vụ cháy năm 2024."
+  },
+  {
+    "url": "https://vnforest.gov.vn/2026/05/29/chi-cuc-kiem-lam-vung-ii-tham-gia-chua-chay-rung-tai-quang-tri/",
+    "title": "Cục Lâm nghiệp và Kiểm lâm · Quảng Trị",
+    "place": "Xã Quảng Ninh",
+    "day": "2026-05-28",
+    "province": "44",
+    "note": "Khoảnh 2, tiểu khu 361. Tên xã trùng với một tỉnh khác, cần đối chiếu kỹ."
+  },
+  {
+    "url": "https://vov.vn/xa-hoi/chay-rung-thong-tai-nghe-an-gay-thiet-hai-hon-10ha-post1032319.vov",
+    "title": "Cháy rừng thông tại Nghệ An gây thiệt hại hơn 10ha",
+    "place": "Thượng Tân Lộc",
+    "day": "2023-07-12",
+    "province": "40",
+    "note": "Huyện Nam Đàn. Đối chiếu lại tên xã được ghi khác nhau ở các bản tin."
+  },
+  {
+    "url": "https://nhandan.vn/chay-rung-o-nghe-an-post762222.html",
+    "title": "Nhân Dân · Diễn Châu, Nghệ An",
+    "place": "Diễn Phú – Nghi Đồng",
+    "day": "2023-07-13",
+    "province": "40",
+    "note": "Khu vực giáp ranh hai xã. Không ghép với vụ ngày 12/7 ở Nam Đàn."
+  },
+  {
+    "day": "2025-08-03",
+    "province": "40",
+    "place": "Tân Châu",
+    "url": "https://vov.vn/xa-hoi/chay-rung-thong-tai-nghe-an-huy-dong-gan-400-nguoi-tham-gia-chua-chay-post1219927.vov",
+    "title": "Cháy rừng thông tại Nghệ An, huy động gần 400 người tham gia chữa cháy",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-07-19",
+    "province": "48",
+    "place": "Duy Xuyên",
+    "url": "https://vov.vn/xa-hoi/gan-100-nguoi-xuyen-dem-khong-che-dam-chay-rung-keo-hon-10-hecta-post1216047.vov",
+    "title": "Gần 100 người xuyên đêm khống chế đám cháy rừng keo hơn 10 hecta",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-07-19",
+    "province": "46",
+    "place": "Phong Phú",
+    "url": "https://vov.vn/xa-hoi/hue-dap-tat-vu-chay-rung-gan-9ha-tai-phuong-phong-phu-post1215961.vov",
+    "title": "Huế: Dập tắt vụ cháy rừng gần 9ha tại phường Phong Phú",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-07-07",
+    "province": "44",
+    "place": "Cam Hồng",
+    "url": "https://vov.vn/xa-hoi/chay-rung-ven-bien-quang-tri-post1212985.vov",
+    "title": "Cháy rừng ven biển Quảng Trị",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-04-16",
+    "province": "19",
+    "place": "Bình Trung",
+    "url": "https://vov.vn/xa-hoi/mot-phu-nu-tu-vong-do-chay-rung-o-bac-kan-post1192733.vov",
+    "title": "Một phụ nữ tử vong do cháy rừng ở Bắc Kạn",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-04-16",
+    "province": "25",
+    "place": "Chi Nê – Ba Sao",
+    "url": "https://vov.vn/xa-hoi/huy-dong-quan-doi-cong-an-dan-quan-xuyen-dem-chua-chay-rung-o-ha-nam-post1192680.vov",
+    "title": "Huy động quân đội, công an, dân quân xuyên đêm chữa cháy rừng ở Hà Nam",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-04-12",
+    "province": "31",
+    "place": "Bắc Hà",
+    "url": "https://vov.vn/xa-hoi/hai-phong-dap-tat-vu-chay-rung-tren-nui-cot-co-post1191669.vov",
+    "title": "Hải Phòng dập tắt vụ cháy rừng trên núi Cột Cờ",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-04-12",
+    "province": "22",
+    "place": "Bình Liêu",
+    "url": "https://vov.vn/xa-hoi/quang-ninh-huy-dong-nhieu-luc-luong-dap-tat-chay-rung-post1191587.vov",
+    "title": "Quảng Ninh huy động nhiều lực lượng dập tắt cháy rừng",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-04-12",
+    "province": "22",
+    "place": "Đại Yên",
+    "url": "https://vov.vn/xa-hoi/quang-ninh-huy-dong-nhieu-luc-luong-dap-tat-chay-rung-post1191587.vov",
+    "title": "Quảng Ninh huy động nhiều lực lượng dập tắt cháy rừng",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-04-05",
+    "province": "14",
+    "place": "Chiềng An",
+    "url": "https://vov.vn/xa-hoi/hon-300-nguoi-no-luc-khong-che-chay-rung-lau-lach-o-son-la-post1189941.vov",
+    "title": "Hơn 300 người nỗ lực khống chế cháy rừng lau, lách ở Sơn La",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-03-22",
+    "province": "96",
+    "place": "Khánh Bình Tây Bắc",
+    "url": "https://vov.vn/xa-hoi/chay-rung-giao-khoan-cua-ho-dan-o-ca-mau-post1163477.vov",
+    "title": "Cháy rừng giao khoán của hộ dân ở Cà Mau",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2025-03-21",
+    "province": "08",
+    "place": "Hoàng Khai",
+    "url": "https://vov.vn/xa-hoi/thu-tuong-chi-dao-tap-trung-khac-phuc-hau-qua-vu-chay-rung-tai-tuyen-quang-post1163116.vov",
+    "title": "Thủ tướng chỉ đạo tập trung khắc phục hậu quả vụ cháy rừng tại Tuyên Quang",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  },
+  {
+    "day": "2022-04-08",
+    "province": "11",
+    "place": "Nà Nhạn",
+    "url": "https://www.vietnamplus.vn/dien-bien-dap-tat-mot-vu-chay-rung-phong-ho-o-vung-cao-na-nhan-post782873.vnp",
+    "title": "Điện Biên: Dập tắt một vụ cháy rừng phòng hộ ở vùng cao Nà Nhạn",
+    "note": "Bản Nà Nọi 2 vào khoảng 12 giờ ngày 8/4. Xác định lại lớp phủ tại thời điểm cháy."
+  },
+  {
+    "day": "2022-10-31",
+    "province": "22",
+    "place": "Bắc Sơn – Nam Khê",
+    "url": "https://baoquangninh.vn/khong-che-hoan-toan-dam-chay-rung-tai-tp-uong-bi-post3211019.html",
+    "title": "Khống chế hoàn toàn đám cháy rừng tại TP Uông Bí",
+    "note": "Lửa lan từ Bắc Sơn sang khu Nam Sơn, phường Nam Khê. Nhận tin sau 17 giờ ngày 31/10."
+  },
+  {
+    "day": "2025-01-09",
+    "province": "22",
+    "place": "Mạo Khê",
+    "url": "https://vov.vn/xa-hoi/quang-ninh-huy-dong-nhieu-luc-luong-dap-tat-chay-rung-tai-2-thanh-pho-post1147793.vov",
+    "title": "Quảng Ninh huy động nhiều lực lượng dập tắt cháy rừng tại 2 thành phố",
+    "note": "Đêm 9 rạng sáng 10/1 tại Đông Triều. Cần kiểm tra giờ phát cháy và ranh giới khai trường."
+  },
+  {
+    "day": "2025-01-23",
+    "province": "37",
+    "place": "Trường Yên",
+    "url": "https://vov.vn/xa-hoi/chay-rung-dac-dung-tai-trang-an-post1150804.vov",
+    "title": "Cháy rừng đặc dụng tại Tràng An",
+    "note": "Ngày sự việc theo VOV. Kiểm tra phạm vi cháy và loại lớp phủ thực tế."
+  }
+]

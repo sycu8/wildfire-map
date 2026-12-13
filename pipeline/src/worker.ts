@@ -9,6 +9,7 @@ import { communityRoutes, type P1Env } from "./incidents/routes.ts";
 import provincesText from "../boundaries/vietnam_provinces_34.geojson";
 import { handleRequest, type ResponseCache } from "./api/http.ts";
 import { installBoundaryText } from "./boundaries/geojson-file.ts";
+import { due,pcccrApi,syncPcccr } from "./pcccr.ts";
 import { CRON_FIRMS, CRON_FWI, CRON_NEWS, CRON_SPREAD } from "./config.ts";
 import { firmsIncludeNoaa } from "./flags.ts";
 import { runFirmsIncremental } from "./jobs/firms.ts";
@@ -213,6 +214,7 @@ export default {
       return regroupResponse(request, store, env?.REGROUP_TOKEN);
     }
     const db = env?.DB;
+    if(env?.ASSETS&&url.pathname.startsWith("/api/pcccr/"))return pcccrApi(request,env.ASSETS);
     return handleRequest(request, {
       api: fireRead(db, url.pathname.startsWith("/api/") && url.searchParams.get("filter")==="selected"),
       published: db ? path=>publishedArticles(db,path) : undefined,
@@ -231,6 +233,8 @@ export default {
   },
 
   async scheduled(controller: ScheduledController, env: Env): Promise<void> {
-    await runScheduled(controller.cron, env);
+    const now=new Date(controller.scheduledTime);
+    const update=due(controller.cron,now);
+    await Promise.all([runScheduled(controller.cron,env),update?syncPcccr(env,now):undefined]);
   },
 } satisfies ExportedHandler<Env>;

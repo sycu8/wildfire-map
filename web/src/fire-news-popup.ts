@@ -1,3 +1,4 @@
+import {pointContext} from "./pcccr.ts";
 import { fetchFire } from "./api.ts";
 import {decisionLabel} from "../../shared/incidents.ts";
 import {statusSymbol} from "./incidents/status.ts";
@@ -6,7 +7,7 @@ import type { FireHover, MapFire, SelectedFire } from "./map/adapter.ts";
 import { renderFireEvidence, type EvidencePoint, type EvidenceState } from "./fire-evidence.ts";
 
 /** Every detection is inspectable. News matching never confirms a forest fire. */
-export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", demo: () => boolean = () => false) {
+export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", demo: () => boolean = () => false,warning:()=>import("../../shared/pcccr.ts").Warnings|undefined=()=>undefined) {
   const box = document.createElement("section");
   box.className = "map-news-popup"; box.dataset.testid = "map-news-popup"; box.hidden = true;
   box.setAttribute("role", "dialog"); box.setAttribute("aria-label", "Chi tiết điểm nhiệt / Hotspot details");
@@ -33,7 +34,10 @@ export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", de
     status.textContent = state === "loading" ? (lang() === "vi" ? "Đang tải bằng chứng…" : "Loading evidence…") : state === "missing" ? (lang() === "vi" ? "Không tải được hồ sơ chi tiết." : "Detailed record unavailable.") : "";
     retry.hidden = state !== "missing" || !current.id;
     retry.textContent = lang() === "vi" ? "Thử lại" : "Retry";
-    renderFireEvidence(body, current as EvidencePoint, detail, lang(), state);
+    if(current.pc&&!current.id){
+      body.replaceChildren();status.textContent="";retry.hidden=true;
+    }else renderFireEvidence(body, current as EvidencePoint, detail, lang(), state);
+    if(!demo())pointContext(body,current,detail,warning(),lang()==="vi");
     lastLang = lang(); box.hidden = false;
   }
   async function load() {

@@ -1,3 +1,4 @@
+import {pressQueue,dismissPress} from "../incidents/press.ts";
 import {reviewQueue,reviewSelection} from "../incidents/review.ts";
 import { dataHealth } from "../api/data-health.ts";
 import { D1FireRead } from "../store/read.ts";
@@ -39,6 +40,7 @@ export async function dispatchOps(request:Request,db:D1Database,actor:Actor):Pro
       const province=url.searchParams.get("province")??"";requireRole(actor,province,["reviewer"]);
       return response((await db.prepare("SELECT DISTINCT email FROM ops_memberships WHERE province_code=? AND active=1 AND role IN ('officer','reviewer') ORDER BY email").bind(province).all()).results);
     }
+    if(path==="/api/ops/press")return pressQueue(db,actor,url.searchParams);
     if(path==="/api/ops/review"){
       const province=url.searchParams.get("province")??"";
       requireRole(actor,province,["officer","reviewer"]);
@@ -89,6 +91,7 @@ export async function dispatchOps(request:Request,db:D1Database,actor:Actor):Pro
   }
   if(request.method==="POST"){
     const input=await body(request);
+    if(path==="/api/ops/press/dismiss")return dismissPress(db,actor,input);
     if(path==="/api/ops/incidents")return response(await createIncident(db,actor,input),201);
     const id=/^\/api\/ops\/incidents\/([A-Za-z0-9_-]{1,96})\/actions$/.exec(path)?.[1];
     if(id)return response(await (input.action==="merge"||input.action==="split" ? restructure(db,actor,id,input) : mutate(db,actor,id,input)));

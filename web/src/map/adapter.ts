@@ -1,6 +1,7 @@
 export type MapMode = "satellite" | "artistic";
 
-export type MapFire = {
+type SatelliteInfo={pc?:import("../../../shared/pcccr.ts").CrossPoint;satellite?:string};
+export type MapFire = SatelliteInfo & {
   suspected?: boolean;
   incidentId?: string;
   incidentState?: import("../../../shared/incidents.ts").EvidenceState;
@@ -16,7 +17,8 @@ export type MapFire = {
   verified?: boolean;
 };
 
-export type SelectedFire = {
+export type SelectedFire = SatelliteInfo & {
+  time?:string;
   incidentId?: string;
   incidentState?: import("../../../shared/incidents.ts").EvidenceState;
   fireKind?: import("../../../shared/incidents.ts").FireKind;
@@ -84,6 +86,7 @@ export type MapRiskCell = {
 };
 
 export type MapViewState = {
+  warnings?:import("../../../shared/pcccr.ts").Warnings;
   userLocation?: { lon: number; lat: number; accuracy: number } | null;
   mode: MapMode;
   flat: boolean;

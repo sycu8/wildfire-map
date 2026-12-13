@@ -1,3 +1,4 @@
+import {pressPanel} from "./press.ts";
 import {mountReviewBell} from "./bell.ts";
 import {decision,queue} from "./review.ts";
 import {parseHealth,renderHealth} from "../data-health.ts";
@@ -66,6 +67,7 @@ export async function startOps(root:HTMLElement) {
     }
     const header=el("div",undefined,"case-actions");header.append(button("Tải lại",list),link("Xuất CSV","/api/ops/export?province="+scope));
     content.append(header);
+    pressPanel(content,scope,isAdmin(),labels.provinces,can,detail);
     if(isAdmin())header.append(link("Duyệt bài viết","/kiem-lam?tab=bai-viet"));
     if(can("reviewer"))header.append(link("Duyệt ghi nhận hiện trường","/kiem-lam/duyet?province="+scope));
     if(can("admin")){

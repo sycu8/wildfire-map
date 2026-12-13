@@ -1,3 +1,4 @@
+import { identity, projectKeywords } from "../../../shared/identity.ts";
 import { illustratedBlocks, illustrationCredit } from "../../../shared/article-images.ts";
 import { FIRMS_ATTRIBUTION } from "../config.ts";
 import { articleCoverUrl, type Article } from "./articles.ts";
@@ -245,9 +246,10 @@ export function homeBody(): string {
     .join("");
   return shell(`
     <h1>${SITE_NAME}</h1>
-    <p>Nơi vệ tinh thấy nhiệt / Where a satellite saw heat.</p>
+    <p>${identity.vi.tagline} / ${identity.en.tagline}</p>
     ${disclaimer()}
-    <p>FireTrace là bản đồ điểm nhiệt vệ tinh tại Việt Nam. Dữ liệu lấy từ NASA FIRMS. FireTrace is a map of satellite hotspots in Vietnam. The data comes from NASA FIRMS.</p>
+    <p>${identity.vi.description}</p>
+    <p lang="en">${identity.en.description}</p>
     <p>Địa giới ngày 01/7/2025 gồm 34 tỉnh, thành phố (28 tỉnh và 6 thành phố). Bản đồ thể hiện riêng Đặc khu Hoàng Sa (TP Đà Nẵng) và Đặc khu Trường Sa (tỉnh Khánh Hòa). Ranh giới lấy từ OpenStreetMap, giấy phép ODbL 1.0. The 1 July 2025 map covers 34 provincial-level units (28 provinces and six cities). Separate entries identify Hoang Sa Special Zone (Da Nang) and Truong Sa Special Zone (Khanh Hoa). Boundaries are OpenStreetMap under ODbL 1.0.</p>
     ${faqBlock(pageFaqs("Việt Nam", "Vietnam"))}
     <section><h2>Tỉnh thành / Provinces</h2><ul class="seo-provinces">${links}</ul></section>
@@ -324,8 +326,8 @@ export function aboutBody(): string {
       <section class="about-hero" lang="vi">
         <div>
         <p class="about-kicker">DỰ ÁN PHI LỢI NHUẬN · ORANGE CLOUD</p>
-        <h1>FireTrace — Vì những cánh rừng Việt Nam</h1>
-        <p class="about-lead">Kết nối dữ liệu vệ tinh với cộng đồng, để mỗi người có thể hiểu hơn về nguy cơ cháy rừng và cùng góp sức bảo vệ rừng.</p>
+        <h1>FireTrace — ${identity.vi.tagline}</h1>
+        <p class="about-lead">${identity.vi.about}</p>
         </div>
         <svg class="about-art" viewBox="0 0 420 300" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><circle cx="310" cy="73" r="37" fill="#f7c36a"/><path fill="#306d58" d="M0 212 110 70 184 160 256 84 420 238V300H0Z"/><path fill="#44866b" d="M0 238 100 156 173 217 266 135 420 238V300H0Z"/><path fill="#0a3027" d="M0 266Q100 224 188 267T420 226V300H0Z"/><g fill="#9ac8a2"><path d="M40 253v-13H21l20-31H30l17-27 17 27H53l20 31H54v13Z"/><path d="M112 255v-9H97l15-25h-8l14-23 14 23h-8l15 25h-15v9Z"/><path d="M322 265v-13h-21l22-35h-12l18-29 18 29h-12l22 35h-21v13Z"/><path d="M376 248v-10h-16l17-27h-9l14-24 14 24h-9l17 27h-16v10Z"/></g><path d="M20 43Q168 2 392 118" fill="none" stroke="#bce4cd" stroke-width="1.5" stroke-dasharray="5 8" opacity=".7"/><circle cx="194" cy="51" r="5" fill="#f7c36a"/></svg>
       </section>
@@ -368,8 +370,8 @@ export function aboutBody(): string {
       <section class="about-hero" lang="en">
         <div>
         <p class="about-kicker">NONPROFIT PROJECT · ORANGE CLOUD</p>
-        <h1>FireTrace — For Vietnam’s forests</h1>
-        <p class="about-lead">Connecting satellite data with communities so everyone can better understand wildfire risks and help protect forests.</p>
+        <h1>FireTrace — ${identity.en.tagline}</h1>
+        <p class="about-lead">${identity.en.about}</p>
         </div>
         <svg class="about-art" viewBox="0 0 420 300" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><circle cx="310" cy="73" r="37" fill="#f7c36a"/><path fill="#306d58" d="M0 212 110 70 184 160 256 84 420 238V300H0Z"/><path fill="#44866b" d="M0 238 100 156 173 217 266 135 420 238V300H0Z"/><path fill="#0a3027" d="M0 266Q100 224 188 267T420 226V300H0Z"/><g fill="#9ac8a2"><path d="M40 253v-13H21l20-31H30l17-27 17 27H53l20 31H54v13Z"/><path d="M112 255v-9H97l15-25h-8l14-23 14 23h-8l15 25h-15v9Z"/><path d="M322 265v-13h-21l22-35h-12l18-29 18 29h-12l22 35h-21v13Z"/><path d="M376 248v-10h-16l17-27h-9l14-24 14 24h-9l17 27h-16v10Z"/></g><path d="M20 43Q168 2 392 118" fill="none" stroke="#bce4cd" stroke-width="1.5" stroke-dasharray="5 8" opacity=".7"/><circle cx="194" cy="51" r="5" fill="#f7c36a"/></svg>
       </section>
@@ -595,9 +597,9 @@ function mapPreloads(now = Date.now()): string {
 
 export function homeDocument(tags: SpaTags): DocumentModel {
   return {
-    title: `${SITE_NAME} — Nơi vệ tinh thấy nhiệt`,
-    descriptionVi: "Bản đồ điểm nhiệt vệ tinh tại Việt Nam. Điểm nhiệt không phải đám cháy đã xác nhận.",
-    descriptionEn: "A map of satellite hotspots in Vietnam. A hotspot is not a confirmed fire.",
+    title: identity.vi.title,
+    descriptionVi: identity.vi.description,
+    descriptionEn: identity.en.description,
     path: "/",
     hydrate: "map",
     status: 200,
@@ -738,9 +740,9 @@ export function renderDocument(doc: DocumentModel): string {
   const projectCard = card === ogImageUrl("home");
   const imageAlt = projectCard ? PROJECT_CARD_ALT : doc.coverUrl ? doc.title : DISCLAIMER;
   const projectImageMeta = projectCard
-    ? `<meta property="og:image:type" content="image/jpeg" />
-<meta property="og:image:width" content="1179" />
-<meta property="og:image:height" content="1419" />`
+    ? `<meta property="og:image:type" content="image/png" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />`
     : "";
   const image =
     card == null
@@ -757,6 +759,7 @@ ${projectImageMeta}
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
 ${BRAND_HEAD}
 <title>${escapeHtml(doc.title)}</title>
+${doc.path === "/" ? `<meta name="keywords" content="${escapeHtml(projectKeywords.join(", "))}" />` : ""}
 <meta name="description" lang="vi" content="${escapeHtml(doc.descriptionVi)}" />
 <meta name="description" lang="en" content="${escapeHtml(doc.descriptionEn)}" />
 ${robots}

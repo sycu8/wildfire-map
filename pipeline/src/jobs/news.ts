@@ -1,3 +1,4 @@
+import {enqueue,extractLeads,paragraphs,parseVov,trusted} from "../news/press.ts";
 import { NEWS_MATCH_THRESHOLD } from "../config.ts";
 import { log } from "../log.ts";
 import { collectBulletin } from "../news/collect.ts";
@@ -54,6 +55,7 @@ export async function runNewsMatch(args: NewsCrawlOptions): Promise<NewsMatchRes
     log("warn", "news_table_missing", {});
     return { fetched: 0, keyword: 0, matched: 0, stored: 0, incidents: 0, blocked: 0, deduped: 0, clusters: 0 };
   }
+  const pressReady = await tableExists(args.db,"press_leads");
   const incidentsReady = await tableExists(args.db, "ground_truth_incidents");
   const clusters = await loadClusters(args.db, new Date(now.getTime() - LOOKBACK_MS).toISOString());
   const robots = new Map<string, string | null>();
@@ -92,9 +94,18 @@ export async function runNewsMatch(args: NewsCrawlOptions): Promise<NewsMatchRes
     let decision = matchArticle(article, clusters, PLACES);
     if (decision.reasons[0] !== "no fire keyword") keyword += 1;
     if (!isPublicArticleUrl(article.url)) continue;
-    if (!decision.accepted && decision.reasons[0] !== "no fire keyword" && pageFetches < 12) {
+    if ((!decision.accepted || pressReady) && decision.reasons[0] !== "no fire keyword" && pageFetches < 12 && trusted(article.url)) {
       pageFetches += 1;
-      const extra = await readArticleDescription(args.fetch, article.url, robots, gapMs, polite);
+      const html = await readArticleHtml(args.fetch, article.url, robots, gapMs, polite);
+      const extra = descriptionFromHtml(html);
+      if (pressReady && html && Date.parse(article.publishedAt)<=now.getTime()) {
+        const leads=extractLeads(article,paragraphs(html));
+        for(const lead of leads.slice(0,12)){
+          try{await enqueue(args.db,lead);}catch{log("warn","press_lead_deferred",{source:article.source});}
+        }
+        // Never assign one roundup to a single event.
+        if(leads.length>1) continue;
+      }
       if (extra) decision = matchArticle({ ...article, description: extra }, clusters, PLACES);
     }
     if (decision.accepted && decision.eventId && decision.detectionId) {
@@ -207,7 +218,7 @@ export async function fetchArticles(
         log("info", "news_robots_blocked", { source: source.source, path: target.pathname });
         continue;
       }
-      await waitTurn(target.host, decision.delayMs);
+      await waitTurn(target.host, target.hostname==="vov.vn"?Math.max(decision.delayMs,20000):decision.delayMs);
     }
     attempted += 1;
     try {
@@ -218,7 +229,7 @@ export async function fetchArticles(
         continue;
       }
       const body = await response.text();
-      const parsed = source.kind === "html" ? parseSearchHtml(body, source.source, source.url) : parseRss(body, source.source);
+      const parsed = source.kind==="sitemap" ? parseVov(body) : source.kind === "html" ? parseSearchHtml(body, source.source, source.url) : parseRss(body, source.source);
       for (const article of parsed) {
         if (seen.has(article.url)) {
           deduped += 1;
@@ -262,7 +273,7 @@ async function tableExists(db: D1Database, name: string): Promise<boolean> {
 async function loadClusters(db: D1Database, since: string): Promise<MatchCluster[]> {
   const columns = await db.prepare("PRAGMA table_info(detections)").all<{ name: string }>();
   const names = new Set((columns.results ?? []).map((column) => column.name));
-  const urban = names.has("near_built_up") ? "AND (d.near_built_up IS NULL OR d.near_built_up = 0)" : "";
+  // Distance is ranked in the review queue. Do not discard press evidence here.
   const landcover = names.has("landcover_class") ? "AND d.landcover_class IN (10, 95)" : "";
   const reason = names.has("filter_reason")
     ? "AND (d.filter_reason IS NULL OR d.filter_reason = '' OR d.filter_reason = 'urban_unit')"
@@ -280,7 +291,7 @@ async function loadClusters(db: D1Database, since: string): Promise<MatchCluster
        JOIN event_detections ed ON ed.event_id = e.id
        JOIN detections d ON d.id = ed.detection_id
        LEFT JOIN event_detail det ON det.event_id = e.id
-       WHERE e.end >= ?1 AND e.province IS NOT NULL ${reason} ${landcover} ${urban}`,
+       WHERE e.end >= ?1 AND e.province IS NOT NULL ${reason} ${landcover}`,
     )
     .bind(since)
     .all<{
@@ -348,7 +359,7 @@ async function incidentId(url: string): Promise<string> {
 }
 
 /** Keyword articles often name the xã only in the page summary, not the RSS title. */
-async function readArticleDescription(
+async function readArticleHtml(
   fetchImpl: typeof fetch,
   url: string,
   robots: Map<string, string | null>,
@@ -364,12 +375,12 @@ async function readArticleDescription(
   if (polite) {
     const decision = await robotsFor(fetchImpl, target, robots, gapMs);
     if (!decision.allow) return "";
-    await waitTurn(target.host, decision.delayMs);
+    await waitTurn(target.host, target.hostname==="vov.vn"?Math.max(decision.delayMs,20000):decision.delayMs);
   }
   try {
-    const response = await fetchImpl(url, { headers: NEWS_FETCH_HEADERS });
+    const response = await fetchImpl(url, { headers: NEWS_FETCH_HEADERS, redirect:"error" });
     if (!response.ok) return "";
-    return descriptionFromHtml(await response.text());
+    return (await response.text()).slice(0,1_500_000);
   } catch {
     return "";
   }

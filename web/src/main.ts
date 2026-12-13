@@ -3,6 +3,7 @@ import { start } from "./app.ts";
 import { installBeacon } from "./beacon.ts";
 import { slugFromPath } from "./slug.ts";
 import "./styles.css";
+import "./compact-map.css";
 
 const FIRE_PATH = /^\/fire\/([A-Za-z0-9_-]{1,96})\/?$/;
 

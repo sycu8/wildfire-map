@@ -1,3 +1,4 @@
+import { identity, projectKeywords } from "../../../shared/identity.ts";
 import { FIRMS_ATTRIBUTION } from "../config.ts";
 import { articleCoverUrl, type Article } from "./articles.ts";
 import {
@@ -81,7 +82,8 @@ function organization(): SchemaNode {
     "@id": `${CANONICAL_ORIGIN}/#organization`,
     name: SITE_NAME,
     url: canonicalUrl("/"),
-    description: `FireTrace publishes a public map of satellite hotspots in Vietnam. FireTrace công bố bản đồ điểm nhiệt vệ tinh tại Việt Nam. ${DISCLAIMER}`,
+    slogan: identity.vi.tagline,
+    description: identity.vi.about,
   };
 }
 
@@ -92,7 +94,8 @@ function website(): SchemaNode {
     name: SITE_NAME,
     url: canonicalUrl("/"),
     inLanguage: "vi",
-    description: `Bản đồ điểm nhiệt vệ tinh tại Việt Nam. A map of satellite hotspots in Vietnam. ${DISCLAIMER}`,
+    description: identity.vi.description,
+    keywords: projectKeywords.join(", "),
     author: { "@id": PERSON_ID },
     publisher: { "@id": PERSON_ID },
   };
