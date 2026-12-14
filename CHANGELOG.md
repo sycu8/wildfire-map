@@ -1,5 +1,12 @@
 # Lịch sử thay đổi
 
+## 14/12/2026 · Điểm nhiệt quanh bạn và cập nhật bản đồ
+
+- **Quanh tôi** đưa bản đồ về vị trí GPS và hiển thị các điểm nhiệt trong vòng 5 km trong 24 giờ qua. Khoảng cách hiển thị trong danh sách và từng điểm.
+- Chọn từng lượt quan sát khi nhiều điểm chồng lên nhau. Đối chiếu FIRMS với PCCCR trước khi đếm, kể cả khi gửi ghi nhận cho điểm PCCCR chưa có mã FIRMS. Bổ sung [D1 0032](pipeline/migrations/0032_pcccr_reports.sql).
+- Bổ sung ảnh và câu chuyện dự án tại [Giới thiệu](https://chayrung.vn/about).
+- Giữ bản đồ 2D khi lớp chi tiết tải lỗi. [Quy trình phát hành](docs/deploy.md) lưu tệp theo phiên bản trong R2, kiểm tra nội dung trước khi triển khai và tiếp tục phục vụ các tab đang mở.
+
 ## 13/12/2026 · Hồ sơ theo nguồn, ảnh trước và sau vụ việc, API mở
 
 - Phân biệt hồ sơ duyệt theo nguồn với hồ sơ có biên bản thực địa trên [bản đồ](https://chayrung.vn/?view=sources), trang tra cứu và thống kê. [Số liệu công khai ngày 13/12](docs/data/2026-12-13.json).

@@ -30,7 +30,9 @@
 | ◆ Source-reviewed forest fires | Published cases reviewed against documentary sources. Locations are approximate and field verification is pending. | All windows, including 1, 3 and 5 years |
 | ✓ Field-verified forest fires | The published determination cites a field inspection record. | All windows, including 1, 3 and 5 years |
 
-Combine incident layers to compare them. Zoom into a group of hotspots to see individual observations. If you share your location, the browser calculates nearby distances on your device. [Incident search](https://chayrung.vn/vu-viec) also includes published findings such as crop residue burning, waste burning or industrial heat.
+Enable location and tap **Near me** to see hotspots within **5 km** over the past **24 hours**. At street level, tap a numbered group to choose an observation. The browser calculates straight-line distances on your device and lists the closest observations first. Several observations can refer to the same fire.
+
+Combine incident layers to compare them. [Incident search](https://chayrung.vn/vu-viec) also includes published findings such as crop residue burning, waste burning or industrial heat.
 
 ## Public cases and satellite imagery
 
@@ -99,7 +101,7 @@ npm run typecheck --prefix pipeline
 npm test --prefix pipeline
 ```
 
-The frontend build writes to `web/dist`. The root `build.sh` script also deploys to Cloudflare. Read the [deployment guide](docs/deploy.md) before running it.
+The frontend build writes to `web/dist`. After building, run `npm run deploy -- --keep-vars` from `pipeline/` to archive the release in R2 and verify SHA-256 hashes before Wrangler publishes it. The root `build.sh` script also deploys to Cloudflare. Read the [deployment guide](docs/deploy.md) before running it.
 
 </details>
 

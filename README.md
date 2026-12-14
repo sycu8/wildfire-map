@@ -30,7 +30,9 @@
 | ◆ Cháy rừng theo nguồn | Hồ sơ công khai đã được duyệt theo tài liệu. Vị trí tham khảo, chưa xác minh thực địa. | Mọi mốc, kể cả 1, 3 và 5 năm |
 | ✓ Cháy rừng đã xác minh thực địa | Người xác minh đã dùng biên bản kiểm tra thực địa làm căn cứ cho kết luận công khai. | Mọi mốc, kể cả 1, 3 và 5 năm |
 
-Có thể bật nhiều lớp hồ sơ cùng lúc. Các điểm nhiệt gần nhau được gom khi thu nhỏ bản đồ. Bấm vào cụm để xem từng quan sát. Khi bạn cho phép định vị, trình duyệt tính khoảng cách đến các điểm gần bạn ngay trên thiết bị. [Tra cứu vụ việc](https://chayrung.vn/vu-viec) còn có các kết luận về đốt ruộng, đốt rác và nguồn nhiệt khác.
+Khi bật định vị, bấm **Quanh tôi** để xem các điểm nhiệt trong bán kính **5 km** trong **24 giờ** qua. Chạm vào cụm có số trên bản đồ chi tiết để chọn từng lượt quan sát, xếp từ gần đến xa. Trình duyệt tính khoảng cách đường chim bay ngay trên thiết bị. Hai lượt quan sát có thể cùng ghi nhận một vụ cháy.
+
+Bạn có thể bật nhiều lớp hồ sơ cùng lúc. [Tra cứu vụ việc](https://chayrung.vn/vu-viec) còn có các kết luận về đốt ruộng, đốt rác và nguồn nhiệt khác.
 
 ## Hồ sơ công khai và ảnh vệ tinh
 
@@ -99,7 +101,7 @@ npm run typecheck --prefix pipeline
 npm test --prefix pipeline
 ```
 
-Kết quả đóng gói nằm tại `web/dist`. Tập lệnh `build.sh` ở thư mục gốc có bước triển khai lên Cloudflare. Xem [hướng dẫn triển khai](docs/deploy.md) trước khi sử dụng.
+Kết quả đóng gói nằm tại `web/dist`. Sau khi đóng gói, chạy `npm run deploy -- --keep-vars` trong `pipeline/` để lưu các tệp của phiên bản vào R2 và kiểm tra mã SHA-256 trước khi Wrangler phát hành. Tập lệnh `build.sh` ở thư mục gốc cũng triển khai lên Cloudflare. Xem [hướng dẫn triển khai](docs/deploy.md) trước khi sử dụng.
 
 </details>
 
