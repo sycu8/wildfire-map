@@ -1,7 +1,7 @@
 <a href="https://chayrung.vn/"><img src="web/public/og/home.png" width="100%" alt="FireTrace · Theo dõi điểm nhiệt, cùng giữ rừng."></a>
 
 <p align="center">
-  <a href="https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13"><img src="docs/images/badge-version.svg" alt="FireTrace P2 v2026.12.13"></a>
+  <a href="https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.14"><img src="docs/images/badge-version.svg" alt="FireTrace v2026.12.14"></a>
   <a href="https://firms.modaps.eosdis.nasa.gov/"><img src="docs/images/badge-firms.svg" alt="NASA FIRMS"></a>
   <a href="web/package.json"><img src="docs/images/badge-map.svg" alt="MapLibre GL JS"></a>
   <a href="shared/incidents.ts"><img src="docs/images/badge-typescript.svg" alt="TypeScript 5.9"></a>
@@ -12,6 +12,8 @@
 
 **FireTrace** giúp người dân và kiểm lâm cùng theo dõi nguy cơ cháy rừng ở Việt Nam. Bạn có thể đối chiếu điểm nhiệt NASA FIRMS với cấp cảnh báo theo xã từ [PCCCR](https://v2.pcccr.vn/), gửi ghi nhận hiện trường và xem căn cứ xác minh từng vụ việc.
 
+**[Mới trong v2026.12.14](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.14)** · Tìm điểm nhiệt trong vòng 5 km, gửi ghi nhận cho từng điểm và xem căn cứ của [hồ sơ cháy rừng công khai](https://chayrung.vn/?view=sources).
+
 [![Bản đồ điểm nhiệt 7 ngày, cấp cảnh báo PCCCR và ô tìm tỉnh thành](docs/images/map-7-days.png)](https://chayrung.vn/)
 
 > [!IMPORTANT]
@@ -21,7 +23,7 @@
 
 **Trên điện thoại và máy tính bảng**, bản đồ mở rộng hết chiều ngang. Bấm **Bộ lọc** để chọn nhóm điểm, **Tỉnh thành** để tìm địa phương hoặc **Thời gian** để xem diễn biến. Bấm **Bản đồ** để đóng bảng đang mở. [Xem giao diện máy tính bảng](docs/images/tablet-map.png).
 
-**Cách đọc lớp PCCCR** · Cấp III–V cho biết nguy cơ cháy rừng theo địa bàn. Viền tím cho biết điểm có trong dữ liệu PCCCR. Ở mốc 24 giờ và 7 ngày, FireTrace đối chiếu các quan sát trước khi vẽ thêm điểm. Nếu hai hệ thống cùng ghi nhận một lượt vệ tinh, người duyệt chỉ tính đó là một nguồn căn cứ. [Phạm vi và giới hạn dữ liệu](docs/pcccr.md) · [Cách kiểm lâm đối chiếu tin báo chí](docs/press-review.md)
+**Cách đọc lớp PCCCR** · Cấp III–V cho biết nguy cơ cháy rừng theo địa bàn. Viền tím cho biết điểm có trong dữ liệu PCCCR. Khi xem **Tất cả điểm nhiệt** trong 24 giờ, 7 ngày hoặc 30 ngày, bạn có thể bật riêng từng lớp PCCCR và FIRMS. Khi bật cả hai, FireTrace đối chiếu các quan sát để tránh đếm trùng. Nếu hai hệ thống cùng ghi nhận một lượt vệ tinh, người duyệt chỉ tính đó là một nguồn căn cứ. [Phạm vi và giới hạn dữ liệu](docs/pcccr.md) · [Cách kiểm lâm đối chiếu tin báo chí](docs/press-review.md)
 
 | Bộ lọc | Ý nghĩa | Khi nào có thể chọn |
 | --- | --- | --- |
@@ -116,4 +118,4 @@ Kết quả đóng gói nằm tại `web/dist`. Sau khi đóng gói, chạy `npm
 
 **Nguồn dữ liệu** gồm điểm nhiệt MODIS và VIIRS từ NASA FIRMS, [PCCCR](https://v2.pcccr.vn/), lớp phủ đất ESA WorldCover, thời tiết ECMWF và ERA5, bản đồ OpenFreeMap, OpenMapTiles và © OpenStreetMap contributors. Xem [ghi công và điều khoản từng nguồn](docs/LICENSES.md) trước khi sử dụng lại. Các điều khoản dữ liệu được quản lý riêng với quyền sử dụng mã nguồn.
 
-[Phiên bản P2](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13) · [Lịch sử thay đổi](CHANGELOG.md) · [Cách đọc FireTrace](https://chayrung.vn/bai-viet/cach-doc-firetrace)
+[Bản phát hành v2026.12.14](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.14) · [Lịch sử thay đổi](CHANGELOG.md) · [Cách đọc FireTrace](https://chayrung.vn/bai-viet/cach-doc-firetrace)
