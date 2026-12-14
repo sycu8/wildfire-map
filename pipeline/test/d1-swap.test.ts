@@ -2,8 +2,8 @@ import { execFile } from "node:child_process";
 import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { Miniflare } from "miniflare";
-import { unstable_splitSqlQuery } from "wrangler";
+import { convertV4MiniflareOptions, Miniflare } from "miniflare";
+import { unstable_readConfig, unstable_splitSqlQuery } from "wrangler";
 import { describe, expect, it } from "vitest";
 import { buildBackfill, buildFwiHistory } from "../src/backfill.ts";
 import { annotateLandcover, landcoverSqlFiles } from "../src/worldcover/sql.ts";
@@ -185,13 +185,42 @@ async function localD1(persistTo: string, input: { file?: string; command?: stri
   } catch (error) {
     const failed = error as { status?: number; stdout?: string; stderr?: string };
     const detail = `${failed.stdout ?? ""}\n${failed.stderr ?? ""}`.trim();
-    throw new Error(`wrangler d1 execute --local failed (${failed.status ?? "?"}): ${detail.slice(0, 2_000)}`);
+    throw new Error(
+      `wrangler d1 execute --local failed for ${input.file ?? "query"} (${failed.status ?? "?"}): ${detail.slice(0, 2_000)}`,
+      { cause: error },
+    );
   }
   const parsed = JSON.parse(stdout) as D1Result[];
   if (!Array.isArray(parsed) || parsed.some((row) => row.success !== true)) {
     throw new Error(`local D1 execute returned a failure: ${stdout.slice(0, 2_000)}`);
   }
   return parsed;
+}
+
+// Mirror Wrangler's local D1 store. One emulator prepares the fixture, with a
+// separate batch per file. Close it before the CLI opens the same database.
+async function prepareLocalD1(persistTo: string, inputs: { name: string; sql: string }[]): Promise<void> {
+  const config = unstable_readConfig({ config: fixturePath("wrangler.jsonc") });
+  const binding = config.d1_databases.find((db: { database_name?: string }) => db.database_name === "vn_wildfire");
+  if (!binding) throw new Error("Missing vn_wildfire binding");
+  const mf = new Miniflare(convertV4MiniflareOptions({
+    modules: true,
+    script: "",
+    resourcePersistencePath: join(persistTo, "v3"),
+    d1Databases: { DB: binding.preview_database_id ?? binding.database_id ?? binding.binding },
+  }));
+  try {
+    const db = await mf.getD1Database("DB");
+    for (const { name, sql } of inputs) {
+      try {
+        await applyFile(db, sql);
+      } catch (error) {
+        throw new Error(`Local D1 setup failed in ${name}`, { cause: error });
+      }
+    }
+  } finally {
+    await mf.dispose();
+  }
 }
 
 describe("D1 SQL files", () => {
@@ -226,11 +255,13 @@ describe("D1 SQL files", () => {
     const persistTo = join(root, "state");
     try {
       const migrations = fixturePath("migrations");
-      for (const name of readdirSync(migrations).filter((item) => item.endsWith(".sql")).sort()) {
-        await localD1(persistTo, { file: join(migrations, name) });
-      }
-      await localD1(persistTo, {
-        command: `INSERT INTO fire_events (
+      const inputs = readdirSync(migrations)
+        .filter((name) => name.endsWith(".sql"))
+        .sort()
+        .map((name) => ({ name, sql: readFileSync(join(migrations, name), "utf8") }));
+      inputs.push({
+        name: "cron event",
+        sql: `INSERT INTO fire_events (
           id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
           detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours, updated_at
         ) VALUES (
@@ -238,7 +269,19 @@ describe("D1 SQL files", () => {
           1, 1, 1, 1, '48', 1.5, 36, '2026-10-01T00:00:00Z'
         )`,
       });
-      for (const path of paths) {
+      // Keep the count gate, swap, cleanup and final read as independent
+      // Wrangler processes, regardless of migration or staging file count.
+      const gate = paths.indexOf("sql/events_swap_count.sql");
+      expect(gate).toBeGreaterThan(0);
+      const finalSteps = paths.slice(gate);
+      expect(finalSteps).toEqual(["sql/events_swap_count.sql", "sql/events_swap.sql", "sql/events_swap_drop.sql"]);
+      for (const path of paths.slice(0, gate)) {
+        const file = built.files.find((item) => item.relativePath === path);
+        expect(file, path).toBeDefined();
+        inputs.push({ name: path, sql: file!.contents });
+      }
+      await prepareLocalD1(persistTo, inputs);
+      for (const path of finalSteps) {
         const file = built.files.find((item) => item.relativePath === path);
         expect(file, path).toBeDefined();
         const absolute = join(root, path);
@@ -272,7 +315,10 @@ async function count(db: D1Database, sql: string): Promise<number> {
 /** Same path as `wrangler d1 execute --local --file`: split, then one D1 batch. */
 async function applyFile(db: D1Database, sql: string): Promise<void> {
   const statements = unstable_splitSqlQuery(sql);
-  await db.batch(statements.map((statement) => db.prepare(statement)));
+  const results = await db.batch(statements.map((statement) => db.prepare(statement)));
+  if (results.length !== statements.length || results.some((result) => !result.success)) {
+    throw new Error("Incomplete local D1 batch");
+  }
 }
 
 describe("D1 event swap", () => {
