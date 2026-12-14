@@ -1,7 +1,7 @@
 <a href="https://chayrung.vn/"><img src="web/public/og/home.png" width="100%" alt="FireTrace · Track hotspots. Protect Vietnam’s forests."></a>
 
 <p align="center">
-  <a href="https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13"><img src="docs/images/badge-version.svg" alt="FireTrace P2 v2026.12.13"></a>
+  <a href="https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.14"><img src="docs/images/badge-version.svg" alt="FireTrace v2026.12.14"></a>
   <a href="https://firms.modaps.eosdis.nasa.gov/"><img src="docs/images/badge-firms.svg" alt="NASA FIRMS"></a>
   <a href="web/package.json"><img src="docs/images/badge-map.svg" alt="MapLibre GL JS"></a>
   <a href="shared/incidents.ts"><img src="docs/images/badge-typescript.svg" alt="TypeScript 5.9"></a>
@@ -12,6 +12,8 @@
 
 **FireTrace** helps communities and forest rangers in Vietnam track wildfire risk. Compare NASA FIRMS hotspots with [PCCCR](https://v2.pcccr.vn/) danger levels by commune, report what you observed and check the evidence behind published incidents.
 
+**[New in v2026.12.14](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.14)** · Find hotspots within 5 km, report what you saw at a specific location and check the evidence behind [published forest fire cases](https://chayrung.vn/?view=sources).
+
 [![Vietnam’s seven-day hotspot map with PCCCR danger levels and a province search](docs/images/map-7-days.png)](https://chayrung.vn/)
 
 > [!IMPORTANT]
@@ -21,7 +23,7 @@
 
 **On phones and tablets**, the map opens at full width. Tap **Filter** to choose observations, **Provinces** to search by area or **Timeline** to explore a time window. Tap **Map** to close the panel. [View the tablet layout](docs/images/tablet-map.png).
 
-**Reading PCCCR data** · Levels III–V describe local fire danger. A purple outline identifies an observation from PCCCR. In the 24-hour and 7-day views, FireTrace matches observations across sources before showing additional points. A satellite pass may appear in both systems and counts only once as evidence. [Coverage and limitations](docs/pcccr.md) · [How rangers review news reports](docs/press-review.md)
+**Reading PCCCR data** · Levels III–V describe local fire danger. A purple outline identifies an observation from PCCCR. In **All hotspots**, you can toggle PCCCR and FIRMS separately for the past 24 hours, 7 days or 30 days. When both layers are on, FireTrace matches observations across sources to avoid double counting. A satellite pass may appear in both systems and counts only once as evidence. [Coverage and limitations](docs/pcccr.md) · [How rangers review news reports](docs/press-review.md)
 
 | Filter | What it shows | Available windows |
 | --- | --- | --- |
@@ -116,4 +118,4 @@ The frontend build writes to `web/dist`. After building, run `npm run deploy -- 
 
 **Data credits** include NASA FIRMS MODIS and VIIRS, [PCCCR](https://v2.pcccr.vn/), ESA WorldCover, ECMWF and ERA5, OpenFreeMap, OpenMapTiles and © OpenStreetMap contributors. Consult the [source acknowledgements and terms](docs/LICENSES.md) before reuse. Data terms are separate from source code permissions.
 
-[P2 release](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13) · [Changelog](CHANGELOG.md) · [Reading FireTrace in Vietnamese](https://chayrung.vn/bai-viet/cach-doc-firetrace)
+[Release v2026.12.14](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.14) · [Changelog](CHANGELOG.md) · [Reading FireTrace in Vietnamese](https://chayrung.vn/bai-viet/cach-doc-firetrace)

@@ -1,27 +1,35 @@
 # Lịch sử thay đổi
 
-## 14/12/2026 · Điểm nhiệt quanh bạn và cập nhật bản đồ
+## [v2026.12.14](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.14) · Điểm nhiệt quanh bạn và hồ sơ cháy rừng công khai
+
+Phát hành ngày 14/12/2026 · [So sánh với v2026.12.13](https://github.com/sycu8/wildfire-map/compare/v2026.12.13...v2026.12.14) · [Nhật ký triển khai](https://github.com/sycu8/wildfire-map/actions/runs/49317454344) · [Mã nguồn `9219fdf`](https://github.com/sycu8/wildfire-map/tree/9219fdff641e610539f3011b72021f43fffb8a9c)
+
+### Bản đồ và ghi nhận cộng đồng
 
 - **Quanh tôi** đưa bản đồ về vị trí GPS và hiển thị các điểm nhiệt trong vòng 5 km trong 24 giờ qua. Khoảng cách hiển thị trong danh sách và từng điểm.
-- Chọn từng lượt quan sát khi nhiều điểm chồng lên nhau. Đối chiếu FIRMS với PCCCR trước khi đếm, kể cả khi gửi ghi nhận cho điểm PCCCR chưa có mã FIRMS. Bổ sung [D1 0032](pipeline/migrations/0032_pcccr_reports.sql).
+- Khi nhiều điểm chồng lên nhau, chạm vào cụm để chọn từng quan sát, xếp từ gần đến xa khi có GPS. Trên điện thoại, bảng thông tin tỉnh không còn che chi tiết điểm nhiệt.
+- Bản đồ, thống kê và lời mời xác minh cùng đối chiếu PCCCR với FIRMS để tránh đếm trùng. Người dùng có thể gửi ghi nhận cho cả điểm PCCCR chưa ghép được mã FIRMS. Hệ thống xét sai số GPS và hạn chế mời lại trên cùng thiết bị.
 - Bổ sung ảnh và câu chuyện dự án tại [Giới thiệu](https://chayrung.vn/about).
-- Giữ bản đồ 2D khi lớp chi tiết tải lỗi. [Quy trình phát hành](docs/deploy.md) lưu tệp theo phiên bản trong R2, kiểm tra nội dung trước khi triển khai và tiếp tục phục vụ các tab đang mở.
 
-## 13/12/2026 · Hồ sơ theo nguồn, ảnh trước và sau vụ việc, API mở
+### Hồ sơ theo nguồn, ảnh trước và sau vụ việc, API mở
 
 - Phân biệt hồ sơ duyệt theo nguồn với hồ sơ có biên bản thực địa trên [bản đồ](https://chayrung.vn/?view=sources), trang tra cứu và thống kê. [Số liệu công khai ngày 13/12](docs/data/2026-12-13.json).
-- Gom các điểm nhiệt khi thu nhỏ bản đồ, tính khoảng cách quanh người dùng trên thiết bị và ưu tiên các cụm cần kiểm tra theo địa bàn. Quản trị viên xem số lượt sử dụng tổng hợp theo ngày.
+- Hàng chờ của kiểm lâm ưu tiên các cụm có ghi nhận hiện trường theo địa bàn. Quản trị viên xem số lượt sử dụng tổng hợp theo ngày.
 - Đối chiếu Sentinel-2 và Landsat 8/9. [Công cụ tạo ảnh](pipeline/scripts/case-imagery.py) chạy theo đợt. Ảnh có độ phủ thấp chỉ dùng để tham khảo.
 - Mở [API JSON và GeoJSON](docs/api.md#open-incident-data-v1) cho hồ sơ công khai đã duyệt, giới hạn theo lượt truy cập và làm tròn tọa độ.
-- Bổ sung D1 [0030](pipeline/migrations/0030_review_insights.sql) và [0031](pipeline/migrations/0031_press_followups.sql) cùng cấu hình giới hạn truy cập `DATA_LIMIT`.
 
-## 13/12/2026 · Bản đồ trên điện thoại, PCCCR và đối chiếu tin báo chí
+### Giao diện, PCCCR và đối chiếu tin báo chí
 
 - Bản đồ mặc định chiếm toàn bộ chiều ngang trên điện thoại và máy tính bảng. Mở bộ lọc, tìm tỉnh thành và tra cứu thời gian khi cần.
 - Cập nhật thông điệp **Theo dõi điểm nhiệt, cùng giữ rừng.**, nội dung tìm kiếm song ngữ và [ảnh chia sẻ](web/public/og/home.png).
 - Đồng bộ [PCCCR](docs/pcccr.md) mỗi 30 phút. Đối chiếu phiên ảnh vệ tinh và hiển thị cấp cảnh báo III–V theo địa bàn. Những khoảng lịch sử thiếu dữ liệu vẫn được ghi nhận là chưa có dữ liệu.
 - Bổ sung [hàng chờ đối chiếu báo chí](docs/press-review.md) cho kiểm lâm. Việc ghép tin và điểm vệ tinh không tự xác minh một vụ cháy.
-- Bổ sung hai thay đổi cấu trúc D1 [0028](pipeline/migrations/0028_press_review.sql) và [0029](pipeline/migrations/0029_pcccr.sql).
+
+### Triển khai và nâng cấp
+
+- Giữ bản đồ 2D khi lớp chi tiết tải lỗi. [Quy trình phát hành](docs/deploy.md) lưu tài nguyên theo phiên bản trong R2 để các tab đang mở vẫn tải được tệp cũ. Wrangler chỉ triển khai sau khi kiểm tra kiểu tệp và mã SHA-256. Tệp bị thiếu trả về HTTP 404 với `no-store`.
+- Khi nâng cấp từ v2026.12.13, áp dụng lần lượt các migration D1 [0028](pipeline/migrations/0028_press_review.sql), [0029](pipeline/migrations/0029_pcccr.sql), [0030](pipeline/migrations/0030_review_insights.sql), [0031](pipeline/migrations/0031_press_followups.sql) và [0032](pipeline/migrations/0032_pcccr_reports.sql). Kiểm tra giới hạn truy cập `DATA_LIMIT` và quyền ghi R2.
+- [111 kiểm thử trình duyệt](https://github.com/sycu8/wildfire-map/actions/runs/49317454167) đã qua trên `main`. Quy trình phát hành đã xác thực 37 tệp.
 
 ## [v2026.12.13](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.13) · FireTrace P2 · Xác minh điểm nhiệt
 
