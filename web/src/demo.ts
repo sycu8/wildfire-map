@@ -1,6 +1,9 @@
 import { parseFires, parseMeta, parseProvinces, parseStats, rangeFor, type FirePoint, type HeatBin } from "./parse.ts";
 
 export type Bundle = {
+  passes?:import("../../shared/pcccr.ts").CrossPoint[];
+  combinedTotal?:number;
+  cutoff?:number;
   fires: FirePoint[];
   heat: HeatBin[] | null;
   /** Exact coordinates for large map windows. fires still contains a small detail sample. */

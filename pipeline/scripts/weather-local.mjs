@@ -45,7 +45,20 @@ function ecmwf(){
   run(process.execPath,"node_modules/tsx/dist/cli.mjs","scripts/fwi-open-data.ts","--input",input,"--out",join(temp,"out"));
   const folder=join(temp,"out/r2/weather/noon");
   const files=readdirSync(folder).filter(x=>/^\d{4}-\d\d-\d\d\.json$/.test(x)&&x.slice(0,10)>=today);
-  if(files.length<5||!files.includes(today+".json"))throw Error("Incomplete IFS dates");
+  // A 00Z issue cannot cover the preceding 24 h of rain at today's local noon.
+  // Keep today's validated grid from the previous cycle and check the next five days.
+  const offset=issue===today.replaceAll("-","")&&!files.includes(today+".json")?1:0;
+  if(offset){
+    const saved=join(temp,"today.json");
+    run(process.execPath,"node_modules/wrangler/bin/wrangler.js","r2","object","get",
+      "vn-wildfire-assets/weather/noon/"+today+".json","--remote","--file",saved);
+    const grid=JSON.parse(readFileSync(saved,"utf8"));
+    if(grid.date!==today||!Array.isArray(grid.cells)||grid.cells.length<400)throw Error("Missing current noon grid");
+  }
+  for(let i=offset;i<offset+5;i++){
+    const required=date(new Date(Date.parse(today+"T00:00:00Z")+i*86400000));
+    if(!files.includes(required+".json"))throw Error("Incomplete IFS date "+required);
+  }
   for(const file of files){
     const grid=JSON.parse(readFileSync(join(folder,file),"utf8"));
     if(grid.date!==file.slice(0,10)||grid.cells.length<400)throw Error("Sparse grid "+file+" "+grid.cells.length);

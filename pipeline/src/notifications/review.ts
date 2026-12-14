@@ -9,7 +9,8 @@ const eligible = `EXISTS(SELECT 1 FROM ops_memberships m WHERE m.email=d.email A
   (m.role='admin' OR (m.province_code=r.province_code AND m.role IN ('officer','reviewer'))))`;
 const canReview = `EXISTS(SELECT 1 FROM ops_memberships m WHERE m.email=d.email AND m.active=1
   AND m.province_code=r.province_code AND m.role='reviewer')`;
-const pending="r.observation_id IS NOT NULL AND r.state='pending'";
+import {isHotspotReport} from "../reports/pcccr.ts";
+const pending=isHotspotReport("r")+" AND r.state='pending'";
 
 export async function reviewAlerts(request:Request,env:PushEnv,actor:Actor){
   const db=env.DB;

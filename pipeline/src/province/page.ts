@@ -1,6 +1,7 @@
 import { bundledProvinceIndex, boundaryFeature } from "../boundaries/bundled.ts";
 import type { PreparedProvince } from "../admin/provinces.ts";
 import { addDays, utcDay, windowBounds, type DateWindow } from "../api/validate.ts";
+import {combinedCounts,provinceHotspots} from "../store/forest.ts";
 import type { FirePoint, FireRead, ProvinceCount } from "../store/read.ts";
 import type { NoticeRead, ProvinceNotice } from "./notices.ts";
 import { PROVINCE_PAGE_COVERAGE, unitBySlug, type ProvinceUnit } from "./units.ts";
@@ -106,9 +107,15 @@ export async function loadProvincePage(slug: string, deps: ProvincePageDeps): Pr
   const today = utcDay(now);
   const week = { from: addDays(today, -6), to: today };
   const month = { from: addDays(today, -29), to: today };
-  const weekBounds = windowBounds(week.from, week.to);
-  const monthBounds = windowBounds(month.from, month.to);
-  const [weekCounts, monthCounts, hotspots, updated, notices] = await Promise.all([
+  const cutoff=Math.floor(+now/300000)*300000;
+  const iso=(t:number)=>new Date(t).toISOString().replace(".000Z","Z");
+  const rolling=(days:number)=>({start:iso(cutoff-days*86400000),end:iso(cutoff)});
+  const weekBounds = deps.api.forestPasses?rolling(7):windowBounds(week.from, week.to);
+  const monthBounds = deps.api.forestPasses?rolling(30):windowBounds(month.from, month.to);
+  if(deps.api.forestPasses){
+    week.from=weekBounds.start.slice(0,10);month.from=monthBounds.start.slice(0,10);
+  }
+  const [weekCounts, monthCounts, hotspots, updated, notices,passes] = await Promise.all([
     deps.api.counts(weekBounds.start, weekBounds.end),
     deps.api.counts(monthBounds.start, monthBounds.end),
     deps.api.queryProvinceFires({
@@ -119,7 +126,9 @@ export async function loadProvincePage(slug: string, deps: ProvincePageDeps): Pr
     }),
     deps.api.lastUpdated(),
     deps.notices ? deps.notices.forSlug(unit.slug) : Promise.resolve([]),
+    deps.api.forestPasses?.({...monthBounds,province:unit.code})??Promise.resolve([]),
   ]);
+  const weekly=passes.filter(p=>p.time>=weekBounds.start);
   const shape = bundledProvinceIndex.provinces.find((item) => item.code === unit.code) ?? null;
   const feature = boundaryFeature(unit.code);
   const belonging = BELONGING[unit.slug] ?? null;
@@ -144,10 +153,10 @@ export async function loadProvincePage(slug: string, deps: ProvincePageDeps): Pr
     zoom: shape && Number.isFinite(shape.west) ? zoomFor(shape) : null,
     geometry: feature?.geometry ?? null,
     stats: {
-      days_7: windowStat(week, weekCounts, unit.code),
-      days_30: windowStat(month, monthCounts, unit.code),
+      days_7: windowStat(week, combinedCounts(weekCounts,weekly), unit.code),
+      days_30: windowStat(month, combinedCounts(monthCounts,passes), unit.code),
     },
-    hotspots,
+    hotspots:provinceHotspots(hotspots,weekly,RECENT_LIMIT),
     notices,
     coverage: PROVINCE_PAGE_COVERAGE,
   };

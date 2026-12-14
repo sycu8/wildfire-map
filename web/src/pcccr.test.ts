@@ -4,7 +4,7 @@ import {mergePoints,regionAt} from "./pcccr.ts";
 test("PCCCR layer merges by id and never promotes a separate observation",()=>{
  const p={match:"a",key:201,lat:13.123,lon:108.123,satellite:"N20",time:"2026-12-13T00:01:00+07:00",province:"52"};
  const base={id:"a",lat:13.12316,lon:108.123,frp:3,provinceCode:"52"};
- assert.deepEqual(mergePoints([base],[p]),[{...base,pc:p,satellite:"N20"}]);
+ assert.deepEqual(mergePoints([base],[p]),[{...base,pc:p,satellite:"N20",lat:p.lat,lon:p.lon,time:p.time}]);
  const extra=mergePoints([],[p,p]);
  assert.equal(extra.length,1);assert.equal(extra[0].id,undefined);assert.equal(extra[0].verified,undefined);
  assert.equal(extra[0].frp,null);
@@ -24,6 +24,19 @@ test("cluster counts preserve observations, leave incidents separate and restore
  assert.deepEqual(overview.singles,[incident]);
  assert.deepEqual(groupObservations(input,10,320,420,project).singles,input);
  assert.equal(input[0].lon,108.1);
+});
+
+test("detail picker preserves distinct observations, never merges cases and splits on zoom",()=>{
+ const points=[25,26,26,77].map((lon,i)=>({lat:20,lon,frp:null,id:String(i),provinceCode:"52"}));
+ const incident={...points[0],incidentId:"case-1"};
+ const input=[...points,incident];
+ const close=groupObservations(input,11,320,500,(x,y)=>[x,y],true);
+ assert.deepEqual(close.groups[0].members,points.slice(0,3));
+ assert.deepEqual(close.singles,[incident,points[3]]);
+ const zoomed=groupObservations(input,15,320,500,(x,y)=>[(x-25)*60,y],true);
+ assert.deepEqual(zoomed.groups[0].members,points.slice(1,3));
+ assert.deepEqual(zoomed.singles,[incident,points[0]]);
+ assert.equal(points[0].lon,25);
 });
 
 test("counts on opposite sides of cell edges never cover each other",()=>{

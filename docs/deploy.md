@@ -7,7 +7,7 @@ The workflow, from `pipeline/` unless noted:
 1. `npm ci`
 2. `npm test`
 3. Build `web/` when `web/package.json` exists. Until that frontend is on `main`, the step copies `pipeline/public/coming-soon.html` to `web/dist/index.html`. That page is a short Vietnamese "Sắp ra mắt" notice, not a blank document.
-4. `npx tsx scripts/hold-import-lock.ts acquire --role deploy`, then `npx wrangler d1 migrations apply vn_wildfire --remote`, then `npx wrangler deploy`. The release step runs when the acquire step ran, including after a later failure.
+4. `npx tsx scripts/hold-import-lock.ts acquire --role deploy`, then `npx wrangler d1 migrations apply vn_wildfire --remote`, then `npm run deploy -- --keep-vars`. The release step runs when the acquire step ran, including after a later failure.
 
 Deploy does not run `wrangler secret put`. Setting `FIRMS_MAP_KEY` on every deploy would replace a good secret with an empty one whenever the GitHub secret is unset. Set the Worker secret once, from a machine that is already logged in to this account, and do not put the value in git:
 
@@ -29,7 +29,9 @@ Deploy and the remote backfill share the concurrency group `vn-wildfire-remote` 
 
 D1 database id: `347ebc72-fd60-4ae8-b782-5ba604f5d4d3` (`vn_wildfire`). R2 binding `ASSETS` is the existing bucket `vn-wildfire-assets`. The canonical host is `https://chayrung.vn`. Keep all three custom domains in `pipeline/wrangler.jsonc`. The `orangecloud.vn` zone redirects both `firetrace.orangecloud.vn` and `chayrung.orangecloud.vn` directly to `https://chayrung.vn` with HTTP 301. The rule uses `concat("https://chayrung.vn", http.request.uri.path)` with query preservation enabled. It runs separately from Wrangler. Send API writes directly to the canonical host because clients may turn a redirected POST into a GET.
 
-`./build.sh` builds `web/` and then runs `wrangler deploy`. It does not apply migrations or set the secret, and it stops when `web/package.json` is missing. Use it only when the frontend, the migrations, and the Worker secret are already in place. Pull requests must not deploy.
+`./build.sh` builds `web/` and publishes through the release script described below. It does not apply migrations or set the secret, and it stops when `web/package.json` is missing. Use it only when the frontend, the migrations, and the Worker secret are already in place. Pull requests must not deploy.
+
+The release command in `pipeline/` is `npm run deploy -- --keep-vars`. It uploads the hashed frontend bundles to `vn-wildfire-assets/web-releases/v1/` before calling Wrangler. The deployment token needs object write access to that bucket. Keep these objects available for older tabs and rollbacks. A direct `wrangler deploy` bypasses the upload. With `--dry-run` the release command skips all remote writes. The Worker serves current files from WEB, reads the archive only for missing or invalid bundles, and returns uncached errors for unknown versions.
 
 Pull-request CI (`.github/workflows/ci.yml`) typechecks, runs tests, and bundles the Worker with `wrangler deploy --dry-run`. It does not deploy and does not call D1. If `web/dist/index.html` is missing it copies the same coming-soon page. It does not overwrite a real frontend build.
 

@@ -55,10 +55,19 @@ for (const fallback of [false, true]) {
     await expect(marker).toBeVisible();
     await expect(marker).toHaveCSS("width","24px");
     await expect(marker).toHaveCSS("height","24px");
-    const toggle = page.getByTestId("locate-me");
-    await expect(toggle).toHaveAttribute("aria-pressed", "true");
-    await toggle.click();
-    await expect(toggle).toHaveAttribute("aria-pressed", "false");
+    await expect(page.getByTestId("locate-me")).toHaveAttribute("aria-pressed","true");
+    await page.locator(".near-focus").click();
+    await expect(map).toHaveAttribute("data-nearby","");
+    await expect(page.getByTestId("timeline-dock")).toBeHidden();
+    await expect.poll(async()=>Number(await map.getAttribute("data-zoom"))).toBeGreaterThan(9);
+    await expect.poll(async()=>{
+      const m=await map.boundingBox(), gps=await marker.boundingBox();
+      if(!m||!gps)return Infinity;
+      return Math.hypot(gps.x+gps.width/2-m.x-m.width/2,gps.y+gps.height/2-m.y-m.height/2);
+    }).toBeLessThan(12);
+    await page.getByTestId("locate-me").click();
+    await expect(map).not.toHaveAttribute("data-nearby","");
+    await expect(page.getByTestId("locate-me")).toHaveAttribute("aria-pressed","false");
     await expect(marker).toBeHidden();
     await expect(popup).toBeHidden();
     await expect(page.getByTestId("location-status")).toBeHidden();

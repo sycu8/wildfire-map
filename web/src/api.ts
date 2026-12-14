@@ -201,6 +201,15 @@ async function observationMap(query: URLSearchParams, reports: Set<string>, sign
   }
   const start = query.get("from")!, end = query.get("to")!;
   if (query.has("period")) return read(start, end);
+  // Selected history fits the compact endpoint on most dates. It splits
+  // 413 responses itself. Retain the calendar fallback on transient errors.
+  if(selected){
+    try{return await read(start,end)}
+    catch(error){
+      signal?.throwIfAborted();
+      if(!(error instanceof ApiError)||error.status<500)throw error;
+    }
+  }
   const ranges: [string, string][] = [];
   for (let year = Number(end.slice(0,4)); year >= Number(start.slice(0,4)); year--) {
     // Smaller recent slices avoid reloading a whole year when the daily window advances.
@@ -223,6 +232,17 @@ async function observationMap(query: URLSearchParams, reports: Set<string>, sign
   return result.flat();
 }
 
+// Share a complete public window with the on-device 5 km check. No GPS
+// information is included. A cancelled or truncated window has its own fallback.
+type WindowRead={page:ReturnType<typeof parseDetections>;metadata:unknown};
+let recentRead:{cutoff:number;read:Promise<WindowRead|null>}|undefined;
+export async function currentWindow(now:number){
+  if(!recentRead||recentRead.cutoff!==Math.floor(now/300000)*300000)return null;
+  let timer:ReturnType<typeof setTimeout>|undefined;
+  try{return await Promise.race([recentRead.read,new Promise<null>(resolve=>{timer=setTimeout(()=>resolve(null),1500)})]);}
+  finally{clearTimeout(timer)}
+}
+
 export async function fetchBundle(
   preset: Preset,
   cursor = 1,
@@ -239,9 +259,15 @@ export async function fetchBundle(
   const historical = isHistory(preset);
   const cutoff = String(Math.floor(Date.now()/300000)*300000);
   if (historical && !selectedOnly) detectionQuery.set("limit","80");
+  const compactHistory=historical && selectedOnly && exactMap;
+  if(compactHistory)detectionQuery.set("limit","160");
   for (const query of [statsQuery,detectionQuery,windowQuery]) {
     if (selectedOnly) query.set("filter","selected");
     if (!historical) { query.set("period",preset); query.set("asof",cutoff); }
+  }
+  if(!historical&&!selectedOnly&&exactMap){
+    detectionQuery.set("sources","combined");
+    statsQuery.set("sources","combined");
   }
   const statsUrl = `/api/stats?${statsQuery}`;
   const metaUrl = "/api/meta";
@@ -249,16 +275,23 @@ export async function fetchBundle(
   let statsBody: unknown | null = null;
   let metaBody: unknown | null = null;
   let softReady = false;
+  const metadata=readOnce(metaUrl,signal);
   const soft = Promise.allSettled([
     readOnce(statsUrl, signal).then(result => { if (result.ok) statsBody = result.body; return result; }),
-    readOnce(metaUrl, signal).then(result => { if (result.ok) metaBody = result.body; return result; }),
+    metadata.then(result => { if (result.ok) metaBody = result.body; return result; }),
   ]).then(results => { softReady = true; return results; });
   const grid = () => readJson(`/api/heat?${windowQuery}`, signal).catch(() => null);
   const earlyGrid = !exactMap && historical && !selectedOnly ? grid() : null;
-  const [page, provinces] = await Promise.all([
-    readJson(`/api/detections?${detectionQuery}`, signal).then(parseDetections),
-    readJson("/api/provinces", signal),
-  ]);
+  // Read coordinates and lightweight recent details concurrently. An
+  // aborted request must never publish results into the next preset.
+  const historyPoints=compactHistory?observationMap(windowQuery,new Set(),signal)
+    .then(points=>({points}),error=>({error})):null;
+  const detections=readJson(`/api/detections?${detectionQuery}`, signal).then(parseDetections);
+  if(detectionQuery.has("sources")){
+    recentRead={cutoff:Number(cutoff),read:Promise.all([detections,metadata]).then(([page,meta])=>
+      !page.truncated && page.passes && meta.ok ? {page,metadata:meta.body} : null).catch(()=>null)};
+  }
+  const [page, provinces] = await Promise.all([detections,readJson("/api/provinces", signal)]);
   // Publish usable points while the aggregate loads. Small responses never
   // need an extra heat query, even for a multi-year history preset.
   const heatRequest = page.truncated && !exactMap ? earlyGrid ?? grid() : null;
@@ -270,6 +303,7 @@ export async function fetchBundle(
     const stats = parseStats(statsBody);
     return {
       fires: page.fires,
+      passes:page.passes,combinedTotal:page.combinedTotal,cutoff:Number(cutoff),
       mapPoints,
       heat: heat && heat.length ? heat : null,
       total: page.total,
@@ -291,7 +325,12 @@ export async function fetchBundle(
     onUpdate?.(build());
     try {
       const reports = new Set(page.verified.flatMap(item => item.id ? [item.id] : []));
-      mapPoints = await observationMap(windowQuery, reports, signal);
+      if(historyPoints){
+        const loaded=await historyPoints;
+        if("error" in loaded)throw loaded.error;
+        mapPoints=loaded.points;
+        for(const point of mapPoints)point.verified=!!point.id&&reports.has(point.id);
+      }else mapPoints = await observationMap(windowQuery, reports, signal);
       signal?.throwIfAborted();
     } catch (error) {
       signal?.throwIfAborted();

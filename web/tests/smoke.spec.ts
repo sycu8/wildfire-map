@@ -629,9 +629,10 @@ test("a stats or meta failure shows updating, then recovers without a reload", a
   let statsHits = 0;
   let metaHits = 0;
   await mockApi(page);
-  // Keep the two-result preview, heat bins and four-observation stats consistent.
-  await page.route("**/api/detections**", r => r.fulfill({json: {...(detectionsFixture as object), total: 4}}));
-  await page.route("**/api/heat**", r => r.fulfill({json: {bins: [{lat:16.07,lon:108.22,count:4,frp_sum:16.5,frp_max:10}]}}));
+  // Use a complete four-observation sample matching the recovering statistics.
+  const sample=detectionsFixture as {rows:unknown[][]};
+  const rows=[...sample.rows,[16.1,108.2,4.5,"n","N","2024-02-02T00:00:00Z","48"],[16.2,108.3,1,"n","N","2024-02-03T00:00:00Z",null]];
+  await page.route("**/api/detections**",r=>r.fulfill({json:{...sample,rows,total:rows.length,truncated:false}}));
   await page.route("**/api/stats**", (route) => {
     statsHits += 1;
     if (statsHits >= 3) return route.fulfill({ json: statsFixture });
@@ -646,12 +647,12 @@ test("a stats or meta failure shows updating, then recovers without a reload", a
   await expect(page.locator("[data-testid='province-list'] [data-code='48']")).toContainText("Đà Nẵng");
   await expect(page.getByTestId("status")).toHaveText(copy.vi.updating);
   await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
-  // The detection endpoint provides a usable count while the stats API retries.
+  // A complete observation response is already usable during a stats outage.
   await expect(page.getByTestId("total")).toHaveText("4");
   await expect(page.getByTestId("demo-banner")).toBeHidden();
-  await expect.poll(() => Math.min(statsHits, metaHits), { timeout: 20_000 }).toBeGreaterThanOrEqual(3);
-  await expect(page.getByTestId("status")).toHaveText("");
+  await expect.poll(()=>Math.min(statsHits,metaHits),{timeout:20_000}).toBeGreaterThanOrEqual(3);
   await expect(page.getByTestId("total")).toHaveText("4");
+  await expect(page.getByTestId("status")).not.toHaveText(copy.vi.updating);
   await expect(page.getByTestId("status")).not.toHaveText(copy.vi.error);
   expect(statsHits).toBeGreaterThanOrEqual(3);
   expect(metaHits).toBeGreaterThanOrEqual(3);
@@ -897,6 +898,16 @@ test("about editorial layout works on a narrow mobile screen", async ({ page }) 
   await expect(page.locator("main.about-page")).toBeVisible();
   await expect(page.getByTestId("about").locator(".about-hero")).toBeVisible();
   await expect(page.getByTestId("about").locator(".about-features li")).toHaveCount(3);
+  const gallery = page.getByTestId("about").locator(".story-image");
+  await expect(gallery).toHaveCount(8);
+  await gallery.first().click();
+  const viewer = page.locator("dialog.story-zoom");
+  await expect(viewer).toBeVisible();
+  await expect.poll(() => viewer.locator("img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(2700);
+  await viewer.getByRole("button", { name: "Phóng to" }).click();
+  await expect(viewer.locator("[aria-pressed]")).toHaveAttribute("aria-pressed", "true");
+  await viewer.getByRole("button", { name: /Đóng/ }).click();
+  await expect(viewer).toBeHidden();
   await expect(page.getByTestId("about-donate-vi")).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
   await page.getByTestId("about-lang").click();
@@ -1216,6 +1227,8 @@ test("p0p1 monthly scopes isolate provinces and avoid duplicating confirmed case
  expect(await page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(320);
 });
 test("p0p1 field team sees ranked evidence but no admin metrics",async({page})=>{
+ const shell=await page.request.get("/vu-viec");
+ await page.route("**/kiem-lam",r=>r.fulfill({response:shell}));
  const now=new Date().toISOString();
  await page.route("**/api/**",route=>{
    const path=new URL(route.request().url()).pathname;
@@ -1235,17 +1248,47 @@ test("p0p1 local card uses national requests only and disappears on stop",async(
  await context.setGeolocation({latitude:14.11111,longitude:108.34567,accuracy:10});
  await mockApi(page);
  const hits:string[]=[];
+ const now=Date.now(),time=new Date(now-10*60000).toISOString();
+ let mode="empty";
+ await page.route("**/api/meta",r=>r.fulfill({json:{freshness:{latest_detection_utc:time}}}));
+ await page.route("**/api/detections**",r=>{
+   const item={lat:14.15,lon:108.34567,time,satellite:"N20",province:"52",key:19,match:"shared"};
+   const cols=["lat","lon","frp","confidence","satellite","acq_datetime_utc","province_code","id","label","verified"];
+   const rows=mode==="merged"?[[item.lat,item.lon,20,"h","N20",time,"52","shared","likely_fire",0]]:[];
+   const pcccr=mode==="merged"?[item,{...item,key:21,match:null,lat:14.17},{...item,key:22,match:null,time:new Date(now-26*3600000).toISOString()}]:[];
+   return r.fulfill({json:{cols,rows,total:rows.length,pcccr,landcoverPending:mode==="partial"}});
+ });
  page.on("request",req=>{if(req.url().includes("/api/"))hits.push(req.url())});
  await page.route("**/api/incidents?**",route=>route.fulfill({json:{items:[]}}));
  await page.setViewportSize({width:390,height:844});
  await page.goto("/");
- await page.locator(".open-local").click();
- await expect(page.locator(".local-card p")).toContainText("FIRMS + PCCCR");
- await expect(page.locator(".local-card p")).toContainText("Cháy rừng đã xác minh thực địa · 0");
+ const card=page.getByTestId("location-status");
+ await expect(card).toBeVisible();
+ await expect(card).toHaveText("Quanh tôi · 5 km · 24 giờ 0 điểm nhiệt");
+ await expect(page.locator(".local-card,.open-local")).toHaveCount(0);
+ expect(await card.evaluate(el=>el.clientHeight)).toBeLessThanOrEqual(40);
+ expect(hits.some(u=>u.includes("/api/incidents?"))).toBe(false);
+ mode="merged";
+ await page.reload();
+ await expect(card).toHaveText("Quanh tôi · 5 km · 24 giờ 1 điểm nhiệt");
+ await page.getByTestId("lang-en").click();
+ await expect(card).toHaveText("Near me · 5 km · 24 h 1 hotspot");
+ await page.getByTestId("lang-vi").click();
+ await page.getByTestId("nearby-alert").getByRole("button",{name:"Đóng",exact:true}).click();
+ await page.getByTestId("preset-5y").click();
+ await card.locator(".near-focus").click();
+ await expect(card.locator(".near-focus")).toHaveAttribute("aria-pressed","true");
+ await expect(page.locator('[data-preset="24h"]')).toHaveAttribute("aria-pressed","true");
+ await expect(page.getByTestId("total")).toHaveText("1");
+ await card.locator(".near-exit").click();
+ await expect(page.getByTestId("total")).toHaveText("2");
+ await expect(page.getByTestId("locate-me")).toHaveAttribute("aria-pressed","true");
+ mode="partial";
+ await page.reload();
+ await expect(card.locator("strong")).toHaveText("Chưa đủ dữ liệu");
  expect(hits.some(u=>u.includes("14.11111")||u.includes("108.34567"))).toBe(false);
- await page.getByTestId("panel-close").click();
  await page.getByTestId("locate-me").click();
- await expect(page.locator(".open-local")).toHaveCount(0);
+ await expect(card).toBeHidden();
 });
 
 test("p0p1 reviewed historical record distinguishes the satellite time from the reported date",async({page})=>{
@@ -1284,6 +1327,8 @@ test("source map keeps distinct nearby cases, rejects duplicates and replaces so
 
 test("p2 comparison switches paired sensors and displays uncertainty on a phone",async({page})=>{
   await page.setViewportSize({width:320,height:568});
+  const shell=await page.request.get("/vu-viec");
+  await page.route("**/vu-viec/test-imagery",r=>r.fulfill({response:shell}));
   const id="test-imagery",item={id,title:"Gia Lai",evidence_state:"suspected",source_day:"2026-07-20",lat:14,lon:109,observed_from:"2026-07-20T01:00:00Z",observed_to:"2026-07-21T01:00:00Z",observations:[],history:[],links:[],evidence:[],observation_count:0};
   const image="UklGRiIAAABXRUJQVlA4IBYAAAAwAQCdASoBAAEADsD+JaQAA3AAAAAA";
   const snap={scene:"scene",image,url:"https://example.com/test"};

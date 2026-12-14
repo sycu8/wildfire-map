@@ -1,3 +1,4 @@
+import { mockSatellite } from "./mock-satellite.ts";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -114,6 +115,8 @@ const payloads = {
 };
 
 async function mockSets(page: Page): Promise<void> {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await mockSatellite(page);
   await page.addInitScript(() => localStorage.setItem("firetrace-tour", "1"));
   await page.clock.setFixedTime(new Date(meta.freshness.latest_detection_utc));
   await page.route("**/api/**", (route) => {
@@ -199,24 +202,23 @@ async function solidRed(page: Page): Promise<{ share: number; largestShare: numb
   });
 }
 
-test("30d raw fires and archived 5y heat bins stay separate at 390 and 1366", async ({ page }) => {
-  test.setTimeout(90_000);
-  await mockSets(page);
-  for (const viewport of [
-    { width: 390, height: 844 },
-    { width: 1366, height: 768 },
-  ]) {
-    await page.setViewportSize(viewport);
-    for (const preset of ["30d", "24h"] as const) {
-      await page.goto("/?legacy3d=1");
+// A slow software renderer on one viewport must not exhaust another case's time budget.
+for (const viewport of [{ width: 390, height: 844 }, { width: 1366, height: 768 }]) {
+  for (const preset of ["30d", "24h"] as const) {
+    const layer = preset === "30d" ? "30d raw fires" : "archived 5y heat bins";
+    test(`${layer} stay separate at ${viewport.width}`, async ({ page }) => {
+      test.setTimeout(90_000);
+      await mockSets(page);
+      await page.setViewportSize(viewport);
+      await page.goto("/?legacy3d=1", { waitUntil: "domcontentloaded" });
       await showPreset(page, preset, true);
       const red = await solidRed(page);
       expect(red.largestShare, `${preset} at ${viewport.width} fused slab ${red.largestShare} share ${red.share}`).toBeLessThanOrEqual(SOLID_RED_CAP);
-      // Flat satellite keeps the photo, so the same discs read as solid red. The connected-region cap is the slab check.
+      // Check the connected region as well as total red coverage.
       expect(red.share, `${preset} at ${viewport.width} solid red ${red.share}`).toBeLessThanOrEqual(0.16);
-    }
+    });
   }
-});
+}
 
 test("count pills stay on the map at 360, 390, and 1366", async ({ page }) => {
   test.setTimeout(90_000);

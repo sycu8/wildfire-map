@@ -22,6 +22,12 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const url = new URL(event.request.url);
   if (url.origin !== self.location.origin) return;
+  // Only public geometry may use the browser's bounded HTTP cache. Keep
+  // live observations, private data and writes on the network.
+  if (event.request.method === "GET" && !url.search && (
+    url.pathname === "/api/provinces" ||
+    /^\/api\/pcccr\/warnings\/\d{4}-\d{2}-\d{2}$/.test(url.pathname)
+  )) return;
   if (url.pathname === "/api" || url.pathname.startsWith("/api/")) {
     event.respondWith(fetch(event.request, { cache: "no-store" }));
     return;

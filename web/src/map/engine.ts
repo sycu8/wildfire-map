@@ -1,5 +1,6 @@
 import type { MapAdapterOptions, WildfireMapAdapter } from "./adapter.ts";
 import { PHONE_MEDIA } from "../phone.ts";
+import { overview } from "./overview.ts";
 
 export type MapEngine = "three" | "maplibre" | "static" | "flat";
 export type SceneDetail = "low" | "high";
@@ -30,8 +31,8 @@ export async function createWildfireMap(
   options: MapAdapterOptions,
 ): Promise<{ adapter: WildfireMapAdapter; engine: MapEngine }> {
   if(options.streetDefault && !options.provincePage) {
-    const { overview } = await import("./overview.ts");
-    return { adapter: overview(options), engine: "flat" };
+    // The first usable map ships with the entry point. Only enhancements load on demand.
+    return { adapter: overview(options,webgl2Available), engine: "flat" };
   }
   if (webgl2Available()) {
     try {

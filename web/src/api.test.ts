@@ -14,6 +14,32 @@ test("stats retries wait 2, 4, 8, 16 seconds, then 60 or Retry-After", () => {
   assert.equal(nextSoftDelay(5, 120_000), 120_000);
 });
 
+test("selected history requests one compact map in parallel with a bounded preview",async()=>{
+ const previous=globalThis.fetch;
+ const response=(x:unknown)=>new Response(JSON.stringify(x),{headers:{"Cache-Control":"no-store"}});
+ let calls=0,limit="";
+ globalThis.fetch=async input=>{
+   const url=new URL(String(input),"https://example.org");
+   if(url.pathname==="/api/heat"){
+     calls++;
+     assert.equal(url.searchParams.get("format"),"points");
+     assert.equal(url.searchParams.get("filter"),"selected");
+     return response({points:[[108,14,2,"one","52"],[109,13,4,"two","52"]]});
+   }
+   if(url.pathname==="/api/detections"){
+     limit=url.searchParams.get("limit")!;
+     return response({rows:[],total:2,truncated:true,cols:[]});
+   }
+   if(url.pathname==="/api/provinces")return response({type:"FeatureCollection",features:[]});
+   return response({});
+ };
+ try{
+   const result=await fetchBundle("5y",1,undefined,undefined,true,true);
+   assert.equal(limit,"160");assert.equal(calls,1);
+   assert.deepEqual(result.mapPoints?.map(x=>x.id),["one","two"]);
+   assert.equal(result.total,2);assert.equal(result.heat,null);
+ }finally{globalThis.fetch=previous}
+});
 test("the public history map uses real observations, splits large windows and never draws bin centres", async () => {
   const previous = globalThis.fetch;
   const response = (body: unknown, status=200) => new Response(JSON.stringify(body), {status,headers:{"Cache-Control":"no-store"}});

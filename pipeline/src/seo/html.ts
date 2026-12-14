@@ -1,3 +1,4 @@
+import { storyVi, storyEn, storyStyle, storyViewer } from "./about-story.ts";
 import { identity, projectKeywords } from "../../../shared/identity.ts";
 import { illustratedBlocks, illustrationCredit } from "../../../shared/article-images.ts";
 import { FIRMS_ATTRIBUTION } from "../config.ts";
@@ -326,22 +327,23 @@ export function aboutBody(): string {
       <section class="about-hero" lang="vi">
         <div>
         <p class="about-kicker">DỰ ÁN PHI LỢI NHUẬN · ORANGE CLOUD</p>
-        <h1>FireTrace — ${identity.vi.tagline}</h1>
-        <p class="about-lead">${identity.vi.about}</p>
+        <h1>Mình vừa làm một cái bản đồ theo dõi cháy rừng ở Việt Nam</h1>
+        <p class="about-lead">Dạo này đọc báo thấy tin cháy rừng khá nhiều, mình cứ thắc mắc người ta phát hiện cháy bằng cách nào, nhất là ở những nơi có khi cả ngày chẳng có ai đi qua.</p>
         </div>
         <svg class="about-art" viewBox="0 0 420 300" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><circle cx="310" cy="73" r="37" fill="#f7c36a"/><path fill="#306d58" d="M0 212 110 70 184 160 256 84 420 238V300H0Z"/><path fill="#44866b" d="M0 238 100 156 173 217 266 135 420 238V300H0Z"/><path fill="#0a3027" d="M0 266Q100 224 188 267T420 226V300H0Z"/><g fill="#9ac8a2"><path d="M40 253v-13H21l20-31H30l17-27 17 27H53l20 31H54v13Z"/><path d="M112 255v-9H97l15-25h-8l14-23 14 23h-8l15 25h-15v9Z"/><path d="M322 265v-13h-21l22-35h-12l18-29 18 29h-12l22 35h-21v13Z"/><path d="M376 248v-10h-16l17-27h-9l14-24 14 24h-9l17 27h-16v10Z"/></g><path d="M20 43Q168 2 392 118" fill="none" stroke="#bce4cd" stroke-width="1.5" stroke-dasharray="5 8" opacity=".7"/><circle cx="194" cy="51" r="5" fill="#f7c36a"/></svg>
       </section>
+      ${storyVi()}
       <section class="about-mission"><h2>Vì sao FireTrace ra đời?</h2>
       <p>Rừng bảo vệ nguồn nước, đa dạng sinh học và sinh kế của người dân. FireTrace là dự án cộng đồng phi lợi nhuận của Orange Cloud, hướng đến việc đưa dữ liệu về cháy rừng và môi trường đến mọi người một cách dễ hiểu, miễn phí và minh bạch.</p></section>
       <h2>FireTrace giúp bạn làm gì?</h2>
       <ul class="about-features">
-        <li><span class="about-feature-number">01</span><strong>Quan sát</strong>Theo dõi điểm nhiệt vệ tinh và diễn biến theo thời gian trên bản đồ Việt Nam.</li>
-        <li><span class="about-feature-number">02</span><strong>Hiểu về rừng</strong>Tìm hiểu đặc điểm rừng, thời tiết và thông tin bảo vệ rừng tại các địa phương.</li>
-        <li><span class="about-feature-number">03</span><strong>Hành động</strong>Hỗ trợ tuyên truyền phòng cháy, chữa cháy rừng cho người dân, cộng đồng và lực lượng làm công tác bảo vệ rừng.</li>
+        <li><span class="about-feature-number">01</span><strong><a href="/">Quan sát</a></strong>Theo dõi điểm nhiệt vệ tinh và diễn biến theo thời gian trên bản đồ Việt Nam.</li>
+        <li><span class="about-feature-number">02</span><strong><a href="/bai-viet">Hiểu về rừng</a></strong>Tìm hiểu đặc điểm rừng, thời tiết và thông tin bảo vệ rừng tại các địa phương.</li>
+        <li><span class="about-feature-number">03</span><strong><a href="/ghi-nhan">Hành động</a></strong>Hỗ trợ tuyên truyền phòng cháy, chữa cháy rừng cho người dân, cộng đồng và lực lượng làm công tác bảo vệ rừng.</li>
       </ul>
       <section class="about-safety"><p><strong>Điểm nhiệt không phải đám cháy đã xác nhận.</strong> Đây không phải dịch vụ cảnh báo chính thức. Luôn đối chiếu thông tin với cơ quan chức năng.</p>
       <p data-testid="about-contact">Khi có việc khẩn, hãy gọi 114 (cứu hỏa).</p></section>
-      <section class="about-support">
+      <section class="about-support" id="contact-vi">
         <div><h2>Cùng bảo vệ rừng</h2>
         <p>FireTrace được xây dựng vì cộng đồng. Nếu dự án hữu ích với bạn, một khoản ủng hộ tự nguyện sẽ giúp duy trì và phát triển công cụ, cải thiện dữ liệu và nội dung giáo dục về rừng.</p>
         <a class="about-coffee" data-testid="about-donate-vi" href="https://buymeacoffee.com/sycule" target="_blank" rel="noopener noreferrer">☕ Buy Me a Coffee</a></div>
@@ -370,22 +372,23 @@ export function aboutBody(): string {
       <section class="about-hero" lang="en">
         <div>
         <p class="about-kicker">NONPROFIT PROJECT · ORANGE CLOUD</p>
-        <h1>FireTrace — ${identity.en.tagline}</h1>
-        <p class="about-lead">${identity.en.about}</p>
+        <h1>I built a map to track forest fires in Vietnam</h1>
+        <p class="about-lead">I’ve been reading a lot about forest fires lately. How does anyone spot a fire in a place where a whole day might go by without a single person passing through?</p>
         </div>
         <svg class="about-art" viewBox="0 0 420 300" aria-hidden="true" focusable="false" xmlns="http://www.w3.org/2000/svg"><circle cx="310" cy="73" r="37" fill="#f7c36a"/><path fill="#306d58" d="M0 212 110 70 184 160 256 84 420 238V300H0Z"/><path fill="#44866b" d="M0 238 100 156 173 217 266 135 420 238V300H0Z"/><path fill="#0a3027" d="M0 266Q100 224 188 267T420 226V300H0Z"/><g fill="#9ac8a2"><path d="M40 253v-13H21l20-31H30l17-27 17 27H53l20 31H54v13Z"/><path d="M112 255v-9H97l15-25h-8l14-23 14 23h-8l15 25h-15v9Z"/><path d="M322 265v-13h-21l22-35h-12l18-29 18 29h-12l22 35h-21v13Z"/><path d="M376 248v-10h-16l17-27h-9l14-24 14 24h-9l17 27h-16v10Z"/></g><path d="M20 43Q168 2 392 118" fill="none" stroke="#bce4cd" stroke-width="1.5" stroke-dasharray="5 8" opacity=".7"/><circle cx="194" cy="51" r="5" fill="#f7c36a"/></svg>
       </section>
+      ${storyEn()}
       <section class="about-mission"><h2>Why FireTrace exists</h2>
       <p>Forests protect water resources, biodiversity and livelihoods. FireTrace is a nonprofit community project by Orange Cloud, making wildfire and environmental information accessible, free and transparent.</p></section>
       <h2>What FireTrace helps you do</h2>
       <ul class="about-features">
-        <li><span class="about-feature-number">01</span><strong>Observe</strong>Explore satellite hotspots and changes over time on a map of Vietnam.</li>
-        <li><span class="about-feature-number">02</span><strong>Learn</strong>Learn about local forests, weather and forest protection.</li>
-        <li><span class="about-feature-number">03</span><strong>Act</strong>Support wildfire prevention education for residents, communities and forest protection teams.</li>
+        <li><span class="about-feature-number">01</span><strong><a href="/">Observe</a></strong>Explore satellite hotspots and changes over time on a map of Vietnam.</li>
+        <li><span class="about-feature-number">02</span><strong><a href="/bai-viet">Learn</a></strong>Learn about local forests, weather and forest protection.</li>
+        <li><span class="about-feature-number">03</span><strong><a href="/ghi-nhan">Act</a></strong>Support wildfire prevention education for residents, communities and forest protection teams.</li>
       </ul>
       <section class="about-safety"><p><strong>A hotspot is not a confirmed fire.</strong> This is not an official warning service. Always check information with the relevant authorities.</p>
       <p>In an emergency, call 114 (fire).</p></section>
-      <section class="about-support">
+      <section class="about-support" id="contact-en">
         <div><h2>Help protect forests</h2>
         <p>FireTrace is built for the community. If you find it useful, a voluntary contribution helps maintain and develop the tools, improve data and expand forest education content.</p>
         <a class="about-coffee" data-testid="about-donate-en" href="https://buymeacoffee.com/sycule" target="_blank" rel="noopener noreferrer">☕ Buy Me a Coffee</a></div>
@@ -413,6 +416,7 @@ export function aboutBody(): string {
     ${localizedPlainAnswer()}
     ${localizedFooter()}
     ${ABOUT_LANG_SCRIPT}
+    ${storyViewer}
   `;
 }
 
@@ -586,11 +590,46 @@ export function notFoundBody(): string {
 
 // Mirror the default map request. A different preset or a new five-minute
 // cutoff uses its own URL and cannot consume stale preloaded data.
+// Run before the entry tag so even failure of the first module can recover.
+// Scope this to initial map navigation. Never reload a form or an active map.
+const mapBootGuard = `<script>
+(function(){
+  var key="ft-map-boot-retry";
+  function failure(e){
+    var s=e.target;
+    if(!s || s.tagName!=="SCRIPT" || s.type!=="module" || !s.src || new URL(s.src).origin!==location.origin || document.getElementById("map"))return;
+    window.removeEventListener("error",failure,true);
+    try{
+      if(navigator.onLine && Date.now()-Number(sessionStorage.getItem(key)||0)>60000){
+        sessionStorage.setItem(key,String(Date.now()));
+        setTimeout(function(){if(!document.getElementById("map"))location.reload()},900);
+        return;
+      }
+    }catch(_){}
+    function retry(){
+      var root=document.getElementById("app");
+      if(!root || document.getElementById("map"))return;
+      var button=document.createElement("button");
+      button.type="button";
+      button.textContent="Chưa tải được bản đồ · Thử lại";
+      button.style.cssText="margin:16px;padding:12px 18px;background:#145541;color:white;border:0;border-radius:12px;cursor:pointer";
+      button.onclick=function(){location.reload()};
+      root.prepend(button);
+    }
+    if(document.readyState==="loading")document.addEventListener("DOMContentLoaded",retry,{once:true});else retry();
+  }
+  window.addEventListener("error",failure,true);
+  window.addEventListener("load",function(){window.removeEventListener("error",failure,true)},{once:true});
+})();
+</script>`;
+
 function mapPreloads(now = Date.now()): string {
   const day = (offset: number) => new Date(now + 7 * 3600000 + offset * 86400000).toISOString().slice(0, 10);
   const window = `from=${day(-7)}&to=${day(0)}`;
-  const cutoff = `period=7d&asof=${Math.floor(now / 300000) * 300000}`;
-  return ["/api/provinces", "/api/meta", `/api/stats?${window}&${cutoff}`,
+  const cutoff = `period=7d&asof=${Math.floor(now / 300000) * 300000}&sources=combined`;
+  return '<link rel="preload" as="image" href="/region-wide.webp" media="(max-width:1024px), (pointer:coarse) and (max-width:1366px)">'+
+    '<link rel="preload" as="image" href="/region-v1.webp" media="(min-width:1025px) and (pointer:fine), (min-width:1367px)">'+
+    ["/api/provinces", "/api/meta", `/api/stats?${window}&${cutoff}`,
     `/api/detections?${window}&bbox=102%2C6.5%2C117.5%2C23.5&limit=5000&${cutoff}`]
     .map(url => `<link rel="preload" as="fetch" href="${escapeHtml(url)}" crossorigin>`).join("");
 }
@@ -612,9 +651,9 @@ export function homeDocument(tags: SpaTags): DocumentModel {
 
 export function aboutDocument(tags: SpaTags): DocumentModel {
   return {
-    title: `Giới thiệu — ${SITE_NAME}`,
-    descriptionVi: "FireTrace là dự án phi lợi nhuận của Orange Cloud, cung cấp dữ liệu điểm nhiệt vệ tinh miễn phí để hỗ trợ bảo vệ rừng Việt Nam. Điểm nhiệt không phải đám cháy đã xác nhận.",
-    descriptionEn: "FireTrace is Orange Cloud’s nonprofit community project providing free satellite hotspot data to support forest protection in Vietnam. Hotspots are not confirmed fires.",
+    title: `Giới thiệu ${SITE_NAME} — Bản đồ theo dõi cháy rừng ở Việt Nam`,
+    descriptionVi: "Vì sao mình làm FireTrace và cách người dân, kiểm lâm cùng đối chiếu điểm nhiệt vệ tinh với ghi nhận tại hiện trường. Xem ví dụ tại Gia Lai.",
+    descriptionEn: "Why I built FireTrace and how residents and rangers compare satellite hotspots with observations on the ground. See an example from Gia Lai.",
     path: "/about",
     hydrate: "page",
     status: 200,
@@ -777,10 +816,12 @@ ${canonicalTags}
 <meta name="twitter:description" lang="en" content="${escapeHtml(doc.descriptionEn)}" />
 ${image}
 ${doc.tags.styles}
+${doc.hydrate === "map" ? mapBootGuard : ""}
 ${doc.tags.scripts}
 ${doc.hydrate === "map" ? mapPreloads() : ""}
 ${jsonLd(doc.graph)}
 ${CSS}
+${doc.path === "/about" ? storyStyle : ""}
 </head>
 <body${doc.hydrate === "page" ? ' class="seo-page"' : ""}>
 <div id="app" data-hydrate="${doc.hydrate}">

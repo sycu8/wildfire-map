@@ -403,6 +403,16 @@ describe("server-rendered pages", () => {
     }
     const about = await (await text("/about")).text();
     expect(about).toContain("DỰ ÁN PHI LỢI NHUẬN · ORANGE CLOUD");
+    expect(about).toContain("<h1>Mình vừa làm một cái bản đồ theo dõi cháy rừng ở Việt Nam</h1>");
+    expect(about).toContain('href="#contact-vi"');
+    expect(about).toContain('id="contact-vi"');
+    expect(about).toContain("Chấm đỏ ấy có phải là cháy rừng?");
+    expect(about).toContain("Is that red dot a forest fire?");
+    expect(about).toContain("Màn hình kiểm lâm với dữ liệu mẫu");
+    const gallery = [...about.matchAll(/class="story-image" href="([^"]+)"/g)].map(match => match[1]);
+    expect(gallery).toHaveLength(16);
+    expect(new Set(gallery).size).toBe(8);
+    expect(gallery.slice(0, 8)).toEqual(gallery.slice(8));
     expect(about).toContain("NONPROFIT PROJECT · ORANGE CLOUD");
     expect(about.match(/href="https:\/\/buymeacoffee\.com\/sycule"/g)).toHaveLength(2);
     expect(about.match(/href="mailto:info@orangecloud\.vn"/g)).toHaveLength(2);

@@ -1,3 +1,5 @@
+import {ALERT_RADIUS_KM} from "../nearby.ts";
+import {OverlapPins} from "./overlap-pins.ts";
 import {CasePins} from "./case-pins.ts";
 import * as maplibregl from "maplibre-gl";
 import type { MapFire } from "./adapter.ts";
@@ -24,7 +26,10 @@ const VIETNAM_BOUNDS: [[number, number], [number, number]] = [
 import type { CameraTarget, MapAdapterOptions, MapForecastCell, MapRiskCell, MapViewState, WildfireMapAdapter, FireHover, SelectedFire } from "./adapter.ts";
 import { PHONE_MEDIA } from "../phone.ts";
 
-type DeckOverlay = { setProps(props: Record<string, unknown>): void };
+type DeckOverlay = {
+  setProps(props: Record<string, unknown>): void;
+  pickObject(options: { x: number; y: number }): {object?:unknown} | null;
+};
 type LayerCtor = new (props: Record<string, unknown>) => unknown;
 
 function reducedMotion(): boolean {
@@ -112,6 +117,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private markers = new Map<string, maplibregl.Marker>();
   private handler: (code: string) => void = () => {};
   private fireHandler: (fire: { lon: number; lat: number; provinceCode: string; id?: string }) => void = () => {};
+  private overlaps=new OverlapPins((...args)=>this.hoverFire(...args));
   private pins=new CasePins((...args)=>this.hoverFire(...args));
   private syncPins = () => {
     const map=this.map;
@@ -124,6 +130,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
   private listenersBound = false;
   private spreadMoveBound = false;
   private restyling = false;
+  private startupError:unknown;
   private resolveReady = () => {};
   private ready = new Promise<void>((resolve) => {
     this.resolveReady = resolve;
@@ -134,8 +141,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     this.map = new maplibregl.Map({
       container,
       style: this.options.streetDefault && this.view?.mode !== "satellite" ? paperStyle(this.options) : satelliteStyle(this.options),
-      center: [108.6, 15.4],
-      zoom: 4.7,
+      center: this.options.initialCamera?.center??[108.6, 15.4],
+      zoom: this.options.initialCamera?.zoom??4.7,
       pitch: this.options.streetDefault ? 0 : this.options.terrainTiles ? VIEW_PITCH : 0,
       bearing: this.options.streetDefault ? 0 : -16,
       maxPitch: 68,
@@ -149,6 +156,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
       fadeDuration: 0,
     });
     this.pins.mount(container);
+    this.overlaps.mount(container);
+    this.map.on("move",()=>this.overlaps.move());
     this.map.on("move",this.syncPins);
     this.map.on("resize",this.syncPins);
     this.syncPins();
@@ -157,7 +166,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     if (!this.deckReady) this.deckReady = this.loadDeck();
     void this.deckReady.catch(() => undefined); // ensureDeck reports failures on attachment.
     this.map.setPadding(padding(this.options.provincePage));
-    this.map.fitBounds(VIETNAM_BOUNDS, {
+    if(!this.options.initialCamera)this.map.fitBounds(VIETNAM_BOUNDS, {
       padding: padding(this.options.provincePage),
       pitch: this.options.streetDefault ? 0 : this.options.terrainTiles ? VIEW_PITCH : 0,
       bearing: this.options.streetDefault ? 0 : -16,
@@ -197,6 +206,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     this.markers.forEach((marker) => marker.remove());
     this.markers.clear();
     this.pins.destroy();
+    this.overlaps.destroy();
     this.map?.remove();
     this.map = null;
   }
@@ -239,8 +249,9 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   onHoverFire(handler: FireHover): void { this.hoverFire = handler; }
 
-  whenReady(): Promise<void> {
-    return this.ready;
+  async whenReady(): Promise<void> {
+    await this.ready;
+    if(this.startupError)throw this.startupError;
   }
 
   hasRelief(): boolean {
@@ -272,8 +283,11 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     this.syncData();
     this.flushFly();
     if (!tourIsOpen()) this.startIntro();
-    void this.ensureDeck();
-    this.resolveReady();
+    void this.ensureDeck().then(this.resolveReady,error=>{
+      this.startupError=error;
+      this.resolveReady();
+      console.warn("Map layers unavailable",error);
+    });
   }
 
   private addTerrain(): void {
@@ -396,6 +410,10 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     if (!map || this.listenersBound) return;
     this.listenersBound = true;
     map.on("click", "provinces-fill", (event) => {
+      // MapLibre's polygon listener runs independently of deck.gl's point click.
+      // A hit on a marker or cluster must not fly to the province underneath.
+      if (this.options.streetDefault && this.overlayAttached &&
+          this.overlay?.pickObject({x:event.point.x,y:event.point.y})?.object) return;
       const code = event.features?.[0]?.properties?.code;
       if (typeof code === "string" && code) this.handler(code);
     });
@@ -652,12 +670,8 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
 
   private async ensureDeck(): Promise<void> {
     if (!this.deckReady) this.deckReady = this.loadDeck();
-    try {
-      await this.deckReady;
-    } catch (error) {
-      console.warn(error);
-      return;
-    }
+    await this.deckReady;
+    if(!this.map)return;
     this.attachOverlay();
     this.syncDeck();
   }
@@ -746,16 +760,21 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     if (!this.overlay || !this.Scatter || !this.Heat || !this.map || !this.view) return;
     const location = this.view.userLocation;
     const locationLayers = location ? [
-      new this.Scatter({id:"user-radius",data:[location],getPosition:()=>[location.lon,location.lat],getRadius:5000,radiusUnits:"meters",stroked:true,getLineColor:[37,99,235,220],getFillColor:[37,99,235,25],lineWidthMinPixels:2,pickable:false})
+      new this.Scatter({id:"user-radius",data:[location],getPosition:()=>[location.lon,location.lat],getRadius:ALERT_RADIUS_KM*1000,radiusUnits:"meters",stroked:true,getLineColor:[37,99,235,220],getFillColor:[37,99,235,25],lineWidthMinPixels:2,pickable:false})
     ] : [];
     const bins = this.view.heat;
     if (this.view.layers.hotspots === false) {
+      this.overlaps.clear();
       this.overlay.setProps({ layers: [...([this.riskLayer(), this.forecastLayer()].filter((layer) => layer != null)), ...locationLayers] });
       return;
     }
     const map=this.map,zoom=map.getZoom(),all=this.view.fires;
     const cluster=this.options.streetDefault&&this.Icon&&!bins?.length&&zoom<8&&all.length>40;
-    const {singles,groups}=cluster?groupObservations(all,zoom+1,map.getCanvas().clientWidth,map.getCanvas().clientHeight,(lon,lat)=>{
+    const detail=this.options.streetDefault&&!bins?.length&&zoom>=8&&!this.raised()&&all.length>1;
+    if(!detail)this.overlaps.clear();
+    const {singles,groups}=detail?{singles:this.overlaps.layout(this.view,zoom+1,map.getCanvas().clientWidth,map.getCanvas().clientHeight,(lon,lat)=>{
+      const xy=map.project([lon,lat]);return [xy.x,xy.y];
+    }),groups:[]}:cluster?groupObservations(all,zoom+1,map.getCanvas().clientWidth,map.getCanvas().clientHeight,(lon,lat)=>{
       const xy=map.project([lon,lat]);return [xy.x,xy.y];
     }):{singles:all,groups:[]};
     const observations=singles.filter(f=>!f.incidentId);
@@ -938,6 +957,7 @@ class MapLibreDeckAdapter implements WildfireMapAdapter {
     const map = this.map;
     const target = this.pendingFly;
     if (!map || !target) return;
+    if(target.level)this.userPitch=false;
     const camera = {
       center: target.center,
       zoom: target.zoom,

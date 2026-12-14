@@ -1,11 +1,15 @@
 import {el,field,button,json,shell,time,link} from "../incidents/ui.ts";
+import {validIncidentType} from "../../../shared/incidents.ts";
+import {rememberReport} from "../nearby-invite.ts";
 import {categoryPicker} from "./categories.ts";
 import "../incidents/style.css";
 type Turnstile={render(node:HTMLElement,options:Record<string,unknown>):string;reset(id:string):void};
 declare global {interface Window {turnstile?:Turnstile}}
 export async function startReport(root:HTMLElement,id?:string) {
  const caseId=id?null:new URLSearchParams(location.search).get("case");
- const observation=id?null:new URLSearchParams(location.search).get("observation");
+ const params=new URLSearchParams(location.search);
+ const pcccr=id?null:params.get("pcccr");
+ const observation=id?null:pcccr!==null?"pcccr:"+pcccr:params.get("observation");
  const {main,message}=shell(root,id?"Ghi nhận đã duyệt":observation!==null?"Xác minh điểm nhiệt":"Gửi ghi nhận hiện trường");
  if(id){
   try{
@@ -66,20 +70,22 @@ export async function startReport(root:HTMLElement,id?:string) {
  if(observation!==null){
   message.textContent="Đang lấy tọa độ điểm nhiệt…";
   try{
-   if(!/^[a-zA-Z0-9_-]{1,160}$/.test(observation))throw Error();
+   if(pcccr!==null?(!/^[1-9][0-9]{0,15}$/.test(pcccr)||caseId!==null||params.has("observation")):!/^[a-zA-Z0-9_-]{1,160}$/.test(observation))throw Error();
    if(caseId&&!/^[a-zA-Z0-9_-]{1,96}$/.test(caseId))throw Error();
    const selected=caseId?(await json<import("../../../shared/incidents.ts").IncidentDetail>("/api/incidents/"+caseId)).observations.find(p=>p.id===observation):null;
    if(caseId&&!selected)throw Error();
-   const point=selected?{...selected,time_utc:selected.time}:await json<{id:string;lat:number;lon:number;time_utc:string}>("/api/fire/"+encodeURIComponent(observation));
+   const source=pcccr?(await json<{pcccr:import("../../../shared/pcccr.ts").CrossPoint[]}>("/api/incidents/reportable")).pcccr.find(p=>String(p.key)===pcccr):null;
+   if(pcccr&&!source)throw Error();
+   const point=source?{...source,id:"pcccr:"+source.key,time_utc:source.time}:selected?{...selected,time_utc:selected.time}:await json<{id:string;lat:number;lon:number;time_utc:string}>("/api/fire/"+encodeURIComponent(observation));
    if(point.id!==observation||!Number.isFinite(point.lat)||!Number.isFinite(point.lon))throw Error();
    lat.input.value=String(point.lat);lon.input.value=String(point.lon);
    lat.input.readOnly=lon.input.readOnly=true;
    message.textContent="";
-   place.append(el("p","Tọa độ lấy từ điểm bạn đã chọn. Vệ tinh ghi nhận lúc "+time(point.time_utc)+".","case-muted"),
+   place.append(el("p",(source?"PCCCR · VT "+source.satellite+" · "+(source.wgs84?"Tọa độ WGS84":"Vị trí xấp xỉ")+" · ":"Tọa độ lấy từ điểm bạn đã chọn. ")+"Vệ tinh ghi nhận lúc "+time(point.time_utc)+".","case-muted"),
      pair,link("Ghi nhận tại vị trí khác","/ghi-nhan"),observed.wrap);
    observed.wrap.firstChild!.textContent="Bạn quan sát lúc nào? (giờ Việt Nam)";
   }catch{
-   message.textContent="Không lấy được tọa độ điểm nhiệt. Hãy chọn lại điểm trên bản đồ hoặc gửi ghi nhận riêng.";
+   message.textContent=pcccr!==null?"Điểm PCCCR đã quá 24 giờ hoặc không còn khả dụng. Hãy chọn lại trên bản đồ.":"Không lấy được tọa độ điểm nhiệt. Hãy chọn lại điểm trên bản đồ hoặc gửi ghi nhận riêng.";
    main.insertBefore(link("Gửi ghi nhận riêng","/ghi-nhan"),history);return;
   }
  }else place.append(el("p","Nhập tọa độ nơi xảy ra sự việc hoặc dùng GPS nếu bạn đang ở đó.","case-muted"),locate,feedback,pair,observed.wrap);
@@ -103,7 +109,9 @@ export async function startReport(root:HTMLElement,id?:string) {
   }
   files=next;warn.textContent="";preview();
  };
- details.append(categoryPicker(),desc,count,photo.wrap,el("p","Tối đa 3 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB. Tránh để lộ khuôn mặt, biển số và thông tin cá nhân.","case-muted"),warn,previews);
+ const nearbyType=observation?new URLSearchParams(location.hash.slice(1)).get("nearby"):null;
+ const fromInvitation=validIncidentType(nearbyType);
+ details.append(categoryPicker(fromInvitation?nearbyType:"unknown"),desc,count,photo.wrap,el("p","Tối đa 3 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 5 MB. Tránh để lộ khuôn mặt, biển số và thông tin cá nhân.","case-muted"),warn,previews);
  const footer=section("3","Kiểm tra và gửi");footer.className="report-footer";
  const hint=el("p","Hoàn tất xác thực để mở nút gửi.","case-muted");
  footer.append(el("p","Sau khi duyệt và công khai hồ sơ, người khác có thể xem vị trí, thời gian, mô tả và ảnh đã duyệt."),turn,hint,message,submit);
@@ -114,10 +122,12 @@ export async function startReport(root:HTMLElement,id?:string) {
  form.addEventListener("submit",async event=>{
   event.preventDefault();submit.disabled=true;message.textContent="Đang gửi ghi nhận…";
   try{
-   const data=new FormData(form);if(observation)data.set("observation_id",observation);if(observation&&caseId)data.set("case_id",caseId);data.delete("photos");files.forEach(f=>data.append("photos",f));data.set("observed_at",new Date(observed.input.value+":00+07:00").toISOString());
+   const data=new FormData(form);if(pcccr)data.set("pcccr_id",pcccr);else if(observation)data.set("observation_id",observation);if(observation&&caseId)data.set("case_id",caseId);data.delete("photos");files.forEach(f=>data.append("photos",f));data.set("observed_at",new Date(observed.input.value+":00+07:00").toISOString());
    data.set("cf-turnstile-response",token);data.set("request_id",requestId);data.set("receipt_token",receipt);
    const result=await json<{id:string}>("/api/reports",{method:"POST",body:data});
    metric("submitted");
+   if(observation)rememberReport(observation);
+   if(fromInvitation)metric("near_sent");
    let saved=true;
    try{localStorage.setItem("firetrace-report-"+result.id,receipt);}catch{saved=false;}
    message.textContent="Đã nhận ghi nhận "+result.id.slice(0,8)+". Đang chờ duyệt, chưa công khai."+(saved?"":" Trình duyệt không lưu được mã tra cứu.");

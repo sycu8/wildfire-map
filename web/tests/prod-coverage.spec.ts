@@ -1,3 +1,4 @@
+import { mockSatellite } from "./mock-satellite.ts";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -74,21 +75,7 @@ async function mockProd(page: Page, animate = false): Promise<void> {
   // These pixel and layout assertions measure settled frames. Avoid repeating
   // the camera fly-in for every fixture on software-rendered GitHub runners.
   if (!animate) await page.emulateMedia({ reducedMotion: "reduce" });
-  // Measure the fire overlay against a fixed background. Live satellite
-  // pixels can themselves be warm, and arrive between two canvas reads.
-  const tile = await page.evaluate(() => {
-    const canvas = document.createElement("canvas");
-    canvas.width = canvas.height = 256;
-    const ctx = canvas.getContext("2d")!;
-    ctx.fillStyle = "#404040";
-    ctx.fillRect(0, 0, 256, 256);
-    return canvas.toDataURL().split(",")[1];
-  });
-  await page.route("https://gibs.earthdata.nasa.gov/**", route => route.fulfill({
-    contentType: "image/png",
-    headers: { "access-control-allow-origin": "*" },
-    body: Buffer.from(tile, "base64"),
-  }));
+  await mockSatellite(page);
   // The recorded October fixture must not age out of the 7d/30d windows.
   await page.clock.setFixedTime(new Date(meta.freshness.latest_detection_utc));
   await page.route("**/api/**", (route) => {

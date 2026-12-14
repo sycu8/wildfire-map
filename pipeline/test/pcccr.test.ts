@@ -2,6 +2,20 @@ import {it,expect} from "vitest";
 import {linkPoints,publishable,pcccrApi} from "../src/pcccr.ts";
 import {contains,pack,unpack,vnDay,vt,type Warnings,type CrossPoint} from "../../shared/pcccr.ts";
 
+it("revalidates daily geometry without transferring an unchanged document",async()=>{
+ const url="https://example.com/api/pcccr/warnings/2025-01-01";
+ const bucket={get:async(key:string,opt?:{onlyIf:{etagDoesNotMatch:string}})=>{
+   expect(key).toBe("pcccr/warnings-2025-01-01.json");
+   const meta={httpEtag:'"abc"'};
+   return opt?.onlyIf.etagDoesNotMatch==="abc"?meta:{...meta,body:"{}"};
+ }} as unknown as R2Bucket;
+ for(const tag of ['"abc"','W/"abc"','"old"',""]){
+   const r=await pcccrApi(new Request(url,{headers:{"If-None-Match":tag}}),bucket);
+   expect(r.status).toBe(tag.includes("abc")?304:200);
+   expect(r.headers.get("etag")).toBe('"abc"');
+   expect(await r.text()).toBe(r.status===304?"":"{}");
+ }
+});
 const point=():CrossPoint=>({key:201,lat:13.123,lon:108.123,satellite:"N20",time:"2026-12-13T00:01:00+07:00",province:"52"});
 const det={...point(),satellite:"NOAA-20",id:"a",lat:13.12316,time:"2026-12-12T17:01:00Z"};
 it("matches UTC across midnight using the correct pass",()=>{

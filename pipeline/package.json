@@ -8,6 +8,7 @@
   "scripts": {
     "typecheck": "wrangler types && tsc --noEmit",
     "test": "vitest run",
+    "deploy": "node scripts/release-web.mjs",
     "backfill": "tsx scripts/backfill.ts",
     "backfill:remote": "tsx scripts/load-remote-backfill.ts",
     "rebuild:daily-stats": "tsx scripts/rebuild-daily-stats.ts",

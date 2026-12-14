@@ -58,12 +58,12 @@
   // Frontend build from web/. Binding is WEB because R2 already uses ASSETS.
   // "/*" runs the Worker first for the API, tiles, /data, HTML routes,
   // /robots.txt, /sitemap.xml, /llms.txt, and unknown pages (real 404s).
-  // Hashed files and font licences stay on the asset server.
+  // The Worker checks the release archive on a version mismatch. Never send HTML for missing JS.
   "assets": {
     "directory": "../web/dist",
     "binding": "WEB",
-    "not_found_handling": "single-page-application",
-    "run_worker_first": ["/*", "!/assets/*", "!/licenses/*"]
+    "not_found_handling": "none",
+    "run_worker_first": ["/*", "!/licenses/*"]
   },
   // Text import of the province GeoJSON already committed by the data pipeline.
   "rules": [{ "type": "Text", "globs": ["**/*.geojson"], "fallthrough": true }],

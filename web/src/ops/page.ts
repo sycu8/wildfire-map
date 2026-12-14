@@ -77,8 +77,8 @@ export async function startOps(root:HTMLElement) {
         try{
           const {items}=await json<{items:{event:string;n:number}[]}>("/api/ops/usage");
           const values=Object.fromEntries(items.map(r=>[r.event,r.n]));
-          const labels={map:"Bản đồ",layers:"Lớp dữ liệu",local:"Quanh tôi",history:"Lịch sử",cases:"Tra cứu",case:"Xem hồ sơ",follow:"Trang theo dõi",report:"Mở biểu mẫu",submitted:"Gửi thành công"};
-          body.textContent=Object.entries(labels).map(([k,v])=>v+" "+(values[k]??0)).join(" · ")+". Tỷ lệ gửi trên lượt mở "+(values.report?((values.submitted||0)*100/values.report).toFixed(1)+"%":"—")+". Mỗi thao tác tính tối đa một lần mỗi lần tải trang. Chỉ số ước tính, có thể thiếu lượt do cài đặt riêng tư.";
+          const labels={map:"Bản đồ",layers:"Lớp dữ liệu",local:"Quanh tôi",history:"Lịch sử",cases:"Tra cứu",case:"Xem hồ sơ",follow:"Trang theo dõi",report:"Mở biểu mẫu",submitted:"Gửi thành công",near_prompt:"Mời góp tin 5 km",near_open:"Mở phân loại",near_sent:"Gửi từ lời mời"};
+          body.textContent=Object.entries(labels).map(([k,v])=>v+" "+(values[k]??0)).join(" · ")+". Tỷ lệ gửi trên lượt mở "+(values.report?((values.submitted||0)*100/values.report).toFixed(1)+"%":"—")+". Tỷ lệ gửi từ lời mời 5 km "+(values.near_prompt?((values.near_sent||0)*100/values.near_prompt).toFixed(1)+"%":"—")+". Mỗi thao tác tính tối đa một lần mỗi lần tải trang. Chỉ số ước tính, có thể thiếu lượt do cài đặt riêng tư.";
         }catch{body.textContent="Không tải được thống kê."}
       };
     }

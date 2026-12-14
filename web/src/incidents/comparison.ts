@@ -44,6 +44,7 @@ export function comparison(id:string){
   const state=el("p");state.setAttribute("role","status");
   section.append(el("h2","Ảnh vệ tinh trước và sau vụ việc"),state,body);
   async function load(){
+    section.setAttribute("aria-busy","true");
     state.textContent="Đang tải ảnh đối chiếu…";body.replaceChildren();
     try{
       const {products,preview}=await json<{products:Product[];preview?:Array<Omit<Snapshot,"green">&{valid:number}>}>("/api/incidents/"+encodeURIComponent(id)+"/comparison");
@@ -70,6 +71,7 @@ export function comparison(id:string){
       for(const p of products)choices.append(button(p.sensor,()=>show(p)));
       body.append(choices,panel);show(products[0]);
     }catch{state.textContent="Chưa tải được ảnh đối chiếu.";body.replaceChildren(button("Thử lại",load));}
+    finally{section.removeAttribute("aria-busy");}
   }
   void load();
   return section;

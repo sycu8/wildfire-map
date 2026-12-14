@@ -1,3 +1,4 @@
+import {forestPasses} from "./forest.ts";
 import type { BBoxQuery } from "../api/validate.ts";
 import { bundledProvinceIndex } from "../boundaries/bundled.ts";
 import { API_MAX_RANGE_DAYS, CURRENT_MAP_DAYS, NEWS_MATCH_THRESHOLD } from "../config.ts";
@@ -132,6 +133,7 @@ export const EMPTY_FRESHNESS: DataFreshness = {
 };
 
 export interface FireRead {
+  forestPasses?(args:Parameters<typeof forestPasses>[1]):ReturnType<typeof forestPasses>;
   queryFires(args: { province?: string;
     start: string;
     end: string;
@@ -198,12 +200,20 @@ export class D1FireRead implements FireRead {
   private columnNames: Set<string> | null = null;
   private pendingByKey = new Map<string, boolean>();
   private hasIncidents = false;
+  private hasPcccr = false;
   private newsGate: boolean | null = null;
   private columnRead: Promise<Set<string>> | null = null;
   private newsRead: Promise<boolean> | null = null;
   private pendingReads = new Map<string, Promise<boolean>>();
 
   constructor(private readonly db: D1Database, private readonly selectedOnly = false) {}
+
+  async forestPasses(args:Parameters<typeof forestPasses>[1]){
+    if(this.selectedOnly)return [];
+    // Older test/preview databases may predate the PCCCR archive.
+    await this.newsVerified();
+    return this.hasPcccr ? forestPasses(this.db,args) : [];
+  }
 
   async queryFires(args: { province?: string; start: string; end: string; bbox: BBoxQuery | null; limit: number }): Promise<FirePoint[]> {
     const points = await this.publicPoints(args);
@@ -248,7 +258,7 @@ export class D1FireRead implements FireRead {
     const cols = await this.columns();
     const where = `province = ?1 AND acq_datetime_utc >= ?2 AND acq_datetime_utc < ?3${forestAnd(cols)}${urbanAnd(cols)}${await this.verifiedAnd("id", args)}`;
     const sql = cols.has("filter_reason")
-      ? `SELECT lat, lon, frp, confidence, satellite, acq_datetime_utc, province_code
+      ? `SELECT id, lat, lon, frp, confidence, satellite, acq_datetime_utc, province_code
          FROM (${indexedPublicReadSql(
            "lat, lon, frp, confidence, satellite, acq_datetime_utc, province AS province_code, id",
            where,
@@ -265,6 +275,7 @@ export class D1FireRead implements FireRead {
       .bind(args.province, args.start, args.end, args.limit)
       .all<FireSqlRow>();
     return (response.results ?? []).map((row) => ({
+      ...(row.id?{id:row.id}:{}),
       lat: Number(row.lat),
       lon: Number(row.lon),
       frp: row.frp == null ? null : Number(row.frp),
@@ -797,10 +808,11 @@ export class D1FireRead implements FireRead {
   private async newsVerified(): Promise<boolean> {
     if (this.newsGate != null) return this.newsGate;
     return this.newsRead ??= this.db
-      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('news_matches','incidents','incident_observations')")
+      .prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name IN ('news_matches','incidents','incident_observations','pcccr_observations')")
       .all<{ name: string }>()
       .then(response => {
         const tables = new Set(response.results.map(row => row.name));
+        this.hasPcccr = tables.has("pcccr_observations");
         this.hasIncidents = tables.has("incidents") && tables.has("incident_observations");
         return this.newsGate = tables.has("news_matches");
       })

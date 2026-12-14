@@ -1,3 +1,5 @@
+import {effectiveMatch} from "../store/forest.ts";
+import {isHotspotReport} from "./pcccr.ts";
 import {body,CaseError,response,text} from "../incidents/model.ts";
 import {actionStatement,digest,requestId,type CaseRow} from "../incidents/actions.ts";
 import {requireRole,scopes,type Actor} from "../ops/permissions.ts";
@@ -11,7 +13,7 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
     const scope=url.searchParams.get("province")??scopes(actor)[0];requireRole(actor,scope,["reviewer"]);
     const state=url.searchParams.get("state"),offset=Number(url.searchParams.get("offset")??0);
     if(!Number.isSafeInteger(offset)||offset<0||state&&!["pending","approved","withdrawn","rejected"].includes(state))throw new CaseError(400,"invalid_filter");
-    const hotspots=url.searchParams.get("hotspots")==="1"?" AND observation_id IS NOT NULL":"";
+    const hotspots=url.searchParams.get("hotspots")==="1"?" AND "+isHotspotReport("reports"):"";
     const reportId=url.searchParams.get("report");
     if(reportId&&!/^[a-f0-9-]{36}$/.test(reportId))throw new CaseError(400,"invalid_filter");
     const rows=await env.DB.prepare("SELECT id,province_code,lat,lon,observed_at,description,state,incident_id,observation_id,reported_type,version,created_at FROM reports WHERE province_code=? AND (? IS NULL OR state=?)"+hotspots+" AND (? IS NULL OR id=?) ORDER BY created_at DESC,id LIMIT 51 OFFSET ?").bind(scope,state,state,reportId,reportId,offset).all();
@@ -19,7 +21,17 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
   }
   const report=await env.DB.prepare("SELECT id,province_code,lat,lon,observed_at,description,state,incident_id,observation_id,reported_type,version FROM reports WHERE id=?").bind(id).first<Report>();
   if(!report)throw new CaseError(404,"not_found");requireRole(actor,report.province_code,["reviewer"]);
-  const point=report.observation_id?await env.DB.prepare(`SELECT d.acq_datetime_utc AS time,o.incident_id
+  const pc=report.observation_id?null:await env.DB.prepare(`SELECT p.source_id,p.acquired_utc AS time,p.satellite,
+    d.id AS detection_id,o.incident_id AS matched_incident,
+    (SELECT r.incident_id FROM report_pcccr other JOIN reports r ON r.id=other.report_id
+     WHERE other.source_id=p.source_id AND r.province_code=? AND r.state='approved' LIMIT 1) AS prior_incident
+    FROM report_pcccr rp JOIN pcccr_observations p ON p.source_id=rp.source_id
+    LEFT JOIN detections d ON d.id=${effectiveMatch} AND d.province=?
+    LEFT JOIN incident_observations o ON o.detection_id=d.id WHERE rp.report_id=?`)
+    .bind(report.province_code,report.province_code,id)
+    .first<{source_id:number;time:string;satellite:string;detection_id:string|null;matched_incident:string|null;prior_incident:string|null}>();
+  const detection=report.observation_id??pc?.detection_id;
+  const point=pc?{time:pc.time,incident_id:pc.matched_incident??pc.prior_incident}:report.observation_id?await env.DB.prepare(`SELECT d.acq_datetime_utc AS time,o.incident_id
     FROM detections d LEFT JOIN incident_observations o ON o.detection_id=d.id
     WHERE d.id=? AND d.province=?`).bind(report.observation_id,report.province_code).first<{time:string;incident_id:string|null}>():null;
   if(request.method==="GET"){
@@ -31,7 +43,7 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
     }
     const photos=await env.DB.prepare("SELECT id,width,height FROM report_media WHERE report_id=?").bind(id).all();
     const nearby=await env.DB.prepare("SELECT id,observed_at,state FROM reports WHERE province_code=? AND id<>? AND ABS(lat-?)<0.02 AND ABS(lon-?)<0.02 AND ABS(julianday(observed_at)-julianday(?))<=2 ORDER BY created_at DESC LIMIT 10").bind(report.province_code,id,report.lat,report.lon,report.observed_at).all();
-    return response({...report,observation_incident:point?.incident_id??null,observation_time:point?.time??null,media:photos.results,possible_duplicates:nearby.results});
+    return response({...report,pcccr_id:pc?.source_id,pcccr_satellite:pc?.satellite,observation_incident:point?.incident_id??null,observation_time:point?.time??null,media:photos.results,possible_duplicates:nearby.results});
   }
   if(request.method!=="POST"||mediaId)throw new CaseError(405,"method_not_allowed");
   const input=await body(request),req=requestId(input),action=text(input.action,16),reason=text(input.reason,2000);
@@ -50,7 +62,7 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
     publicDescription=text(input.public_description,2000);
     let row:CaseRow;
     const targetId=input.incident_id||report.incident_id;
-    if(report.observation_id&&(!point||point.incident_id!== (targetId||null)))throw new CaseError(409,"observation_conflict");
+    if((report.observation_id||pc?.matched_incident||pc?.prior_incident)&&(!point||point.incident_id!== (targetId||null)))throw new CaseError(409,"observation_conflict");
     if(report.incident_id&&targetId!==report.incident_id)throw new CaseError(409,"report_already_linked");
     if(targetId){
       const existing=await env.DB.prepare("SELECT * FROM incidents WHERE id=?").bind(text(targetId,96)).first<CaseRow>();
@@ -63,8 +75,8 @@ export async function reportOps(request:Request,env:ReportEnv,actor:Actor):Promi
       row={id:newId,title:text(input.title,180),province_code:report.province_code,lat:report.lat,lon:report.lon,observed_from:point?.time??report.observed_at,observed_to:point?.time??report.observed_at,evidence_state:"suspected",fire_kind:"unknown",work_status:"unassigned",assignee_id:null,version:0,is_public:0};
       statements.push(env.DB.prepare("INSERT INTO incidents(id,title,province_code,lat,lon,observed_from,observed_to,created_at,updated_at) VALUES(?,?,?,?,?,?,?,?,?)").bind(row.id,row.title,row.province_code,row.lat,row.lon,row.observed_from,row.observed_to,now,now));
     }
-    if(report.observation_id&&!point?.incident_id){
-      statements.push(env.DB.prepare("INSERT INTO incident_observations(detection_id,incident_id) VALUES(?,?)").bind(report.observation_id,row.id));
+    if(detection&&!point?.incident_id){
+      statements.push(env.DB.prepare("INSERT INTO incident_observations(detection_id,incident_id) VALUES(?,?)").bind(detection,row.id));
     }
     incidentId=row.id;
     const hash=await digest(input),evidenceId="report-"+id;
