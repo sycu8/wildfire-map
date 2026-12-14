@@ -11,6 +11,7 @@ export type Warnings = {
 };
 export type CrossPoint = {
   key:number; lat:number;lon:number;time:string;satellite:string;province:string;
+  nearBuilt?:boolean;firmsProvince?:string;incident?:string;
   wgs84?:boolean;match?:string; alternatives?:{time:string;satellite:string;province:string}[];
 };
 export type PassDay = {

@@ -1,20 +1,31 @@
 import {unpack,vnDay,contains,vt,type Warnings,type PassDay,type Packed,type CrossPoint} from "../../shared/pcccr.ts";
 import type {MapViewState,MapFire,SelectedFire} from "./map/adapter.ts";
 
-export function mergePoints(fires:MapFire[],points:CrossPoint[]){
-  const linked=new Map(points.filter(p=>p.match).map(p=>[p.match!,p]));
-  const seen=new Set<number>();
-  const result=fires.map(f=>{
+// A source observation has one vote, even when both feeds return it. A filtered
+// FIRMS match never becomes the detail URL for a standalone PCCCR pass.
+export function mergePoints(fires:MapFire[],points:CrossPoint[],onlyPcccr=false){
+  const unique=new Map(points.map(p=>[p.key,p]));
+  const linked=new Map([...unique.values()].filter(p=>p.match).map(p=>[p.match!,p]));
+  const seen=new Set<string>();
+  const result:MapFire[]=[];
+  for(const f of fires){
+    if(f.incidentId){result.push(f);continue}
+    if(f.id&&seen.has(f.id))continue;
+    if(f.id)seen.add(f.id);
     const p=f.id?linked.get(f.id):undefined;
-    if(!p||f.incidentId)return f;
-    seen.add(p.key);
-    return {...f,pc:p,satellite:p.satellite};
-  });
-  for(const p of points)if(!seen.has(p.key)){
+    if(p)result.push({...f,pc:p,lat:p.lat,lon:p.lon,time:p.time,provinceCode:p.province,satellite:p.satellite});
+    else if(!onlyPcccr)result.push(f);
+  }
+  for(const p of unique.values()){
+    if(p.match&&seen.has(p.match))continue;
+    if(p.match)seen.add(p.match);
     result.push({lat:p.lat,lon:p.lon,provinceCode:p.province,satellite:p.satellite,pc:p,frp:null,time:p.time});
-    seen.add(p.key);
   }
   return result;
+}
+
+export function mergeForest(fires:import("./parse.ts").FirePoint[],points:CrossPoint[],onlyPcccr=false){
+  return mergePoints(fires,points,onlyPcccr).map(f=>({confidence:"",...f,time:f.time!,satellite:f.satellite??""}));
 }
 
 export function regionAt(a:Warnings,lon:number,lat:number){
@@ -43,6 +54,7 @@ export function pointContext(target:HTMLElement,p:SelectedFire,details:{sensor:s
     const area=regionAt(a,p.lon,p.lat);
     if(area)line((vi?"Cảnh báo cùng ngày theo vùng · ":"Same-day area warning · ")+area);
   }
+  if(p.pc?.nearBuilt)line(vi?"Gần khu dân cư hoặc thuộc địa bàn đô thị. Cần kiểm tra nguồn nhiệt.":"Near a built-up area or in an urban district. Check the heat source.");
   if(p.pc){
     const link=document.createElement("a");link.href="https://v2.pcccr.vn/diem-chay";link.target="_blank";link.rel="noopener noreferrer";
     link.textContent=(vi?"Đối chiếu tại PCCCR":"View PCCCR")+" ↗";block.append(link);
@@ -62,17 +74,37 @@ export function mountPcccr(map:HTMLElement,panel:HTMLElement,stats:HTMLElement,u
   block.innerHTML='<label><input type="checkbox" checked> <span></span></label><label><input type="checkbox" checked> <span></span></label><label><input type="checkbox" checked> <span></span></label><small></small><a href="https://v2.pcccr.vn/" target="_blank" rel="noopener noreferrer">PCCCR ↗</a>';
   panel.append(block);
   const [risk,spots,firms]=Array.from(block.querySelectorAll("input"));
+  for(const source of [spots,firms])source.dataset.hotspotSource="";
   const labels=block.querySelectorAll("span"),status=block.querySelector("small")!;
   risk.onchange=spots.onchange=firms.onchange=update;
   const key=document.createElement("button");key.type="button";key.className="pc-legend";
   key.hidden=true;key.onclick=()=>{if(panel.hidden)panel.parentElement?.querySelector<HTMLButtonElement>(".layers-toggle")?.click();risk.focus()};
   map.append(key);
   let warning:Warnings|undefined,days:PassDay[]=[],loading=true;
+  let refreshing=false;
   async function refresh(){
-    const now=Date.now();
-    const jobs=Array.from({length:8},(_,i)=>read<PassDay>("passes",vnDay(now-i*86400000)));
-    const alert=read<Packed>("warnings",vnDay(now)).then(unpack).catch(()=>undefined);
-    void alert.then(a=>{warning=a;update()});
+    if(refreshing)return;
+    refreshing=true;
+    const day=vnDay(Date.now());
+    try{
+      const data=await read<Packed>("warnings",day);
+      if(day!==vnDay(Date.now())||(warning?.day===day&&warning.fetched===data.fetched))return;
+      warning=unpack(data);
+    }catch{
+      // A brief network failure must not erase the day's valid overlay.
+      if(warning?.day===vnDay(Date.now()))return;
+      warning=undefined;
+    }finally{refreshing=false}
+    update();
+  }
+  // Older responses may lack the combined archive. Only fetch daily files on
+  // that fallback path, never in parallel with the normal national query.
+  let fallbackStarted=false;
+  async function fallback(from:number,to:number){
+    if(fallbackStarted)return;
+    fallbackStarted=true;
+    const count=Math.min(31,1+Math.round((Date.parse(vnDay(to))-Date.parse(vnDay(from)))/86400000));
+    const jobs=Array.from({length:count},(_,i)=>read<PassDay>("passes",vnDay(to-i*86400000)));
     const data=await Promise.allSettled(jobs);
     days=data.flatMap(r=>r.status==="fulfilled"?[r.value]:[]);
     loading=false;update();
@@ -81,7 +113,23 @@ export function mountPcccr(map:HTMLElement,panel:HTMLElement,stats:HTMLElement,u
   document.addEventListener("visibilitychange",()=>{if(!document.hidden&&warning?.day!==vnDay(Date.now()))void refresh()});
   void refresh().catch(()=>{loading=false;update()});
   window.setInterval(()=>{if(!document.hidden)void refresh()},15*60000);
-  function apply(view:MapViewState,recent:boolean,all:boolean,from:number,to:number){
+  let selected:CrossPoint|undefined;
+  function showNearby(point?:CrossPoint){
+    if(!point){firms.checked=true;return}
+    spots.checked=true;
+    selected=point;
+  }
+  function windowPoints(from:number,to:number,archive?:CrossPoint[]){
+    const values=archive??days.flatMap(d=>d.points);
+    const points=values.filter(p=>Date.parse(p.time)>=from&&Date.parse(p.time)<=to);
+    if(selected&&Date.parse(selected.time)>=from&&Date.parse(selected.time)<=to&&!points.some(p=>p.key===selected!.key))points.push(selected);
+    return points;
+  }
+  function union(fires:import("./parse.ts").FirePoint[],from:number,to:number,archive?:CrossPoint[]){
+    if(!spots.checked)return firms.checked?fires:[];
+    return mergeForest(fires,windowPoints(from,to,archive),!firms.checked);
+  }
+  function apply(view:MapViewState,recent:boolean,all:boolean,from:number,to:number,base:number,archive?:CrossPoint[]){
     const vi=view.lang==="vi";
     const active=recent&&!!warning&&warning.day===vnDay(Date.now())&&!view.forecast?.length&&!view.risk?.length;
     const show=recent&&all&&view.layers.hotspots;
@@ -89,37 +137,33 @@ export function mountPcccr(map:HTMLElement,panel:HTMLElement,stats:HTMLElement,u
     labels[2].textContent=vi?"Điểm trong rừng FIRMS":"FIRMS forest hotspots";
     labels[0].textContent=vi?"Cấp cảnh báo PCCCR":"PCCCR warnings";
     labels[1].textContent=vi?"Điểm trong rừng PCCCR":"PCCCR forest hotspots";
-    const points=[...new Map(days.flatMap(d=>d.points).filter(p=>Date.parse(p.time)>=from&&Date.parse(p.time)<=to).map(p=>[p.key,p])).values()];
+    if(show&&!archive)void fallback(from,to);
+    const points=windowPoints(from,to,archive);
     const required=Array.from({length:Math.max(1,Math.round((Date.parse(vnDay(to))-Date.parse(vnDay(from)))/86400000)+1)},(_,i)=>vnDay(to-i*86400000));
     const missing=required.filter(day=>!days.some(d=>d.day===day));
     const today=days.find(x=>x.day===vnDay(Date.now()));
-    const message=vi?"Chọn 24h hoặc 7 ngày và tất cả điểm nhiệt.":"Select 24h or 7 days and all hotspots.";
-    status.textContent=!recent?message:loading?"…":[
-      !warning?(vi?"Chưa có cảnh báo hôm nay.":"Today's warnings unavailable."):!active?(vi?"Tắt dự báo mô hình để xem cảnh báo.":"Disable model overlays to see warnings."):"",
-      active?(vi?"Số xã theo cấp · III cao, IV nguy hiểm, V cực kỳ nguy hiểm.":"Areas · III high, IV dangerous, V extremely dangerous."):"",
-      today?(vi?"Hôm nay · "+today.forest+"/"+today.total+" điểm trong rừng.":"Today · "+today.forest+"/"+today.total+" forest points."):(vi?"Chưa có điểm PCCCR hôm nay.":"Today's points unavailable."),
-      show?(vi?"Viền tím · "+points.length+" điểm ghép được phiên ảnh trong khoảng chọn.":"Purple outline · "+points.length+" points with image passes."):message,
-      missing.length?(vi?"Thiếu ngày ":"Missing ")+missing.join(", "):"",
-      today?(vi?"Cập nhật ":"Updated ")+today.day+" "+new Date(today.fetched).toLocaleTimeString("en-GB",{timeZone:"Asia/Ho_Chi_Minh",hour:"2-digit",minute:"2-digit"})+" ICT":""
+    const message=vi?"Chọn tất cả điểm nhiệt trong 24 giờ, 7 ngày hoặc 30 ngày.":"Select all hotspots for 24 hours, 7 or 30 days.";
+    status.textContent=!recent||!all?message:[
+      !warning?(vi?"Chưa có cảnh báo hôm nay.":"Today's warnings unavailable."):"",
+      today?(vi?"Hôm nay · "+today.forest+"/"+today.total+" điểm trong rừng.":"Today · "+today.forest+"/"+today.total+" forest points."):"",
+      vi?"Viền tím · PCCCR. Hai nguồn trùng nhau chỉ tính một lần.":"Purple outline · PCCCR. Shared detections count once."
     ].filter(Boolean).join(" ");
     stats.hidden=!show;
-    if(!stats.hidden){
-      const incidents=view.fires.filter(f=>f.incidentId);
-      const base=view.fires.length-incidents.length;
-      const merged=mergePoints(view.fires,points);
-      const extra=merged.length-view.fires.length;
-      const unmatched=points.filter(p=>!p.match).length;
-      if(!firms.checked)view.fires=spots.checked?mergePoints(incidents,points):incidents;
-      else if(spots.checked)view.fires=merged;
-      const names=[...new Set(points.map(x=>"VT "+x.satellite))].sort().join(" · ");
-      const shown=view.fires.length-incidents.length;
-      stats.textContent=(vi?"Đang hiển thị · ":"Visible · ")+shown+(vi?" điểm nhiệt.\n":" hotspots.\n")+
-        (loading?"…":(vi?"Theo nguồn":"By source")+" · FIRMS "+base+" · PCCCR "+points.length+
-        (vi?" · Trùng ":" · In both ")+(points.length-extra)+
-        (vi?". PCCCR bổ sung ":". Additional PCCCR ")+extra+
-        (vi?" (đã ghép ngoài bộ lọc ":" (linked outside filter ")+(extra-unmatched)+(vi?", chưa ghép ":", unlinked ")+unmatched+").\n"+names);
+    if(show){
+      const shown=view.fires.filter(f=>!f.incidentId);
+      const pcCount=shown.filter(f=>f.pc).length;
+      const overlap=shown.filter(f=>f.pc&&f.id).length;
+      const both=spots.checked&&firms.checked;
+      stats.textContent=both
+        ? "PCCCR "+pcCount+" + FIRMS "+base+(vi?" − trùng ":" − shared ")+overlap
+        : spots.checked?(vi?"Chỉ PCCCR":"PCCCR only"):firms.checked?(vi?"Chỉ FIRMS":"FIRMS only"):(vi?"Đã tắt cả hai nguồn":"Both sources off");
+      if(spots.checked&&!archive)stats.textContent+=loading?(vi?" · Đang tải PCCCR…":" · Loading PCCCR…"):missing.length?(vi?" · Thiếu ngày PCCCR":" · Partial PCCCR data"):"";
+      if(spots.checked&&archive&&to-from>8*86400000&&points.length){
+        const first=vnDay(points.reduce((min,p)=>Math.min(min,Date.parse(p.time)),to));
+        if(first>vnDay(from))stats.textContent+="\n"+(vi?"Điểm PCCCR sớm nhất trong kỳ · "+first.split("-").reverse().join("/"):"Earliest PCCCR point in range · "+first);
+      }
+      if(spots.checked&&points.length)stats.textContent+="\n"+[...new Set(points.map(x=>"VT "+x.satellite))].sort().join(" · ");
       if(warning&&active)stats.textContent+="\n"+warning.day+" · "+(warning.counts.III+warning.counts.IV+warning.counts.V)+(vi?" xã cảnh báo III–V":" areas at levels III–V");
-      if(!loading && missing.length)stats.textContent+=(vi?" · Thiếu PCCCR ngày ":" · Missing PCCCR ")+missing.join(", ");
     }
     key.hidden=!(active&&risk.checked);
     if(active&&risk.checked&&warning){
@@ -131,5 +175,6 @@ export function mountPcccr(map:HTMLElement,panel:HTMLElement,stats:HTMLElement,u
       key.setAttribute("aria-label",key.title);
     }
   }
-  return {apply,passes:()=>days,current:()=>warning?.day===vnDay(Date.now())?warning:undefined};
+  function enableBoth(){spots.checked=firms.checked=true;selected=undefined}
+  return {apply,union,showNearby,enableBoth,disabled:()=>!firms.checked&&!spots.checked,passes:()=>days,current:()=>warning?.day===vnDay(Date.now())?warning:undefined};
 }

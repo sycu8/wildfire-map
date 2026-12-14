@@ -30,7 +30,7 @@ export type SelectedFire = SatelliteInfo & {
   verified?: boolean;
 };
 
-export type FireHover = (fire: SelectedFire | null, point: {x: number; y: number}, pinned?: boolean) => void;
+export type FireHover = (fire: SelectedFire | null, point: {x: number; y: number}, pinned?: boolean, choices?: MapFire[]) => void;
 
 export type LayerFlags = {
   imagery: boolean;
@@ -112,11 +112,13 @@ export type MapViewState = {
 };
 
 export type CameraTarget = {
+  level?: boolean;
   center: [number, number];
   zoom: number;
 };
 
 export type MapAdapterOptions = {
+  initialCamera?: CameraTarget;
   streetDefault?: boolean;
   provincePage?: boolean;
   satelliteTiles: string;

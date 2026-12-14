@@ -1,3 +1,5 @@
+import {ALERT_RADIUS_KM} from "../nearby.ts";
+import {OverlapPins} from "./overlap-pins.ts";
 import {CasePins} from "./case-pins.ts";
 import { createUserMarker } from "./user-marker.ts";
 import { publicHeatColor } from "../plain.ts";
@@ -35,6 +37,7 @@ class FlatAdapter implements WildfireMapAdapter {
   private zoom = 4.7;
   private handler = (_code: string) => {};
   private fireHandler = (_fire: SelectedFire) => {};
+  private overlaps=new OverlapPins((...args)=>this.hoverFire(...args));
   private pins=new CasePins((...args)=>this.hoverFire(...args));
   private hoverFire: FireHover = () => {};
   private tiles = new Map<string, OsmTile | null>();
@@ -69,6 +72,7 @@ class FlatAdapter implements WildfireMapAdapter {
     this.userMarker.hidden = true;
     this.wrapper.append(this.canvas, this.credit, controls, this.userMarker);
     this.pins.mount(this.wrapper);
+    this.overlaps.mount(this.wrapper);
     container.prepend(this.wrapper);
     this.canvas.addEventListener("wheel", e => { e.preventDefault(); this.zoomBy(e.deltaY < 0 ? .5 : -.5); }, { passive: false });
     this.canvas.addEventListener("pointerdown", e => { this.down = { x: e.clientX, y: e.clientY, center: [...this.center] }; this.canvas.setPointerCapture(e.pointerId); });
@@ -112,7 +116,7 @@ class FlatAdapter implements WildfireMapAdapter {
     this.observer.observe(this.wrapper);
     this.resize();
   }
-  destroy() { this.background.onload=null;this.observer?.disconnect(); this.pins.destroy(); this.wrapper.remove(); }
+  destroy() { this.background.onload=null;this.observer?.disconnect(); this.pins.destroy(); this.overlaps.destroy(); this.wrapper.remove(); }
   resize() {
     const source = this.wrapper.closest(".compact-map") ? "/region-wide.webp" : "/region-v1.webp";
     if (this.background.getAttribute("src") !== source) this.background.src = source;
@@ -306,6 +310,9 @@ class FlatAdapter implements WildfireMapAdapter {
     }
     const fires = this.view?.layers.hotspots === false ? [] : this.view?.fires ?? [];
     let foreground = fires;
+    if (this.options.streetDefault && this.view && this.zoom>=9 && !this.view.heat?.length && fires.length>1) {
+      foreground=this.overlaps.layout(this.view,this.zoom,w,h,(lon,lat)=>this.project(lon,lat));
+    } else this.overlaps.clear();
     if (this.options.streetDefault && this.zoom<9 && fires.length>40) {
       const {groups,singles}=groupObservations(fires,this.zoom,w,h,(lon,lat)=>this.project(lon,lat));
       foreground=singles;
@@ -361,7 +368,7 @@ class FlatAdapter implements WildfireMapAdapter {
       this.userMarker.style.top = `${y}px`;
       this.userMarker.setAttribute("aria-label", this.view?.lang === "en" ? "My location" : "Vị trí của tôi");
       this.userMarker.hidden = x < 0 || x > w || y < 0 || y > h;
-      const [edge]=this.project(location.lon+5/(111.195*Math.max(0.01,Math.cos(location.lat*Math.PI/180))),location.lat);
+      const [edge]=this.project(location.lon+ALERT_RADIUS_KM/(111.195*Math.max(0.01,Math.cos(location.lat*Math.PI/180))),location.lat);
       const r=Math.abs(edge-x);
       ctx.beginPath();ctx.arc(x,y,r,0,Math.PI*2);ctx.fillStyle="rgba(37,99,235,.10)";ctx.fill();ctx.strokeStyle="#2563eb";ctx.lineWidth=2;ctx.stroke();
     }

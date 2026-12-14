@@ -1,5 +1,6 @@
 
 export type FirePoint = {
+  pc?: import("../../shared/pcccr.ts").CrossPoint;
   lat: number;
   lon: number;
   frp: number | null;
@@ -120,6 +121,8 @@ export type Meta = {
 };
 
 export type DetectionPage = {
+  passes?:import("../../shared/pcccr.ts").CrossPoint[];
+  combinedTotal?:number;
   fires: FirePoint[];
   total: number;
   truncated: boolean;
@@ -321,7 +324,8 @@ export function parseDetections(body: unknown): DetectionPage {
   const total = parsedTotal == null ? fires.length : parsedTotal;
   const truncated = record.truncated === true || total > fires.length;
   const verified = Array.isArray(record.verified) ? parseFires({ cols: record.cols, rows: record.verified }) : [];
-  return { fires, total, truncated, landcoverPending: record.landcoverPending === true, verified };
+  const extra=body as {pcccr?:import("../../shared/pcccr.ts").CrossPoint[];combined_total?:number};
+  return { ...(Array.isArray(extra.pcccr)?{passes:extra.pcccr,combinedTotal:extra.combined_total}:{}),fires, total, truncated, landcoverPending: record.landcoverPending === true, verified };
 }
 
 /** `/api/heat` grid bins. Missing heat is null, not zero. */

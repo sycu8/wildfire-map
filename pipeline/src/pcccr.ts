@@ -254,7 +254,11 @@ export async function pcccrApi(request:Request,bucket:R2Bucket){
   const path=new URL(request.url).pathname;
   const match=/^\/api\/pcccr\/(warnings|passes)\/(\d{4}-\d\d-\d\d)$/.exec(path);
   if(!match||request.method!=="GET"||!Number.isFinite(Date.parse(match[2]))||match[2]<"2021-01-01"||match[2]>vnDay(Date.now()))return new Response(null,{status:404});
-  const obj=await bucket.get("pcccr/"+match[1]+"-"+match[2]+".json");
+  const tag=request.headers.get("If-None-Match")?.replace(/^W\//,"");
+  const condition=tag&&/^"[^"]+"$/.test(tag)?{onlyIf:{etagDoesNotMatch:tag.slice(1,-1)}}:undefined;
+  const obj=await bucket.get("pcccr/"+match[1]+"-"+match[2]+".json",condition);
   if(!obj)return new Response(null,{status:404,headers:{"Cache-Control":"no-store"}});
-  return new Response(obj.body,{headers:{"Content-Type":"application/json","Cache-Control":"public, max-age=300","X-Content-Type-Options":"nosniff"}});
+  const headers={"Content-Type":"application/json","Cache-Control":"public, max-age=300","X-Content-Type-Options":"nosniff","ETag":obj.httpEtag};
+  if(!("body" in obj))return new Response(null,{status:304,headers});
+  return new Response(obj.body,{headers});
 }

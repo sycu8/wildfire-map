@@ -150,7 +150,7 @@ export const copy = locales(
       "Độ chắc chắn cho biết vệ tinh chắc đến mức nào rằng mình đã phát hiện nhiệt: Chưa chắc, Khá chắc hoặc Rất chắc. Điểm nhiệt chưa phải là đám cháy đã được xác nhận. Mã gốc nằm trong Chi tiết kỹ thuật.",
     infoLabelLabel: "Giải thích nhãn điểm nóng",
     infoLabel:
-      "Chỉ hiện điểm có lớp phủ WorldCover là rừng cây (10) hoặc rừng ngập mặn (95). Điểm chưa có lớp phủ, đất trồng kể cả Sơn La, đất xây dựng, và lớp khác bị ẩn. Điểm nghi vấn có tin liên quan hoặc có thêm lượt quan sát trong 24 giờ, cách không quá 1 km, với ít nhất một lượt có độ tin cậy từ trung bình. Nhiệt quanh năm (ít nhất 8 tháng trong 12 tháng, không dồn vào tháng 2–4) bị ẩn. Cháy lặp theo mùa vẫn hiện. Giờ lưu ở UTC và hiện theo UTC+7. Điểm trong rừng cách khu dân cư, khu công nghiệp hoặc nhà máy dưới 5 km thì không hiện.",
+      "Ở chế độ tất cả điểm nhiệt, PCCCR xác định điểm trong rừng. FireTrace bổ sung các điểm FIRMS qua bộ lọc lớp phủ và đô thị. Điểm nghi vấn cần tín hiệu lặp lại hoặc tin liên quan. Chỉ hồ sơ có căn cứ kiểm tra thực địa mới được đánh dấu đã xác minh thực địa.",
     infoCoverLabel: "Giải thích loại rừng",
     infoCover: "Loại rừng lấy từ bản đồ ESA WorldCover. Đó không phải kiểm tra dưới đất.",
     infoWeatherLabel: "Giải thích thời tiết",
@@ -184,7 +184,7 @@ export const copy = locales(
     fireNews: "Nguồn tin",
     infoVerifiedLabel: "Giải thích nguồn tin",
     infoBuiltupLabel: "Giải thích quy tắc {km} km",
-    infoBuiltup: "Điểm trong rừng chỉ hiện khi cách khu dân cư, khu công nghiệp hoặc nhà máy ít nhất {km} km.",
+    infoBuiltup: "Điểm trong rừng theo PCCCR vẫn hiện khi cách khu xây dựng dưới {km} km, với mức ưu tiên mời xác minh thấp hơn.",
     infoVerified:
       "Mặc định hiện mọi điểm nhiệt qua bộ lọc rừng ở mốc 24 giờ, 7 ngày và 30 ngày. Nghi vấn cháy rừng gồm điểm được ghi nhận nhiều lần, có tin liên quan hoặc hồ sơ nghi vấn. ◆ là hồ sơ đã duyệt theo nguồn. ✓ cần biên bản kiểm tra thực địa.",
     confirmed: "Có tin báo liên quan",
@@ -254,7 +254,7 @@ export const copy = locales(
     infoHotspot: "Điểm nhiệt là chỗ vệ tinh thấy nhiệt. Đó chưa phải đám cháy đã được kiểm tra dưới đất.",
     infoStatsLabel: "Giải thích số liệu",
     infoStats:
-      "Số liệu 7 ngày và 30 ngày đã tính cả hôm nay. Con số là số điểm nhiệt vệ tinh phát hiện, chưa phải số đám cháy đã được xác nhận. Màu thấp, vừa, cao thể hiện mức nhiệt mạnh nhất đã ghi nhận. Mũi tên lên nghĩa là đang tăng, mũi tên xuống nghĩa là đang giảm.",
+      "Bản đồ 24 giờ, 7 ngày và 30 ngày ưu tiên điểm trong rừng theo PCCCR và bổ sung FIRMS. Quan sát trùng chỉ tính một lần. Con số là số điểm nhiệt vệ tinh phát hiện, chưa phải số đám cháy đã được xác nhận. Màu thấp, vừa, cao thể hiện mức nhiệt mạnh nhất đã ghi nhận. Mũi tên lên nghĩa là đang tăng, mũi tên xuống nghĩa là đang giảm.",
     tourBack: "Trước",
     tourNext: "Tiếp",
     tourSkip: "Bỏ qua",
@@ -552,7 +552,7 @@ export const copy = locales(
       "Certainty tells you how sure the satellite is that it detected heat: Not sure yet, Fairly sure, or Very sure. A hotspot is not a confirmed fire. The raw code is under Technical details.",
     infoLabelLabel: "Explain the heat label",
     infoLabel:
-      "Only a WorldCover tree-cover (10) or mangrove (95) point stays on the map. A point with no class, cropland including Sơn La, built-up, and any other class is hidden. Suspected hotspots have related reports or a repeat observation within 24 hours and 1 km, with at least one observation above low confidence. Year-round heat (at least 8 of 12 months, and not concentrated in February–April) is hidden. Repeat seasonal burning stays. Times are stored in UTC and shown in UTC+7. A forest point within 5 km of housing, an industrial area, or a factory is hidden.",
+      "All hotspots includes PCCCR forest passes and additional FIRMS detections that pass the land-cover and urban filters. Suspected hotspots have repeat signals or news. Field verification requires supporting evidence.",
     infoCoverLabel: "Explain forest type",
     infoCover: "Forest type comes from the ESA WorldCover map. It is not a check on the ground.",
     infoWeatherLabel: "Explain the weather",
@@ -586,7 +586,7 @@ export const copy = locales(
     fireNews: "News source",
     infoVerifiedLabel: "Explain the news source",
     infoBuiltupLabel: "Explain the {km} km rule",
-    infoBuiltup: "A forest point is shown only when it is at least {km} km from housing, an industrial area, or a factory.",
+    infoBuiltup: "PCCCR forest hotspots within {km} km of built-up areas remain visible with lower priority for verification requests.",
     infoVerified:
       "All forest hotspots are shown by default for 24 hours, 7 days and 30 days. Suspected forest fires include repeated detections, related news or suspected cases. ◆ marks reviewed sources. ✓ requires a field inspection.",
     confirmed: "Related news report",
@@ -656,7 +656,7 @@ export const copy = locales(
     infoHotspot: "A hotspot is a place a satellite saw heat. It is not a fire someone has confirmed on the ground.",
     infoStatsLabel: "Explain the numbers",
     infoStats:
-      "The 7-day and 30-day figures include today. The number is the count of hotspots the satellite detected, not confirmed fires. Low, medium, and high colours show the strongest heat recorded. An up arrow means it is growing. A down arrow means it is shrinking.",
+      "The 24-hour, 7-day and 30-day maps combine PCCCR forest hotspots with additional FIRMS observations. Each shared detection counts once. The number is the count of hotspots the satellite detected, not confirmed fires. Low, medium, and high colours show the strongest heat recorded. An up arrow means it is growing. A down arrow means it is shrinking.",
     tourBack: "Back",
     tourNext: "Next",
     tourSkip: "Skip",

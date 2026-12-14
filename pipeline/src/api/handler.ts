@@ -1,3 +1,4 @@
+import {combinedCounts} from "../store/forest.ts";
 import { ARCHIPELAGOS, PROVINCE_CATALOG } from "../admin/provinces.ts";
 import { provinceCollection } from "../boundaries/bundled.ts";
 import { PROVINCE_SCOPE_YEARS } from "../config.ts";
@@ -158,6 +159,12 @@ function mapBounds(url: URL, from:string, to:string) {
  return {start:iso(end-days*86400000),end:iso(end)};
 }
 
+// Preserve the existing FIRMS-only contract for historical/selected queries and old clients.
+function combined(url:URL,bounds:{start:string;end:string}){
+  return url.searchParams.get("sources")==="combined" && !url.searchParams.has("filter") &&
+    ["24h","7d","30d"].includes(url.searchParams.get("period")??"") &&
+    Date.parse(bounds.end)-Date.parse(bounds.start)<=31*86400000;
+}
 async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
   const parsed = parseFireQuery(url.searchParams);
   if (!parsed.ok) return json(parsed.error, 400);
@@ -179,11 +186,13 @@ async function detectionsResponse(url: URL, deps: ApiDeps): Promise<Response> {
       page.then(rows => rows.length <= query.limit ? rows.filter(row => row.verified)
         : deps.api.verifiedFires?.(query) ?? []),
       landcoverFlag(deps.api, bounds.start, bounds.end),
+      combined(url,bounds)?deps.api.forestPasses?.(query):undefined,
     ]);
   });
   if (loaded === "unavailable") return unavailable("detections_unavailable");
-  const [points, total, highlights, landcoverPending] = loaded;
+  const [points, total, highlights, landcoverPending,pcccr] = loaded;
   return json({
+    ...(pcccr?{pcccr,combined_total:total+pcccr.filter(p=>!p.firmsProvince).length}:{}),
     cols: FIRE_COLUMNS,
     rows: points.map((point) => fireRow(point)),
     verified: highlights.map((point) => fireRow(point)),
@@ -256,11 +265,13 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
       deps.api.counts(bounds.start, bounds.end),
       deps.api.lastUpdated(),
       deps.api.provincesSince(since),
+      combined(url,bounds)?deps.api.forestPasses?.(bounds):undefined,
       deps.api.totalsFrom ? deps.api.totalsFrom(bounds.start, bounds.end) : Promise.resolve("detections" as const),
     ]);
   const loaded = await readOrRetry(read);
   if (loaded === "unavailable") return unavailable("stats_unavailable");
-  const [counts, lastUpdated, scoped, totalsFrom] = loaded;
+  const [firms, lastUpdated, scoped, pcccr, totalsFrom] = loaded;
+  const counts=pcccr?combinedCounts(firms,pcccr):firms;
   const byCode = new Map<string, ProvinceCount>();
   for (const row of counts) {
     const key = row.province_code == null || row.province_code === "" ? "" : row.province_code;
@@ -323,6 +334,7 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     from: parsed.window.from,
     to: parsed.window.to,
     total: assigned + unassigned,
+    ...(pcccr?{sources:{firms:firms.reduce((s,p)=>s+p.count,0),pcccr:pcccr.length,overlap:pcccr.filter(p=>p.firmsProvince).length}}:{}),
     total_frp: totalFrp,
     unassigned,
     unassigned_frp: unassignedFrp,

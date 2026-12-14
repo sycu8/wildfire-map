@@ -109,7 +109,7 @@ jobs:
       - name: Apply D1 migrations
         run: npx wrangler d1 migrations apply vn_wildfire --remote
       - name: Deploy
-        run: npx wrangler deploy
+        run: npm run deploy -- --keep-vars
       - name: Release the D1 import lock
         if: always() && steps.import-lock.outcome != 'skipped'
         run: |

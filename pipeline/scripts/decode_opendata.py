@@ -16,7 +16,9 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.request
+from http.client import IncompleteRead
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -91,10 +93,26 @@ def decode_forecast(out: Path, date: str) -> None:
         log("ecmwf_decoded", source=source, cells=len(payload["cells"]), out=str(out / f"{source}-{date}.json"))
 
 
+def _read_source(request, timeout: int, length: int | None = None) -> bytes:
+    """Retry interrupted reads of one immutable step, never append a partial range."""
+    for attempt in range(3):
+        try:
+            with urllib.request.urlopen(request, timeout=timeout) as response:
+                data = response.read() if length is None else response.read(length + 1)
+                if length is not None and (response.status != 206 or len(data) != length):
+                    raise OSError("Unexpected ECMWF range response")
+                return data
+        except (OSError, EOFError, IncompleteRead):
+            if attempt == 2:
+                raise
+            time.sleep(2 ** attempt)
+    raise RuntimeError("ECMWF download failed")
+
+
 def _download_step(model: str, date: str, step: int, step_path: Path) -> bool:
     url = index_url(model, date, "00", step)
     try:
-        index = urllib.request.urlopen(url, timeout=120).read().decode("utf-8")
+        index = _read_source(url, timeout=120).decode("utf-8")
     except Exception as error:  # noqa: BLE001
         log("ecmwf_index_failed", url=url, message=str(error))
         return False
@@ -115,7 +133,7 @@ def _download_step(model: str, date: str, step: int, step_path: Path) -> bool:
             start = int(row["_offset"])
             length = int(row["_length"])
             request = urllib.request.Request(grib, headers={"Range": f"bytes={start}-{start + length - 1}"})
-            blob.extend(urllib.request.urlopen(request, timeout=180).read())
+            blob.extend(_read_source(request, timeout=180, length=length))
     except Exception as error:  # noqa: BLE001
         log("ecmwf_grib_failed", url=grib, step=step, message=str(error))
         return False

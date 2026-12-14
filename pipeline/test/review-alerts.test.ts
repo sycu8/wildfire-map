@@ -70,3 +70,18 @@ it("rechecks roles, honors device opt-out, retries temporary failures, and remov
  await reviewAlerts(request({action:"disable",device:device("a")}),env,admin);
  await sendReviewAlerts(env,add("52"),send);expect(sent).toBe(2);
 });
+
+it("PCCCR-only reports send one alert per local device despite simultaneous delivery jobs",async()=>{
+ const {sqlite,env,admin,officer,other,add,counts}=await setup();
+ const id=add("52",false);
+ sqlite.exec("INSERT INTO pcccr_observations(source_id,day,acquired_utc,satellite,province,lat,lon,wgs84) VALUES(919,'2026-12-13','2026-12-13T03:00:00Z','N20','52',14,108,1)");
+ sqlite.prepare("INSERT INTO report_pcccr(report_id,source_id) VALUES(?,919)").run(id);
+ const sent:string[]=[];
+ const send=(async(url:unknown)=>{sent.push(String(url));return new Response(null,{status:201})}) as typeof fetch;
+ await Promise.all([sendReviewAlerts(env,id,send),sendReviewAlerts(env,undefined,send)]);
+ expect(sent.sort()).toEqual([endpoint+"a",endpoint+"b"]);
+ expect(await counts(admin)).toMatchObject([{n:1}]);
+ expect(await counts(officer)).toMatchObject([{n:1}]);
+ expect(await counts(other)).toHaveLength(0);
+ expect(sqlite.prepare("SELECT COUNT(*) n FROM notification_outbox").get()?.n).toBe(0);
+});

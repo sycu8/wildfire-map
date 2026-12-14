@@ -1,3 +1,4 @@
+import {releaseAsset} from "./release-assets.ts";
 import {editorialRoute,publishedArticles} from "./editorial/api.ts";
 import {generateWeekly} from "./editorial/generate.ts";
 import {sendReviewAlerts} from "./notifications/review.ts";
@@ -199,6 +200,10 @@ export { loadProvincePage };
 
 export default {
   async fetch(request: Request, env?: EnvWithDemo & { REGROUP_TOKEN?: string } & Partial<P1Env>,ctx?:ExecutionContext): Promise<Response> {
+    if (env?.WEB && new URL(request.url).pathname.startsWith("/assets/")) {
+      const file=await releaseAsset(request,env.WEB,env.ASSETS);
+      if(file)return file;
+    }
     if (env?.DB && env.ASSETS) {
       const editorial = await editorialRoute(request,env);
       if (editorial) return editorial;

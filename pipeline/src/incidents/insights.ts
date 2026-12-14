@@ -23,7 +23,7 @@ export async function yearly(db:D1Database,year:string,now=Date.now()){
     .bind(start,end,year+"-01-01",today.slice(0,4)===year?today:year+"-12-31").all();
   return response({year,until:today,items:rows.results});
 }
-const allowed=["map","local","cases","case","report","submitted","follow","layers","history"];
+const allowed=["map","local","cases","case","report","submitted","follow","layers","history","near_prompt","near_open","near_sent"];
 // Only an allowlisted event and a daily counter persist. No visitor identifier.
 const limits=new Map<string,number>();
 export async function usage(request:Request,db:D1Database){

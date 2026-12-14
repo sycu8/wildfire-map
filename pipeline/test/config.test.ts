@@ -24,7 +24,8 @@ describe("wrangler config", () => {
     expect(text).toContain('"directory": "../web/dist"');
     expect(text).toContain('"binding": "WEB"');
     expect(text).toContain('"/*"');
-    expect(text).toContain('"!/assets/*"');
+    expect(text).not.toContain('"!/assets/*"');
+    expect(text).toContain('"not_found_handling": "none"');
     expect(text).toContain('"!/licenses/*"');
     expect(text).toContain("/robots.txt");
     expect(text).toContain("/sitemap.xml");

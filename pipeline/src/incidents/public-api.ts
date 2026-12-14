@@ -1,3 +1,4 @@
+import {reportablePcccr} from "../reports/pcccr.ts";
 import {yearly} from "./insights.ts";
 import { CaseError, response } from "./model.ts";
 import {FIELD_CHECK,CATALOG} from "./catalog.ts";
@@ -7,6 +8,25 @@ export async function publicIncidents(request: Request, db: D1Database): Promise
   try {
     if(request.method!=="GET" && request.method!=="HEAD") return response({error:"method_not_allowed"},405);
     const url=new URL(request.url), store=new IncidentStore(db);
+    // Nationwide, like the map feed. The browser never requests a GPS-specific area.
+    if(url.pathname==="/api/incidents/reportable"){
+      const now=Date.now();
+      const since=new Date(now-86400000).toISOString().slice(0,19)+"Z";
+      const {results}=await db.prepare(`SELECT d.id, CASE WHEN i.is_public=1 THEN i.id END AS incident
+        FROM detections d LEFT JOIN incident_observations o ON o.detection_id=d.id
+        LEFT JOIN incidents i ON i.id=o.incident_id
+        WHERE d.acq_datetime_utc>=? AND d.province IS NOT NULL
+          AND COALESCE(d.filter_reason,'')='' AND d.landcover_class IN (10,95)
+          AND COALESCE(d.near_built_up,0)=0
+          AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.observation_id=d.id AND r.state='approved')
+          AND NOT EXISTS (SELECT 1 FROM pcccr_observations p JOIN report_pcccr rp ON rp.source_id=p.source_id
+            JOIN reports r ON r.id=rp.report_id WHERE p.detection_id=d.id AND r.state='approved')
+          AND (i.id IS NULL OR (i.evidence_state IN ('suspected','insufficient')
+            AND i.work_status!='closed'
+            AND NOT EXISTS (SELECT 1 FROM press_followups f WHERE f.incident_id=i.id AND f.start_day IS NOT NULL)))
+        ORDER BY d.acq_datetime_utc DESC LIMIT 10000`).bind(since).all();
+      return response({items:results,pcccr:await reportablePcccr(db,now)});
+    }
     if(url.pathname.startsWith("/api/incidents/observation/")){
       const detection=decodeURIComponent(url.pathname.slice("/api/incidents/observation/".length));
       if(!detection||detection.length>160)return response({error:"invalid_id"},400);

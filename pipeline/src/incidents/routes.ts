@@ -51,7 +51,9 @@ export async function communityRoutes(request: Request, env?: P1Env, ctx?:Pick<E
   return appShell(request,env);
 }
 export async function appShell(request: Request, env: Pick<P1Env,"WEB">) {
-  const asset=await env.WEB.fetch(new Request(new URL("/index.html",request.url),{method:"GET"}));
+  let asset=await env.WEB.fetch(new Request(new URL("/index.html",request.url),{method:"GET"}));
+  if(!asset.ok)
+    asset=await env.WEB.fetch(new Request(new URL("/",request.url)));
   const headers=new Headers(asset.headers);headers.set("Cache-Control","no-store");headers.set("X-Robots-Tag","noindex");
   return new Response(request.method==="HEAD"?null:asset.body,{status:asset.status,headers});
 }

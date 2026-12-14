@@ -1,6 +1,22 @@
 import type { FireDetail, FirePoint } from "./parse.ts";
+import { distanceKm, hotspotDistance, type UserLocation } from "./nearby.ts";
 import { pointStatus } from "./incidents/status.ts";
 import {decisionLabel,type IncidentSummary} from "../../shared/incidents.ts";
+
+/** Use the mapped observation, including its original precision, just like the picker. */
+export function renderHotspotDistance(node:HTMLElement, position:UserLocation|null,
+  point:Pick<FirePoint,"lat"|"lon">|null, lang:"vi"|"en") {
+  const km=position && point ? distanceKm(position,point) : NaN;
+  node.hidden=!Number.isFinite(km);
+  if(node.hidden){
+    node.textContent="";
+    return;
+  }
+  const vi=lang==="vi";
+  node.title=vi?"Khoảng cách đường chim bay từ vị trí của bạn":"Straight-line distance from your location";
+  node.textContent=(vi?"Cách bạn ":"From you ")+hotspotDistance(km,lang);
+}
+
 // Never infer permissions from storage, URL parameters or the presence of a login cookie.
 // Coalesce simultaneous requests from the map popup and the side panel.
 type Scope={province_code:string;role:string};

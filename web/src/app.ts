@@ -1,11 +1,11 @@
-import { renderFireEvidence } from "./fire-evidence.ts";
+import { renderFireEvidence, renderHotspotDistance } from "./fire-evidence.ts";
 import { pointStatus } from "./incidents/status.ts";
 import { forestLayer, type IncidentSummary } from "../../shared/incidents.ts";
 import {metric} from "./usage.ts";
 import { mountPcccr } from "./pcccr.ts";
 import { mountFireNewsPopup } from "./fire-news-popup.ts";
 import { mountLocation } from "./location.ts";
-import type { UserLocation } from "./nearby.ts";
+import { nearbyZoom, type UserLocation } from "./nearby.ts";
 import { caseMapBase, mapCases, ApiError, provinceRecent, fetchFire, loadBundle, type Bundle } from "./api.ts";
 import { ARTISTIC_ATTRIBUTION, FIRMS_ACKNOWLEDGEMENT, GIBS_ACKNOWLEDGEMENT, TERRAIN_ATTRIBUTION } from "./attribution.ts";
 import { callCardHtml } from "./call114.ts";
@@ -134,6 +134,8 @@ export function start(root: HTMLElement): void {
   }
   let lang = loadLang();
   let userLocation: UserLocation | null = null;
+  let nearbyActive = false;
+  let localFires: FirePoint[] = [];
   let renderLocation = () => {};
   let pc:ReturnType<typeof mountPcccr>|undefined;
   let newsPopup: ReturnType<typeof mountFireNewsPopup> | null = null;
@@ -192,7 +194,7 @@ export function start(root: HTMLElement): void {
   let request = 0;
   let live: AbortController | null = null;
   let adapter: WildfireMapAdapter | null = null;
-  let queuedFly: { center: [number, number]; zoom: number } | null = null;
+  let queuedFly: { center: [number, number]; zoom: number; level?: boolean } | null = null;
   let moveFocus = false;
   let creditOpen = false;
   let infoKey: InfoId | null = null;
@@ -258,7 +260,7 @@ export function start(root: HTMLElement): void {
           <button type="button" class="chip help" data-testid="help" data-i18n-aria="helpLabel">?</button>
         </div>
       </header>
-      ${streetDefault ? `<p class="location-status" data-testid="location-status" role="status" hidden></p><section class="nearby-alert" data-testid="nearby-alert" role="alert" hidden><h2></h2><p></p><div><a class="nearby-call" href="tel:114"></a><button type="button" class="chip"></button></div></section>` : ""}
+      ${streetDefault ? `<div class="location-status" data-testid="location-status" hidden><button type="button" class="near-focus" aria-pressed="false" aria-controls="map" disabled><span></span> <strong aria-live="polite"></strong></button><button type="button" class="near-exit" hidden></button></div><section class="nearby-alert" data-testid="nearby-alert" role="alert" hidden><h2></h2><p></p><div><a class="nearby-call" href="tel:114"></a><button type="button" class="chip"></button></div></section>` : ""}
       ${streetDefault ? `<section class="home-hero" aria-labelledby="home-hero-title"><div><p class="home-kicker" data-i18n="homeSources"></p><h2 id="home-hero-title" data-i18n="homeMission"></h2></div><p data-i18n="homeMissionText"></p>
         <a class="home-report" href="/ghi-nhan">
           <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -348,7 +350,6 @@ export function start(root: HTMLElement): void {
           <button type="button" class="panel-close" data-i18n-aria="close" data-testid="panel-close">×</button>
           </div>
           <div class="panel-body">
-            ${streetDefault?'<details class="local-card" hidden><summary></summary><p></p><a href="/theo-doi"></a> · <a href="/ghi-nhan"></a></details>':""}
             ${callCardHtml()}
             <p class="checklist-link"><a data-testid="checklist-link" href="/lam-gi" data-i18n="checklistLink"></a></p>
             <div class="summary">
@@ -402,6 +403,7 @@ export function start(root: HTMLElement): void {
                   </div>
                   <button type="button" class="chip" data-testid="fire-close" data-i18n="fireClose"></button>
                 </div>
+                <span class="hotspot-distance" data-testid="fire-distance" hidden></span>
                 <p class="notice" data-testid="fire-note" hidden></p>
                 <div data-testid="fire-evidence"></div>
                 <div data-testid="fire-news"></div>
@@ -576,6 +578,7 @@ export function start(root: HTMLElement): void {
     fireEvidence: must<HTMLElement>("[data-testid='fire-evidence']"),
     fireCard: must<HTMLElement>("[data-testid='fire-card']"),
     fireLabel: must<HTMLElement>("[data-testid='fire-label']"),
+    fireDistance: must<HTMLElement>("[data-testid='fire-distance']"),
     fireNote: must<HTMLElement>("[data-testid='fire-note']"),
     fireFields: must<HTMLElement>("[data-testid='fire-fields']"),
     fireDeepDive: must<HTMLAnchorElement>("[data-testid='fire-deep-dive']"),
@@ -628,14 +631,46 @@ export function start(root: HTMLElement): void {
   };
 
   const provinceSearch = root.querySelector<HTMLInputElement>("[data-testid=home-province-search]");
+  const nearButton = root.querySelector<HTMLButtonElement>(".near-focus");
+  const nearExit = root.querySelector<HTMLButtonElement>(".near-exit");
+  function setNearby(active: boolean) {
+    nearbyActive = active;
+    ui.map.toggleAttribute("data-nearby",active);
+    nearButton?.setAttribute("aria-pressed", String(active));
+    if (nearExit) nearExit.hidden = !active;
+  }
+  if (nearButton) nearButton.onclick = focusNearby;
+  if (nearExit) nearExit.onclick = () => {
+    setNearby(false);
+    render();
+    pushMap();
+    nearButton?.focus({preventScroll:true});
+  };
   if (streetDefault) renderLocation = mountLocation(root, () => lang, (point, center) => {
     userLocation = point;
+    if (openFire) renderHotspotDistance(ui.fireDistance,point,openFire,lang);
+    if (!point && nearbyActive) {
+      setNearby(false);
+      render();
+    }
     pushMap();
     if (point && center) flyPoint(point.lon, point.lat, 11);
-  },()=>pc);
+  },()=>pc,showNearbyPoint,isDemoMode(), points => {
+    // The header and the focused map share the same deduplicated 24-hour observations.
+    const changed = nearbyActive && (points.length !== localFires.length || points.some((p,i) => {
+      const old = localFires[i];
+      return p.id !== old.id || p.pc?.key !== old.pc?.key || p.time !== old.time ||
+        p.lat !== old.lat || p.lon !== old.lon || p.frp !== old.frp || p.verified !== old.verified;
+    }));
+    localFires = points;
+    if (changed) requestAnimationFrame(() => {
+      if (nearbyActive) { render(); pushMap(); }
+    });
+  });
   applyStatic();
   root.addEventListener("click", onClick);
   ui.cursor.addEventListener("input", () => {
+    setNearby(false);
     if (bundle?.truncated) {
       cursor = 1;
       ui.cursor.value = "100";
@@ -646,6 +681,7 @@ export function start(root: HTMLElement): void {
     pushMap();
   });
   ui.playhead.addEventListener("input", () => {
+    setNearby(false);
     if (bundle?.truncated) {
       cursor = 1;
       ui.playhead.value = "100";
@@ -659,7 +695,14 @@ export function start(root: HTMLElement): void {
   ui.compareSlider.addEventListener("input", () => paintCompare());
   root.addEventListener("change", (event) => {
     const input = event.target;
-    if (!(input instanceof HTMLInputElement) || !input.dataset.layer) return;
+    if (!(input instanceof HTMLInputElement)) return;
+    if (nearbyActive && input.matches(".pc-controls [data-hotspot-source]")) {
+      setNearby(false);
+      render();
+      pushMap();
+    }
+    if (!input.dataset.layer) return;
+    if (input.dataset.layer === "hotspots") setNearby(false);
     const key = input.dataset.layer as keyof LayerFlags;
     if (!(key in layers)) return;
     layers[key] = input.checked;
@@ -677,17 +720,6 @@ export function start(root: HTMLElement): void {
 
   provinceSearch?.addEventListener("input", () => render());
   const panelBody = must<HTMLElement>(".panel-body");
-  const localCard=root.querySelector<HTMLDetailsElement>(".local-card");
-  if(localCard){
-    localCard.ontoggle=()=>{if(localCard.open)metric("local")};
-    root.addEventListener("click",e=>{
-      if(!(e.target instanceof Element)||!e.target.closest(".open-local"))return;
-      if(compactMap()){panelSection="filters";dockOpen=false;setSheet("full");render();}
-      localCard.open=true;
-      localCard.querySelector("summary")?.focus({preventScroll:true});
-      panelBody.scrollTop=0;
-    });
-  }
   const homeTabs = root.querySelectorAll<HTMLButtonElement>("[data-home-panel]");
   function closePanel() {
     setSheet("peek");
@@ -797,7 +829,7 @@ export function start(root: HTMLElement): void {
     document.addEventListener("click", event => { if (!controls.contains(event.target as Node)) closeLayers(); });
     controls.addEventListener("keydown", event => { if (event.key === "Escape") { closeLayers(); toggle.focus(); } });
     controls.append(toggle, panel);
-    if(!isDemoMode())pc=mountPcccr(ui.map,panel,must<HTMLElement>(".pc-stats"),()=>{if(adapter)pushMap();if(userLocation)renderLocation?.()});
+    if(!isDemoMode())pc=mountPcccr(ui.map,panel,must<HTMLElement>(".pc-stats"),()=>{if(adapter){render();pushMap()}if(userLocation)renderLocation?.()});
     ui.map.append(controls);
     const locate = root.querySelector<HTMLElement>('[data-testid="locate-me"]');
     if (locate) { locate.classList.add("map-locate-control"); ui.map.append(locate); }
@@ -830,8 +862,14 @@ export function start(root: HTMLElement): void {
       }
       render();
       newsPopup = streetDefault ? mountFireNewsPopup(ui.map, () => lang, () => Boolean(bundle?.demo),()=>pc?.current()) : null;
-      if (newsPopup) adapter.onHoverFire?.(newsPopup.show);
+      if (newsPopup) adapter.onHoverFire?.((fire, point, pinned, choices) => {
+        if (compactMap() && !pinned) return;
+        if (fire && pinned) preparePoint();
+        newsPopup?.show(fire,point,pinned,choices);
+      });
       adapter.onSelectProvince((code) => {
+        setNearby(false);
+        newsPopup?.hide();
         if (selected !== code) clearFire();
         selected = code;
         moveFocus = true;
@@ -888,6 +926,7 @@ export function start(root: HTMLElement): void {
   }
   syncScope();
   scope.addEventListener("change", (event) => {
+    setNearby(false);
     if (event.target === allHotspots) suspected.checked = sourceBox.checked = verified.checked = false;
     syncScope();
     layers.hotspots = true;
@@ -959,7 +998,7 @@ export function start(root: HTMLElement): void {
 
   function inconsistentTotals(data: Bundle): boolean {
     if (data.demo) return false;
-    return (data.statsLive && data.stats.totalCount !== data.total) ||
+    return (data.statsLive && data.stats.totalCount !== (data.combinedTotal??data.total)) ||
       !!(data.mapPoints && data.mapPoints.length !== data.total) ||
       !!(data.truncated && data.heat && data.heat.reduce((n, cell) => n + cell.count, 0) !== data.total);
   }
@@ -1028,6 +1067,11 @@ export function start(root: HTMLElement): void {
     pushMap();
   }
 
+  function refreshRecent(){
+    if(!document.hidden&&unified()&&bundle?.cutoff&&Date.now()-bundle.cutoff>=300000&&!playing&&cursor===1&&ui.status.dataset.state!=="loading")void reload();
+  }
+  window.setInterval(refreshRecent,60000);
+  document.addEventListener("visibilitychange",refreshRecent);
   async function reload(): Promise<void> {
     live?.abort();
     provincePoints.clear();
@@ -1089,14 +1133,29 @@ export function start(root: HTMLElement): void {
   }
 
   function cursorRange(): { fromMs: number; toMs: number } {
-    const range = rangeMillis(preset);
+    const range = rangeMillis(preset, unified()?bundle?.cutoff:undefined);
     return range;
   }
 
-  function visibleFires(): FirePoint[] {
+  function unified(){
+    return !!pc && !!bundle && !bundle.demo && (preset==="24h"||preset==="7d"||preset==="30d") &&
+      !showSuspected&&!showVerified&&!showSources;
+  }
+
+  function baseFires(): FirePoint[] {
     if (!bundle) return [];
     const range = cursorRange();
     return applyForestFilter(!bundle.demo && cursor >= 0.999 ? bundle.fires : filterByCursor(bundle.fires, range.fromMs, range.toMs, cursor));
+  }
+
+  function visibleFires():FirePoint[]{
+    if (nearbyActive) return localFires;
+    const base=baseFires();
+    if(!unified()||!pc||!bundle)return base;
+    if(!layers.hotspots)return [];
+    const range=rangeMillis(preset,bundle.cutoff);
+    const raw=bundle.mapPoints?bundle.mapPoints.map(f=>({...f,confidence:"",satellite:f.satellite??"",time:f.time??""})):base;
+    return pc.union(raw,range.fromMs,range.fromMs+(range.toMs-range.fromMs)*cursor,bundle.passes);
   }
 
   function sumFrp(values: (number | null)[]): number | null {
@@ -1147,6 +1206,7 @@ export function start(root: HTMLElement): void {
   }
 
   function visibleCases() {
+    if (nearbyActive) return [];
     if (cursor >= 0.999) return cases;
     const {fromMs, toMs} = cursorRange();
     const cutoff = fromMs + (toMs - fromMs) * cursor;
@@ -1171,14 +1231,14 @@ export function start(root: HTMLElement): void {
 
   function heatMetrics(code: string, fires: FirePoint[]): { count: number | null; frp: number | null } {
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
-    if (bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999)) {
+    if (!unified() && bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999)) {
       const row = bundle.stats.provinces.find((item) => item.code === code);
       if (row && (row.frpMax != null || !row.count || bundle.truncated)) return { count: row.count, frp: row.frpMax };
       if (row) return { count: row.count, frp: peakFrp(fires.filter(fire => fire.provinceCode === code).map(fire => fire.frp)) };
     }
     const rows = fires.filter((fire) => fire.provinceCode === code);
     const peak = peakFrp(rows.map((fire) => fire.frp));
-    if (statsDown && rows.length === 0) return { count: null, frp: null };
+    if (!unified() && statsDown && rows.length === 0) return { count: null, frp: null };
     return { count: rows.length, frp: peak };
   }
 
@@ -1206,9 +1266,9 @@ export function start(root: HTMLElement): void {
     const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count ?? 0);
     const max = Math.max(1, ...counts);
     const wholeWindow = Boolean(bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999));
-    const totalCount = wholeWindow && bundle ? bundle.stats.totalCount : bundle?.truncated ? bundle.total : fires.length;
+    const totalCount = nearbyActive || unified() ? fires.length : wholeWindow && bundle ? bundle.stats.totalCount : bundle?.truncated ? bundle.total : fires.length;
     const totalFrp =
-      wholeWindow && bundle && bundle.stats.totalFrp != null
+      !nearbyActive && wholeWindow && bundle && bundle.stats.totalFrp != null
         ? bundle.stats.totalFrp
         : sumFrp(fires.map((fire) => fire.frp));
     const shownCount = bundle?.mapPoints?.length ?? bundle?.fires.length ?? 0;
@@ -1279,7 +1339,7 @@ export function start(root: HTMLElement): void {
     const statsDown = Boolean(bundle && !bundle.demo && !bundle.statsLive);
     must<HTMLElement>(".totals [data-i18n='total']").textContent = text(showSuspected ? "suspectPoints" : "total");
     ui.total.closest("p")!.hidden = casesOnly();
-    must<HTMLElement>(".source-name").textContent=streetDefault&&!bundle?.demo?"FIRMS ·":"";
+    must<HTMLElement>(".source-name").textContent=unified()?"·":streetDefault&&!bundle?.demo?"FIRMS ·":"";
     ui.updated.closest<HTMLElement>(".fresh")!.hidden = casesOnly();
     must<HTMLElement>("[data-testid='legend']").hidden = casesOnly();
     must<HTMLElement>("[data-testid='map-legend-details']").hidden = false;
@@ -1305,11 +1365,11 @@ export function start(root: HTMLElement): void {
     const messages = [];
     const context=must<HTMLElement>(".point-context");
     context.hidden=!streetDefault||!!bundle?.demo;
-    context.textContent=[
+    context.textContent=nearbyActive ? (lang==="vi"?"Trong bán kính 5 km":"Within 5 km") : [
       casesOnly()?(lang==="vi"?"Hồ sơ công khai":"Public cases"):
         (showSuspected?(lang==="vi"?"FIRMS và hồ sơ công khai":"FIRMS and public cases"):
-        (preset==="24h"||preset==="7d"?"FIRMS · PCCCR":"FIRMS")),
-      !casesOnly()&&fullCount>40?(lang==="vi"?"Bấm cụm số để xem từng điểm nhiệt.":"Tap counts to zoom in."):""
+        (unified()?"":"FIRMS")),
+      !casesOnly()&&(unified()?fires.length:fullCount)>40?(lang==="vi"?"Bấm cụm số để xem các điểm nhiệt.":"Tap a count to explore hotspots."):""
     ].filter(Boolean).join(" · ");
     if (casesPhase === "failed") messages.push(text("casesFailed"));
     else if (casesPhase === "loading") messages.push(text("loadingCases"));
@@ -1321,7 +1381,7 @@ export function start(root: HTMLElement): void {
     caseSummary.hidden = !messages.length;
     const area=selectedProvince();
     caseSummary.textContent = (area && casesPhase==="ready" && messages.length ? (lang==="vi"?area.nameVi:area.nameEn)+" · " : "") + messages.join(" · ");
-    ui.total.textContent = !bundle || (statsDown && totalCount === 0) ? "—" : String(totalCount);
+    ui.total.textContent = !bundle || (!unified() && statsDown && totalCount === 0) ? "—" : String(totalCount);
     const dates = must<HTMLElement>("[data-testid='history-dates']");
     dates.hidden = !bundle || bundle.demo || !isHistory(preset);
     dates.textContent = !dates.hidden && bundle ? `${bundle.from} – ${bundle.to} (UTC)` : "";
@@ -1334,9 +1394,10 @@ export function start(root: HTMLElement): void {
     const coverPending = Boolean(bundle?.landcoverPending && !bundle.demo);
     ui.landcoverNote.hidden = !coverPending;
     ui.landcoverNote.textContent = coverPending ? text("landcoverPending") : "";
-    ui.empty.textContent = text("empty");
+    ui.empty.textContent = unified()&&(!layers.hotspots||pc?.disabled())?
+      (lang==="vi"?"Bật lớp PCCCR hoặc FIRMS để xem điểm nhiệt.":"Enable PCCCR or FIRMS to see hotspots."):text("empty");
     const currentMap = preset === "24h" || preset === "7d" || preset === "30d";
-    ui.empty.hidden = casesOnly() || casesPhase !== "ready" || activeCases.length > 0 || !((currentMap || showSuspected) && bundle && ui.status.dataset.state === "" && totalCount === 0);
+    ui.empty.hidden = nearbyActive || casesOnly() || casesPhase !== "ready" || activeCases.length > 0 || !((currentMap || showSuspected) && bundle && ui.status.dataset.state === "" && totalCount === 0);
     const scrub = !bundle?.truncated && !casesOnly();
     ui.cursor.disabled = !scrub;
     ui.playhead.disabled = !scrub;
@@ -1390,7 +1451,7 @@ export function start(root: HTMLElement): void {
     }
     applySheetOffset();
     const dock = root.querySelector<HTMLElement>("[data-testid='timeline-dock']");
-    if (dock) dock.hidden = streetDefault && !scrub;
+    if (dock) dock.hidden = nearbyActive || (streetDefault && !scrub);
     dock?.classList.toggle("collapsed", !dockOpen);
     const dockButton = root.querySelector<HTMLButtonElement>("[data-testid='dock-toggle']");
     if (dockButton) {
@@ -1737,7 +1798,7 @@ export function start(root: HTMLElement): void {
     }
     renderHistorical(province.code);
     const localPoints = provincePoints.get(province.code);
-    const recent = (localPoints ?? fires)
+    const recent = (unified()?fires:(localPoints ?? fires))
       .filter((fire) => fire.provinceCode === province.code)
       .slice()
       .sort((a, b) => Date.parse(b.time) - Date.parse(a.time))
@@ -1755,6 +1816,7 @@ export function start(root: HTMLElement): void {
         when.textContent = relativeText(fire.time, lang) ?? full;
         when.title = full;
         button.append(when);
+        if(fire.pc)button.append(" · PCCCR · VT "+fire.pc.satellite);
         const level = heatLevel(fire.frp);
         if (level) button.append(levelChip(level));
         const sure = sureLevel(fire.confidence);
@@ -1783,7 +1845,7 @@ export function start(root: HTMLElement): void {
       li.append(link);
       ui.detailFires.append(li);
     }
-    if (bundle?.truncated && recent.length < Math.min(5, value.heatCount ?? 5)) {
+    if (!unified() && bundle?.truncated && recent.length < Math.min(5, value.heatCount ?? 5)) {
       const code = province.code;
       const version = request;
       if (!provincePoints.has(code)) {
@@ -1832,7 +1894,74 @@ export function start(root: HTMLElement): void {
     fireToken += 1;
   }
 
+  function prepareNearbyWindow() {
+    preparePoint();
+    if (paradeTimer) toggleParade();
+    playing = false;
+    window.clearInterval(playTimer);
+    const reset = preset !== "24h" || !allHotspots.checked || !bundle;
+    preset = "24h";
+    suspected.checked = sourceBox.checked = verified.checked = false;
+    syncScope();
+    layers.hotspots = true;
+    must<HTMLInputElement>("[data-layer='hotspots']").checked = true;
+    cursor = 1;
+    ui.cursor.value = "100";
+    clearFire();
+    newsPopup?.hide();
+    if (reset) {
+      bundle = null;
+      return reload();
+    }
+  }
+
+  function focusNearby() {
+    const point = userLocation;
+    if (!point) return;
+    metric("local");
+    initialProvince = selected = null;
+    moveFocus = dockOpen = false;
+    void prepareNearbyWindow();
+    flat = true;
+    pc?.enableBoth();
+    setNearby(true);
+    render();
+    pushMap();
+    adapter?.resize();
+    flyPoint(point.lon, point.lat, nearbyZoom(point.lat, ui.map.clientWidth, ui.map.clientHeight), true);
+  }
+
+  async function showNearbyPoint(fire:FirePoint) {
+    setNearby(false);
+    const loading = prepareNearbyWindow();
+    if (loading) {
+      const token=request;
+      await loading;
+      if(token!==request || !userLocation)return;
+    }
+    if(pc){pc.showNearby(fire.pc);render();pushMap();}
+    flyPoint(fire.lon,fire.lat,12);
+    newsPopup?.show(fire,{x:0,y:0},true);
+  }
+
+  function preparePoint() {
+    if (!compactMap()) return;
+    moveFocus = false;
+    dockOpen = false;
+    clearFire();
+    if (sheetState !== "peek") {
+      setSheet("peek");
+      render();
+    }
+  }
+
   function chooseFire(fire: FirePoint): void {
+    if ((compactMap() || fire.pc) && newsPopup) {
+      preparePoint();
+      flyPoint(fire.lon, fire.lat, 11);
+      newsPopup.show(fire, {x:0,y:0}, true);
+      return;
+    }
     openFire = fire;
     if (compactMap()) {
       panelSection = "detail";
@@ -1878,6 +2007,7 @@ export function start(root: HTMLElement): void {
       return;
     }
     ui.fireCard.hidden = false;
+    renderHotspotDistance(ui.fireDistance,userLocation,fire,lang);
     ui.sheet.classList.add("fire-open");
     const detail = fireDetail && fire.id && fireDetail.id === fire.id ? fireDetail : null;
     const fromApi = lang === "vi" ? detail?.labelVi : detail?.labelEn;
@@ -2158,6 +2288,7 @@ export function start(root: HTMLElement): void {
   }
 
   function setSheet(state: SheetState): void {
+    if (compactMap() && state !== "peek") newsPopup?.hide();
     sheetState = state;
     ui.sheet.style.height = "";
     ui.sheet.classList.remove("is-dragging");
@@ -2196,6 +2327,8 @@ export function start(root: HTMLElement): void {
   }
 
   function choose(province: ProvinceFeature): void {
+    setNearby(false);
+    newsPopup?.hide();
     if (selected !== province.code) clearFire();
     selected = province.code;
     if (compactMap()) moveFocus = true;
@@ -2227,8 +2360,8 @@ export function start(root: HTMLElement): void {
     flyPoint(lon, lat, isIsland(province) ? 6.8 : 9.0);
   }
 
-  function flyPoint(lon: number, lat: number, zoom: number): void {
-    const target = { center: [lon, lat] as [number, number], zoom };
+  function flyPoint(lon: number, lat: number, zoom: number, level = false): void {
+    const target = { center: [lon, lat] as [number, number], zoom, level };
     if (!adapter) {
       queuedFly = target;
       return;
@@ -2239,7 +2372,9 @@ export function start(root: HTMLElement): void {
   function windowSpots(): Spot[] {
     if (!bundle) return [];
     const range = cursorRange();
-    return applyForestFilter(filterByCursor(bundle.fires, range.fromMs, range.toMs, 1)).map((fire) => ({
+    const base=applyForestFilter(filterByCursor(bundle.fires,range.fromMs,range.toMs,1));
+    const all=nearbyActive ? localFires : unified()&&pc?(layers.hotspots?pc.union(base,range.fromMs,range.toMs,bundle.passes):[]):base;
+    return all.map((fire) => ({
       lon: fire.lon,
       lat: fire.lat,
       frp: fire.frp,
@@ -2307,6 +2442,7 @@ export function start(root: HTMLElement): void {
   }
 
   function togglePlay(): void {
+    setNearby(false);
     if (bundle?.truncated || casesOnly()) return;
     playing = !playing;
     window.clearInterval(playTimer);
@@ -2329,6 +2465,7 @@ export function start(root: HTMLElement): void {
   }
 
   function toggleParade(): void {
+    setNearby(false);
     if (paradeTimer) {
       window.clearInterval(paradeTimer);
       paradeTimer = 0;
@@ -2368,6 +2505,7 @@ export function start(root: HTMLElement): void {
   }
 
   function mapFires(fires: FirePoint[], source: Bundle | null): MapViewState["fires"] {
+    if (nearbyActive || unified())return fires;
     if (source?.mapPoints) return source.mapPoints;
     const heatOn = Boolean(source?.truncated && source.heat?.length);
     const confirmed = (source?.verified?.length ? source.verified : fires).filter((fire) => fire.verified);
@@ -2402,7 +2540,7 @@ export function start(root: HTMLElement): void {
       flat,
       selected,
       heat:
-        bundle?.truncated && bundle.heat?.length
+        !nearbyActive && bundle?.truncated && bundle.heat?.length
           ? bundle.heat.map((bin) => ({
               lon: bin.lon,
               lat: bin.lat,
@@ -2443,9 +2581,11 @@ export function start(root: HTMLElement): void {
       forecast: forecastCells(),
       risk: riskCells(),
     };
-    const window=rangeMillis(preset);
-    pc?.apply(view,!!bundle&&!bundle.demo&&(preset==="7d"||preset==="24h"),!showSuspected&&!showVerified&&!showSources,window.fromMs,window.fromMs+(window.toMs-window.fromMs)*cursor);
-    newsPopup?.reconcile(casePins.length ? [...casePins,...view.fires] : view.fires);
+    const window=rangeMillis(preset,bundle?.cutoff);
+    pc?.apply(view,!!bundle&&!bundle.demo&&(preset==="7d"||preset==="24h"||preset==="30d"),unified(),window.fromMs,window.fromMs+(window.toMs-window.fromMs)*cursor,
+      nearbyActive ? fires.filter(f=>!f.pc||f.id).length : bundle?.mapPoints?.length??baseFires().length,
+      nearbyActive ? fires.flatMap(f=>f.pc?[f.pc]:[]) : bundle?.passes);
+    newsPopup?.reconcile(casePins.length ? [...casePins,...view.fires] : view.fires, userLocation);
     adapter?.setViewState(view);
   }
 
@@ -2524,6 +2664,7 @@ export function start(root: HTMLElement): void {
         sourceBox.checked = shortScope.source;
         verified.checked = shortScope.verified;
       }
+      setNearby(false);
       preset = next;
       if(["1y","3y","5y"].includes(next))metric("history");
       syncScope();

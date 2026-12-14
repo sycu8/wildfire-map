@@ -17,15 +17,15 @@ test("empty map describes the scope of the filters", () => {
 });
 
 test("the 5 km bubble is one sentence and takes the distance from the API", () => {
-  assert.equal(copy.vi.infoBuiltup, "Điểm trong rừng chỉ hiện khi cách khu dân cư, khu công nghiệp hoặc nhà máy ít nhất {km} km.");
+  assert.equal(copy.vi.infoBuiltup, "Điểm trong rừng theo PCCCR vẫn hiện khi cách khu xây dựng dưới {km} km, với mức ưu tiên mời xác minh thấp hơn.");
   assert.equal(
     copy.en.infoBuiltup,
-    "A forest point is shown only when it is at least {km} km from housing, an industrial area, or a factory.",
+    "PCCCR forest hotspots within {km} km of built-up areas remain visible with lower priority for verification requests.",
   );
   const vi = copy.vi.infoBuiltup.replaceAll("{km}", "3");
   const en = copy.en.infoBuiltup.replaceAll("{km}", "3");
-  assert.equal(vi, "Điểm trong rừng chỉ hiện khi cách khu dân cư, khu công nghiệp hoặc nhà máy ít nhất 3 km.");
-  assert.equal(en, "A forest point is shown only when it is at least 3 km from housing, an industrial area, or a factory.");
+  assert.equal(vi, "Điểm trong rừng theo PCCCR vẫn hiện khi cách khu xây dựng dưới 3 km, với mức ưu tiên mời xác minh thấp hơn.");
+  assert.equal(en, "PCCCR forest hotspots within 3 km of built-up areas remain visible with lower priority for verification requests.");
   assert.equal(vi.split(".").filter((part) => part.trim()).length, 1);
   assert.equal(en.split(".").filter((part) => part.trim()).length, 1);
 });

@@ -97,6 +97,8 @@
 .trend-table th:first-child{text-align:left;width:16%}
 .trend-table tr:nth-child(2){font-weight:700;background:#45897025}
 
+.eo[aria-busy=true] {min-height:clamp(320px, 55vw, 600px)}
+.eo[aria-busy=true] > div:last-child {height:clamp(160px, 38vw, 365px);border-radius:9px;background:linear-gradient(to right,#84988d20 49%,transparent 49% 51%,#84988d20 51%)}
 .eo .eo-options {display:flex;flex-wrap:wrap;gap:8px}
 .eo-options button[aria-pressed=false]{background:transparent;color:inherit;border:1px solid currentColor}
 .eo-pair,.eo-chart {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(8px,2vw,22px);align-items:center}

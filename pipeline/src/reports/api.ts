@@ -1,3 +1,4 @@
+import {reportablePcccr,sourceKey} from "./pcccr.ts";
 import {CaseError,response,text,date,validIncidentType} from "../incidents/model.ts";
 import {digest,digestBytes} from "../incidents/actions.ts";
 import {sameOriginWrite} from "../ops/auth.ts";
@@ -55,10 +56,16 @@ export async function reportApi(request:Request,env:ReportEnv) {
     const reportedType=form.get("reported_type")??"unknown";
     if(!validIncidentType(reportedType))throw new CaseError(400,"invalid_type");
     const observation=form.has("observation_id")?text(form.get("observation_id"),160):null;
+    const pc=form.has("pcccr_id")?sourceKey(String(form.get("pcccr_id"))):null;
+    if(form.has("pcccr_id")&&(!pc||observation||form.has("case_id")))throw new CaseError(400,"invalid_observation");
     const lat=Number(form.get("lat")),lon=Number(form.get("lon"));
     if(!Number.isFinite(lat)||!Number.isFinite(lon)||new Date(observed).getTime()>now.getTime()+300000)throw new CaseError(400,"invalid_location_or_time");
     let province:string|null;
-    if(observation){
+    if(pc){
+      const [point]=await reportablePcccr(env.DB,+now,pc);
+      if(!point||point.lat!==lat||point.lon!==lon)throw new CaseError(400,"invalid_observation");
+      province=point.province;
+    }else if(observation){
       // A report for a selected point must keep the public observation's original location.
       const caseId=form.has("case_id")?text(form.get("case_id"),96):null;
       const point=caseId?await env.DB.prepare(`SELECT d.lat,d.lon,d.province FROM incidents i
@@ -76,7 +83,7 @@ export async function reportApi(request:Request,env:ReportEnv) {
     const files=form.getAll("photos").filter((f):f is File=>typeof f!=="string"&&f.size>0);
     if(files.length>3)throw new CaseError(400,"too_many_photos");
     const hashes=[];for(const f of files){if(f.size>5*1024*1024)throw new CaseError(400,"photo_too_large");hashes.push(await digestBytes(new Uint8Array(await f.arrayBuffer())));}
-    const hash=await digest([description,observed,lat,lon,hashes,observation,reportedType]),receiptHash=await digest(receipt);
+    const hash=await digest([description,observed,lat,lon,hashes,pc?"pcccr:"+pc:observation,reportedType]),receiptHash=await digest(receipt);
     const old=await env.DB.prepare("SELECT id,payload_hash,receipt_hash FROM reports WHERE request_id=?").bind(req).first<{id:string;payload_hash:string;receipt_hash:string}>();
     if(old){if(old.payload_hash!==hash||old.receipt_hash!==receiptHash)throw new CaseError(409,"request_reused");return response({id:old.id,state:"pending"});}
     const token=text(form.get("cf-turnstile-response"),2048);await verifyTurnstile(token,env.TURNSTILE_SECRET,url.hostname);
@@ -96,6 +103,7 @@ export async function reportApi(request:Request,env:ReportEnv) {
       databaseAttempted=true;
       await env.DB.batch([
         env.DB.prepare("INSERT INTO reports(id,request_id,receipt_hash,payload_hash,province_code,lat,lon,observed_at,description,created_at,observation_id,reported_type) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)").bind(id,req,receiptHash,hash,province,lat,lon,observed,description,now.toISOString(),observation,reportedType),
+        ...(pc?[env.DB.prepare("INSERT INTO report_pcccr(report_id,source_id) VALUES(?,?)").bind(id,pc)]:[]),
         ...media.map(m=>env.DB.prepare("INSERT INTO report_media VALUES(?,?,?,?,?,?,?)").bind(m.id,id,m.original_key,m.clean_key,m.sha,m.width,m.height))
       ]);
     }catch(error){if(!databaseAttempted&&uploaded.length)await env.REPORT_MEDIA.delete(uploaded).catch(()=>{});throw error;}

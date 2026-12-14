@@ -168,7 +168,7 @@ function textResponse(body: string, contentType: string, method: string, request
 function htmlResponse(html: string, status: number, method: string, requestUrl: string): Response {
   const headers = new Headers({
     "content-type": "text/html; charset=utf-8",
-    "Cache-Control": status !== 200 ? "no-store" : new URL(requestUrl).pathname.startsWith("/bai-viet") ? "no-cache" : "public, max-age=300",
+    "Cache-Control": status !== 200 ? "no-store" : "no-cache",
     "X-Content-Type-Options": "nosniff",
   });
   markNonCanonical(headers, requestUrl, status === 404);
@@ -200,6 +200,9 @@ async function serveAsset(request: Request, assets: SiteAssets | null): Promise<
   const type = asset.headers.get("content-type") ?? "";
   const path = new URL(request.url).pathname;
   const expectsHtml = path === "/" || path.endsWith(".html");
+  if (path.startsWith("/assets/") && (asset.status >= 400 || type.includes("text/html"))) {
+    return new Response(null,{status:asset.status>=500?503:404,headers:{"Cache-Control":"no-store","X-Content-Type-Options":"nosniff"}});
+  }
   if (!expectsHtml && asset.status === 200 && type.includes("text/html")) {
     return htmlResponse(renderDocument(notFoundDocument()), 404, request.method, request.url);
   }

@@ -7,4 +7,4 @@ if [ ! -f web/package.json ]; then
 fi
 npm ci --prefix web
 npm run build --prefix web
-npm exec --prefix pipeline -- wrangler deploy
+npm run deploy --prefix pipeline -- --keep-vars
