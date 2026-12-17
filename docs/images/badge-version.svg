@@ -1,12 +1,1 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="168" height="24" role="img" aria-label="FireTrace v2026.12.14">
-  <title>FireTrace v2026.12.14</title>
-  <clipPath id="pill"><rect width="168" height="24" rx="5"/></clipPath>
-  <g clip-path="url(#pill)">
-    <path fill="#203733" d="M0 0h168v24H0z"/>
-    <path fill="#146950" d="M74 0h94v24H74z"/>
-  </g>
-  <g fill="#fff" font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle">
-    <text x="37" y="16.5">FireTrace</text>
-    <text x="121" y="16.5" font-weight="bold">v2026.12.14</text>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="168" height="24" aria-label="FireTrace v2026.12.14" role="img"><title>FireTrace v2026.12.14</title><clipPath id="pill"><rect width="168" height="24" rx="5"/></clipPath><g clip-path="url(#pill)"><path fill="#203733" d="M0 0h168v24H0z"/><path fill="#146950" d="M74 0h94v24H74z"/></g><g fill="#fff" font-family="Verdana,Arial,sans-serif" font-size="12" text-anchor="middle"><text x="37" y="16.5">FireTrace</text><text x="121" y="16.5" font-weight="bold">v2026.12.14</text></g></svg>
