@@ -1,3 +1,4 @@
+import { monitor } from "./monitor.mjs";
 import { dashboard } from "./usage.mjs";
 import { consolePage } from "./console.mjs";
 import { CaseError, body, text } from "../pipeline/src/incidents/model.ts";
@@ -192,6 +193,10 @@ export async function admin(req, env) {
   if (req.method === "GET") {
     if (req.headers.get("Accept")?.includes("text/html")) return consolePage();
     const q = new URL(req.url).searchParams;
+    if (q.get("view") === "shadow") {
+      if (!env.REPORTS) return json({phase:"waiting"});
+      return json(await monitor(env.REPORTS));
+    }
     if (q.get("view") === "usage") {
       const days = Number(q.get("days") ?? 30);
       if (![1, 7, 30, 90].includes(days)) fail("invalid_range");

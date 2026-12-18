@@ -4,6 +4,7 @@ import { fileURLToPath } from "node:url";
 import { policy } from "./publisher.mjs";
 process.chdir(fileURLToPath(new URL(".", import.meta.url)));
 const {
+  SHADOW_ID,
   AUTH_ID,
   PUBLISHED_ID,
   RIGHTS = "",
@@ -69,11 +70,21 @@ config("publisher", {
   triggers: { crons: ["*/5 * * * *"] },
 });
 config("reader", { d1_databases: [published], vars: { RIGHTS } });
+if (SHADOW_ID && (!/^[0-9a-f-]{36}$/.test(SHADOW_ID) ||
+    [source,auth.database_id,published.database_id].includes(SHADOW_ID))) {
+  throw Error("Use a distinct database for shadow reports");
+}
+const reports = SHADOW_ID ? [db("REPORTS", "ft-shadow", SHADOW_ID)] : [];
+if (reports.length) config("shadow", {
+  d1_databases: [db("SOURCE", "vn_wildfire", source), ...reports],
+  triggers: { crons: ["*/5 * * * *"] },
+});
 config("gateway", {
-  d1_databases: [auth],
+  d1_databases: [auth, ...reports],
   services: [{ binding: "READ", service: "ft-reader" }],
   routes: [
     "/mcp*",
+    "/dong-hanh*",
     "/.well-known/oauth-protected-resource/mcp",
     "/api/ops/partners*",
   ].map((path) => ({
@@ -95,7 +106,7 @@ config("gateway", {
       simple: { limit: 60, period: 60 },
     },
   ],
-  triggers: { crons: ["*/5 * * * *"] },
+  triggers: { crons: [enabled ? "*/5 * * * *" : "0 * * * *"] },
 });
 if (cutover)
   writeFileSync(

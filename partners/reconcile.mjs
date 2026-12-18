@@ -1,7 +1,7 @@
 // Internal only. Never bind SOURCE to the partner gateway or return raw observations.
 import { forestPasses, combinedCounts } from "../pipeline/src/store/forest.ts";
 import { codes, day, inVN, localDay } from "./common.mjs";
-import { combine } from "./publisher.mjs";
+import { combine } from "./combine.mjs";
 
 export function compareObservations(firms, passes, end) {
   const held = [];
@@ -61,13 +61,7 @@ export function compareObservations(firms, passes, end) {
   return { summary, provinces: rows, transfers: Object.fromEntries(transfers) };
 }
 
-// Seven complete Vietnam calendar days. Empty inputs are not evidence of coverage.
-export async function reconcileWeek(db, lastDay) {
-  const last = Date.parse(lastDay + "T00:00:00+07:00");
-  if (!Number.isFinite(last) || localDay(last) !== lastDay || last + day > Date.now())
-    throw Error("Expected a completed Vietnam date YYYY-MM-DD");
-  const iso = ms => new Date(ms).toISOString().replace(".000Z", "Z");
-  const end = iso(last + day), start = iso(last - 6 * day);
+export async function readObservations(db, start, end) {
   const { results: firms } = await db.prepare(`SELECT id,lat,lon,province,acq_datetime_utc time
     FROM detections WHERE acq_datetime_utc>=? AND acq_datetime_utc<?
     AND province IS NOT NULL AND landcover_class IN (10,95)
@@ -75,6 +69,17 @@ export async function reconcileWeek(db, lastDay) {
     ORDER BY id LIMIT 50001`).bind(start,end).all();
   if (firms.length > 50000) throw Error("Audit window too large");
   const passes = await forestPasses(db, { start, end });
+  return { firms, passes };
+}
+
+// Seven complete Vietnam calendar days. Empty inputs are not evidence of coverage.
+export async function reconcileWeek(db, lastDay) {
+  const last = Date.parse(lastDay + "T00:00:00+07:00");
+  if (!Number.isFinite(last) || localDay(last) !== lastDay || last + day > Date.now())
+    throw Error("Expected a completed Vietnam date YYYY-MM-DD");
+  const iso = ms => new Date(ms).toISOString().replace(".000Z", "Z");
+  const end = iso(last + day), start = iso(last - 6 * day);
+  const { firms, passes } = await readObservations(db, start, end);
   const week = compareObservations(firms, passes, last + day);
   const days = Array.from({length:7}, (_, i) => {
     const at = last - (6-i)*day;

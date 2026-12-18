@@ -1,3 +1,5 @@
+import { combine } from "./combine.mjs";
+export { combine };
 import { project } from "./reader.mjs";
 import { NEWS_MATCH_THRESHOLD } from "../pipeline/src/config.ts";
 import { CATALOG } from "../pipeline/src/incidents/catalog.ts";
@@ -33,40 +35,6 @@ const validTime = (ms, now) => Number.isFinite(ms) && ms > 0 && ms <= now;
 const inputs = ["firms", "cases", "passes", "warnings", "risk"];
 export function policy(env) {
   return inputs.filter((x) => env.RIGHTS?.split(",").includes(x)).join(",");
-}
-export function combine(firms, pc, held) {
-  const out = new Map(firms.map((f) => [f.id, { ...f, refs: ["f:" + f.id] }]));
-  for (const p of pc) {
-    const ref = "p:" + p.key;
-    if (p.nearBuilt || p.alternatives) {
-      held.push([ref, "unresolved"]);
-      continue;
-    }
-    const prior = out.get(p.match);
-    if (prior) {
-      prior.refs.push(ref);
-      continue;
-    }
-    if (
-      !p.match &&
-      firms.some(
-        (f) =>
-          f.time === p.time &&
-          Math.hypot(f.lat - p.lat, f.lon - p.lon) < 0.00066,
-      )
-    ) {
-      held.push([ref, "ambiguous"]);
-      continue;
-    }
-    out.set(ref, {
-      refs: [ref],
-      lat: p.lat,
-      lon: p.lon,
-      time: p.time,
-      province: p.province,
-    });
-  }
-  return [...out.values()];
 }
 export function warnings(today, prior, now) {
   if (

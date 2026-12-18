@@ -28,6 +28,7 @@ export function consolePage() {
  <div class="bar"><h1>Hoạt động đối tác</h1><select id="days" aria-label="Thời gian thống kê"><option value="1">Hôm nay</option><option value="7">7 ngày</option><option value="30" selected>30 ngày</option><option value="90">90 ngày</option></select></div>
  <div id="insights" aria-live="polite">Đang tải số liệu…</div>
  <details class="box"><summary>Cách tính chi phí</summary><p>Ước tính theo đơn giá vượt hạn mức Workers Standard và D1 trên một triệu đơn vị, gồm 0,30 USD cho yêu cầu, 0,001 USD cho dòng đọc và 1 USD cho dòng ghi. Số liệu lấy từ các yêu cầu đã xác thực và truy vấn D1 phục vụ yêu cầu đó. Chưa trừ hạn mức miễn phí hoặc tính CPU, lưu trữ, ghi thống kê và các tác vụ nền. Hóa đơn thực tế có thể khác.</p><small>Dung lượng là số byte phản hồi trước nén. Giờ Việt Nam. Mỗi hồ sơ tích hợp có thống kê riêng. Không ghi lại tọa độ, nội dung truy vấn hay khóa.</small></details>
+ <section id="shadow"><h2>Đối chiếu điểm nhiệt</h2><div class="box" id="samples" aria-live="polite">Đang tải kết quả…</div></section>
  <section><h2>Hồ sơ đối tác</h2><p>Kiểm tra website, xác minh qua email rằng người đăng ký đại diện cho đơn vị và đối chiếu mục đích sử dụng. Chỉ duyệt địa bàn cần thiết.</p>
  <div class="filter"><input id="q" type="search" maxlength="120" aria-label="Tìm hồ sơ" placeholder="Tên đơn vị, website hoặc email">
  <select id="intent" aria-label="Mục đích"><option value="">Mọi mục đích</option><option value="access">Truy cập MCP</option><option value="cooperate">Hợp tác</option><option value="sponsor">Tài trợ</option></select>
@@ -120,7 +121,38 @@ export function consolePage() {
  }catch{alert('Không thể tải hồ sơ. Kiểm tra phiên đăng nhập.')}finally{more.disabled=false}}
  more.onclick=()=>load();el("find").onclick=()=>load(true);el("q").onkeydown=e=>{if(e.key==="Enter")load(true)};
  el("intent").onchange=el("status").onchange=()=>load(true);
- load();stats();</script></html>`,
+ async function shadow(){
+ const box=el("samples"),stamp=ms=>new Date(ms).toLocaleString("vi-VN",{timeZone:"Asia/Ho_Chi_Minh"});
+ try{
+ const response=await fetch(uri+"?view=shadow",{headers:{Accept:"application/json"}});
+ if(!response.ok)throw Error();
+ const data=await response.json();
+ const labels={running:"Đang chạy song song",waiting:"Chờ mẫu đầu tiên",incomplete:"Kết thúc với dữ liệu thiếu hoặc chênh lệch",finished:"Đã đủ 72 giờ",ok:"Đã đối chiếu",failure:"Lỗi truy vấn",review:"Cần rà soát",partial:"Nguồn chậm hoặc thiếu",mismatch:"Còn chênh lệch"};
+ box.replaceChildren();elem(box,"strong",labels[data.phase]);
+ if(data.phase==="waiting")return;
+ elem(box,"p",stamp(data.start)+" – "+stamp(data.end)+" · Giờ Việt Nam");
+ elem(box,"p","Đã ghi "+(data.expected-data.missing)+"/289 mốc · Thiếu "+data.missing+" · Lỗi "+(data.counts.failure||0)+" · Nguồn chậm "+(data.counts.partial||0)+" · Chênh lệch chưa rõ "+(data.counts.mismatch||0));
+ for(const [title,row] of [["24 giờ gần nhất",data.live],["7 ngày trọn vẹn",data.daily]]){
+ if(!row)continue;
+ elem(box,"h3",title+" · "+labels[row.status]);
+ elem(box,"small","Ghi nhận lúc "+stamp(row.sampled_ms));
+ const r=row.report,s=r.summary;
+ if(!s)continue;
+ elem(box,"p","Hiện tại "+fmt(s.legacy)+" · Thử nghiệm "+fmt(s.candidate)+" · Tạm giữ "+fmt(s.heldRefs)+" · Đổi tỉnh "+fmt(s.reassignments)+" · Chưa rõ "+fmt(s.unexplained));
+ const details=elem(box,"details","");elem(details,"summary","Chi tiết theo mã tỉnh");
+ const wrap=elem(details,"div","");wrap.className="scroll";const table=elem(wrap,"table","");
+ const head=elem(elem(table,"thead",""),"tr","");
+ ["Mã tỉnh","Hiện tại","Thử nghiệm","Gần đô thị","Chuyển đến","Chuyển đi","Chưa rõ"].forEach(name=>elem(head,"th",name));
+ const body=elem(table,"tbody","");
+ for(const p of r.provinces){
+ const line=elem(body,"tr","");
+ [p.code,p.legacy,p.candidate,p.nearBuilt,p.movedIn,p.movedOut,p.unexplained].forEach(v=>elem(line,"td",String(v)));
+ }
+ }
+ elem(box,"small","Số liệu là lượt quan sát. Quyền đọc MCP và bản đồ hiện tại không tự thay đổi sau 72 giờ.");
+ }catch{box.textContent="Chưa tải được dữ liệu đối chiếu."}
+ }
+ load();stats();shadow();</script></html>`,
     {
       headers: {
         "Content-Type": "text/html; charset=utf-8",
