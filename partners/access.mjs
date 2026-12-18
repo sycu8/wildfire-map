@@ -1,3 +1,4 @@
+import { dashboard } from "./usage.mjs";
 import { consolePage } from "./console.mjs";
 import { CaseError, body, text } from "../pipeline/src/incidents/model.ts";
 import { validateAccess, sameOriginWrite } from "../pipeline/src/ops/auth.ts";
@@ -190,15 +191,35 @@ export async function admin(req, env) {
     fail("forbidden", 403);
   if (req.method === "GET") {
     if (req.headers.get("Accept")?.includes("text/html")) return consolePage();
-    const cursor = new URL(req.url).searchParams.get("before") ?? "~";
+    const q = new URL(req.url).searchParams;
+    if (q.get("view") === "usage") {
+      const days = Number(q.get("days") ?? 30);
+      if (![1, 7, 30, 90].includes(days)) fail("invalid_range");
+      return json(await dashboard(env.AUTH, days));
+    }
+    const cursor = q.get("before") ?? "";
+    const [time, last] = cursor
+      ? cursor.split(".")
+      : [Number.MAX_SAFE_INTEGER, "~"];
+    if (!Number.isSafeInteger(Number(time)) || !last) fail("invalid_cursor");
+    const status = q.get("status") || "",
+      intent = q.get("intent") || "",
+      search = (q.get("q") ?? "").slice(0, 120);
     const applications = await rows(
       env.AUTH,
-      "SELECT id,kind,name,website,email,purpose,intent,consent,status,scope,client,hook,attempts,reviewed FROM applications WHERE id<? ORDER BY id DESC LIMIT 50",
-      cursor,
+      "SELECT id,kind,name,website,email,purpose,intent,consent,status,scope,client,hook,attempts,reviewed FROM applications WHERE (consent<?1 OR (consent=?1 AND id<?2)) AND (?3='' OR status=?3) AND (?4='' OR intent=?4) AND (?5='' OR instr(lower(name||' '||website||' '||email),lower(?5))>0) ORDER BY consent DESC,id DESC LIMIT 50",
+      Number(time),
+      last,
+      status,
+      intent,
+      search,
     );
     return json({
       applications,
-      next: applications.length === 50 ? applications.at(-1).id : null,
+      next:
+        applications.length === 50
+          ? applications.at(-1).consent + "." + applications.at(-1).id
+          : null,
     });
   }
   sameOriginWrite(req);
@@ -270,7 +291,7 @@ export async function oauth(token, env, fetcher = fetch) {
     ? v
     : null;
 }
-export async function authorize(req, env) {
+export async function authorize(req, env, meter) {
   const token = /^Bearer (\S+)$/i.exec(req.headers.get("Authorization"))?.[1];
   const sql =
     "SELECT id,scope FROM applications WHERE status='approved' AND intent='access' AND kind IN ('business','project') AND ";
@@ -287,6 +308,7 @@ export async function authorize(req, env) {
         .first();
   }
   if (!app) return null;
+  if (meter) meter.id = app.id;
   const minute = Math.floor(Date.now() / 60000),
     today = Math.floor(Date.now() / day);
   const result = await env.AUTH.batch(
@@ -305,6 +327,9 @@ export async function authorize(req, env) {
 export async function deliver(env, fetcher = fetch) {
   const now = Date.now();
   await env.AUTH.batch([
+    env.AUTH.prepare("DELETE FROM partner_usage WHERE day<?").bind(
+      new Date(now - 89 * day + 7 * 3600000).toISOString().slice(0, 10),
+    ),
     env.AUTH.prepare(
       "DELETE FROM quotas WHERE (period>0 AND period<?) OR (period<0 AND period>?)",
     ).bind(Math.floor(now / 60000) - 5, 1 - Math.floor(now / day)),

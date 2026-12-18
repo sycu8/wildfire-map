@@ -585,3 +585,85 @@ test("failed release keeps prior revision and merging two previously published i
   );
   assert.equal(change.item, undefined);
 });
+
+test("meter scopes daily usage to approved applications, counts actual responses and hides arguments", async () => {
+  const { dashboard, estimate } = await import("../usage.mjs");
+  const env = setup(),
+    id = await apply(env),
+    { api_key: key } = await review(env, "admin", approval(id));
+  await publish(env, sample(), Date.now());
+  const api = async (name, args, keyToUse = key) =>
+    gateway.fetch(post("/mcp/v1", { name, arguments: args }, keyToUse), env);
+  const first = await api("list_hotspots", { province: "52" });
+  assert.equal(first.status, 200);
+  assert.equal(first.headers.has("X-FT-Rows-Read"), false);
+  const bytes = (await first.arrayBuffer()).byteLength;
+  const denied = await api("list_hotspots", { province: "79" });
+  assert.equal(denied.status, 400);
+  const skip = await api(
+    "check_nearby",
+    { lat: 13.123456, lon: 108.324127 },
+    "bad",
+  );
+  assert.equal(skip.status, 401);
+  await gateway.fetch(
+    post(
+      "/mcp",
+      {
+        jsonrpc: "2.0",
+        id: 7,
+        method: "tools/call",
+        params: {
+          name: "check_nearby",
+          arguments: { lat: 13.123456, lon: 108.111111 },
+        },
+      },
+      key,
+    ),
+    env,
+  );
+  const report = await dashboard(env.AUTH, 7);
+  assert.equal(report.partners.length, 1);
+  assert.equal(report.partners[0].app, id);
+  assert.equal(report.trend.length, 7);
+  assert.equal(report.totals.calls, 3);
+  assert.equal(report.totals.errors, 1);
+  assert.ok(report.totals.bytes > bytes);
+  assert.equal(report.totals.records, 2);
+  assert.equal(report.tools.length, 2);
+  assert.equal(report.totals.active, 1);
+  assert.doesNotMatch(
+    JSON.stringify(report),
+    /13\.123456|108\.111111|ftk_|@forest/,
+  );
+  assert.equal(
+    estimate({ calls: 1000000, rows_read: 1000000, rows_written: 1000000 }),
+    1.301,
+  );
+});
+test("quota, retention and empty dashboard", async () => {
+  const { dashboard } = await import("../usage.mjs");
+  const env = setup(),
+    id = await apply(env),
+    { api_key: key } = await review(env, "admin", approval(id));
+  assert.equal((await dashboard(env.AUTH, 1)).totals.calls, 0);
+  env.AUTH.prepare("INSERT INTO quotas VALUES(?,?,500)")
+    .bind(id, -Math.floor(Date.now() / day))
+    .run();
+  assert.equal(
+    (
+      await gateway.fetch(
+        post("/mcp", { jsonrpc: "2.0", method: "ping", id: 1 }, key),
+        env,
+      )
+    ).status,
+    429,
+  );
+  assert.equal((await dashboard(env.AUTH)).totals.limited, 1);
+  env.AUTH.db.exec("UPDATE partner_usage SET day='2021-01-01'");
+  await deliver(env);
+  assert.equal(
+    env.AUTH.prepare("SELECT count(*) n FROM partner_usage").first().n,
+    0,
+  );
+});
