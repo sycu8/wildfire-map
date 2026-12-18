@@ -1,3 +1,4 @@
+import { startMeter, measured, record, countItems } from "./usage.mjs";
 import { body, CaseError } from "../pipeline/src/incidents/model.ts";
 import { json, object } from "./common.mjs";
 import { admin, authorize, register, deliver } from "./access.mjs";
@@ -6,7 +7,7 @@ import { portal } from "./portal.mjs";
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const resource = "https://chayrung.vn/mcp";
 const metadata = "https://chayrung.vn/.well-known/oauth-protected-resource/mcp";
-async function handle(req, env) {
+async function handle(req, env, meter) {
   const url = new URL(req.url),
     path = url.pathname,
     origin = req.headers.get("Origin");
@@ -39,7 +40,12 @@ async function handle(req, env) {
   if (!(await env.LIMIT.limit({ key: path + ":" + ip })).success)
     return json({ error: "rate_limit" }, 429, { "Retry-After": "60" });
   if (path === "/mcp/register") return register(req, env);
-  const scope = await authorize(req, env);
+  meter.channel = path === "/mcp" ? "MCP" : "API";
+  const scope = await authorize(
+    req,
+    { ...env, AUTH: measured(env.AUTH, meter) },
+    meter,
+  );
   if (!scope)
     return json({ error: "unauthorized" }, 401, {
       "WWW-Authenticate":
@@ -72,11 +78,20 @@ async function handle(req, env) {
   const id =
     typeof v.id === "string" || Number.isSafeInteger(v.id) ? v.id : null;
   const result = (value) => json({ jsonrpc: "2.0", id, result: value });
-  const error = (code, message) =>
-    json(
+  const error = (code, message) => {
+    meter.failed = true;
+    return json(
       { jsonrpc: "2.0", id, error: { code, message } },
       code === -32600 ? 400 : 200,
     );
+  };
+  if (
+    rpc &&
+    ["initialize", "ping", "tools/list", "notifications/initialized"].includes(
+      v.method,
+    )
+  )
+    meter.tool = v.method;
   if (rpc) {
     if (v.jsonrpc !== "2.0" || typeof v.method !== "string")
       return error(-32600, "Invalid request");
@@ -106,6 +121,7 @@ async function handle(req, env) {
       ? error(-32602, "Invalid parameters")
       : json({ error: "invalid_arguments" }, 400);
   // Never forward the request, token, coordinates in URLs, or a caller-supplied scope.
+  meter.tool = params.name;
   const upstream = await env.READ.fetch("https://read.internal/", {
     method: "POST",
     body: JSON.stringify({
@@ -115,6 +131,10 @@ async function handle(req, env) {
     }),
   });
   const data = await upstream.json();
+  meter.read += Number(upstream.headers.get("X-FT-Rows-Read") ?? 0);
+  meter.written += Number(upstream.headers.get("X-FT-Rows-Written") ?? 0);
+  meter.records = countItems(data);
+  meter.failed = !upstream.ok;
   if (!rpc) return json(data, upstream.status);
   return result({
     isError: !upstream.ok,
@@ -123,18 +143,29 @@ async function handle(req, env) {
   });
 }
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
+    const meter = startMeter();
+    let response;
     try {
-      return await handle(req, env);
+      response = await handle(req, env, meter);
     } catch (e) {
-      return e instanceof CaseError
-        ? json(
-            { error: e.code },
-            e.status,
-            e.status === 429 ? { "Retry-After": "60" } : {},
-          )
-        : json({ error: "unavailable" }, 503);
+      response =
+        e instanceof CaseError
+          ? json(
+              { error: e.code },
+              e.status,
+              e.status === 429 ? { "Retry-After": "60" } : {},
+            )
+          : json({ error: "unavailable" }, 503);
     }
+    if (meter.id) {
+      const task = record(env.AUTH, meter, response.clone()).catch(() =>
+        console.warn("partner_usage_unavailable"),
+      );
+      if (ctx) ctx.waitUntil(task);
+      else await task;
+    }
+    return response;
   },
   async scheduled(event, env) {
     await deliver(env);

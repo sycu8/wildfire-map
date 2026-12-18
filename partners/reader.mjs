@@ -1,3 +1,4 @@
+import { measured, startMeter } from "./usage.mjs";
 import {
   codes,
   day,
@@ -422,7 +423,12 @@ export default {
   async fetch(request, env) {
     try {
       if (request.method !== "POST") return json({ error: "method" }, 405);
-      const result = await read(env, await request.json());
+      const input = await request.json();
+      const meter = startMeter();
+      const result = await read(
+        { ...env, PUBLISHED: measured(env.PUBLISHED, meter) },
+        input,
+      );
       return json(
         result,
         result.error
@@ -432,6 +438,12 @@ export default {
             ? 503
             : 400
           : 200,
+        input.map
+          ? {}
+          : {
+              "X-FT-Rows-Read": String(meter.read),
+              "X-FT-Rows-Written": String(meter.written),
+            },
       );
     } catch {
       return json({ error: "unavailable" }, 503);
