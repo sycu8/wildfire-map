@@ -1,3 +1,4 @@
+import { project } from "./reader.mjs";
 import { NEWS_MATCH_THRESHOLD } from "../pipeline/src/config.ts";
 import { CATALOG } from "../pipeline/src/incidents/catalog.ts";
 import { forestPasses } from "../pipeline/src/store/forest.ts";
@@ -76,7 +77,7 @@ export function warnings(today, prior, now) {
     return [];
   const collect = (doc) => {
     const areas = new Map();
-    for (const [p] of doc.areas) {
+    for (const [p, rings] of doc.areas) {
       const province = codeFor(p.province),
         name = allowedName(p.name);
       if (!province || !name || !level.includes(p.level)) continue;
@@ -84,7 +85,31 @@ export function warnings(today, prior, now) {
       if (areas.has(ref) && areas.get(ref)?.level !== p.level)
         areas.set(ref, null);
       else if (!areas.has(ref))
-        areas.set(ref, { province, name, level: p.level });
+        areas.set(ref, { province, name, level: p.level, cells: new Set() });
+      // Reduce the bulletin to coarse candidate cells. Keep polygon data out of the release.
+      const x = areas.get(ref);
+      if (!x || !rings?.length) continue;
+      let lon = 0,
+        lat = 0,
+        w = Infinity,
+        e = -Infinity,
+        s = Infinity,
+        n = -Infinity;
+      const ring = rings[0];
+      for (let i = 0; i + 1 < ring.length; i += 2) {
+        lon += ring[i];
+        lat += ring[i + 1];
+        if (!inVN(lat / 1e5, lon / 1e5)) continue;
+        const a = Math.floor(lon / 5000),
+          b = Math.floor(lat / 5000);
+        w = Math.min(w, a);
+        s = Math.min(s, b);
+        e = Math.max(e, a);
+        n = Math.max(n, b);
+      }
+      if ((e - w + 1) * (n - s + 1) > 2500) continue;
+      for (let a = w; a <= e; a++)
+        for (let b = s; b <= n; b++) x.cells.add(a * 1000 + b);
     }
     return areas;
   };
@@ -100,6 +125,7 @@ export function warnings(today, prior, now) {
       stamp: Date.parse(today.fetched),
       data: {
         area: x.name,
+        cells: [...x.cells].sort((a, b) => a - b),
         level: x.level,
         day: today.day,
         fetched_at: iso(Date.parse(today.fetched)),
@@ -363,12 +389,35 @@ export async function publish(env, release, now) {
         aliases.push([ref, id, now]);
         lookup.set(ref, id);
       }
+    // Reconstruct the allowlist before crossing the storage boundary as well as at read time.
+    const clean = project({
+      id,
+      province: row.province,
+      kind: row.kind,
+      stamp: row.stamp,
+      payload: JSON.stringify(row.data),
+      revision: 1,
+      published: now,
+    });
+    for (const key of [
+      "id",
+      "province_code",
+      "kind",
+      "published_at",
+      "revision",
+    ])
+      delete clean[key];
+    if (row.kind === "hotspot") clean.selected = row.data.selected === true;
+    if (row.kind === "danger")
+      clean.cells = (row.data.cells ?? []).filter(
+        (k) => Number.isSafeInteger(k) && k >= 2040000 && k <= 2350470,
+      );
     batch.push([
       id,
       row.province,
       row.kind,
       row.stamp,
-      JSON.stringify(row.data),
+      JSON.stringify(clean),
       now,
     ]);
   }

@@ -375,9 +375,22 @@ export async function read(
   }
   if (name === "check_nearby") {
     const radius = a.radius_km ?? 5;
-    coverage.danger = { status: "unavailable", checked_at: null };
+    const regions = new Map(
+      matches
+        .filter((x) => x.kind === "danger")
+        .map((r) => [r.id, JSON.parse(r.payload).cells ?? []]),
+    );
+    if (![...regions.values()].some((c) => c.length))
+      coverage.danger = { status: "unavailable", checked_at: null };
     items = items.flatMap((x) => {
-      if (x.kind === "danger") return [];
+      if (x.kind === "danger") {
+        const nearby = regions.get(x.id)?.some((key) => {
+          const lat = ((key % 1000) + 0.5) / 20,
+            lon = (Math.floor(key / 1000) + 0.5) / 20;
+          return distance({ lat, lon }, a) <= radius + 4;
+        });
+        return nearby ? [{ ...x, boundary_uncertain: true }] : [];
+      }
       const km = distance(x, a),
         margin = x.location_precision_m / 1000;
       return km <= radius + margin
@@ -390,7 +403,7 @@ export async function read(
   const results =
     name === "check_nearby"
       ? Object.fromEntries(
-          ["hotspot", "wildfire", "risk"].map((k) => [
+          ["hotspot", "wildfire", "danger", "risk"].map((k) => [
             k,
             page.filter((x) => x.kind === k),
           ]),

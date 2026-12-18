@@ -75,7 +75,7 @@ config("gateway", {
   routes: [
     "/mcp*",
     "/.well-known/oauth-protected-resource/mcp",
-    "/api/ops/partners",
+    "/api/ops/partners*",
   ].map((path) => ({
     pattern: "chayrung.vn" + path,
     zone_name: "chayrung.vn",

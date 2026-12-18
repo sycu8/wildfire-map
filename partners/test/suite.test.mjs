@@ -531,3 +531,57 @@ test("JWT verification checks audience, signature and verified email", async () 
     null,
   );
 });
+
+test("nearby danger candidates are approximate, never disclose geometry or upstream properties", async () => {
+  const env = setup(),
+    now = Date.now();
+  const region = warnings(
+    {
+      day: localDay(now),
+      fetched: iso(now),
+      areas: [
+        [
+          { province: "52", name: "Xã Tân An", level: "IV", id: 123 },
+          [[10811000, 1312000, 500, 0, 0, 500, -500, 0]],
+        ],
+      ],
+    },
+    null,
+    now,
+  );
+  const release = sample([point("private"), ...region]);
+  release.coverage.danger = { checked: now, partial: true };
+  await publish(env, release, now);
+  const result = await ask(env, "check_nearby", { lat: 13.12, lon: 108.11 });
+  assert.equal(result.items.danger[0].boundary_uncertain, true);
+  assert.doesNotMatch(JSON.stringify(result), /cells|10811000|DO_NOT_RETURN/);
+  assert.doesNotMatch(
+    JSON.stringify(env.PUBLISHED.prepare("SELECT payload FROM records").all()),
+    /10811000|DO_NOT_RETURN|13\.12345/,
+  );
+  assert.equal(
+    (await ask(env, "check_nearby", { lat: 19.3, lon: 105.5 })).items.danger
+      .length,
+    0,
+  );
+});
+
+test("failed release keeps prior revision and merging two previously published identities emits a replacement", async () => {
+  const env = setup(),
+    now = Date.now(),
+    f = point("f:first"),
+    p = point("p:second");
+  await publish(env, sample([f, p]), now);
+  await assert.rejects(
+    publish(env, sample([{ ...f, data: { lat: null } }]), now + 1),
+  );
+  assert.equal((await ask(env, "get_fire_summary")).hotspots, 2);
+  await publish(env, sample([{ ...f, refs: [...f.refs, ...p.refs] }]), now + 2);
+  const change = (await ask(env, "get_changes")).items.at(-1);
+  assert.equal(change.action, "merge");
+  assert.equal(
+    change.replacement,
+    (await ask(env, "list_hotspots", { province: "52" })).items[0].id,
+  );
+  assert.equal(change.item, undefined);
+});
