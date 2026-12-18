@@ -53,6 +53,18 @@ The publisher reads 31 days of filtered observations plus the selected history l
 
 FT-RI-1 uses a 0.25 degree grid. Pilot weights are 45 points for FWI capped at 50, 20 for the share of tree or mangrove classifications among historical observations, 15 for prior filtered observations capped at 10 over 30 days, and 20 for one-day observation counts capped at five in the same cell. The vegetation proxy is observation-biased. Missing weather or historical samples suppress the cell. This score is uncalibrated. Validate against independent reviewed fires before using it for decisions. Do not interpret it as a probability, official danger level or instruction to evacuate.
 
+## Private seven-day hotspot comparison
+
+Run with Node 22.13+ against a consistent, private SQLite snapshot of the ingestion database outside the repository. Supply the last completed Vietnam calendar date. Keep reports internal and do not commit snapshots or output.
+
+```sh
+node --experimental-transform-types partners/audit-local.mjs "$PRIVATE_SNAPSHOT" YYYY-MM-DD
+```
+
+For internal D1 use, pass the ingestion binding and date directly to `reconcileWeek(db, lastDay)` from `reconcile.mjs`. It performs two read-only queries. Avoid concurrent imports during comparison. Do not connect this module to the gateway, reader or a public route.
+
+Each province starts with the map's combined count. Subtract near-built, ambiguous and invalid observations and account for transfers between provinces. A transfer key A/B means the legacy map counted province A and the candidate counts B. Inspect transfers even if the national total matches. A held duplicate may leave a primary observation in the result. The CLI fails on unexplained provincial differences for the week or any day. A successful comparison does not establish feed completeness, accuracy, redistribution rights, release parity or readiness to switch the map. Review holds and compare the live release separately.
+
 ## Release checklist
 
 From the repository root with Node 22.13+ and pipeline dependencies installed, run these checks.
