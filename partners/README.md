@@ -71,3 +71,15 @@ done
 3. Compare at least seven days across all 34 provinces, audit duplicates, outages and corrections, then observe at least 72 hours in parallel. Verify 5 km boundary behaviour and midnight rollover. Benchmark latency, query cost and changes against the real workload. Until these checks pass leave the map on its existing bindings.
 4. The --map option generates pipeline/ft-map.local.jsonc with FT_READ. Validate the binding on staging. Before production, persist the same binding in the main release configuration so later automated deploys keep it. Verify public case detail, statistics, nearby checks and older API consumers. The cutover retires raw passes, warning snapshots, observation detail, reportable lookups, legacy downloads and the open export. Existing source-specific controls and direct observation reports require migration or retirement before switching. Purge old cached paths and check service workers.
 5. Generate with --map --open only after the live map and rights checks pass, then deploy the gateway config. Check unauthenticated rejection, approval, scope and revocation with a pilot organization. To pause partner reads and webhook delivery deploy the gateway with ENABLED false. Keep the map enabled. For urgent suppression insert the opaque record ID into the published blocked table. Its trigger removes the payload and emits a withdrawal. Preserve that table during recovery. Before restoring snapshots reapply the suppression list and verify that withdrawn records stay hidden.
+
+## Private seven-day hotspot comparison
+
+Run with Node 22.13+ against a consistent, private SQLite snapshot of the ingestion database outside the repository. Supply the last completed Vietnam calendar date. Keep reports internal and do not commit snapshots or output.
+
+```sh
+node --experimental-transform-types partners/audit-local.mjs "$PRIVATE_SNAPSHOT" YYYY-MM-DD
+```
+
+For internal D1 use, pass the ingestion binding and date directly to `reconcileWeek(db, lastDay)` from `reconcile.mjs`. It performs two read-only queries. Avoid concurrent imports during comparison. Do not connect this module to the gateway, reader or a public route.
+
+Each province starts with the map's combined count. Subtract near-built, ambiguous and invalid observations and account for transfers between provinces. A transfer key A/B means the legacy map counted province A and the candidate counts B. Inspect transfers even if the national total matches. A held duplicate may leave a primary observation in the result. The CLI fails on unexplained provincial differences for the week or any day. A successful comparison does not establish feed completeness, accuracy, redistribution rights, release parity or readiness to switch the map. Review holds and compare the live release separately.
