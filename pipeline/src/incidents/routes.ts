@@ -44,7 +44,7 @@ export async function communityRoutes(request: Request, env?: P1Env, ctx?:Pick<E
   if(!api&&!page)return null;
   if(env?.P1_ENABLED!=="true")return response({error:"incidents_unavailable"},503);
   if(request.headers.get("Origin") && request.headers.get("Origin")!==url.origin)return response({error:"cross_origin"},403);
-  if(api)return publicIncidents(request,env.DB);
+  if(api)return publicIncidents(request,env.DB,!!(env as P1Env & {FT_READ?:Fetcher}).FT_READ);
   if(request.method!=="GET" && request.method!=="HEAD")return response({error:"method_not_allowed"},405);
   const id=url.pathname.split("/")[2];
   if(id) {try {if(!await new IncidentStore(env.DB).detail(id))return response({error:"not_found"},404);}catch{return response({error:"incidents_unavailable"},503);}}

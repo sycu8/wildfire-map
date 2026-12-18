@@ -141,7 +141,7 @@ export function start(root: HTMLElement): void {
   let newsPopup: ReturnType<typeof mountFireNewsPopup> | null = null;
   const params = new URLSearchParams(location.search);
   let initialProvince = params.get("province");
-  const projectCredits = `<p><a href="/ban-tin">Bản tin rừng Việt Nam</a> · <a href="/vu-viec">Tra cứu vụ việc</a> · <a href="/ghi-nhan">Gửi ghi nhận</a> · <a href="/theo-doi">Theo dõi địa bàn</a></p><p><a href="https://orangecloud.vn/">Orange Cloud</a> · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span></p>`;
+  const projectCredits = `<p><a href="/mcp">MCP · ${lang==="vi"?"Hợp tác và tài trợ":"Partnerships"}</a> · <a href="/ban-tin">Bản tin rừng Việt Nam</a> · <a href="/vu-viec">Tra cứu vụ việc</a> · <a href="/ghi-nhan">Gửi ghi nhận</a> · <a href="/theo-doi">Theo dõi địa bàn</a></p><p><a href="https://orangecloud.vn/">Orange Cloud</a> · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span></p>`;
   const streetDefault = params.get("legacy3d") !== "1";
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   const sourceView = streetDefault && !isDemoMode() && params.get("view")==="sources";
@@ -1971,7 +1971,7 @@ export function start(root: HTMLElement): void {
     collapsed = false;
     ui.sheet.classList.remove("collapsed");
     const id = fire.id?.trim();
-    if (id && bundle && !bundle.demo) {
+    if (id && !id.startsWith("ft_h_") && bundle && !bundle.demo) {
       fireNote = "loading";
       const token = ++fireToken;
       void fetchFire(id).then((detail) => {
@@ -2584,7 +2584,7 @@ export function start(root: HTMLElement): void {
     const window=rangeMillis(preset,bundle?.cutoff);
     pc?.apply(view,!!bundle&&!bundle.demo&&(preset==="7d"||preset==="24h"||preset==="30d"),unified(),window.fromMs,window.fromMs+(window.toMs-window.fromMs)*cursor,
       nearbyActive ? fires.filter(f=>!f.pc||f.id).length : bundle?.mapPoints?.length??baseFires().length,
-      nearbyActive ? fires.flatMap(f=>f.pc?[f.pc]:[]) : bundle?.passes);
+      nearbyActive ? fires.flatMap(f=>f.pc?[f.pc]:[]) : bundle?.passes,!!bundle?.publication);
     newsPopup?.reconcile(casePins.length ? [...casePins,...view.fires] : view.fires, userLocation);
     adapter?.setViewState(view);
   }

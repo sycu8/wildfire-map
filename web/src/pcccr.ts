@@ -129,8 +129,16 @@ export function mountPcccr(map:HTMLElement,panel:HTMLElement,stats:HTMLElement,u
     if(!spots.checked)return firms.checked?fires:[];
     return mergeForest(fires,windowPoints(from,to,archive),!firms.checked);
   }
-  function apply(view:MapViewState,recent:boolean,all:boolean,from:number,to:number,base:number,archive?:CrossPoint[]){
+  function apply(view:MapViewState,recent:boolean,all:boolean,from:number,to:number,base:number,archive?:CrossPoint[],published=false){
     const vi=view.lang==="vi";
+    block.hidden=published;
+    if(published){
+      key.hidden=true;
+      spots.checked=false;firms.checked=true;
+      stats.hidden=!recent;
+      stats.textContent=vi?"FireTrace · Vị trí xấp xỉ 1 km, thời gian theo giờ. Dữ liệu có thể chưa đầy đủ.":"FireTrace · Approximate 1 km cells and hourly observations. Coverage may be partial.";
+      return;
+    }
     const active=recent&&!!warning&&warning.day===vnDay(Date.now())&&!view.forecast?.length&&!view.risk?.length;
     const show=recent&&all&&view.layers.hotspots;
     risk.disabled=!active;spots.disabled=firms.disabled=!show;

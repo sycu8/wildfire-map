@@ -7,7 +7,8 @@
   },
   "scripts": {
     "typecheck": "wrangler types && tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run && npm run test:partners",
+    "test:partners": "node --experimental-transform-types --test ../partners/test/suite.test.mjs",
     "deploy": "node scripts/release-web.mjs",
     "backfill": "tsx scripts/backfill.ts",
     "backfill:remote": "tsx scripts/load-remote-backfill.ts",

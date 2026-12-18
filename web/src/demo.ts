@@ -1,6 +1,7 @@
 import { parseFires, parseMeta, parseProvinces, parseStats, rangeFor, type FirePoint, type HeatBin } from "./parse.ts";
 
 export type Bundle = {
+  publication?:string;
   passes?:import("../../shared/pcccr.ts").CrossPoint[];
   combinedTotal?:number;
   cutoff?:number;

@@ -1,3 +1,5 @@
+import {portal} from "../../partners/portal.mjs";
+import {publishedMap,publishedProvinces} from "./api/published.ts";
 import {releaseAsset} from "./release-assets.ts";
 import {editorialRoute,publishedArticles} from "./editorial/api.ts";
 import {generateWeekly} from "./editorial/generate.ts";
@@ -200,6 +202,15 @@ export { loadProvincePage };
 
 export default {
   async fetch(request: Request, env?: EnvWithDemo & { REGROUP_TOKEN?: string } & Partial<P1Env>,ctx?:ExecutionContext): Promise<Response> {
+    // Safe landing page before the more specific partner routes are installed.
+    const target=new URL(request.url);
+    if(target.pathname==="/mcp"&&request.method==="GET")return portal({},target.searchParams.get("lang")==="en");
+    if(target.pathname==="/mcp"||target.pathname.startsWith("/mcp/"))return Response.json({error:"pilot_closed"},{status:503,headers:{"Cache-Control":"no-store"}});
+    const publication=(env as {FT_READ?:Fetcher}|undefined)?.FT_READ;
+    if(publication){
+      const mapped=await publishedMap(request,publication);
+      if(mapped)return mapped;
+    }
     if (env?.WEB && new URL(request.url).pathname.startsWith("/assets/")) {
       const file=await releaseAsset(request,env.WEB,env.ASSETS);
       if(file)return file;
@@ -224,7 +235,7 @@ export default {
     const db = env?.DB;
     if(env?.ASSETS&&url.pathname.startsWith("/api/pcccr/"))return pcccrApi(request,env.ASSETS);
     return handleRequest(request, {
-      api: fireRead(db, url.pathname.startsWith("/api/") && url.searchParams.get("filter")==="selected"),
+      api: publication ? publishedProvinces(fireRead(db),publication) : fireRead(db, url.pathname.startsWith("/api/") && url.searchParams.get("filter")==="selected"),
       published: db ? path=>publishedArticles(db,path) : undefined,
       notices: db && typeof db.prepare === "function" ? new D1NoticeRead(db) : null,
       cache: defaultCache(),
