@@ -102,7 +102,8 @@ test("production api renders vietnamese satellite shell", async ({ page }) => {
   expect(await page.locator("footer.site-footer").textContent()).toContain("Orange Cloud");
   await expect(page.locator("footer.site-footer a[href='https://www.linkedin.com/in/sycule/']")).toHaveText("Lê Sỹ Cường");
   await expect(page.locator("footer.site-footer")).toContainText("Dự án phi lợi nhuận");
-  await expect(page.locator("footer.site-footer a")).toHaveCount(6);
+  await expect(page.locator("footer.site-footer a")).toHaveCount(7);
+  await expect(page.locator("footer.site-footer a[href='/mcp']")).toHaveText("MCP · Hợp tác và tài trợ");
   await expect(page.locator("footer.site-footer a[href='https://orangecloud.vn/']")).toHaveCount(1);
   expect(await page.getByTestId("plain-answer").textContent()).toContain("chưa phải đám cháy đã có người kiểm tra");
   expect(await page.getByTestId("plain-answer").textContent()).toContain("not a fire someone has checked");

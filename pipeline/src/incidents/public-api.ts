@@ -4,7 +4,7 @@ import { CaseError, response } from "./model.ts";
 import {FIELD_CHECK,CATALOG} from "./catalog.ts";
 import { IncidentStore } from "./store.ts";
 import { PROVINCE_CATALOG } from "../admin/provinces.ts";
-export async function publicIncidents(request: Request, db: D1Database): Promise<Response> {
+export async function publicIncidents(request: Request, db: D1Database,published=false): Promise<Response> {
   try {
     if(request.method!=="GET" && request.method!=="HEAD") return response({error:"method_not_allowed"},405);
     const url=new URL(request.url), store=new IncidentStore(db);
@@ -49,10 +49,20 @@ export async function publicIncidents(request: Request, db: D1Database): Promise
       return response(counts);
     }
     if(url.pathname==="/api/incidents/options") return response({provinces: PROVINCE_CATALOG.map(p=>({code:p.code,name:p.name_vi}))});
-    if(url.pathname==="/api/incidents") return response(await store.list(url.searchParams));
+    if(url.pathname==="/api/incidents"){
+      const page=await store.list(url.searchParams);
+      if(published)for(const c of page.items){c.lat=Math.round(c.lat*100)/100;c.lon=Math.round(c.lon*100)/100}
+      return response(page);
+    }
     const id=/^\/api\/incidents\/([A-Za-z0-9_-]{1,96})$/.exec(url.pathname)?.[1];
     if(!id) return response({error:"not_found"},404);
     const detail=await store.detail(id);
+    if(published && detail){
+      // A public case is not permission to disclose its raw linked detections.
+      const merged=await db.prepare("SELECT 1 FROM incident_links WHERE from_id=? AND relation='merged_into'").bind(id).first();
+      if(merged)return response({error:"not_found"},404);
+      return response({...detail,lat:Math.round(detail.lat*100)/100,lon:Math.round(detail.lon*100)/100,observations:[],observations_more:false});
+    }
     return detail ? response(detail) : response({error:"not_found"},404);
   } catch(error) {
     return error instanceof CaseError ? response({error:error.code},error.status) : response({error:"incidents_unavailable"},503);

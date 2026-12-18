@@ -37,7 +37,8 @@ export function nearbyFires(position: UserLocation, fires: FirePoint[], now=Date
   return fires.flatMap(fire => {
     const time = Date.parse(fire.time);
     const distance = distanceKm(position, fire);
-    return Number.isFinite(time) && time >= now-DAY && time <= now && distance <= ALERT_RADIUS_KM + position.accuracy/1000
+    const rounded=fire.id?.startsWith("ft_h_");
+    return Number.isFinite(time) && time >= now-DAY-(rounded?3600000:0) && time <= now && distance <= ALERT_RADIUS_KM + position.accuracy/1000+(rounded?1.1:0)
       ? [{fire,distance}] : [];
   }).sort((a,b)=>a.distance-b.distance);
 }
@@ -53,7 +54,7 @@ export async function readNearby(signal: AbortSignal, now=Date.now()) {
   signal.throwIfAborted();
   if(shared)return localFeed(shared.page,shared.metadata,now);
   const [raw, metadata]=await Promise.all([read("/api/detections?"+query),read("/api/meta")]);
-  if (!raw || typeof raw !== "object" || (!Array.isArray((raw as {rows?:unknown}).rows) && !Array.isArray(raw))) throw new Error("Invalid detection data");
+  if (!raw || typeof raw !== "object" || (!Array.isArray((raw as {rows?:unknown}).rows) && !Array.isArray((raw as {detections?:unknown}).detections) && !Array.isArray(raw))) throw new Error("Invalid detection data");
   return localFeed(parseDetections(raw),metadata,now);
 }
 function localFeed(page:ReturnType<typeof parseDetections>,metadata:unknown,now:number){

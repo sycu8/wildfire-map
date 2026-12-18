@@ -20,3 +20,7 @@ public/terrain/
 devtools/
 pipeline/src/risk/ahp-inputs.json
 __pycache__/
+
+partners/*.local.json
+pipeline/ft-map.local.jsonc
+partners/.dev.vars*

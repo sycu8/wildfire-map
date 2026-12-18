@@ -302,7 +302,7 @@ export async function fetchBundle(
   const build = (): Bundle => {
     const stats = parseStats(statsBody);
     return {
-      fires: page.fires,
+      publication:page.publication, fires: page.fires,
       passes:page.passes,combinedTotal:page.combinedTotal,cutoff:Number(cutoff),
       mapPoints,
       heat: heat && heat.length ? heat : null,
