@@ -3,6 +3,7 @@ import { body, CaseError } from "../pipeline/src/incidents/model.ts";
 import { json, object } from "./common.mjs";
 import { admin, authorize, register, deliver } from "./access.mjs";
 import { tools, valid } from "./tools.mjs";
+import { sponsorship } from "./sponsorship.mjs";
 import { portal } from "./portal.mjs";
 const versions = ["2025-11-25", "2025-06-18", "2025-03-26"];
 const resource = "https://chayrung.vn/mcp";
@@ -12,12 +13,18 @@ async function handle(req, env, meter) {
     path = url.pathname,
     origin = req.headers.get("Origin");
   if (origin && origin !== url.origin) return json({ error: "forbidden" }, 403);
+  if (path === "/dong-hanh" || path === "/dong-hanh/") {
+    if (!["GET","HEAD"].includes(req.method))
+      return json({ error: "method" }, 405, { Allow: "GET, HEAD" });
+    const page = sponsorship(url.searchParams.get("lang") === "en");
+    return req.method === "HEAD" ? new Response(null, { headers: page.headers }) : page;
+  }
   if (
     path === "/mcp" &&
     req.method === "GET" &&
     !req.headers.get("Accept")?.includes("text/event-stream")
   )
-    return portal(env, url.searchParams.get("lang") === "en");
+    return portal(env, url.searchParams.get("lang") === "en", url.searchParams.get("tier"));
   if (
     path === "/.well-known/oauth-protected-resource/mcp" &&
     req.method === "GET" &&
