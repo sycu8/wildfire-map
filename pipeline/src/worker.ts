@@ -1,3 +1,5 @@
+import {ranger,tick} from "../../partners/ranger.mjs";
+import {PROVINCE_CATALOG} from "./admin/provinces.ts";
 import {portal} from "../../partners/portal.mjs";
 import {publishedMap,publishedProvinces} from "./api/published.ts";
 import {releaseAsset} from "./release-assets.ts";
@@ -92,6 +94,7 @@ export async function runScheduled(cron: string, env: EnvWithSecret, now = new D
     const tasks:Promise<unknown>[]=[recover(env.DB,env.ASSETS,job=>runScheduled(job,env),builtUpKm)];
     if(env.P1_ENABLED==="true"){
       tasks.push(sendPending(env),sendReviewAlerts(env));
+      tasks.push(tick(env,PROVINCE_CATALOG,now).catch(()=>console.warn("ranger_tick_failed")));
       if(now.getUTCMinutes()<5)tasks.push(cleanup(env,now));
     }
     // Sunday from 08:00 in Vietnam. The weekly key also allows a missed Sunday to catch up.
@@ -204,6 +207,7 @@ export default {
   async fetch(request: Request, env?: EnvWithDemo & { REGROUP_TOKEN?: string } & Partial<P1Env>,ctx?:ExecutionContext): Promise<Response> {
     // Safe landing page before the more specific partner routes are installed.
     const target=new URL(request.url);
+    if(target.pathname==="/intelligence"||target.pathname==="/kiem-lam/dia-ban")return ranger(request,env,PROVINCE_CATALOG);
     if(target.pathname==="/mcp"&&request.method==="GET")return portal({},target.searchParams.get("lang")==="en");
     if(target.pathname==="/mcp"||target.pathname.startsWith("/mcp/"))return Response.json({error:"pilot_closed"},{status:503,headers:{"Cache-Control":"no-store"}});
     const publication=(env as {FT_READ?:Fetcher}|undefined)?.FT_READ;

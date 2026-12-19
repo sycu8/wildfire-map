@@ -82,6 +82,7 @@ export async function startOps(root:HTMLElement) {
         }catch{body.textContent="Không tải được thống kê."}
       };
     }
+    header.append(link(isAdmin()?"Mời kiểm lâm và cảnh báo":"Cảnh báo địa bàn","/kiem-lam/dia-ban"),link("Xu hướng theo tỉnh","/intelligence"));
     if(isAdmin())header.append(link("Duyệt bài viết","/kiem-lam?tab=bai-viet"));
     if(can("reviewer"))header.append(link("Duyệt ghi nhận hiện trường","/kiem-lam/duyet?province="+scope));
     if(can("admin")){
