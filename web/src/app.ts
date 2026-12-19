@@ -15,7 +15,7 @@ import {
   FWI_LEVEL_COLOR,
   FWI_LEVEL_KEY,
   forecastCreditKey,
-  parseFwi,
+  parseFwi, peak72,
   type FwiPayload,
 } from "./forecast.ts";
 import { parseRisk, RISK_BAND_COLOR, type RiskBand, type RiskPayload } from "./risk.ts";
@@ -202,7 +202,9 @@ export function start(root: HTMLElement): void {
   let tourOpen = false;
   let tourStep = 0;
   let tourBooted = false;
-  let forecastOn = false;
+  let peakMode = params.get("forecast")==="72h";
+  let forecastOn = peakMode;
+  let peak = peak72([]);
   let forecastDay: string | null = null;
   let forecast: FwiPayload | null = null;
   let forecastPhase: "loading" | "missing" | "error" | "ready" = "loading";
@@ -282,6 +284,7 @@ export function start(root: HTMLElement): void {
       <div class="stage">
         <div id="map" tabindex="-1">
           <p class="map-progress" data-testid="map-progress" role="status" hidden></p>
+          <button type="button" class="chip" data-testid="peak-label" hidden style="position:absolute;top:65px;left:50%;transform:translateX(-50%);z-index:5;max-width:70%;height:auto;white-space:normal;background:#102e2b;color:white;padding:7px 12px;line-height:1.4"></button>
           <div class="map-tools">
             <button type="button" class="chip view-toggle phone-only" data-testid="view-toggle" data-i18n="view2d" data-i18n-aria="viewFlatLabel"></button>
           </div>
@@ -459,8 +462,9 @@ export function start(root: HTMLElement): void {
                 ${infoButton("fwi", true)}
               </h2>
               <p class="notice" data-testid="forecast-disclaimer" data-i18n="forecastDisclaimer"></p>
-              <div class="forecast-actions">
+              <div class="forecast-actions" style="display:flex;flex-wrap:wrap;gap:6px">
                 <button type="button" class="chip" data-testid="forecast-toggle"></button>
+                <button type="button" class="chip" data-testid="peak-toggle"></button>
               </div>
               <div class="forecast-days" data-testid="forecast-days"></div>
               <ul class="fwi-legend" data-testid="fwi-legend"></ul>
@@ -619,6 +623,8 @@ export function start(root: HTMLElement): void {
     tourBack: must<HTMLButtonElement>("[data-testid='tour-back']"),
     tourNext: must<HTMLButtonElement>("[data-testid='tour-next']"),
     tourRing: must<HTMLElement>("[data-testid='tour-ring']"),
+    peakToggle: must<HTMLButtonElement>("[data-testid='peak-toggle']"),
+    peakLabel: must<HTMLButtonElement>("[data-testid='peak-label']"),
     forecastToggle: must<HTMLButtonElement>("[data-testid='forecast-toggle']"),
     forecastDays: must<HTMLElement>("[data-testid='forecast-days']"),
     forecastLegend: must<HTMLElement>("[data-testid='fwi-legend']"),
@@ -1049,6 +1055,7 @@ export function start(root: HTMLElement): void {
       forecast = null;
       forecastPhase = "error";
     }
+    peak = peak72(forecast?.days??[]);
     if (!forecastDay) forecastDay = forecast?.days.find((day) => day.available)?.day ?? forecast?.days[0]?.day ?? null;
     render();
     pushMap();
@@ -1071,6 +1078,15 @@ export function start(root: HTMLElement): void {
     if(!document.hidden&&unified()&&bundle?.cutoff&&Date.now()-bundle.cutoff>=300000&&!playing&&cursor===1&&ui.status.dataset.state!=="loading")void reload();
   }
   window.setInterval(refreshRecent,60000);
+  function refreshWindow(){
+    if(document.hidden)return;
+    if(peak.dates[0]!==peak72([]).dates[0]){
+      peak=peak72(forecast?.days??[]);
+      render();pushMap();void loadForecast();
+    }
+  }
+  window.setInterval(refreshWindow,60000);
+  document.addEventListener("visibilitychange",refreshWindow);
   document.addEventListener("visibilitychange",refreshRecent);
   async function reload(): Promise<void> {
     live?.abort();
@@ -1514,6 +1530,7 @@ export function start(root: HTMLElement): void {
 
   function forecastCells(): { lon: number; lat: number; level: "low" | "moderate" | "high" | "very_high" | "extreme" }[] | null {
     if (!forecastOn || !forecast) return null;
+    if (peakMode) return peak.cells.length?peak.cells:null;
     const day = forecast.days.find((item) => item.day === forecastDay) ?? forecast.days.find((item) => item.available);
     if (!day?.available) return null;
     return day.cells.map((cell) => ({ lon: cell.lon, lat: cell.lat, level: cell.level }));
@@ -1523,9 +1540,36 @@ export function start(root: HTMLElement): void {
     const days = forecast?.days ?? [];
     const selectedDay = days.find((day) => day.day === forecastDay) ?? days.find((day) => day.available) ?? null;
     const ready = days.some((day) => day.available);
+    const active=peakMode&&forecastOn;
+    const range=peak.dates.map(date=>formatForecastDay(date,lang)).join(" · ");
+    const explanation=lang==="vi"?"FWI cao nhất trong ba mốc 12 giờ trưa (giờ Việt Nam). Chỉ hiện ô đủ ba mốc.":"Maximum FWI at three local noons (UTC+7). Only complete cells are shown.";
+    const missing=lang==="vi"?"Chưa đủ dữ liệu dự báo 72 giờ":"Incomplete 72-hour forecast";
+    ui.peakToggle.textContent=lang==="vi"?"Nguy cơ 72 giờ":"72h outlook";
+    ui.peakToggle.disabled=!peak.cells.length&&!active;
+    ui.peakToggle.title=peak.cells.length?explanation:missing;
+    ui.peakToggle.setAttribute("aria-pressed",String(active));
+    ui.peakLabel.hidden=!active;
+    ui.peakLabel.style.display=active?"block":"none";
+    ui.peakLabel.textContent=(peak.cells.length?(lang==="vi"?"FWI cao nhất · 72 giờ":"72h peak FWI"):missing)+" ×";
+    ui.peakLabel.title=range+" · "+explanation;
+    if(active&&peak.cells.length){
+      const line=document.createElement("small");
+      line.style.display="block";
+      line.textContent=range+" · 12:00 VN";
+      ui.peakLabel.append(line);
+      const scale=document.createElement("small");
+      scale.style.cssText="display:flex;align-items:center;justify-content:center;gap:3px";
+      scale.append(lang==="vi"?"Thấp ":"Low ");
+      for(const level of FWI_LEVELS){
+        const dot=document.createElement("i");
+        dot.style.cssText="width:13px;height:9px;border:1px solid #fff8;background:"+FWI_LEVEL_COLOR[level];
+        scale.append(dot);
+      }
+      scale.append(lang==="vi"?" Cao":" High");ui.peakLabel.append(scale);
+    }
     ui.forecastToggle.disabled = !ready;
-    ui.forecastToggle.setAttribute("aria-pressed", String(forecastOn && ready));
-    ui.forecastToggle.textContent = forecastOn ? text("forecastHide") : text("forecastShow");
+    ui.forecastToggle.setAttribute("aria-pressed", String(!peakMode && forecastOn && ready));
+    ui.forecastToggle.textContent = !peakMode && forecastOn ? text("forecastHide") : text("forecastShow");
     ui.forecastDays.replaceChildren(
       ...days.map((day) => {
         const button = document.createElement("button");
@@ -1533,7 +1577,7 @@ export function start(root: HTMLElement): void {
         button.className = "chip";
         button.dataset.forecastDay = day.day;
         button.disabled = !day.available;
-        button.setAttribute("aria-pressed", String(forecastOn && day.day === selectedDay?.day));
+        button.setAttribute("aria-pressed", String(!peakMode && forecastOn && day.day === selectedDay?.day));
         button.textContent = formatForecastDay(day.day, lang);
         return button;
       }),
@@ -1566,8 +1610,12 @@ export function start(root: HTMLElement): void {
       ui.forecastStatus.dataset.state = "";
       ui.forecastStatus.textContent = "";
     }
+    if(active){
+      ui.forecastStatus.textContent=peak.cells.length?range+" · "+explanation+(peak.spinUp?" "+text("forecastSpin"):""):missing;
+      ui.forecastStatus.dataset.state=peak.cells.length?"":"missing";
+    }
     ui.forecastCredit.hidden = !ready;
-    ui.forecastCredit.textContent = ready ? text(forecastCreditKey(selectedDay?.source ?? null)) : "";
+    ui.forecastCredit.textContent = ready ? text(forecastCreditKey(active?"ecmwf_ifs":selectedDay?.source ?? null)) : "";
   }
 
   function riskCells(): { lon: number; lat: number; band: RiskBand }[] | null {
@@ -2703,22 +2751,31 @@ export function start(root: HTMLElement): void {
       render();
       pushMap();
       adapter?.resize();
+    } else if (button.dataset.testid==="peak-toggle"||button.dataset.testid==="peak-label") {
+      peak=peak72(forecast?.days??[]);
+      peakMode=!(peakMode&&forecastOn);
+      forecastOn=peakMode;
+      if(peakMode)riskOn=false;
+      render();pushMap();
     } else if (button.dataset.testid === "forecast-toggle") {
       if (button.disabled) return;
-      forecastOn = !forecastOn;
+      forecastOn = peakMode || !forecastOn; peakMode=false;
       render();
       pushMap();
     } else if (button.dataset.forecastDay) {
+      peakMode=false;
       forecastDay = button.dataset.forecastDay;
       forecastOn = true;
       render();
       pushMap();
     } else if (button.dataset.testid === "risk-toggle") {
       if (button.disabled) return;
+      if(peakMode){forecastOn=false;peakMode=false;}
       riskOn = !riskOn;
       render();
       pushMap();
     } else if (button.dataset.riskDay) {
+      if(peakMode){forecastOn=false;peakMode=false;}
       riskDay = button.dataset.riskDay;
       riskOn = true;
       render();
