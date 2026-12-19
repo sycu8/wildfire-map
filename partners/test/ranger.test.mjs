@@ -4,7 +4,7 @@ import {DatabaseSync} from "node:sqlite";
 import {readFileSync} from "node:fs";
 import {issue,accept,ranger} from "../ranger.mjs";
 import {refresh,trends} from "../trends.mjs";
-import {dispatch,connect} from "../ranger-alerts.mjs";
+import {dispatch,connect,mail,botName} from "../ranger-alerts.mjs";
 const catalog=[{code:"52",name_vi:"Gia Lai"},{code:"01",name_vi:"Hà Nội"}];
 function setup(){
  const s=new DatabaseSync(":memory:");
@@ -59,4 +59,15 @@ test("private bot pairing, scoped delivery, retry, duplicate prevention and opt-
  assert.equal(sends,2);
  s.exec("UPDATE ranger_delivery SET retry=0");await dispatch(env,catalog);assert.equal(sends,3);
  s.exec("UPDATE ops_memberships SET active=0");assert.equal(s.prepare("SELECT count(*) n FROM ranger_channels").get().n,0);
+});
+test("native email sender and dedicated bot discovery",async t=>{
+ const sent=[];
+ const env={RANGER_MAIL:{send:async msg=>sent.push(msg)},RANGER_BOT_TOKEN:"local"};
+ t.mock.method(globalThis,"fetch",async url=>{
+  assert.ok(url.endsWith("/getMe"));return Response.json({result:{username:"test_bot"}});
+ });
+ assert.ok(await mail(env,"a@example.org","subject","text","id"));
+ assert.deepEqual(sent,[{from:"kiemlam@alerts.chayrung.vn",to:"a@example.org",subject:"subject",text:"text"}]);
+ assert.equal(await botName(env),"test_bot");
+ assert.equal(await botName({}),"");
 });

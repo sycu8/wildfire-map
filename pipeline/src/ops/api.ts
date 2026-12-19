@@ -1,3 +1,4 @@
+import {fieldVisit} from "./visits.ts";
 import {pressQueue,dismissPress} from "../incidents/press.ts";
 import {reviewQueue,reviewSelection} from "../incidents/review.ts";
 import { dataHealth } from "../api/data-health.ts";
@@ -16,6 +17,7 @@ export async function opsApi(request:Request,env:AuthEnv & Partial<PushEnv>) {
   try {
     const actor=await authenticate(request,env);
     if(request.method!=="GET")sameOriginWrite(request);
+    const visit=await fieldVisit(request,env,actor);if(visit)return visit;
     if(new URL(request.url).pathname==="/api/ops/notifications")return await reviewAlerts(request,env,actor);
     const report = await reportOps(request,env,actor);
     return report ?? await dispatchOps(request,env.DB,actor);

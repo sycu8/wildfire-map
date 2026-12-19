@@ -12,6 +12,8 @@
 
 **FireTrace** giúp người dân và kiểm lâm cùng theo dõi nguy cơ cháy rừng ở Việt Nam. Bạn có thể đối chiếu điểm nhiệt NASA FIRMS với cấp cảnh báo theo xã từ [PCCCR](https://v2.pcccr.vn/), gửi ghi nhận hiện trường và xem căn cứ xác minh từng vụ việc.
 
+**Cập nhật 19/12/2026** · [FireTrace Intelligence](https://chayrung.vn/intelligence) so sánh hai tuần quan sát ở 34 tỉnh, thành. [Không gian kiểm lâm](https://chayrung.vn/kiem-lam/dia-ban) hỗ trợ mời theo địa bàn, cảnh báo email và ghi nhận GPS, ảnh nội bộ, tiến độ xử lý. Xem [hướng dẫn vận hành](docs/p1-pilot.md).
+
 **[Mới trong v2026.12.14](https://github.com/sycu8/wildfire-map/releases/tag/v2026.12.14)** · Tìm điểm nhiệt trong vòng 5 km, gửi ghi nhận cho từng điểm và xem căn cứ của [hồ sơ cháy rừng công khai](https://chayrung.vn/?view=sources).
 
 [![Bản đồ điểm nhiệt 7 ngày, cấp cảnh báo PCCCR và ô tìm tỉnh thành](docs/images/map-7-days.png)](https://chayrung.vn/)

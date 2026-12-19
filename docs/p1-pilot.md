@@ -73,6 +73,14 @@ Nghiệm thu tiếp theo: quản trị đăng nhập, chọn người phụ trá
 
 Tại /kiem-lam/dia-ban, quản trị chọn tỉnh đã được phân quyền và tạo liên kết cho email đã được phép đăng nhập qua Access. Người nhận đăng nhập đúng email và bấm nhận trong 72 giờ. Mỗi lời mời cấp một vai trò officer tại một tỉnh. Có thể mời thêm tỉnh khác. Hủy liên kết ở màn hình mời, thu hồi quyền đã nhận ở Quản lý thành viên.
 
-Web Push cho ghi nhận dùng chuông có sẵn, vụ việc công khai dùng /theo-doi. Email và Telegram là tùy chọn theo từng tỉnh. Cấu hình Worker bằng secrets RESEND_API_KEY và RANGER_FROM (địa chỉ gửi đã xác minh), RANGER_BOT_TOKEN và RANGER_BOT_NAME (tên không kèm @, bot riêng dùng getUpdates, không bật webhook). Không đưa các giá trị vào repo. Liên kết Telegram chỉ dùng một lần trong 10 phút, không chia sẻ. Cron 5 phút lấy ghi nhận chờ duyệt và sự kiện công khai trong 24 giờ từ khi bật, thử tối đa 3 lần. Kiểm tra ranger_delivery theo done và attempts. Không ghi thông tin người báo vào thông báo.
+Web Push cho ghi nhận dùng chuông có sẵn, vụ việc công khai dùng /theo-doi. Email và Telegram là tùy chọn theo từng tỉnh. Cấu hình theo hướng dẫn bên dưới. Không đưa các giá trị vào repo. Liên kết Telegram chỉ dùng một lần trong 10 phút, không chia sẻ. Cron 5 phút lấy ghi nhận chờ duyệt và sự kiện công khai trong 24 giờ từ khi bật, thử tối đa 3 lần. Kiểm tra ranger_delivery theo done và attempts. Không ghi thông tin người báo vào thông báo.
 
 Trang /intelligence tổng hợp 14 ngày trọn vẹn theo giờ Việt Nam, làm mới lúc 01 giờ. AI chỉ chọn mã tỉnh tăng đáng chú ý từ số đếm đã lọc. Khi mô hình không phản hồi, bảng số liệu vẫn hoạt động.
+
+### Quản trị toàn quốc và kiểm tra hiện trường (19/12/2026)
+
+Super Admin là tài khoản có quyền admin tại cả 34 tỉnh, thành. Mọi kiểm tra vẫn dựa trên từng tỉnh. Việc cấp quyền này không tự cấp quyền kết luận hoặc đăng ảnh. Kiểm tra danh sách email đăng nhập Access riêng trước khi mời.
+
+Worker ưu tiên RANGER_MAIL của Cloudflare Email Service với người gửi kiemlam@alerts.chayrung.vn. Resend chỉ áp dụng cho môi trường chưa gắn binding này. Với bot Telegram riêng, chỉ cần cấu hình secret RANGER_BOT_TOKEN. Khi thiếu RANGER_BOT_NAME, Worker lấy tên qua getMe. Chỉ bật sau khi kiểm tra đúng bot và tắt webhook của bot đó.
+
+Trong hồ sơ đang mở, cán bộ hoặc người duyệt phụ trách chọn Lấy GPS hiện tại, chọn ảnh JPEG, PNG hoặc WebP tối đa 5 MB, ghi kết quả và chọn Đang xử lý hoặc Đã xử lý. Tọa độ do thiết bị cung cấp phải thuộc tỉnh của hồ sơ và được lấy trong vòng 10 phút. Tọa độ này không chứng minh người gửi có mặt tại điểm cháy. Dữ liệu kiểm tra lưu nội bộ, ảnh đã bỏ metadata nằm trong R2. Không đưa nội dung nhận diện cá nhân vào ảnh. Kết luận cháy và công khai vẫn theo quy trình duyệt riêng.

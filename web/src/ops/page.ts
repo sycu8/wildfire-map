@@ -1,3 +1,4 @@
+import {visits} from "./visits.ts";
 import {pressPanel} from "./press.ts";
 import {mountReviewBell} from "./bell.ts";
 import {decision,queue} from "./review.ts";
@@ -86,7 +87,7 @@ export async function startOps(root:HTMLElement) {
     if(isAdmin())header.append(link("Duyệt bài viết","/kiem-lam?tab=bai-viet"));
     if(can("reviewer"))header.append(link("Duyệt ghi nhận hiện trường","/kiem-lam/duyet?province="+scope));
     if(can("admin")){
-      content.append(el("p","Thí điểm chỉ mở đăng nhập cho quản trị đã chỉ định. Thành viên mới cần được thêm vào danh sách đăng nhập trước khi sử dụng quyền nội bộ.","case-muted"));
+      content.append(el("p","Đăng nhập được bảo vệ bằng Cloudflare Access. Thành viên mới cần được thêm vào danh sách đăng nhập trước khi sử dụng quyền nội bộ.","case-muted"));
       const email=field("Email thành viên","email","email"),role=select("Vai trò",[["officer","Cán bộ"],["reviewer","Người duyệt"],["admin","Quản trị"]]);
       const unit=field("Tên đơn vị chịu trách nhiệm","unit","text",me.memberships.find(m=>m.province_code===scope)?.unit??"");
       const active=select("Quyền truy cập",[["1","Cấp quyền"],["0","Thu hồi quyền"]]);
@@ -161,6 +162,7 @@ export async function startOps(root:HTMLElement) {
       }));
     }
     if(officer){
+      content.append(visits(id,item.version,item.work_status!=="closed"&&(!item.assignee_id||item.assignee_id===me.email),()=>detail(id)));
       const reason=field("Ghi chú hoặc lý do thao tác (nội bộ)","reason");
       const choice=select("Thao tác",[
         ["note","Thêm ghi chú"],["claim","Nhận việc"],["close","Đóng công việc"],
