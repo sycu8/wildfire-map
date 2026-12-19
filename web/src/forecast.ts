@@ -106,3 +106,26 @@ export function cellRing(lon: number, lat: number, half = 0.125): [number, numbe
 function isLevel(value: unknown): value is FwiLevelName {
   return value === "low" || value === "moderate" || value === "high" || value === "very_high" || value === "extreme";
 }
+
+/** FWI samples are at 12:00 ICT. Use (now, now+72h], never a prior noon. */
+export function peak72(days:FwiDay[], now=Date.now()){
+  const dayMs=86400000;
+  const first=(Math.floor((now-5*3600000)/dayMs)+1)*dayMs+5*3600000;
+  const dates=[0,1,2].map(i=>new Date(first+i*dayMs).toISOString().slice(0,10));
+  const samples=dates.map(date=>days.find(d=>d.day===date&&d.available&&
+    (d.source==="ecmwf_ifs"||d.source==="ecmwf_aifs")));
+  const peaks=new Map<string,FwiCell>();
+  for(const [index,sample] of samples.entries()){
+    const values=new Map<string,FwiCell>();
+    for(const cell of sample?.cells??[]){
+      if(!Number.isFinite(cell.fwi)||cell.fwi<0)continue;
+      const key=cell.lon+","+cell.lat;
+      if(index>0&&!peaks.has(key))continue;
+      const best=values.get(key)??peaks.get(key);
+      values.set(key,best&&best.fwi>=cell.fwi?best:cell);
+    }
+    peaks.clear();
+    for(const [key,cell] of values)peaks.set(key,cell);
+  }
+  return {dates,cells:[...peaks.values()],spinUp:samples.some(d=>d?.spinUp)};
+}

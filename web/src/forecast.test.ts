@@ -58,3 +58,19 @@ test("a missing forecast body does not throw", () => {
   assert.equal(parseFwi(null), null);
   assert.equal(parseFwi({ status: "nope" }), null);
 });
+
+import {peak72,type FwiDay} from "./forecast.ts";
+test("72h uses the next three Vietnamese noons across year end and peaks per shared cell",()=>{
+ const days:FwiDay[]=["2026-12-31","2027-01-01","2027-01-02"].map((day,i)=>({
+   day,available:true,source:"ecmwf_ifs",spinUp:i===1,
+   cells:[{lon:108,lat:14,fwi:[4,18,9][i],level:i===1?"very_high":"low"}]
+ }));
+ days[0].cells.push({lon:109,lat:14,fwi:30,level:"extreme"});
+ const t=Date.parse("2026-12-31T04:59:59Z");
+ assert.deepEqual(peak72(days,t).cells,[days[1].cells[0]]);
+ assert.equal(peak72(days,t).spinUp,true);
+ assert.deepEqual(peak72(days,t+1000).dates,["2027-01-01","2027-01-02","2027-01-03"]);
+ assert.equal(peak72(days,t+1000).cells.length,0);
+ days[1].source="era5";
+ assert.equal(peak72(days,t).cells.length,0);
+});

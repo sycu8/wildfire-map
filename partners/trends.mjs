@@ -42,7 +42,7 @@ export async function refresh(env,catalog,now){
 export async function intelligence(db,catalog){
   const record=await db.prepare("SELECT v FROM ranger_state WHERE k='trends'").first();
   const {rows,through,focus=[]}=record?JSON.parse(record.v):await trends(db,catalog,new Date());
-  return `<a href="/">← Bản đồ</a><h1>FireTrace Intelligence</h1>
+  return `<a href="/">← Bản đồ</a> · <a href="/?forecast=72h">Nguy cơ 72 giờ</a><h1>FireTrace Intelligence</h1>
   <p>Xu hướng điểm nhiệt theo tỉnh · Đến hết ${through.split('-').reverse().join('/')} (giờ Việt Nam)</p>
   <p>So sánh hai tuần liên tiếp. Mỗi lượt quan sát có thể trùng địa điểm. Số 0 nghĩa là chưa ghi nhận trong dữ liệu hiện có. Cột cuối chỉ tính hồ sơ cháy rừng công khai đã xác nhận có thời điểm bắt đầu trong 7 ngày gần nhất.</p>
   ${focus.length?'<section><b>AI chọn để theo dõi</b><p>'+focus.map(id=>{const r=rows.find(x=>x.code===id);return r.name+' · tăng '+r.delta+' lượt, ghi nhận trong '+r.days.slice(7).filter(Boolean).length+'/7 ngày'}).join('<br>')+'</p>Gợi ý từ chuỗi quan sát, chưa phải dự báo cháy.</section>':''}
