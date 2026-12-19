@@ -68,3 +68,11 @@ Phiên bản Worker trước phát hành P1 (đã có secret Turnstile): `f790e0
 Khi có lỗi gửi ghi nhận, đặt `REPORTS_ENABLED=false` và triển khai để dừng ghi nhận mới; ảnh đã công khai vẫn tuân theo trạng thái duyệt. Khi cần dừng toàn bộ P1, đặt `P1_ENABLED=false` và triển khai. Có thể rollback Worker về phiên bản tương thích đã ghi; kiểm tra hạn chế rollback tài nguyên/binding trước khi thực hiện. **Giữ nguyên bảng, ảnh và nhật ký**, không chạy migration ngược hoặc xóa dữ liệu. Sau rollback kiểm tra trang chủ, `/health`, `/api/meta` và quyền truy cập.
 
 Nghiệm thu tiếp theo: quản trị đăng nhập, chọn người phụ trách và 2–5 tài khoản thật, kiểm tra chuỗi nghiệp vụ bằng một ghi nhận thử có kiểm soát; đồng thời đóng các mục P0 trước vận hành cảnh báo.
+
+### Lời mời và cảnh báo địa bàn
+
+Tại /kiem-lam/dia-ban, quản trị chọn tỉnh đã được phân quyền và tạo liên kết cho email đã được phép đăng nhập qua Access. Người nhận đăng nhập đúng email và bấm nhận trong 72 giờ. Mỗi lời mời cấp một vai trò officer tại một tỉnh. Có thể mời thêm tỉnh khác. Hủy liên kết ở màn hình mời, thu hồi quyền đã nhận ở Quản lý thành viên.
+
+Web Push cho ghi nhận dùng chuông có sẵn, vụ việc công khai dùng /theo-doi. Email và Telegram là tùy chọn theo từng tỉnh. Cấu hình Worker bằng secrets RESEND_API_KEY và RANGER_FROM (địa chỉ gửi đã xác minh), RANGER_BOT_TOKEN và RANGER_BOT_NAME (tên không kèm @, bot riêng dùng getUpdates, không bật webhook). Không đưa các giá trị vào repo. Liên kết Telegram chỉ dùng một lần trong 10 phút, không chia sẻ. Cron 5 phút lấy ghi nhận chờ duyệt và sự kiện công khai trong 24 giờ từ khi bật, thử tối đa 3 lần. Kiểm tra ranger_delivery theo done và attempts. Không ghi thông tin người báo vào thông báo.
+
+Trang /intelligence tổng hợp 14 ngày trọn vẹn theo giờ Việt Nam, làm mới lúc 01 giờ. AI chỉ chọn mã tỉnh tăng đáng chú ý từ số đếm đã lọc. Khi mô hình không phản hồi, bảng số liệu vẫn hoạt động.

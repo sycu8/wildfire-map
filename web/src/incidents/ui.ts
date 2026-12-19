@@ -19,7 +19,7 @@ export function shell(root: HTMLElement, title: string) {
   root.className="case-root";root.replaceChildren();
   const main=el("main",undefined,"case-page"), nav=el("nav");
   nav.setAttribute("aria-label","Điều hướng");
-  nav.append(link("← Bản đồ","/"),link("Bản tin","/ban-tin"),link("Vụ việc","/vu-viec"),link("Gửi ghi nhận","/ghi-nhan"),link("Theo dõi","/theo-doi"),link("Kiểm lâm","/kiem-lam"));
+  nav.append(link("← Bản đồ","/"),link("Bản tin","/ban-tin"),link("Xu hướng","/intelligence"),link("Vụ việc","/vu-viec"),link("Gửi ghi nhận","/ghi-nhan"),link("Theo dõi","/theo-doi"),link("Kiểm lâm","/kiem-lam"));
   const heading=el("h1",title),message=el("p");message.setAttribute("role","status");message.setAttribute("aria-live","polite");
   main.append(nav,heading,message);root.append(main);document.title=title+" · FireTrace";
   return {main,message};
