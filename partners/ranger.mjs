@@ -1,7 +1,7 @@
 import {validateAccess,sameOriginWrite} from "../pipeline/src/ops/auth.ts";
 import {CaseError} from "../pipeline/src/incidents/model.ts";
 import {intelligence,refresh} from "./trends.mjs";
-import {dispatch,connect,mail} from "./ranger-alerts.mjs";
+import {dispatch,connect,mail,botName} from "./ranger-alerts.mjs";
 
 const path="/kiem-lam/dia-ban";
 const escape=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
@@ -55,7 +55,7 @@ async function desk(req,env,catalog){
  const {results}=await db.prepare("SELECT province_code,role FROM ops_memberships WHERE email=? AND active=1").bind(email).all();
  const provinces=[...new Set(results.map(r=>r.province_code))].filter(name);
  const admins=provinces.filter(p=>results.some(r=>r.province_code===p&&r.role==="admin"));
- const p=f.get("province"),canMail=env.RESEND_API_KEY&&env.RANGER_FROM,canChat=env.RANGER_BOT_TOKEN&&/^[\w]{5,32}$/.test(env.RANGER_BOT_NAME||"");
+ const p=f.get("province"),canMail=env.RANGER_MAIL||env.RESEND_API_KEY&&env.RANGER_FROM,canChat=await botName(env);
  if(!provinces.length||action&&!provinces.includes(p))throw new CaseError(403,"scope");
  if(action==="invite"&&admins.includes(p)){
   const to=(f.get("email")||"").trim().toLowerCase(),unit=(f.get("unit")||"").trim();
@@ -75,12 +75,13 @@ async function desk(req,env,catalog){
   const code=crypto.randomUUID();
   await db.batch([db.prepare("DELETE FROM ranger_links WHERE email=? AND province=?").bind(email,p),
     db.prepare("INSERT INTO ranger_links VALUES(?,?,?,?)").bind(code,email,p,Date.now()+600000)]);
-  notice=`<a href="https://t.me/${env.RANGER_BOT_NAME}?start=${code}">Mở Telegram và nhấn Start cho ${name(p)}</a>. Liên kết riêng có hiệu lực 10 phút. Tải lại sau 5 phút để kiểm tra.`;
+  notice=`<a href="https://t.me/${canChat}?start=${code}">Mở Telegram và nhấn Start cho ${name(p)}</a>. Liên kết riêng có hiệu lực 10 phút. Tải lại sau 5 phút để kiểm tra.`;
  }else if(action==="off"){
   await db.prepare("DELETE FROM ranger_channels WHERE email=? AND province=? AND channel=?").bind(email,p,f.get("channel")).run();
   await db.prepare("DELETE FROM ranger_links WHERE email=? AND province=?").bind(email,p).run();
  }else if(action)throw new CaseError(403,"scope");
  let html=`<a href="/kiem-lam">← Kiểm lâm</a> · <a href="/intelligence">Xu hướng theo tỉnh</a><h1>Địa bàn phụ trách</h1>${escape(email)}<p role="status">${notice}</p>`;
+ if(admins.length===catalog.length)html+="<p><b>Super Admin · "+admins.length+" tỉnh, thành</b></p>";
  if(admins.length){
   html+='<section><h2>Mời kiểm lâm</h2><p>Chọn một tỉnh trong phạm vi quản trị cho mỗi lời mời. Cần cấp quyền đăng nhập Cloudflare Access riêng cho email này. Liên kết dùng một lần trong 72 giờ.</p>'+form("invite",
    '<label>Email<input type="email" name="email" required></label><label>Đơn vị<input name="unit" required maxlength="160"></label><label>Địa bàn<select name="province">'+admins.map(code=>`<option value="${code}">${name(code)}</option>`).join("")+'</select></label>'+

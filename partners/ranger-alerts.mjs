@@ -1,6 +1,10 @@
 const post=async (url,data,headers={})=>fetch(url,{method:"POST",headers:{"Content-Type":"application/json",...headers},
  body:JSON.stringify(data),redirect:"error",signal:AbortSignal.timeout(8000)});
 export async function mail(env,to,subject,text,key){
+ if(env.RANGER_MAIL){
+  await env.RANGER_MAIL.send({from:"kiemlam@alerts.chayrung.vn",to,subject,text});
+  return true;
+ }
  return (await post("https://api.resend.com/emails",{from:env.RANGER_FROM,to:[to],subject,text},
  {Authorization:"Bearer "+env.RESEND_API_KEY,"Idempotency-Key":key})).ok;
 }
@@ -38,7 +42,7 @@ const events=`WITH events AS (
  WHERE EXISTS(SELECT 1 FROM ops_memberships m WHERE m.email=c.email AND m.active=1 AND m.province_code=e.province)
 )`;
 export async function dispatch(env,catalog){
- const db=env.DB,now=Date.now(),email=!!(env.RESEND_API_KEY&&env.RANGER_FROM),chat=!!env.RANGER_BOT_TOKEN;
+ const db=env.DB,now=Date.now(),email=!!(env.RANGER_MAIL||env.RESEND_API_KEY&&env.RANGER_FROM),chat=!!env.RANGER_BOT_TOKEN;
  if(!email&&!chat)return;
  const args=[new Date(now-86400000).toISOString(),new Date(now).toISOString()];
  const jobs=await db.prepare(events+` SELECT e.* FROM eligible e LEFT JOIN ranger_delivery d USING(event,email,province,channel)
@@ -61,4 +65,13 @@ export async function dispatch(env,catalog){
   }catch{console.warn("ranger_delivery_failed")}
  }
  for(let i=0;i<jobs.results.length;i+=4)await Promise.all(jobs.results.slice(i,i+4).map(deliver));
+}
+
+// A dedicated bot only needs a token. Never render or log it.
+export async function botName(env){
+ if(!env.RANGER_BOT_TOKEN)return "";
+ try{
+  const name=env.RANGER_BOT_NAME||(await (await telegram(env,"getMe",{})).json()).result?.username;
+  return /^[a-zA-Z0-9_]{5,32}$/.test(name||"")?name:"";
+ }catch{return ""}
 }

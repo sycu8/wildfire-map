@@ -5,6 +5,7 @@
   "workers_dev": false,
   "account_id": "4c15704ef706b9c8954cd6f9feb678d8",
   "main": "src/worker.ts",
+  "send_email": [{ "name": "RANGER_MAIL", "allowed_sender_addresses": ["kiemlam@alerts.chayrung.vn"] }],
   "ratelimits": [
     { "name":"DATA_LIMIT", "namespace_id":"813091", "simple":{"limit":60,"period":60} }
   ],
