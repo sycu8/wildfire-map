@@ -471,15 +471,21 @@ export class D1FireRead implements FireRead {
 
   async freshness(): Promise<DataFreshness> {
     const cols = await this.columns();
-    const spanSql = cols.has("filter_reason")
+    // Seek each endpoint independently. Avoid forcing an index on pre-0023
+    // databases. Selected views still apply the full verification gate.
+    const fast = !this.selectedOnly && ["filter_reason","landcover_class","province","near_built_up"].every(c => cols.has(c));
+    const extremes = ["IS NULL", "= ''"].flatMap(reason => ["ASC", "DESC"].map(order =>
+      `SELECT (SELECT acq_datetime_utc FROM detections WHERE filter_reason ${reason}
+       AND province IS NOT NULL${forestAnd(cols)}${urbanAnd(cols)}
+       ORDER BY acq_datetime_utc ${order} LIMIT 1) AS t`));
+    const spanSql = fast ?
+      `SELECT MIN(t) AS start, MAX(t) AS latest FROM (${extremes.join(" UNION ALL ")})` : cols.has("filter_reason")
       ? `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM (${indexedPublicReadSql(
           "acq_datetime_utc",
           `${cols.has("province") ? "province IS NOT NULL" : "1=1"}${forestAnd(cols)}${urbanAnd(cols)}${await this.verifiedAnd("id", "history")}`,
         )})`
       : `SELECT MIN(acq_datetime_utc) AS start, MAX(acq_datetime_utc) AS latest FROM detections WHERE ${await this.publicClause("detections", false)}`;
-    const span = await this.db
-      .prepare(spanSql)
-      .all<{ start: string | null; latest: string | null }>();
+    const span = await this.db.prepare(spanSql).all<{ start: string | null; latest: string | null }>();
     const start = span.results?.[0]?.start ?? null;
     const latest = span.results?.[0]?.latest ?? null;
     const sourceSpan = await this.db.prepare(`SELECT
@@ -862,8 +868,10 @@ export class D1FireRead implements FireRead {
       where.push(`acq_datetime_utc < ?${binds.length}`);
     }
     const filter = where.length ? " WHERE " + where.join(" AND ") : "";
-    const sql = `SELECT (SELECT COUNT(*) FROM detections${filter}) AS total,
-      (SELECT COUNT(*) FROM detections${filter}${filter?" AND ":" WHERE "}landcover_class IS NULL) AS missing`;
+    // SQLite short-circuits CASE. The common fully classified range only
+    // touches missing_cover_time, with both counts sharing one snapshot.
+    const sql = `WITH gaps AS (SELECT COUNT(*) AS missing FROM detections${filter}${filter?" AND ":" WHERE "}landcover_class IS NULL)
+      SELECT missing, CASE WHEN missing > 0 THEN (SELECT COUNT(*) FROM detections${filter}) ELSE 0 END AS total FROM gaps`;
     const statement = this.db.prepare(sql);
     const response = binds.length
       ? await statement.bind(...binds).all<{ total: number; missing: number }>()
@@ -942,7 +950,7 @@ export function currentMapWindow(start: string, end: string): boolean {
 }
 
 function newsMatchSql(idColumn: string): string {
-  return `${idColumn} IN (SELECT ed.detection_id FROM event_detections ed INNER JOIN news_matches m ON m.event_id = ed.event_id WHERE m.match_score >= ${NEWS_MATCH_THRESHOLD} AND (lower(substr(m.url, 1, 8)) = 'https://' OR lower(substr(m.url, 1, 7)) = 'http://'))`;
+  return `${idColumn} IN (SELECT ed.detection_id FROM news_matches m CROSS JOIN event_detections ed ON ed.event_id = m.event_id WHERE m.match_score >= ${NEWS_MATCH_THRESHOLD} AND (lower(substr(m.url, 1, 8)) = 'https://' OR lower(substr(m.url, 1, 7)) = 'http://'))`;
 }
 
 function urbanAnd(cols: Set<string>, column = "near_built_up"): string {

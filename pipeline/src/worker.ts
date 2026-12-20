@@ -244,6 +244,11 @@ export default {
       notices: db && typeof db.prepare === "function" ? new D1NoticeRead(db) : null,
       cache: defaultCache(),
       cacheVersion: cacheVersion(env),
+      mapCache: !publication && env?.ASSETS && env.CF_VERSION_METADATA?.id ? {
+        store: new R2ObjectStore(env.ASSETS),
+        version: env.CF_VERSION_METADATA.id,
+        defer: ctx ? work => ctx.waitUntil(work) : undefined,
+      } : undefined,
       assets: env?.WEB,
       tiles: env?.ASSETS,
       objects: env?.ASSETS ? new R2ObjectStore(env.ASSETS) : null,

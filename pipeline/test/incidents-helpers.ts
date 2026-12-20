@@ -6,11 +6,13 @@ export function testDb() {
   const sqlite=new DatabaseSync(":memory:");sqlite.exec("PRAGMA foreign_keys=ON");
   for(const name of ["0001_init.sql","0002_landcover.sql","0003_province.sql","0009_filter_reason.sql","0011_verified_fires.sql","0016_incident_cases.sql","0017_community_reports.sql","0018_area_subscriptions.sql","0020_follow_push.sql","0025_observation_review.sql","0026_report_observation.sql","0027_review_notifications.sql","0028_press_review.sql","0029_pcccr.sql","0030_review_insights.sql","0031_press_followups.sql","0032_pcccr_reports.sql"])sqlite.exec(readFileSync(fixturePath("migrations/"+name),"utf8"));
   function statement(sql:string,args:unknown[]=[]):D1PreparedStatement {
-    const rows=()=>sqlite.prepare(sql).all(...args as never[]);
+    const values: unknown[] = [];
+    const query = sql.replace(/\?(\d+)/g, (_,n) => { values.push(args[Number(n)-1]); return "?"; });
+    const rows=()=>sqlite.prepare(query).all(...(values.length ? values : args) as never[]);
     return {bind:(...values:unknown[])=>statement(sql,values),
       all:async()=>({success:true,results:rows(),meta:{}}),
       first:async(column?:string)=>{const row=rows()[0] as Record<string,unknown>|undefined;return column?row?.[column]??null:row??null;},
-      run:async()=>{sqlite.prepare(sql).run(...args as never[]);return {success:true,results:[],meta:{changes:Number(sqlite.prepare("SELECT changes() AS n").get()?.n)}};},
+      run:async()=>{sqlite.prepare(query).run(...(values.length ? values : args) as never[]);return {success:true,results:[],meta:{changes:Number(sqlite.prepare("SELECT changes() AS n").get()?.n)}};},
       raw:async()=>rows().map(row=>Object.values(row)),
     } as unknown as D1PreparedStatement;
   }

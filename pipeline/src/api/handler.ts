@@ -52,6 +52,7 @@ export interface ResponseCacheLike {
 }
 
 export interface ApiDeps extends ProvincePageDeps {
+  provinceCodes?: (since:string) => Promise<string[]>;
   api: FireRead;
   now?: Date;
   /** R2. Reads use getJson only. GET /api/spread does not call NOMADS. */
@@ -232,7 +233,7 @@ async function heatResponse(url: URL, deps: ApiDeps): Promise<Response> {
 
 async function provincesResponse(deps: ApiDeps): Promise<Response> {
   const since = scopeStart(deps.now ?? new Date());
-  const codes = await deps.api.provincesSince(`${since}T00:00:00Z`);
+  const codes = await (deps.provinceCodes ?? deps.api.provincesSince.bind(deps.api))(`${since}T00:00:00Z`);
   return json(provinceCollection(new Set(codes), since));
 }
 
@@ -246,7 +247,9 @@ function unavailable(error: "stats_unavailable" | "meta_unavailable" | "detectio
 async function readOrRetry<T>(read: () => Promise<T>): Promise<T | "unavailable"> {
   try {
     return await read();
-  } catch {
+  } catch (error) {
+    // Replaying the whole fan-out inside a D1 overload window makes it worse.
+    if (/D1 DB is overloaded/i.test(String(error))) return "unavailable";
     try {
       return await read();
     } catch {
@@ -264,7 +267,7 @@ async function statsResponse(url: URL, deps: ApiDeps): Promise<Response> {
     Promise.all([
       deps.api.counts(bounds.start, bounds.end),
       deps.api.lastUpdated(),
-      deps.api.provincesSince(since),
+      deps.provinceCodes ? deps.provinceCodes(since) : deps.api.provincesSince(since),
       combined(url,bounds)?deps.api.forestPasses?.(bounds):undefined,
       deps.api.totalsFrom ? deps.api.totalsFrom(bounds.start, bounds.end) : Promise.resolve("detections" as const),
     ]);

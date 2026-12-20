@@ -496,3 +496,78 @@ class MapCache implements ResponseCache {
     this.values.set(request.url, response.clone());
   }
 }
+
+describe("public map cache", () => {
+  const now = new Date("2026-10-18T00:00:00.000Z");
+  const url = "https://chayrung.vn/api/detections?from=2026-10-17&to=2026-10-18&bbox=102,6.5,117.5,23.5&limit=5000&period=24h&asof="+now.getTime();
+  function setup() {
+    const data = new Map<string,unknown>();
+    const store = {
+      async getJson(k:string){ return data.get(k) ?? null; },
+      async putJson(k:string,v:unknown){data.set(k,v);},
+    };
+    const api = new MemoryRead(points);
+    const cache = new MapCache();
+    const run = (path:string, version="a", edge=cache, time=now, headers?:HeadersInit) =>
+      handleRequest(new Request(path,{headers}),{api,now:time,cache:edge,cacheVersion:version,mapCache:{version,store}});
+    return {data,store,run,api,cache};
+  }
+
+  it("serves edge hits and reuses the same R2 slot across colos without extending its lifetime",async()=>{
+    const {run,data}=setup();
+    const first=await run(url);
+    expect(first.headers.get("X-FireTrace-Cache")).toBe("origin");
+    const edge=await run(url);
+    expect(edge.headers.get("X-FireTrace-Cache")).toBe("edge");
+    const r2=await run(url,"a",new MapCache(),new Date(+now+61000));
+    expect(r2.headers.get("X-FireTrace-Cache")).toBe("r2");
+    expect(r2.headers.get("Cache-Control")).toBe("public, max-age=239");
+    const body=await first.text();
+    expect(await edge.text()).toEqual(body);
+    expect(await r2.text()).toEqual(body);
+    expect((await run(url,"b")).headers.get("X-FireTrace-Cache")).toBe("origin");
+    expect(data.size).toBe(1);
+    expect((await run(url+"&sources=combined")).headers.get("X-FireTrace-Cache")).toBe("origin");
+    expect(data.size).toBe(2);
+    const next = new Date(+now+300000);
+    expect((await run(url.replace(String(+now),String(+next)),"a",new MapCache(),next)).headers.get("X-FireTrace-Cache")).toBe("origin");
+    expect(data.size).toBe(2);
+  });
+
+  it("isolates selected, authenticated and arbitrary requests and never stores errors",async()=>{
+    const {run,data,api,cache}=setup();
+    const selected=await run(url+"&filter=selected");
+    expect(selected.headers.get("Cache-Control")).toBe("no-store");
+    expect((await run(url,"a",cache,now,{Authorization:"Bearer example"})).headers.get("Cache-Control")).toBe("no-store");
+    expect(cache.puts).toBe(0);
+    for (const extra of ["&bbox=1,2,3,4","&token=x","&province=52","&period=7d"]) await run(url+extra);
+    api.queryFires=async()=>{throw Error("unavailable")};
+    expect((await run(url)).status).toBe(503);
+    expect(data.size).toBe(0);
+  });
+
+  it("rejects expired entries even when the edge returns them",async()=>{
+    const {run,cache}=setup();
+    const path="https://chayrung.vn/api/meta";
+    expect((await run(path)).headers.get("X-FireTrace-Cache")).toBe("origin");
+    expect((await run(path,"a",cache,new Date(+now+65000))).headers.get("Cache-Control")).toBe("public, max-age=55");
+    expect((await run(path,"a",cache,new Date(+now+121000))).headers.get("X-FireTrace-Cache")).toBe("origin");
+  });
+  it("does not cache a failed R2 read as empty map data",async()=>{
+    const {run,store}=setup();
+    store.getJson=async()=>{throw Error("read failed")};
+    store.putJson=async()=>{throw Error("write failed")};
+    expect((await run(url)).status).toBe(200);
+  });
+  it("shares public province codes with stats but rechecks the selected view",async()=>{
+    const {run,api}=setup();
+    let reads=0;
+    api.provincesSince=async()=>{ reads++; return ["48"]; };
+    await run("https://chayrung.vn/api/provinces");
+    const stats="https://chayrung.vn/api/stats?from=2026-10-17&to=2026-10-18";
+    expect((await run(stats)).status).toBe(200);
+    expect(reads).toBe(1);
+    await run(stats+"&filter=selected");
+    expect(reads).toBe(2);
+  });
+});

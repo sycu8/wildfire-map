@@ -20,7 +20,8 @@ export async function queueExports(db:D1Database, bucket:R2Bucket, events:FireEv
   await bucket.put(key,JSON.stringify(events.map(e=>[e.id,eventDetailGeoJson(e,members.get(e.id)??[])])));
   await db.batch([
     db.prepare("INSERT OR IGNORE INTO refresh_tasks(id,kind,payload) VALUES (?,'details',?)").bind(key,key),
-    ...[...years].map(year=>db.prepare("INSERT OR IGNORE INTO refresh_tasks(id,kind,payload) VALUES (?,'year',?)").bind("year:"+year+":"+stamp,year))
+    ...[...years].map(year=>db.prepare(`INSERT INTO refresh_tasks(id,kind,payload) VALUES (?,'year',?)
+      ON CONFLICT(id) DO UPDATE SET cursor=refresh_tasks.cursor+1`).bind("year:"+year,year))
   ]);
 }
 
@@ -83,7 +84,17 @@ export async function recover(db:D1Database,bucket:R2Bucket,refresh:(job:string)
   const store=new D1FireStore(db);
   try {
     if(task.kind==="filter")await store.recomputeIngestedFilter(task.payload,new Date().toISOString(),km);
-    else if(task.kind==="year")await publishYear(store,bucket,Number(task.payload));
+    else if(task.kind==="year"){
+      await publishYear(store,bucket,Number(task.payload));
+      // A new request during multipart upload increments this year's revision.
+      // Never erase that request or unlock a newer lease.
+      await db.batch([
+        db.prepare("DELETE FROM refresh_tasks WHERE id=? AND cursor=? AND attempts=?").bind(task.id,task.cursor,task.attempts),
+        db.prepare("UPDATE refresh_tasks SET available_at=CURRENT_TIMESTAMP,last_error=NULL WHERE id=? AND cursor<>? AND attempts=?")
+          .bind(task.id,task.cursor,task.attempts),
+      ]);
+      return;
+    }
     else if(task.kind==="refresh")await refresh(task.payload);
     else if(task.kind==="details"){
       const file=await bucket.get(task.payload);

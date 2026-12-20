@@ -1,3 +1,4 @@
+import { publicCodes, sharedMapResponse, type MapCache } from "./map-cache.ts";
 import { boundaryFileResponse, isDataPath } from "../boundaries/public.ts";
 import { bundledArticles,type Article } from "../seo/articles.ts";
 import { handleSite } from "../seo/routes.ts";
@@ -15,6 +16,7 @@ export interface AssetFetcher {
 }
 
 export interface HttpDeps extends ApiDeps {
+  mapCache?: MapCache;
   published?: (path:string)=>Promise<Article[]>;
   cache?: ResponseCache | null;
   /**
@@ -77,11 +79,15 @@ export async function handleRequest(request: Request, deps: HttpDeps): Promise<R
   if (url.pathname === "/api/spread") return withCors(await spreadCached(request, deps), cors);
 
   // Public case decisions immediately supersede raw observations in selected views.
-  const seconds = url.searchParams.get("filter")==="selected" ? 0 : cacheSeconds(url.pathname);
+  const bypass = url.searchParams.get("filter")==="selected" || request.headers.has("Authorization");
+  const seconds = bypass ? 0 : cacheSeconds(url.pathname);
+  const shared = request.method === "GET" && seconds > 0 && !url.searchParams.has("filter") &&
+    ["/api/meta","/api/detections","/api/stats","/api/heat","/api/provinces"].includes(url.pathname) ? deps.mapCache : undefined;
+  const origin = () => routeApi(url,shared ? {...deps,provinceCodes: since=>publicCodes(shared,deps,since)} : deps);
   const response = await cached(
     request,
     seconds > 0 ? (deps.cache ?? null) : null,
-    () => routeApi(url, deps),
+    shared ? () => sharedMapResponse(shared,url,deps.now?.getTime() ?? Date.now(),seconds,origin) : origin,
     (status) => {
       if (url.pathname === "/api/ahp") {
         return status === 200 && url.searchParams.get("debug") === "1" ? "public, max-age=0" : "no-store";
@@ -89,6 +95,7 @@ export async function handleRequest(request: Request, deps: HttpDeps): Promise<R
       return status === 200 && seconds > 0 ? `public, max-age=${seconds}` : "no-store";
     },
     deps.cacheVersion ?? null,
+    deps.now,
   );
   return withCors(response, cors);
 }
@@ -153,18 +160,32 @@ async function cached(
   produce: () => Promise<Response>,
   cacheControl: (status: number) => string | null,
   version: string | null = null,
+  now?: Date,
 ): Promise<Response> {
   const key = version ? apiCacheKey(request, version) : new Request(request.url, { method: "GET" });
   if (cache && request.method === "GET") {
     const hit = await safeCacheMatch(cache, key);
-    if (hit) return hit;
+    if (hit) {
+      if (!hit.headers.has("X-FireTrace-Cache")) return hit;
+      // A zone cache rule can extend max-age. Enforce our own absolute
+      // expiry and never hand the browser another full TTL on a hit.
+      const remaining = Math.floor((Number(hit.headers.get("X-FireTrace-Expires")) - (now?.getTime() ?? Date.now())) / 1000);
+      if (remaining > 0 && remaining <= 300) {
+        const headers = new Headers(hit.headers);
+        headers.delete("Expires");
+        headers.delete("Age");
+        headers.set("Cache-Control","public, max-age="+remaining);
+        headers.set("X-FireTrace-Cache","edge");
+        return new Response(hit.body,{headers,status:hit.status});
+      }
+    }
   }
   const produced = await produce();
   const headers = new Headers(produced.headers);
   const override = cacheControl(produced.status);
-  if (override) headers.set("Cache-Control", override);
+  if (override && !headers.has("X-FireTrace-Cache")) headers.set("Cache-Control", override);
   const response = new Response(produced.body, { status: produced.status, headers });
-  if (cache && request.method === "GET" && (response.status === 200 || response.status === 404)) {
+  if (cache && request.method === "GET" && (response.status === 200 || response.status === 404) && override !== "no-store") {
     await safeCachePut(cache, key, response.clone());
   }
   return response;

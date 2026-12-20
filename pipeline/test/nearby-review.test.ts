@@ -11,7 +11,7 @@ it("national eligibility has no reporter location, private case IDs, resolved or
   sqlite.prepare("UPDATE detections SET acq_datetime_utc=?,landcover_class=10").run(new Date(Date.now()-60000).toISOString());
   async function get(){const r=await publicIncidents(new Request("https://chayrung.vn/api/incidents/reportable"),db);
     expect(r.status).toBe(200);return (await r.json() as {items:unknown[]}).items;}
-  expect(await get()).toEqual(expect.arrayContaining([{id:"alpha",incident:"case-a"},{id:"beta",incident:null}]));
+  expect(await get()).toEqual([{id:"beta",incident:null},{id:"alpha",incident:"case-a"}]);
   sqlite.exec("UPDATE incidents SET evidence_state='confirmed', fire_kind='forest' WHERE id='case-b'; UPDATE detections SET near_built_up=1 WHERE id='alpha'");
   expect(await get()).toEqual([]);
   sqlite.exec("UPDATE detections SET near_built_up=0; UPDATE incidents SET evidence_state='not_fire' WHERE id='case-a'");
