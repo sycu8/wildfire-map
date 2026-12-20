@@ -628,16 +628,28 @@ export class D1FireStore implements FireStore {
   }
 
   async listEventsOverlappingYear(year: number, after?: { start:string; id:string }, limit = -1): Promise<FireEvent[]> {
-    const response = await this.db
-      .prepare(
-        `SELECT id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
+    // Merge two disjoint ordered ranges only until we reach this year. The
+    // sparse carry index covers earlier starts, even for multi-year events.
+    // Split on the year prefix so fractional seconds at midnight keep the
+    // original overlap semantics. The tuple cursor also handles tied starts.
+    const prefix = String(year);
+    const cursor = after?.start ?? "";
+    const select = `SELECT id, start, end, centroid_lat, centroid_lon, bbox_west, bbox_south, bbox_east, bbox_north,
                 detection_count, max_frp, sum_frp, est_area_ha, province, cluster_eps_km, cluster_eps_hours,
                 forest_fraction, dominant_landcover, cropland_burn
-         FROM fire_events
-         WHERE start < ?1 AND end >= ?2 AND (start,id) > (?3,?4)
-         ORDER BY start, id LIMIT ?5`,
-      )
-      .bind(`${year + 1}-01-01T00:00:00Z`, `${year}-01-01T00:00:00Z`, after?.start ?? "", after?.id ?? "", limit)
+         FROM fire_events`;
+    const carry = cursor < prefix
+      ? `${select}
+         WHERE substr(start, 1, 4) <> substr(end, 1, 4)
+           AND start < ?6 AND end >= ?2 AND (start,id) > (?3,?4)
+         UNION ALL `
+      : "";
+    const lower = carry ? "start >= ?6" : "(start,id) > (?3,?4)";
+    const statement = this.db.prepare(`${carry}${select}
+         WHERE start < ?1 AND end >= ?2 AND ${lower}
+         ORDER BY start, id LIMIT ?5`);
+    const response = await statement
+      .bind(`${year + 1}-01-01T00:00:00Z`, `${year}-01-01T00:00:00Z`, cursor, after?.id ?? "", limit, ...(carry ? [prefix] : []))
       .all<EventRow>();
     return (response.results ?? []).map(rowToEvent);
   }
