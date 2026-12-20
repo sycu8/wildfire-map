@@ -1,6 +1,7 @@
+import { TAG_MANAGER_URL } from "../../../shared/tag-manager.ts";
 import { CANONICAL_ORIGIN } from "./copy.ts";
 
-const tag = `<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5HGLWWD5"></script>
+const tag = `<script async src="${TAG_MANAGER_URL}"></script>
 <script>
   window.dataLayer = window.dataLayer || [];
   function gtag(){dataLayer.push(arguments);}

@@ -1,3 +1,4 @@
+import { track } from "./tracking.ts";
 import {hotspotDistance, rankHotspots, type UserLocation} from "./nearby.ts";
 import {vt} from "../../shared/pcccr.ts";
 import {pointContext} from "./pcccr.ts";
@@ -83,6 +84,7 @@ export function mountFireNewsPopup(map: HTMLElement, lang: () => "vi" | "en", de
       info.append(top,when,coords);
       row.append(num,info);
       row.onclick=()=>{
+        if (!item.incidentId) track({ event: "hotspot_click", click_source: "group" });
         current=item;
         index=i;
         box.scrollTop=0;

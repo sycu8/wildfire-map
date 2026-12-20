@@ -1,6 +1,7 @@
 import { renderFireEvidence, renderHotspotDistance } from "./fire-evidence.ts";
 import { pointStatus } from "./incidents/status.ts";
 import { forestLayer, type IncidentSummary } from "../../shared/incidents.ts";
+import { track } from "./tracking.ts";
 import {metric} from "./usage.ts";
 import { mountPcccr } from "./pcccr.ts";
 import { mountFireNewsPopup } from "./fire-news-popup.ts";
@@ -867,10 +868,14 @@ export function start(root: HTMLElement): void {
         adapter.mount(ui.map);
       }
       render();
+      track({ event: "map_view" });
       newsPopup = streetDefault ? mountFireNewsPopup(ui.map, () => lang, () => Boolean(bundle?.demo),()=>pc?.current()) : null;
       if (newsPopup) adapter.onHoverFire?.((fire, point, pinned, choices) => {
         if (compactMap() && !pinned) return;
-        if (fire && pinned) preparePoint();
+        if (fire && pinned) {
+          if (!fire.incidentId && !choices?.length) track({ event: "hotspot_click", click_source: "map" });
+          preparePoint();
+        }
         newsPopup?.show(fire,point,pinned,choices);
       });
       adapter.onSelectProvince((code) => {
@@ -883,10 +888,12 @@ export function start(root: HTMLElement): void {
         const province = selectedProvince();
         if (province) fly(province);
         render();
+        if (province) track({ event: "province_view", province_code: province.code, view_source: "panel" });
         pushMap();
       });
       adapter.onSelectFire?.((fire) => {
         if(fire.incidentId){location.href="/vu-viec/"+fire.incidentId;return;}
+        track({ event: "hotspot_click", click_source: "map" });
         if (fire.provinceCode) selected = fire.provinceCode;
         moveFocus = true;
         revealSelection();
@@ -1893,7 +1900,10 @@ export function start(root: HTMLElement): void {
         evidence.className = hasReport ? "report-badge" : "report-status";
         evidence.textContent = `${hasReport ? "▪ " : ""}${text(hasReport ? "confirmed" : "noLinkedReport")}`;
         button.append(evidence);
-        button.addEventListener("click", () => chooseFire(fire));
+        button.addEventListener("click", () => {
+          track({ event: "hotspot_click", click_source: "list" });
+          chooseFire(fire);
+        });
         item.append(button);
         return item;
       }),
@@ -1994,6 +2004,7 @@ export function start(root: HTMLElement): void {
   }
 
   async function showNearbyPoint(fire:FirePoint) {
+    track({ event: "hotspot_click", click_source: "nearby" });
     setNearby(false);
     const loading = prepareNearbyWindow();
     if (loading) {
@@ -2397,6 +2408,7 @@ export function start(root: HTMLElement): void {
     revealSelection();
     fly(province);
     render();
+    track({ event: "province_view", province_code: province.code, view_source: "panel" });
     pushMap();
   }
 

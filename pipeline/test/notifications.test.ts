@@ -31,3 +31,24 @@ it("does not announce historical imports as new incidents",async()=>{
  await mutate(db,reviewer,"historic",{action:"publish",version:1,request_id:"publish",reason:"Archive"});
  expect(sqlite.prepare("SELECT COUNT(*) AS n FROM notification_outbox").get()?.n).toBe(0);
 });
+
+it("marks only first saves and reactivations as new subscriptions",async()=>{
+ const {db}=testDb();
+ const env={DB:db,TURNSTILE_SECRET:"test-only"};
+ let cookie="";
+ async function save(active:boolean, suspected=false, province="52") {
+   const result=await subscriptionApi(new Request("https://test/api/subscriptions",{
+     method:"POST",headers:{"Content-Type":"application/json",Origin:"https://test",Cookie:cookie},
+     body:JSON.stringify({province_code:province,active,include_suspected:suspected,consent:active}),
+   }),env);
+   expect(result.status).toBe(200);
+   cookie=result.headers.get("Set-Cookie")?.split(";")[0]??cookie;
+   return (await result.json() as {activated:boolean}).activated;
+ }
+ expect(await save(true)).toBe(true);
+ expect(await save(true)).toBe(false);
+ expect(await save(true,true)).toBe(false);
+ expect(await save(true,false,"48")).toBe(true);
+ expect(await save(false)).toBe(false);
+ expect(await save(true)).toBe(true);
+});

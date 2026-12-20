@@ -17,7 +17,7 @@ export function testDb() {
     } as unknown as D1PreparedStatement;
   }
   const db={prepare:statement,batch:async(statements:D1PreparedStatement[])=>{
-    sqlite.exec("BEGIN");try{const results=[];for(const stmt of statements)results.push(await stmt.run());sqlite.exec("COMMIT");return results;}
+    sqlite.exec("BEGIN");try{const results=[];for(const stmt of statements)results.push(await stmt.all());sqlite.exec("COMMIT");return results;}
     catch(error){sqlite.exec("ROLLBACK");throw error;}
   }} as unknown as D1Database;
   return {db,sqlite};
