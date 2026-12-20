@@ -91,6 +91,8 @@ export const SWAP_INDEXES = [
   { name: "stac_priority", table: "fire_events_load", columns: "detection_count DESC, start DESC, id" },
   { name: "fire_export_order", table: "fire_events_load", columns: "start, id" },
   { name: "news_event_end", table: "fire_events_load", columns: "end" },
+  { name: "fire_export_carry", table: "fire_events_load", columns: "start, id, end",
+    where: "substr(start, 1, 4) <> substr(end, 1, 4)" },
 ] as const;
 
 export interface StringRange {
@@ -155,7 +157,7 @@ export function eventSwapPlan(input: {
       kind: "index",
       contents: file(
         "One index on an empty load table. Later insert chunks maintain it. DROP INDEX only frees the name if a previous rename left it on the live table. It does not rewrite rows.",
-        `${input.tableSql.trim()}\nDROP INDEX IF EXISTS ${index.name};\nCREATE INDEX ${index.name} ON ${index.table} (${index.columns});\n`,
+        `${input.tableSql.trim()}\nDROP INDEX IF EXISTS ${index.name};\nCREATE INDEX ${index.name} ON ${index.table} (${index.columns})${"where" in index ? " WHERE " + index.where : ""};\n`,
       ),
     });
   });

@@ -79,3 +79,40 @@ it("coalesces annual work but keeps a new request arriving during upload",async(
   expect(complete).toHaveBeenCalledTimes(2);
   expect(pending()).toHaveLength(0);
 });
+
+it("seeks cross-year and current events without rescanning history or losing ties",async()=>{
+  const {store,db,sqlite}=setup();
+  const add=sqlite.prepare(`INSERT INTO fire_events(id,start,end,centroid_lat,centroid_lon,
+    bbox_west,bbox_south,bbox_east,bbox_north,detection_count,sum_frp,est_area_ha,
+    cluster_eps_km,cluster_eps_hours,updated_at) VALUES(?,?,?,14,108,108,14,108,14,1,3,1,1,36,?)`);
+  const jan="2026-01-01T00:00:00Z";
+  const dec="2025-12-31T23:59:59Z";
+  const next="2027-01-01T00:00:00Z";
+  for (const [id,start,end] of [
+    ["old",dec,dec],["spans","2024-12-30T06:00:00Z",next],["before",dec,jan],
+    ["also",dec,stamp],["start",jan,stamp],["tie",jan,jan],["late",stamp,next],
+    ["future",next,next],["fractional","2026-01-01T00:00:00.000Z",stamp],
+  ]) add.run(id,start,end,stamp);
+  const expected=sqlite.prepare(`SELECT id FROM fire_events WHERE start < ? AND end >= ?
+      ORDER BY start,id`).all(next,jan).map(r=>r.id);
+  expect((await store.listEventsOverlappingYear(2026)).map(e=>e.id)).toEqual(expected);
+  sqlite.exec(readFileSync(fixturePath("migrations/0035_news_event_window.sql"),"utf8"));
+  sqlite.exec(readFileSync(fixturePath("migrations/0037_fire_export_carry.sql"),"utf8"));
+  const spy=vi.spyOn(db,"prepare");
+  const ids:string[]=[];
+  let after:FireEvent|undefined;
+  for(let i=0;i<=expected.length;i++){
+    const page:FireEvent[]=await store.listEventsOverlappingYear(2026,after,2);
+    if(!page.length)break;
+    ids.push(...page.map(e=>e.id));
+    after=page.at(-1);
+  }
+  expect(ids).toEqual(expected);
+  expect(await store.listEventsOverlappingYear(2028)).toEqual([]);
+  const plan=(i:number)=>sqlite.prepare("EXPLAIN QUERY PLAN "+spy.mock.calls[i][0])
+    .all().map(r=>r.detail).join(" ");
+  expect(plan(0)).toContain("fire_export_carry");
+  expect(plan(0)).toContain("fire_export_order");
+  expect(plan(0)).not.toMatch(/TEMP B-TREE|SCAN fire_events/);
+  expect(plan(2)).not.toContain("fire_export_carry");
+});
