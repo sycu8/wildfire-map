@@ -23,10 +23,12 @@ describe("wrangler config", () => {
     expect(text).toContain('"custom_domain": true');
     expect(text).toContain('"directory": "../web/dist"');
     expect(text).toContain('"binding": "WEB"');
-    expect(text).toContain('"/*"');
+    expect(text).not.toContain('"/*"');
+    expect(text).not.toContain('"/assets/*"');
+    for (const route of ["/", "/index*", "/lam-gi*", "/api*", "/kiem-lam*", "/intelligence*", "/mcp*"])
+      expect(text).toContain(JSON.stringify(route));
     expect(text).not.toContain('"!/assets/*"');
     expect(text).toContain('"not_found_handling": "none"');
-    expect(text).toContain('"!/licenses/*"');
     expect(text).toContain("/robots.txt");
     expect(text).toContain("/sitemap.xml");
     expect(text).toContain("/llms.txt");

@@ -57,14 +57,18 @@
     { "pattern": "chayrung.orangecloud.vn", "custom_domain": true }
   ],
   // Frontend build from web/. Binding is WEB because R2 already uses ASSETS.
-  // "/*" runs the Worker first for the API, tiles, /data, HTML routes,
-  // /robots.txt, /sitemap.xml, /llms.txt, and unknown pages (real 404s).
-  // The Worker checks the release archive on a version mismatch. Never send HTML for missing JS.
+  // Existing static assets go directly to WEB. Leave /assets/* unmatched:
+  // a missing bundle must fall through to the Worker's R2 release archive.
+  // An explicit negative rule would send even missing bundles to static 404s.
   "assets": {
     "directory": "../web/dist",
     "binding": "WEB",
     "not_found_handling": "none",
-    "run_worker_first": ["/*", "!/licenses/*"]
+    "run_worker_first": [
+      "/", "/index*", "/lam-gi*", "/about*", "/tinh/*", "/bai-viet*", "/ban-tin*", "/fire/*",
+      "/robots.txt", "/sitemap.xml", "/llms.txt", "/api*", "/health", "/tiles/*", "/data*",
+      "/kiem-lam*", "/intelligence*", "/mcp*", "/ghi-nhan*", "/theo-doi*"
+    ]
   },
   // Text import of the province GeoJSON already committed by the data pipeline.
   "rules": [{ "type": "Text", "globs": ["**/*.geojson"], "fallthrough": true }],
