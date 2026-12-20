@@ -62,10 +62,13 @@ export function compareObservations(firms, passes, end) {
 }
 
 export async function readObservations(db, start, end) {
-  const { results: firms } = await db.prepare(`SELECT id,lat,lon,province,acq_datetime_utc time
-    FROM detections WHERE acq_datetime_utc>=? AND acq_datetime_utc<?
+  // Keep both filter values indexable so each branch seeks directly into the time window.
+  const branch = reason => `SELECT id,lat,lon,province,acq_datetime_utc time
+    FROM detections WHERE acq_datetime_utc>=?1 AND acq_datetime_utc<?2
     AND province IS NOT NULL AND landcover_class IN (10,95)
-    AND coalesce(filter_reason,'')='' AND coalesce(near_built_up,0)=0
+    AND filter_reason ${reason} AND (near_built_up IS NULL OR near_built_up=0)`;
+  const { results: firms } = await db.prepare(`
+    ${branch("IS NULL")} UNION ALL ${branch("= ''")}
     ORDER BY id LIMIT 50001`).bind(start,end).all();
   if (firms.length > 50000) throw Error("Audit window too large");
   const passes = await forestPasses(db, { start, end });

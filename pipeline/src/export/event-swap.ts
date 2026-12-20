@@ -88,6 +88,7 @@ export const SWAP_INDEXES = [
   { name: "idx_fire_events_load_cropland", table: "fire_events_load", columns: "cropland_burn" },
   { name: "idx_event_detections_load_detection", table: "event_detections_load", columns: "detection_id" },
   { name: "idx_event_daily_stats_load_day", table: "event_daily_stats_load", columns: "day" },
+  { name: "news_event_end", table: "fire_events_load", columns: "end" },
 ] as const;
 
 export interface StringRange {

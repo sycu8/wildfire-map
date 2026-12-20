@@ -4,9 +4,10 @@ import { describe, expect, it } from "vitest";
 import { runNewsMatch } from "../src/jobs/news.ts";
 import { fixturePath } from "./helpers.ts";
 
-function asD1(db: DatabaseSync): D1Database {
+function asD1(db: DatabaseSync, inspect?: (sql: string) => void): D1Database {
   return {
     prepare(sql: string) {
+      inspect?.(sql);
       const exec = (args: unknown[]) => {
         const values: unknown[] = [];
         const rewritten = sql.replace(/\?(\d+)/g, (_match, index: string) => {
@@ -34,7 +35,7 @@ function asD1(db: DatabaseSync): D1Database {
 describe("news store", () => {
   it("stores an http article and skips javascript and data", async () => {
     const db = new DatabaseSync(":memory:");
-    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql", "0011_verified_fires.sql"]) {
+    for (const name of ["0001_init.sql", "0002_landcover.sql", "0003_province.sql", "0009_filter_reason.sql", "0011_verified_fires.sql", "0035_news_event_window.sql"]) {
       db.exec(readFileSync(fixturePath(`migrations/${name}`), "utf8"));
     }
     db.prepare(
@@ -58,8 +59,12 @@ describe("news store", () => {
       <item><title>Cháy rừng ở huyện Mường La, Sơn La</title><link>javascript:alert(1)</link><pubDate>Sat, 10 Oct 2026 10:00:00 +0700</pubDate><description>Đám cháy</description></item>
       <item><title>Cháy rừng ở huyện Mường La, Sơn La</title><link>data:text/html,hi</link><pubDate>Sat, 10 Oct 2026 10:00:00 +0700</pubDate><description>Đám cháy</description></item>
     </channel></rss>`;
+    let clusterPlan: string[] = [];
     const result = await runNewsMatch({
-      db: asD1(db),
+      db: asD1(db, sql => {
+        if (!sql.includes("FROM fire_events e")) return;
+        clusterPlan = db.prepare("EXPLAIN QUERY PLAN " + sql).all().map(row => String(row.detail));
+      }),
       now: new Date("2026-10-11T00:00:00Z"),
       gapMs: 0,
       fetch: (input) => {
@@ -69,6 +74,9 @@ describe("news store", () => {
         return Promise.resolve(new Response(body, { status: 200 }));
       },
     });
+    expect(clusterPlan[0]).toMatch(/SEARCH e USING INDEX news_event_end/);
+    expect(clusterPlan[1]).toMatch(/SEARCH ed .*event_id=/);
+    expect(clusterPlan[2]).toMatch(/SEARCH d .*id=/);
     expect(result.stored).toBe(1);
     const urls = db.prepare("SELECT url FROM news_matches").all() as { url: string }[];
     expect(urls.map((row) => row.url)).toEqual(["http://tuoitre.vn/chay-rung"]);
