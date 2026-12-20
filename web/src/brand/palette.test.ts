@@ -211,8 +211,16 @@ test("favicon, manifest icons, and OG templates are the expected sizes", async (
     return { w: buf.readUInt32BE(16), h: buf.readUInt32BE(20) };
   };
   const projectCard = await readFile(path.join(webRoot, "public/og/firetrace-about.jpg"));
-  const frame = projectCard.indexOf(Buffer.from([0xff, 0xc0]));
-  assert.ok(frame >= 0, "the supplied About card has a baseline JPEG frame");
+  assert.equal(projectCard.readUInt16BE(0), 0xffd8);
+  // Skip metadata (including embedded thumbnails) before reading SOF0 or SOF2.
+  let frame = 2;
+  while (frame + 9 <= projectCard.length) {
+    const marker = projectCard.readUInt16BE(frame);
+    if (marker === 0xffc0 || marker === 0xffc2) break;
+    assert.ok(marker >= 0xff00 && marker !== 0xffda && marker !== 0xffd9);
+    frame += 2 + projectCard.readUInt16BE(frame + 2);
+  }
+  assert.ok(frame + 9 <= projectCard.length, "the About card has a baseline or progressive JPEG frame");
   assert.equal(projectCard.readUInt16BE(frame + 5), 1419);
   assert.equal(projectCard.readUInt16BE(frame + 7), 1179);
   assert.deepEqual(await pngSize("og/home.png"), { w: 1200, h: 630 });

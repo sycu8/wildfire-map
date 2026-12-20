@@ -16,15 +16,15 @@ export async function publicIncidents(request: Request, db: D1Database,published
         FROM detections d LEFT JOIN incident_observations o ON o.detection_id=d.id
         LEFT JOIN incidents i ON i.id=o.incident_id
         WHERE d.acq_datetime_utc>=? AND d.province IS NOT NULL
-          AND COALESCE(d.filter_reason,'')='' AND d.landcover_class IN (10,95)
-          AND COALESCE(d.near_built_up,0)=0
+          AND (d.filter_reason IS NULL OR d.filter_reason='') AND d.landcover_class IN (10,95)
+          AND (d.near_built_up IS NULL OR d.near_built_up=0)
           AND NOT EXISTS (SELECT 1 FROM reports r WHERE r.observation_id=d.id AND r.state='approved')
           AND NOT EXISTS (SELECT 1 FROM pcccr_observations p JOIN report_pcccr rp ON rp.source_id=p.source_id
             JOIN reports r ON r.id=rp.report_id WHERE p.detection_id=d.id AND r.state='approved')
           AND (i.id IS NULL OR (i.evidence_state IN ('suspected','insufficient')
             AND i.work_status!='closed'
             AND NOT EXISTS (SELECT 1 FROM press_followups f WHERE f.incident_id=i.id AND f.start_day IS NOT NULL)))
-        ORDER BY d.acq_datetime_utc DESC LIMIT 10000`).bind(since).all();
+        ORDER BY d.acq_datetime_utc DESC,d.id DESC LIMIT 10000`).bind(since).all();
       return response({items:results,pcccr:await reportablePcccr(db,now)});
     }
     if(url.pathname.startsWith("/api/incidents/observation/")){

@@ -1,3 +1,4 @@
+import { log } from "../log.ts";
 import { communeAt, type CommuneLabel } from "../admin/commune-polygons.ts";
 import { BUILTUP_MIN_DISTANCE_KM, NEWS_MATCH_THRESHOLD } from "../config.ts";
 import {
@@ -12,7 +13,7 @@ import {
 } from "../filter/public.ts";
 import { builtUpDayWindow, builtUpMarks, type BuiltUpDayResult } from "../jobs/builtup-backfill.ts";
 import { latE4, lonE4 } from "../ids.ts";
-import type { BeforeAfterImagery, Detection, FireEvent, FwiCellState, FwiDailyRow } from "../types.ts";
+import type { BeforeAfterImagery, Detection, EventDailyStat, FireEvent, FwiCellState, FwiDailyRow } from "../types.ts";
 import { r2Keys } from "../export/keys.ts";
 import { cronLeadDays, cronRefreshDays, extendCoverageEndSql } from "../export/vietnam-stats.ts";
 import { publicWhere, storedPublicReason } from "./public-sql.ts";
@@ -26,20 +27,18 @@ export class D1FireStore implements FireStore {
 
   async detectionIdsSince(sinceIso: string): Promise<Set<string>> {
     const found = new Set<string>();
-    let after = "";
+    // idx_detections_time is ordered by (acquisition time, rowid).
+    // Use rowid only inside this run. The first page includes the lower bound.
+    let cursor: {time:string; seq:number} | undefined;
     for (;;) {
-      const response = await this.db
-        .prepare(`SELECT id FROM detections WHERE acq_datetime_utc >= ?1 AND id > ?2 ORDER BY id LIMIT 500`)
-        .bind(sinceIso, after)
-        .all<{ id: string }>();
-      const rows = response.results ?? [];
-      if (rows.length === 0) break;
-      for (const row of rows) {
-        const id = String(row.id);
-        found.add(id);
-        after = id;
-      }
+      const statement = this.db.prepare(`SELECT id, acq_datetime_utc AS time, rowid AS seq FROM detections
+        WHERE ${cursor ? "(acq_datetime_utc,rowid) > (?,?)" : "acq_datetime_utc >= ?"}
+        ORDER BY acq_datetime_utc, rowid LIMIT 500`);
+      const {results: rows}: D1Result<{id:string;time:string;seq:number}> =
+        await (cursor ? statement.bind(cursor.time,cursor.seq) : statement.bind(sinceIso)).all();
+      for (const row of rows) found.add(row.id);
       if (rows.length < 500) break;
+      cursor = rows[rows.length-1];
     }
     return found;
   }
@@ -448,12 +447,17 @@ export class D1FireStore implements FireStore {
   }
 
   async replaceEvents(args: ReplaceEventsArgs): Promise<void> {
-    const kept = await this.landcoverByEvent([...args.touchedEventIds, ...args.events.map((event) => event.id)]);
+    const dailyNames = await this.dailyColumns();
+    const withPublic = dailyNames.has("public_detection_count") && dailyNames.has("public_sum_frp") && dailyNames.has("public_max_frp");
+    const kept = await this.previousEvents(args.events.map(event => event.id));
+    const unchanged = unchangedEvents(args, kept, withPublic);
+    log("info","cluster_delta",{total: args.events.length, unchanged: unchanged.size, changed: args.events.length - unchanged.size});
     const claimed = [...new Set(args.events.flatMap((event) => event.detection_ids))];
     const keepIds = new Set(args.events.map((event) => event.id));
     const displaced = await this.displacedEventIds(claimed, keepIds);
     const statements: D1PreparedStatement[] = [];
     for (const id of args.touchedEventIds) {
+      if (unchanged.has(id)) continue;
       statements.push(this.db.prepare("DELETE FROM event_daily_stats WHERE event_id = ?").bind(id));
       statements.push(this.db.prepare("DELETE FROM event_detections WHERE event_id = ?").bind(id));
       statements.push(this.db.prepare("DELETE FROM fire_events WHERE id = ?").bind(id));
@@ -474,7 +478,8 @@ export class D1FireStore implements FireStore {
       forest_fraction, dominant_landcover, cropland_burn, updated_at
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`;
     for (const event of args.events) {
-      const previous = kept.get(event.id);
+      if (unchanged.has(event.id)) continue;
+      const previous = kept.get(event.id)?.row;
       statements.push(
         this.db.prepare(eventSql).bind(
           event.id,
@@ -529,9 +534,8 @@ export class D1FireStore implements FireStore {
           .bind(eventId, eventId),
       );
     }
-    const dailyNames = await this.dailyColumns();
-    const withPublic = dailyNames.has("public_detection_count") && dailyNames.has("public_sum_frp") && dailyNames.has("public_max_frp");
     for (const stat of args.daily) {
+      if (unchanged.has(stat.event_id)) continue;
       if (withPublic) {
         statements.push(
           this.db
@@ -645,7 +649,7 @@ export class D1FireStore implements FireStore {
          FROM fire_events e
          LEFT JOIN event_detail d ON d.event_id = e.id
          WHERE d.stac_json IS NULL
-         ORDER BY e.detection_count DESC, e.start DESC
+         ORDER BY e.detection_count DESC, e.start DESC, e.id
          LIMIT ?`,
       )
       .bind(limit)
@@ -770,34 +774,22 @@ export class D1FireStore implements FireStore {
     await this.runBatch(statements);
   }
 
-  private async landcoverByEvent(
-    ids: readonly string[],
-  ): Promise<Map<string, Pick<FireEvent, "province" | "forest_fraction" | "dominant_landcover" | "cropland_burn">>> {
-    const unique = [...new Set(ids)];
-    const kept = new Map<string, Pick<FireEvent, "province" | "forest_fraction" | "dominant_landcover" | "cropland_burn">>();
-    for (const chunk of chunks(unique, 50)) {
-      if (chunk.length === 0) continue;
-      const placeholders = chunk.map(() => "?").join(", ");
-      const response = await this.db
-        .prepare(
-          `SELECT id, province, forest_fraction, dominant_landcover, cropland_burn FROM fire_events WHERE id IN (${placeholders})`,
-        )
-        .bind(...chunk)
-        .all<{
-          id: string;
-          province: string | null;
-          forest_fraction: number | null;
-          dominant_landcover: number | null;
-          cropland_burn: number | null;
-        }>();
-      for (const row of response.results ?? []) {
-        kept.set(row.id, {
-          province: row.province,
-          forest_fraction: row.forest_fraction,
-          dominant_landcover: row.dominant_landcover,
-          cropland_burn: row.cropland_burn,
-        });
+  // Fetch all fields that influence persistence. Read actual memberships
+  // and day rows too, so retries repair incomplete batches after interruption.
+  private async previousEvents(ids: readonly string[]): Promise<Map<string, PreviousEvent>> {
+    const kept = new Map<string, PreviousEvent>();
+    for (const group of chunks(ids, 80)) {
+      const marks = group.map(() => "?").join(",");
+      const events = await this.db.prepare(`SELECT e.*,
+        (SELECT json_group_array(detection_id) FROM event_detections WHERE event_id=e.id) AS members
+        FROM fire_events e WHERE e.id IN (${marks})`).bind(...group).all<EventRow & {members:string}>();
+      if (!events.results.length) continue;
+      for (const row of events.results) {
+        kept.set(row.id,{row,members:new Set<string>(JSON.parse(row.members)),days:new Map()});
       }
+      const daily = await this.db.prepare(`SELECT * FROM event_daily_stats WHERE event_id IN (${marks})`)
+        .bind(...group).all<EventDailyStat>();
+      for (const day of daily.results) kept.get(day.event_id)?.days.set(day.day,day);
     }
     return kept;
   }
@@ -1048,6 +1040,51 @@ export class D1FireStore implements FireStore {
     const response = await this.db.prepare("PRAGMA table_info(event_daily_stats)").all<{ name: string }>();
     return new Set((response.results ?? []).map((column) => column.name));
   }
+}
+
+interface PreviousEvent {
+  row: EventRow;
+  members: Set<string>;
+  days: Map<string,EventDailyStat>;
+}
+
+// updated_at is a change timestamp. Do not advance it on an identical replay.
+// Province rollups, displaced links, retired details and R2 recovery still run.
+function unchangedEvents(args: ReplaceEventsArgs, previous: Map<string,PreviousEvent>, withPublic:boolean) {
+  const unchanged = new Set<string>();
+  const daily = new Map<string,EventDailyStat[]>();
+  for (const d of args.daily) {
+    const list = daily.get(d.event_id) ?? [];
+    list.push(d);
+    daily.set(d.event_id,list);
+  }
+  for (const event of args.events) {
+    const old = previous.get(event.id);
+    if (!old || old.members.size !== event.detection_ids.length ||
+        !event.detection_ids.every(id => old.members.has(id))) continue;
+    const row = old.row;
+    if (row.start !== event.start || row.end !== event.end ||
+        row.centroid_lat !== event.centroid.lat || row.centroid_lon !== event.centroid.lon ||
+        row.bbox_west !== event.bbox.west || row.bbox_east !== event.bbox.east ||
+        row.bbox_south !== event.bbox.south || row.bbox_north !== event.bbox.north ||
+        row.detection_count !== event.detection_count || row.max_frp !== event.max_frp ||
+        row.sum_frp !== event.sum_frp || row.est_area_ha !== event.est_area_ha ||
+        row.cluster_eps_km !== event.cluster_eps_km || row.cluster_eps_hours !== event.cluster_eps_hours ||
+        (event.province ?? row.province) !== row.province ||
+        (event.forest_fraction ?? row.forest_fraction) !== row.forest_fraction ||
+        (event.dominant_landcover ?? row.dominant_landcover) !== row.dominant_landcover ||
+        (event.cropland_burn ?? row.cropland_burn) !== row.cropland_burn) continue;
+    const days = daily.get(event.id) ?? [];
+    if (days.length !== old.days.size || !days.every(d => {
+      const before = old.days.get(d.day);
+      return before && before.detection_count === d.detection_count && before.max_frp === d.max_frp &&
+        before.sum_frp === d.sum_frp && before.est_area_ha === d.est_area_ha &&
+        (!withPublic || (before.public_detection_count === (d.public_detection_count ?? 0) &&
+          before.public_sum_frp === (d.public_sum_frp ?? 0) && before.public_max_frp === (d.public_max_frp ?? 0)));
+    })) continue;
+    unchanged.add(event.id);
+  }
+  return unchanged;
 }
 
 interface DetectionRow {
