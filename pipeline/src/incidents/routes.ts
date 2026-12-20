@@ -1,3 +1,4 @@
+import { withTagManager } from "../seo/tag-manager.ts";
 import {usage} from "./insights.ts";
 import { publicIncidents } from "./public-api.ts";
 import { response } from "./model.ts";
@@ -13,6 +14,8 @@ export interface P1Env extends AuthEnv, PushEnv {
   DATA_LIMIT?:import("./open.ts").ExplorerEnv["DATA_LIMIT"];
   P1_ENABLED?: string;
 }
+const publicIncidentPage = /^\/vu-viec(?:\/[A-Za-z0-9_-]{1,96})?\/?$/;
+
 export async function communityRoutes(request: Request, env?: P1Env, ctx?:Pick<ExecutionContext,"waitUntil">): Promise<Response|null> {
   const url=new URL(request.url);
   if(url.pathname==="/api/usage"&&env?.P1_ENABLED==="true")return usage(request,env.DB);
@@ -40,7 +43,7 @@ export async function communityRoutes(request: Request, env?: P1Env, ctx?:Pick<E
     }catch{return response({error:"login_required"},401);}
   }
   const api=url.pathname==="/api/incidents"||url.pathname.startsWith("/api/incidents/");
-  const page=/^\/vu-viec(?:\/[A-Za-z0-9_-]{1,96})?\/?$/.test(url.pathname);
+  const page=publicIncidentPage.test(url.pathname);
   if(!api&&!page)return null;
   if(env?.P1_ENABLED!=="true")return response({error:"incidents_unavailable"},503);
   if(request.headers.get("Origin") && request.headers.get("Origin")!==url.origin)return response({error:"cross_origin"},403);
@@ -55,5 +58,10 @@ export async function appShell(request: Request, env: Pick<P1Env,"WEB">) {
   if(!asset.ok)
     asset=await env.WEB.fetch(new Request(new URL("/",request.url)));
   const headers=new Headers(asset.headers);headers.set("Cache-Control","no-store");headers.set("X-Robots-Tag","noindex");
+  if(publicIncidentPage.test(new URL(request.url).pathname) && asset.status===200 && headers.get("content-type")?.startsWith("text/html")){
+    for(const name of ["Content-Length","Content-Encoding","ETag","Last-Modified"]) headers.delete(name);
+    const body=request.method==="HEAD"?null:withTagManager(await asset.text(),request.url);
+    return new Response(body,{status:asset.status,headers});
+  }
   return new Response(request.method==="HEAD"?null:asset.body,{status:asset.status,headers});
 }
