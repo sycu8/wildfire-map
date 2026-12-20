@@ -37,6 +37,7 @@ for(const role of ["officer","reviewer","admin"]) {
     await mockShell(page, "/kiem-lam");
     await page.goto("/kiem-lam");
     await expect(page.getByRole("link",{name:"Xuất CSV"})).toBeVisible();
+    await expect(page.getByText("Xuất PDF theo tuần",{exact:true})).toHaveCount(role==="reviewer"?0:1);
     const health=page.getByTestId("data-health");
     if(role==="admin"){
       await health.getByText(/Tình trạng dữ liệu/).click();
@@ -48,3 +49,17 @@ for(const role of ["officer","reviewer","admin"]) {
     }
   });
 }
+
+test("closing 72h preserves the other query parameters and stays off after reload",async({page})=>{
+  await page.goto("/?demo=1&forecast=72h");
+  const close=page.getByTestId("peak-label");
+  await expect(close).toBeVisible();
+  await expect(close).toContainText(/Tắt dự báo|Turn off forecast/);
+  await close.click();
+  await expect(close).toBeHidden();
+  expect(new URL(page.url()).searchParams.has("forecast")).toBe(false);
+  expect(new URL(page.url()).searchParams.get("demo")).toBe("1");
+  await page.reload();
+  await expect(page.getByTestId("forest-scope")).toBeAttached();
+  await expect(close).toBeHidden();
+});

@@ -84,3 +84,9 @@ Super Admin là tài khoản có quyền admin tại cả 34 tỉnh, thành. M�
 Worker ưu tiên RANGER_MAIL của Cloudflare Email Service với người gửi kiemlam@alerts.chayrung.vn. Resend chỉ áp dụng cho môi trường chưa gắn binding này. Với bot Telegram riêng, chỉ cần cấu hình secret RANGER_BOT_TOKEN. Khi thiếu RANGER_BOT_NAME, Worker lấy tên qua getMe. Chỉ bật sau khi kiểm tra đúng bot và tắt webhook của bot đó.
 
 Trong hồ sơ đang mở, cán bộ hoặc người duyệt phụ trách chọn Lấy GPS hiện tại, chọn ảnh JPEG, PNG hoặc WebP tối đa 5 MB, ghi kết quả và chọn Đang xử lý hoặc Đã xử lý. Tọa độ do thiết bị cung cấp phải thuộc tỉnh của hồ sơ và được lấy trong vòng 10 phút. Tọa độ này không chứng minh người gửi có mặt tại điểm cháy. Dữ liệu kiểm tra lưu nội bộ, ảnh đã bỏ metadata nằm trong R2. Không đưa nội dung nhận diện cá nhân vào ảnh. Kết luận cháy và công khai vẫn theo quy trình duyệt riêng.
+
+### Báo cáo tuần theo yêu cầu
+
+Vào /kiem-lam, chọn địa bàn, mở “Xuất PDF theo tuần”, chọn ngày cuối kỳ và nhấn “Tải PDF”. Cần quyền officer hoặc admin đang hoạt động tại đúng tỉnh. Vai trò reviewer riêng lẻ không cấp quyền tải. Worker kiểm tra lại quyền mỗi lần tải và trả PDF trực tiếp, không lập lịch, không lưu tệp hoặc gửi email.
+
+Báo cáo so sánh 7 ngày trọn vẹn kết thúc vào ngày đã chọn với 7 ngày liền trước, theo giờ Việt Nam. Dự báo dùng ba mốc trưa tiếp theo tại thời điểm xuất cho ô gần tâm các lượt ghi nhận tại địa phương có nhiều lượt nhất. Thiếu mốc thì không suy diễn FWI. Bảng địa bàn tiếp tục trên trang phụ khi vượt 9 dòng. Không đưa thông tin người báo, GPS kiểm lâm hoặc ảnh nội bộ vào PDF.

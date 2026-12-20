@@ -1,3 +1,5 @@
+import {boundaryFeature} from "../boundaries/bundled.ts";
+import {period,collect,report as weeklyPDF} from "../weekly/report.mjs";
 import {fieldVisit} from "./visits.ts";
 import {pressQueue,dismissPress} from "../incidents/press.ts";
 import {reviewQueue,reviewSelection} from "../incidents/review.ts";
@@ -26,6 +28,23 @@ export async function opsApi(request:Request,env:AuthEnv & Partial<PushEnv>) {
 export async function dispatchOps(request:Request,db:D1Database,actor:Actor):Promise<Response> {
   const url=new URL(request.url),path=url.pathname,store=new IncidentStore(db);
   if(request.method==="GET"){
+    if(path==="/api/ops/weekly.pdf"){
+      const code=text(url.searchParams.get("province"),2);
+      requireRole(actor,code,["officer","admin"]);
+      const end=text(url.searchParams.get("end"),10);
+      const range=period(end,Date.now()),feature=boundaryFeature(code);
+      if(!range||!feature)throw new CaseError(400,"invalid_date_range");
+      const data=await collect(db,code,range);
+      const pdf=weeklyPDF(String(feature.properties.name_vi),feature.geometry,data);
+      return new Response(pdf,{headers:{
+        "Content-Type":"application/pdf",
+        "Content-Disposition":'attachment; filename="FireTrace-'+code+'-'+end+'.pdf"',
+        "Cache-Control":"private, no-store",
+        "X-Content-Type-Options":"nosniff",
+        "Cross-Origin-Resource-Policy":"same-origin",
+        "X-Robots-Tag":"noindex"
+      }});
+    }
     if(path==="/api/ops/me")return response(actor);
     if(path==="/api/ops/usage"){
       if(!actor.memberships.some(m=>m.role==="admin"))throw new CaseError(403,"admin_required");
