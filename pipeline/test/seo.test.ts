@@ -760,3 +760,33 @@ Paragraph one.
     expect(size.getUint32(20)).toBe(630);
   });
 });
+
+describe("public Google Tag Manager", () => {
+  it.each(["/", "/about", "/bai-viet", "/bai-viet/cach-doc-firetrace", "/ban-tin", "/tinh/ha-noi", "/fire/evt_123"])(
+    "includes one async loader and initializes the data layer on %s", async path => {
+      const res = await text(path);
+      expect(res.status).toBe(200);
+      const html = await res.text();
+      const head = html.split("</head>")[0];
+      expect(html.split("GTM-5HGLWWD5")).toHaveLength(2);
+      expect(head).toContain('<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-5HGLWWD5"></script>');
+      expect(head).toContain("window.dataLayer = window.dataLayer || [];");
+      expect(head).toContain("gtag('js', new Date());");
+    },
+  );
+
+  it("keeps private shells, local pages, offline help and errors free of the tag", async () => {
+    const { appShell } = await import("../src/incidents/routes.ts");
+    const get = (path: string) => new Request(CANONICAL_ORIGIN + path);
+    const publicPage = await appShell(get("/vu-viec"), {WEB: assets});
+    expect((await publicPage.text()).split("GTM-5HGLWWD5")).toHaveLength(2);
+    for (const path of ["/kiem-lam", "/ghi-nhan", "/theo-doi"]) {
+      expect(await (await appShell(get(path), {WEB: assets})).text()).toBe(shell);
+    }
+    for (const response of [await handleSite(new Request("http://localhost/"),assets),
+      await text("/lam-gi"), await text("/missing"), await text("/robots.txt"), await text("/assets/app.js")]) {
+      expect(await response.text()).not.toContain("googletagmanager");
+    }
+    expect(await (await text("/", {method:"HEAD"})).text()).toBe("");
+  });
+});

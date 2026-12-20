@@ -5,6 +5,7 @@ import { loadProvincePage } from "../province/page.ts";
 import type { NoticeRead } from "../province/notices.ts";
 import { EMPTY_FRESHNESS, type FireRead } from "../store/read.ts";
 import { articleBySlug, bundledArticles, type Article } from "./articles.ts";
+import { withTagManager } from "./tag-manager.ts";
 import { CHECKLIST_HTML } from "./checklist-html.ts";
 import { llmsTxt, robotsTxt, sitemapXml } from "./files.ts";
 import {
@@ -173,7 +174,7 @@ function htmlResponse(html: string, status: number, method: string, requestUrl: 
   });
   markNonCanonical(headers, requestUrl, status === 404);
   if (method === "HEAD") return new Response(null, { status, headers });
-  return new Response(html, { status, headers });
+  return new Response(status === 200 ? withTagManager(html, requestUrl) : html, { status, headers });
 }
 
 // A deployed assets binding is immutable for the lifetime of its Worker.
