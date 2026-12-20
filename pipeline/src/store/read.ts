@@ -10,6 +10,7 @@ import {
   forestSql,
   isFilterReason,
   isForestClass,
+  LANDCOVER_SHARE_DENOMINATOR,
   landcoverSharePending,
   landcoverSql,
   withinCorroboration,
@@ -868,14 +869,21 @@ export class D1FireRead implements FireRead {
       where.push(`acq_datetime_utc < ?${binds.length}`);
     }
     const filter = where.length ? " WHERE " + where.join(" AND ") : "";
-    // SQLite short-circuits CASE. The common fully classified range only
-    // touches missing_cover_time, with both counts sharing one snapshot.
-    const sql = `WITH gaps AS (SELECT COUNT(*) AS missing FROM detections${filter}${filter?" AND ":" WHERE "}landcover_class IS NULL)
-      SELECT missing, CASE WHEN missing > 0 THEN (SELECT COUNT(*) FROM detections${filter}) ELSE 0 END AS total FROM gaps`;
-    const statement = this.db.prepare(sql);
-    const response = binds.length
-      ? await statement.bind(...binds).all<{ total: number; missing: number }>()
-      : await statement.all<{ total: number; missing: number }>();
+    // Once we see 20 rows per missing label, the share cannot exceed 5%.
+    // Materialize the numerator once and bound the denominator in the same snapshot.
+    const measure = async (hint: string) => {
+      const sql = `WITH gaps AS MATERIALIZED (SELECT COUNT(*) AS missing FROM detections${hint}${filter}${filter?" AND ":" WHERE "}landcover_class IS NULL)
+        SELECT missing, CASE WHEN missing > 0 THEN (SELECT COUNT(*) FROM
+          (SELECT 1 FROM detections${filter} LIMIT (SELECT missing * ${LANDCOVER_SHARE_DENOMINATOR} FROM gaps)))
+          ELSE 0 END AS total FROM gaps`;
+      const statement = this.db.prepare(sql);
+      return (binds.length ? statement.bind(...binds) : statement).all<{total:number; missing:number}>();
+    };
+    const response = await measure(" INDEXED BY missing_cover_time").catch(error => {
+      // A database predating migration 0023 may lack the partial index.
+      if (!/no such index: missing_cover_time/i.test(String(error))) throw error;
+      return measure("");
+    });
     const row = response.results?.[0];
     const pending = landcoverSharePending(Number(row?.missing ?? 0), Number(row?.total ?? 0));
     this.pendingByKey.set(key, pending);
