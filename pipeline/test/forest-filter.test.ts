@@ -978,6 +978,10 @@ describe("five-year filter recompute", () => {
     expect(sqlLog.some((sql) => sql.startsWith("UPDATE"))).toBe(false);
 
     const updated = await store.recomputeIngestedFilter(now, now);
+    const bridge = sqlLog.find(sql => sql.includes("INDEXED BY idx_detections_time") && sql.includes("lat >="));
+    expect(bridge).toBeDefined();
+    const plan = db.prepare("EXPLAIN QUERY PLAN " + bridge).all() as Array<{detail:string}>;
+    expect(plan.map(row => row.detail).join(" ")).toMatch(/SEARCH detections USING INDEX idx_detections_time .*acq_datetime_utc/);
     expect(updated).toBeGreaterThan(0);
     expect(updated).toBeLessThan(20);
     const reasons = db.prepare("SELECT id, filter_reason FROM detections").all() as { id: string; filter_reason: string | null }[];

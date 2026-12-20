@@ -350,11 +350,14 @@ export class D1FireStore implements FireStore {
       if (row.lon > maxLon) maxLon = row.lon;
     }
     const pad = 0.02;
-    for (const row of await this.filterRowsWhere(
-      names,
-      "acq_datetime_utc >= ?1 AND acq_datetime_utc <= ?2 AND lat >= ?3 AND lat <= ?4 AND lon >= ?5 AND lon <= ?6",
-      [bridgeStart, bridgeEnd, minLat - pad, maxLat + pad, minLon - pad, maxLon + pad],
-    )) {
+    // An orbit can span almost the entire latitude range. Seek the short
+    // corroboration window before applying its bounding box (index from 0001).
+    const bridge = await this.db.prepare(`${this.filterSelect(names)} INDEXED BY idx_detections_time
+      WHERE acq_datetime_utc >= ?1 AND acq_datetime_utc <= ?2
+        AND lat >= ?3 AND lat <= ?4 AND lon >= ?5 AND lon <= ?6`)
+      .bind(bridgeStart, bridgeEnd, minLat - pad, maxLat + pad, minLon - pad, maxLon + pad)
+      .all<FilterRow>();
+    for (const row of bridge.results ?? []) {
       loaded.set(String(row.id), row);
     }
 
