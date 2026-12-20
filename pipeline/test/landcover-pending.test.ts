@@ -20,6 +20,25 @@ describe("landcover null share", () => {
 });
 
 describe("public read while landcover is pending", () => {
+  it("bounds the total at the exact threshold and ignores gaps outside the indexed window", async () => {
+    const db = openDb();
+    db.exec("CREATE INDEX missing_cover_time ON detections(acq_datetime_utc) WHERE landcover_class IS NULL");
+    const insert = detectionInsert(db);
+    const start = "2024-04-01T00:00:00Z", end = "2024-04-02T00:00:00Z";
+    const pending = () => new D1FireRead(asD1(db)).landcoverPending(start,end);
+    insert.run("outside",end,16,108,1,"48",null,null);
+    expect(await pending()).toBe(false);
+    for (let i=0;i<18;i++) insert.run("tree-"+i,start,16+i/100,108,1,"48",10,null);
+    expect(await pending()).toBe(false);
+    insert.run("gap",start,17,108,1,"48",null,null);
+    expect(await pending()).toBe(true);
+    insert.run("boundary",start,17.1,108,1,"48",10,null);
+    expect(await pending()).toBe(false);
+    insert.run("extra",start,17.2,108,1,"48",10,null);
+    expect(await pending()).toBe(false);
+    db.close();
+  });
+
   it("keeps forest-only even when more than 5 percent is unknown", async () => {
     const db = openDb();
     const insert = detectionInsert(db);

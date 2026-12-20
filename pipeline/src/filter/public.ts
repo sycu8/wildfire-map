@@ -613,6 +613,8 @@ export function forestSql(column: string): string {
   return `${column} IN (${FILTER_RULES.forestClasses.join(", ")})`;
 }
 
+export const LANDCOVER_SHARE_DENOMINATOR = 20;
+
 /**
  * True when NULL landcover is strictly more than 5% of the rows in the window.
  * `1 / 20` is the cutoff: `nullCount * 20 > total`. Exactly 5% (1 of 20) is not pending.
@@ -620,7 +622,7 @@ export function forestSql(column: string): string {
  */
 export function landcoverSharePending(nullCount: number, total: number): boolean {
   if (!Number.isFinite(nullCount) || !Number.isFinite(total) || total <= 0 || nullCount <= 0) return false;
-  return nullCount * 20 > total;
+  return nullCount * LANDCOVER_SHARE_DENOMINATOR > total;
 }
 
 /** Tree cover (10) or mangrove (95). A null class is not public. */
