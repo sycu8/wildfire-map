@@ -12,7 +12,7 @@ This Worker sits on the data-pipeline branch. It does not replace that pipeline'
 | `ASSETS` | R2 | bucket `vn-wildfire-assets` (already created) |
 | `WEB` | Workers static assets | directory `web/dist` |
 
-The static-assets binding is `WEB` because the R2 bucket already uses `ASSETS`. `not_found_handling` stays `single-page-application` for hashed files under `/assets/*`. `run_worker_first` is `/*`, with `!/assets/*` and `!/licenses/*` left on the asset server. That sends `/api`, `/health`, `/tiles/*`, `/data`, `/`, `/about`, `/tinh/*`, `/bai-viet/*`, `/robots.txt`, `/sitemap.xml`, and `/llms.txt` to the Worker first. The Worker writes the HTML for `/`, `/tinh/{slug}`, and `/bai-viet/{slug}`. An unknown page is HTML with status 404, not `index.html` with status 200.
+The static-assets binding is `WEB` and the R2 binding is `ASSETS`. Explicit `run_worker_first` routes cover dynamic HTML, the API, tiles, data and protected endpoints. Existing bundles and other static files are served directly. With `not_found_handling` set to `none`, missing bundles fall through to the Worker, which checks the R2 release archive. Keep `/assets/*` out of both positive and negative rules to preserve this fallback. Unknown pages return HTTP 404.
 
 `FIRMS_MAP_KEY` is a Worker secret. It is not in `wrangler.jsonc`. The 18:00 UTC cron steps FWI from ECMWF and ERA5 noon grids already in R2. It does not call a weather API.
 

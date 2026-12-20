@@ -116,3 +116,56 @@ it("seeks cross-year and current events without rescanning history or losing tie
   expect(plan(0)).not.toMatch(/TEMP B-TREE|SCAN fire_events/);
   expect(plan(2)).not.toContain("fire_export_carry");
 });
+
+function detailBatch(n:number){
+  const {db,sqlite}=setup();
+  const key="pending/exports/test.json";
+  const rows=Array.from({length:n},(_,i)=>["e"+i,{id:i,name:"Điểm "+i}]);
+  sqlite.prepare("INSERT INTO refresh_tasks(id,kind,payload) VALUES (?,'details',?)").run(key,key);
+  const file=(i:number)=>"fires/geojson/events/e"+i+".geojson";
+  const files=new Map(rows.map((r,i)=>[file(i),JSON.stringify(r[1])]));
+  const get=vi.fn(async (path:string)=>{
+    if(path===key)return {json:async()=>rows};
+    const value=files.get(path);
+    return value===undefined?null:{text:async()=>value,httpMetadata:{contentType:"application/json; charset=utf-8"}};
+  });
+  const put=vi.fn(async(path:string,value:string)=>{files.set(path,value)});
+  const remove=vi.fn();
+  const bucket={get,put,delete:remove} as unknown as R2Bucket;
+  const run=()=>recover(db,bucket,async()=>{},5);
+  return {sqlite,files,file,put,get,remove,run,key};
+}
+
+it("reads each detail once and writes only missing or different content across ticks",async()=>{
+  const {sqlite,files,file,put,get,remove,run,key}=detailBatch(201);
+  files.delete(file(2));
+  files.set(file(4),'{"id":4,"name":"outdated"}');
+  files.delete(file(200));
+  await run();
+  expect(put).toHaveBeenCalledTimes(2);
+  expect(files.get(file(4))).toBe('{"id":4,"name":"Điểm 4"}');
+  expect(sqlite.prepare("SELECT cursor FROM refresh_tasks").get()?.cursor).toBe(200);
+  expect(remove).not.toHaveBeenCalled();
+  await run();
+  expect(put).toHaveBeenCalledTimes(3);
+  expect(get).toHaveBeenCalledTimes(203);
+  expect(remove).toHaveBeenCalledWith(key);
+  expect(sqlite.prepare("SELECT count(*) n FROM refresh_tasks").get()?.n).toBe(0);
+});
+
+it("resumes after a read failure and skips an object already written by the failed group",async()=>{
+  const {sqlite,files,file,put,get,remove,run}=detailBatch(3);
+  files.delete(file(0));
+  files.delete(file(1));
+  get.mockResolvedValueOnce({json:async()=>[["e0",{id:0,name:"Điểm 0"}],["e1",{id:1,name:"Điểm 1"}],["e2",{id:2,name:"Điểm 2"}]]})
+    .mockRejectedValueOnce(new Error("read interrupted"));
+  await expect(run()).rejects.toThrow("read interrupted");
+  expect(remove).not.toHaveBeenCalled();
+  expect(sqlite.prepare("SELECT cursor FROM refresh_tasks").get()?.cursor).toBe(0);
+  expect(put).toHaveBeenCalledTimes(1);
+  sqlite.exec("UPDATE refresh_tasks SET available_at=CURRENT_TIMESTAMP");
+  await run();
+  expect(remove).toHaveBeenCalledTimes(1);
+  expect(put).toHaveBeenCalledTimes(2);
+  expect(files.get(file(0))).toBe('{"id":0,"name":"Điểm 0"}');
+});

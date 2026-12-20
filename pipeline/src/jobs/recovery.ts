@@ -60,6 +60,24 @@ export async function publishYear(store:D1FireStore, bucket:R2Bucket, year:numbe
   } catch(e){await upload.abort().catch(()=>{});throw e;}
 }
 
+// A D1 cluster can be unchanged while its R2 file is missing after a failed
+// export. Compare the actual stored JSON, including all member properties.
+async function publishDetail(bucket:R2Bucket, id:string, data:unknown):Promise<boolean> {
+  const key = r2Keys.event(id);
+  const body = JSON.stringify(data);
+  const current = await bucket.get(key);
+  if (current) {
+    const type = current.httpMetadata?.contentType?.split(";")[0].trim().toLowerCase();
+    if (type === "application/json" && !current.httpMetadata?.contentEncoding) {
+      if (await current.text() === body) return false;
+    } else {
+      await current.body.cancel();
+    }
+  }
+  await bucket.put(key,body,{httpMetadata:{contentType:"application/json"}});
+  return true;
+}
+
 export async function recover(db:D1Database,bucket:R2Bucket,refresh:(job:string)=>Promise<unknown>,km:number) {
   // Avoid a write on idle ticks. Keep selection and leasing atomic even if
   // another invocation takes the last task between the probe and the claim.
@@ -101,11 +119,18 @@ export async function recover(db:D1Database,bucket:R2Bucket,refresh:(job:string)
       if(!file)throw Error("missing batch");
       const records=await file.json<[string,unknown][]>();
       const to=Math.min(task.cursor+200,records.length);
+      let written=0;
       for(let i=task.cursor;i<to;i+=5) {
-        await Promise.all(records.slice(i,Math.min(to,i+5)).map(([id,data])=>
-          bucket.put(r2Keys.event(id),JSON.stringify(data),{httpMetadata:{contentType:"application/json"}})));
-        if((i+5)%50===0)await db.prepare("UPDATE refresh_tasks SET cursor=? WHERE id=?").bind(Math.min(i+5,to),task.id).run();
+        const batch=await Promise.allSettled(records.slice(i,Math.min(to,i+5)).map(([id,data])=>
+          publishDetail(bucket,id,data)));
+        for(const item of batch){
+          if(item.status==="rejected") throw item.reason;
+          if(item.value) written++;
+        }
+        if((i+5)%50===0 && i+5<to)
+          await db.prepare("UPDATE refresh_tasks SET cursor=? WHERE id=?").bind(i+5,task.id).run();
       }
+      log("info","detail_export",{checked:to-task.cursor,written,unchanged:to-task.cursor-written});
       if(to<records.length){
         await db.prepare("UPDATE refresh_tasks SET cursor=?,attempts=0,available_at=CURRENT_TIMESTAMP WHERE id=?").bind(to,task.id).run();
         return;
