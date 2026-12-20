@@ -53,9 +53,20 @@ export async function subscriptionApi(request:Request,env:PushEnv) {
     setCookie=COOKIE+"="+token+"; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=7776000";
   }
   // Fixed catalog bounds each device to at most 34 province subscriptions.
-  await env.DB.prepare("INSERT INTO subscriptions(id,token_hash,province_code,include_suspected,active,created_at,commune) VALUES(?,?,?,?,?,?,?) ON CONFLICT(token_hash,province_code) DO UPDATE SET include_suspected=excluded.include_suspected,active=excluded.active,commune=excluded.commune,created_at=CASE WHEN subscriptions.commune IS NOT excluded.commune OR subscriptions.active=0 OR subscriptions.include_suspected<>excluded.include_suspected THEN excluded.created_at ELSE subscriptions.created_at END")
-    .bind(crypto.randomUUID(),hash,province,input.include_suspected?1:0,input.active?1:0,now,commune).run();
+  const upsert=env.DB.prepare("INSERT INTO subscriptions(id,token_hash,province_code,include_suspected,active,created_at,commune) VALUES(?,?,?,?,?,?,?) ON CONFLICT(token_hash,province_code) DO UPDATE SET include_suspected=excluded.include_suspected,active=excluded.active,commune=excluded.commune,created_at=CASE WHEN subscriptions.commune IS NOT excluded.commune OR subscriptions.active=0 OR subscriptions.include_suspected<>excluded.include_suspected THEN excluded.created_at ELSE subscriptions.created_at END")
+    .bind(crypto.randomUUID(),hash,province,input.include_suspected?1:0,input.active?1:0,now,commune);
+  // Read the unique device/province key in the same transaction as the
+  // write so concurrent edits to an active subscription don't count twice.
+  let activated=false;
+  if(input.active && !setCookie){
+    const previous=env.DB.prepare("SELECT active FROM subscriptions WHERE token_hash=? AND province_code=?").bind(hash,province);
+    const [before]=await env.DB.batch<{active:number}>([previous,upsert]);
+    activated=before.results[0]?.active!==1;
+  }else{
+    await upsert.run();
+    activated=input.active;
+  }
   if(!input.active)await env.DB.prepare("DELETE FROM push_devices WHERE token_hash=? AND NOT EXISTS(SELECT 1 FROM subscriptions WHERE token_hash=? AND active=1)").bind(hash,hash).run();
-  const result=response({ok:true});if(setCookie)result.headers.set("Set-Cookie",setCookie);return result;
+  const result=response({ok:true,activated});if(setCookie)result.headers.set("Set-Cookie",setCookie);return result;
  }catch(error){return error instanceof CaseError?response({error:error.code},error.status):response({error:"subscriptions_unavailable"},503);}
 }

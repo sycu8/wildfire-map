@@ -1,3 +1,4 @@
+import { track } from "../tracking.ts";
 import {el,link,field,select,button,json,shell,time} from "../incidents/ui.ts";
 import {incidentLabel} from "../incidents/status.ts";
 import type {EvidenceState,FireKind} from "../../../shared/incidents.ts";
@@ -23,9 +24,10 @@ export async function startNotifications(root:HTMLElement) {
   const consent=field("Tôi đồng ý nhận cập nhật địa bàn trên thiết bị này","consent","checkbox");consent.input.style.width="auto";
   const form=el("form",undefined,"case-card case-form"),submit=el("button","Đăng ký theo dõi");submit.type="submit";form.append(province.wrap,commune.wrap,suspected.wrap,consent.wrap,submit);
   const content=el("section");main.append(form,button("Kiểm tra cập nhật",load),content);
-  form.addEventListener("submit",async event=>{event.preventDefault();submit.disabled=true;try{await save(province.input.value,true,suspected.input.value==="1",consent.input.checked);await load();}catch(error){message.textContent=(error as Error).message;}finally{submit.disabled=false;}});
+  form.addEventListener("submit",async event=>{event.preventDefault();if(submit.disabled)return;submit.disabled=true;try{await save(province.input.value,true,suspected.input.value==="1",consent.input.checked);await load();}catch(error){message.textContent=(error as Error).message;}finally{submit.disabled=false;}});
   async function save(province:string,active:boolean,include_suspected:boolean,consent:boolean) {
-   await json("/api/subscriptions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({province_code:province,commune:active?commune.input.value:null,active,include_suspected,consent})});
+   const result=await json<{ok:boolean;activated?:boolean}>("/api/subscriptions",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({province_code:province,commune:active?commune.input.value:null,active,include_suspected,consent})});
+   if(active && result?.ok && result.activated===true)track({event:"alert_subscribe"});
   }
   async function load(){
    try{

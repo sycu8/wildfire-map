@@ -1,3 +1,4 @@
+import { track } from "./tracking.ts";
 import { profileHtml } from "./province-profile.ts";
 import { callCardHtml } from "./call114.ts";
 import { ARTISTIC_STYLE, reliefTiles, satelliteView } from "./config.ts";
@@ -433,6 +434,7 @@ function openProvince(root: HTMLElement, slug: string, hydrate: boolean): void {
       ui.status.textContent = "";
       ui.article.hidden = false;
       apply();
+      track({ event: "province_view", province_code: page.code, view_source: "page" });
       // The map is below the provincial summary and weather. Start its
       // renderer as the user approaches it, or immediately on older browsers.
       if ("IntersectionObserver" in window) {
