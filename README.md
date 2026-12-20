@@ -12,7 +12,7 @@
 
 **FireTrace** giúp người dân và kiểm lâm cùng theo dõi nguy cơ cháy rừng ở Việt Nam. Bạn có thể đối chiếu điểm nhiệt NASA FIRMS với cấp cảnh báo theo xã từ [PCCCR](https://v2.pcccr.vn/), gửi ghi nhận hiện trường và xem căn cứ xác minh từng vụ việc.
 
-[**Bản đồ nguy cơ 72 giờ**](https://chayrung.vn/?forecast=72h) · Mỗi ô hiển thị mức FWI cao nhất trong ba mốc trưa kế tiếp theo giờ Việt Nam. Chỉ hiển thị ô có đủ ba mốc dự báo. Đây là chỉ số thời tiết tham khảo, không phải cảnh báo chính thức hay xác suất xảy ra cháy.
+[**Bản đồ nguy cơ 72 giờ**](https://chayrung.vn/?forecast=72h) · Mỗi ô hiển thị mức FWI cao nhất trong ba mốc trưa kế tiếp theo giờ Việt Nam. Chỉ hiển thị ô có đủ ba mốc dự báo. Chọn **Tắt dự báo** để quay về bản đồ và bỏ tham số forecast khỏi đường dẫn. Đây là chỉ số thời tiết tham khảo, không phải cảnh báo chính thức hay xác suất xảy ra cháy.
 
 **Cập nhật 19/12/2026** · [FireTrace Intelligence](https://chayrung.vn/intelligence) so sánh hai tuần quan sát ở 34 tỉnh, thành. [Không gian kiểm lâm](https://chayrung.vn/kiem-lam/dia-ban) hỗ trợ mời theo địa bàn, cảnh báo email và ghi nhận GPS, ảnh nội bộ, tiến độ xử lý. Xem [hướng dẫn vận hành](docs/p1-pilot.md).
 

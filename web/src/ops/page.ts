@@ -67,6 +67,35 @@ export async function startOps(root:HTMLElement) {
       await moderationPanel(content,scope);return;
     }
     const header=el("div",undefined,"case-actions");header.append(button("Tải lại",list),link("Xuất CSV","/api/ops/export?province="+scope));
+    if(can("officer")||can("admin")){
+      const panel=el("details",undefined,"case-card");
+      const today=new Date(Date.now()+7*3600000-86400000).toISOString().slice(0,10);
+      const end=field("Ngày cuối kỳ (7 ngày, giờ Việt Nam)","end","date",today);
+      end.input.max=today;end.input.required=true;
+      const submit=el("button","Tải PDF"),status=el("p"),controls=el("form",undefined,"case-form");
+      status.setAttribute("role","status");
+      controls.append(end.wrap,el("small","Dự báo 72 giờ tính từ lúc xuất báo cáo."),submit,status);
+      panel.append(el("summary","Xuất PDF theo tuần"),controls);
+      header.append(panel);
+      controls.onsubmit=async event=>{
+        event.preventDefault();
+        submit.disabled=true;status.textContent="Đang tạo báo cáo…";
+        try{
+          const query=new URLSearchParams({province:scope,end:end.input.value});
+          const result=await fetch("/api/ops/weekly.pdf?"+query,{cache:"no-store"});
+          if(!result.ok||!result.headers.get("Content-Type")?.startsWith("application/pdf")){
+            status.textContent=result.status===403?"Bạn không có quyền xuất báo cáo cho địa bàn này.":result.status===400?"Kiểm tra ngày cuối kỳ.":"Không thể tải báo cáo. Kiểm tra phiên đăng nhập và thử lại.";
+            return;
+          }
+          const file=URL.createObjectURL(await result.blob());
+          const a=link("Mở lại báo cáo",file);
+          a.download="FireTrace-"+scope+"-"+query.get("end")+".pdf";
+          status.replaceChildren(a);a.click();
+          setTimeout(()=>{URL.revokeObjectURL(file);a.remove()},120000);
+        }catch{status.textContent="Chưa tải được báo cáo. Vui lòng thử lại."}
+        finally{submit.disabled=false}
+      };
+    }
     content.append(header);
     pressPanel(content,scope,isAdmin(),labels.provinces,can,detail);
     if(isAdmin()){
