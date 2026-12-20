@@ -280,6 +280,8 @@ async function loadClusters(db: D1Database, since: string): Promise<MatchCluster
     : "";
   const commune = names.has("commune_vi") ? "d.commune_vi" : "''";
   const district = names.has("district_vi") ? "d.district_vi" : "''";
+  // SQLite preserves CROSS JOIN order. Start at the recent event range, then
+  // look up members by primary key instead of scanning historical land cover.
   const response = await db
     .prepare(
       `SELECT e.id AS event_id, e.province AS province_code, e.start AS start, e.end AS end,
@@ -288,8 +290,8 @@ async function loadClusters(db: D1Database, since: string): Promise<MatchCluster
               COALESCE(${commune}, '') AS commune,
               ed.detection_id AS detection_id, d.acq_datetime_utc AS acq
        FROM fire_events e
-       JOIN event_detections ed ON ed.event_id = e.id
-       JOIN detections d ON d.id = ed.detection_id
+       CROSS JOIN event_detections ed ON ed.event_id = e.id
+       CROSS JOIN detections d ON d.id = ed.detection_id
        LEFT JOIN event_detail det ON det.event_id = e.id
        WHERE e.end >= ?1 AND e.province IS NOT NULL ${reason} ${landcover}`,
     )

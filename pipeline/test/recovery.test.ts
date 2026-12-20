@@ -1,5 +1,5 @@
-import {expect,it} from "vitest";
-import {publishYear} from "../src/jobs/recovery.ts";
+import {expect,it,vi} from "vitest";
+import {recover,publishYear} from "../src/jobs/recovery.ts";
 import {pipelineRunOutcome} from "../src/store/runs.ts";
 import type {D1FireStore} from "../src/store/d1.ts";
 
@@ -17,4 +17,27 @@ it("publishes a complete annual GeoJSON across page and multipart boundaries",as
  expect(done).toBe(true);
  expect(JSON.parse(await new Blob(parts).text()).features.map((f:{id:string})=>f.id)).toEqual(data.map(e=>e.id));
  expect(pipelineRunOutcome({cells:0,reason:"upstream_empty"}).status).toBe("failed");
+});
+
+it("skips idle writes and never replays an overloaded claim", async () => {
+  const first = vi.fn().mockResolvedValueOnce(null).mockResolvedValueOnce({ready:1})
+    .mockRejectedValueOnce(new Error("D1_ERROR: D1 DB is overloaded. Too many resources consumed within a 10 second window."))
+    .mockRejectedValueOnce(new Error("D1_ERROR: missing table"));
+  const prepare = vi.fn(() => ({first}));
+  const refresh = vi.fn();
+  const run = () => recover({prepare} as unknown as D1Database, {} as R2Bucket, refresh, 5);
+  const warn = vi.spyOn(console,"warn").mockImplementation(() => {});
+  try {
+    await run();
+    expect(prepare).toHaveBeenCalledTimes(1);
+    expect(prepare).toHaveBeenCalledWith(expect.stringMatching(/^SELECT 1 FROM refresh_tasks/));
+    await run();
+    expect(prepare).toHaveBeenCalledTimes(3);
+    expect(prepare).toHaveBeenLastCalledWith(expect.stringMatching(/^UPDATE refresh_tasks/));
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining("recovery_deferred"));
+    expect(refresh).not.toHaveBeenCalled();
+    await expect(run()).rejects.toThrow("missing table");
+  } finally {
+    warn.mockRestore();
+  }
 });

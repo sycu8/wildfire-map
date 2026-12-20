@@ -28,10 +28,10 @@
   // 0 18 * * *    01:00 Asia/Ho_Chi_Minh. FWI reads ECMWF/ERA5 noon grids already in R2.
   // 30 */6 * * *  Spread weather. NOAA GFS GRIB filter for the Vietnam box, one R2 object.
   //                GET /api/spread reads that object and does not call NOMADS.
-  // 0 1,7,13,19 * * *  News match. 02:00, 08:00, 14:00, 20:00 ICT.
-  //                One hour off 01:00, 04:00, and 07:00 ICT, and off the other crons.
+  // 2 1,7,13,19 * * *  News match. 02:02, 08:02, 14:02, 20:02 ICT.
+  //                Offset from the five-minute maintenance and comparison ticks.
   "triggers": {
-    "crons": ["*/5 * * * *", "0 */3 * * *", "0 18 * * *", "30 */6 * * *", "0 1,7,13,19 * * *"]
+    "crons": ["*/5 * * * *", "0 */3 * * *", "0 18 * * *", "30 */6 * * *", "2 1,7,13,19 * * *"]
   },
   "vars": {
     "FIRMS_INCLUDE_NOAA": "true",

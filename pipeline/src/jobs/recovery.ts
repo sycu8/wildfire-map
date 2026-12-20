@@ -1,3 +1,4 @@
+import { log } from "../log.ts";
 import { D1FireStore } from "../store/d1.ts";
 import { r2Keys } from "../export/keys.ts";
 import { eventsToGeoJson, eventDetailGeoJson } from "../export/geojson.ts";
@@ -59,10 +60,25 @@ export async function publishYear(store:D1FireStore, bucket:R2Bucket, year:numbe
 }
 
 export async function recover(db:D1Database,bucket:R2Bucket,refresh:(job:string)=>Promise<unknown>,km:number) {
-  const task=await db.prepare(`UPDATE refresh_tasks SET attempts=attempts+1,available_at=datetime('now','+16 minutes')
-    WHERE id=(SELECT id FROM refresh_tasks WHERE available_at<=CURRENT_TIMESTAMP
-    ORDER BY CASE kind WHEN 'refresh' THEN 0 WHEN 'filter' THEN 1 ELSE 2 END,created_at,id LIMIT 1)
-    RETURNING *`).first<Task>();
+  // Avoid a write on idle ticks. Keep selection and leasing atomic even if
+  // another invocation takes the last task between the probe and the claim.
+  let task: Task | null;
+  try {
+    const ready = await db.prepare(
+      "SELECT 1 FROM refresh_tasks WHERE available_at <= CURRENT_TIMESTAMP LIMIT 1"
+    ).first();
+    if (!ready) return;
+    task = await db.prepare(`UPDATE refresh_tasks SET attempts=attempts+1,available_at=datetime('now','+16 minutes')
+      WHERE id=(SELECT id FROM refresh_tasks WHERE available_at<=CURRENT_TIMESTAMP
+      ORDER BY CASE kind WHEN 'refresh' THEN 0 WHEN 'filter' THEN 1 ELSE 2 END,created_at,id LIMIT 1)
+      RETURNING *`).first<Task>();
+  } catch (error) {
+    if (!/D1 DB is overloaded/i.test(String(error))) throw error;
+    // Never replay a possibly committed claim. The next tick checks availability
+    // again and any unacknowledged lease will expire on its own.
+    log("warn", "recovery_deferred", { reason: "d1_overloaded" });
+    return;
+  }
   if(!task)return;
   const store=new D1FireStore(db);
   try {

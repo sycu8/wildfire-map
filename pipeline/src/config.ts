@@ -76,10 +76,10 @@ export const CRON_FWI = "0 18 * * *";
 export const CRON_SPREAD = "30 */6 * * *";
 
 /**
- * 02:00, 08:00, 14:00, and 20:00 ICT. One hour off 01:00, 04:00, and 07:00 ICT,
- * and off the FIRMS hours and the spread run at minute 30.
+ * 02:02, 08:02, 14:02, and 20:02 ICT. Keep the initial cluster query
+ * clear of the five-minute maintenance and comparison ticks.
  */
-export const CRON_NEWS = "0 1,7,13,19 * * *";
+export const CRON_NEWS = "2 1,7,13,19 * * *";
 
 /**
  * OpenStreetMap residential, commercial, and retail land within this many metres
