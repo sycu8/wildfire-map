@@ -137,7 +137,6 @@ export function start(root: HTMLElement): void {
   let lang = loadLang();
   let userLocation: UserLocation | null = null;
   let nearbyActive = false;
-  const pushMap = oncePerFrame(drawMap);
   let localFires: FirePoint[] = [];
   let renderLocation = () => {};
   let pc:ReturnType<typeof mountPcccr>|undefined;
@@ -146,6 +145,8 @@ export function start(root: HTMLElement): void {
   let initialProvince = params.get("province");
   const projectCredits = `<p><a href="/mcp">MCP · ${lang==="vi"?"Hợp tác và tài trợ":"Partnerships"}</a> · <a href="/ban-tin">Bản tin rừng Việt Nam</a> · <a href="/vu-viec">Tra cứu vụ việc</a> · <a href="/ghi-nhan">Gửi ghi nhận</a> · <a href="/theo-doi">Theo dõi địa bàn</a></p><p><a href="https://orangecloud.vn/">Orange Cloud</a> · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span></p>`;
   const streetDefault = params.get("legacy3d") !== "1";
+  // The legacy 3D adapter owns its render loop and needs state before its first frame.
+  const pushMap = streetDefault ? oncePerFrame(drawMap) : drawMap;
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   const sourceView = streetDefault && !isDemoMode() && params.get("view")==="sources";
   let preset: Preset = sourceView?"5y":"7d";
