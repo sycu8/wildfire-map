@@ -71,3 +71,15 @@ test("native email sender and dedicated bot discovery",async t=>{
  assert.equal(await botName(env),"test_bot");
  assert.equal(await botName({}),"");
 });
+
+test("only the public intelligence page advertises a canonical",async()=>{
+ const {db}=setup();
+ const env={DB:db,P1_ENABLED:"true"};
+ const page=await ranger(new Request("https://chayrung.vn/intelligence"),env,catalog);
+ assert.equal(page.status,200);
+ assert.match(await page.text(),/<link rel="canonical" href="https:\/\/chayrung\.vn\/intelligence">/);
+ for(const path of ["/kiem-lam/dia-ban","/intelligence"]){
+  const error=await ranger(new Request("https://chayrung.vn"+path),{DB:db},catalog);
+  assert.doesNotMatch(await error.text(),/canonical/);
+ }
+});

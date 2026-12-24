@@ -1,3 +1,4 @@
+import { byProvince, oncePerFrame } from "./map/render-work.ts";
 import { renderFireEvidence, renderHotspotDistance } from "./fire-evidence.ts";
 import { pointStatus } from "./incidents/status.ts";
 import { forestLayer, type IncidentSummary } from "../../shared/incidents.ts";
@@ -144,6 +145,8 @@ export function start(root: HTMLElement): void {
   let initialProvince = params.get("province");
   const projectCredits = `<p><a href="/mcp">MCP · ${lang==="vi"?"Hợp tác và tài trợ":"Partnerships"}</a> · <a href="/ban-tin">Bản tin rừng Việt Nam</a> · <a href="/vu-viec">Tra cứu vụ việc</a> · <a href="/ghi-nhan">Gửi ghi nhận</a> · <a href="/theo-doi">Theo dõi địa bàn</a></p><p><a href="https://orangecloud.vn/">Orange Cloud</a> · <a href="https://www.linkedin.com/in/sycule/">Lê Sỹ Cường</a> · <span data-i18n="footerNonprofit"></span></p>`;
   const streetDefault = params.get("legacy3d") !== "1";
+  // The legacy 3D adapter owns its render loop and needs state before its first frame.
+  const pushMap = streetDefault ? oncePerFrame(drawMap) : drawMap;
   let mode: "satellite" | "artistic" = streetDefault ? "artistic" : "satellite";
   const sourceView = streetDefault && !isDemoMode() && params.get("view")==="sources";
   let preset: Preset = sourceView?"5y":"7d";
@@ -897,15 +900,19 @@ export function start(root: HTMLElement): void {
         if (fire.provinceCode) selected = fire.provinceCode;
         moveFocus = true;
         revealSelection();
-        flyPoint(fire.lon, fire.lat, 9.6);
-        const points = [...(bundle?.fires ?? []), ...(bundle?.verified ?? [])];
-        const match =
-          points.find((item) => fire.id && item.id === fire.id) ??
-          points.find(
-            (item) => item.lon === fire.lon && item.lat === fire.lat && item.provinceCode === fire.provinceCode,
-          );
+        const points = bundle?.fires ?? [];
+        const verified = bundle?.verified ?? [];
+        const atPoint = (item: FirePoint) =>
+          item.lon === fire.lon && item.lat === fire.lat && item.provinceCode === fire.provinceCode;
+        const byId = fire.id
+          ? points.find(item => item.id === fire.id) ?? verified.find(item => item.id === fire.id)
+          : undefined;
+        const match = byId ?? points.find(atPoint) ?? verified.find(atPoint);
         if (match) chooseFire(match);
-        else render();
+        else {
+          flyPoint(fire.lon, fire.lat, 9.6);
+          render();
+        }
         pushMap();
       });
       if (queuedFly) adapter.flyTo(queuedFly);
@@ -1283,10 +1290,20 @@ export function start(root: HTMLElement): void {
       local.push(item);
       casesByProvince.set(item.province_code, local);
     }
+    const groups = byProvince(fires);
+    const summaries = new Map<string, ReturnType<typeof metrics>>();
+    const summary = (code: string) => {
+      const cached = summaries.get(code);
+      if (cached) return cached;
+      const value = metrics(code, groups.get(code) ?? []);
+      summaries.set(code, value);
+      return value;
+    };
+    const provinceRow = (p: ProvinceFeature) => row(p, groups.get(p.code) ?? [], max, summary(p.code));
     const ranked = [...main].sort(
-      (a, b) => (metrics(b.code, fires).count ?? 0) - (metrics(a.code, fires).count ?? 0),
+      (a, b) => (summary(b.code).count ?? 0) - (summary(a.code).count ?? 0),
     );
-    const counts = [...ranked, ...islands].map((item) => metrics(item.code, fires).count ?? 0);
+    const counts = [...ranked, ...islands].map((item) => summary(item.code).count ?? 0);
     const max = Math.max(1, ...counts);
     const wholeWindow = Boolean(bundle && !bundle.demo && bundle.statsLive && (bundle.truncated || cursor >= 0.999));
     const totalCount = nearbyActive || unified() ? fires.length : wholeWindow && bundle ? bundle.stats.totalCount : bundle?.truncated ? bundle.total : fires.length;
@@ -1379,7 +1396,7 @@ export function start(root: HTMLElement): void {
       }else note.textContent="✓ "+text("verifiedForest");
     }
     const nPending = scopedCases.length - nVerified - nSource;
-    const nHeat = selected ? heatMetrics(selected,fires).count : totalCount;
+    const nHeat = selected ? summary(selected).heatCount : totalCount;
     for (const [key,enabled,n] of [["source",showSources,nSource],["verified",showVerified,nVerified],["suspected",showSuspected,nPending+(nHeat??0)]] as const) {
       const counter=scope.querySelector<HTMLElement>('[data-count="'+key+'"]')!;
       counter.hidden=!enabled;
@@ -1502,13 +1519,13 @@ export function start(root: HTMLElement): void {
 
     if (streetDefault) {
       const query = (provinceSearch?.value ?? "").trim().toLocaleLowerCase();
-      const active = ranked.filter(p => query ? `${p.nameVi} ${p.nameEn}`.toLocaleLowerCase().includes(query) : (metrics(p.code, fires).count ?? 0) > 0 || p.code === selected);
-      ui.list.replaceChildren(...active.map(p => row(p, fires, max)));
+      const active = ranked.filter(p => query ? `${p.nameVi} ${p.nameEn}`.toLocaleLowerCase().includes(query) : (summary(p.code).count ?? 0) > 0 || p.code === selected);
+      ui.list.replaceChildren(...active.map(provinceRow));
       const listTitle = root.querySelector<HTMLElement>(".list-title");
       if (listTitle) listTitle.hidden = active.length === 0;
-    } else ui.list.replaceChildren(...ranked.map((province) => row(province, fires, max)));
-    const listedIslands = streetDefault ? islands.filter(p => (metrics(p.code, fires).count ?? 0) > 0 || p.code === selected) : islands;
-    ui.islands.replaceChildren(...listedIslands.map((province) => row(province, fires, max)));
+    } else ui.list.replaceChildren(...ranked.map(provinceRow));
+    const listedIslands = streetDefault ? islands.filter(p => (summary(p.code).count ?? 0) > 0 || p.code === selected) : islands;
+    ui.islands.replaceChildren(...listedIslands.map(provinceRow));
     const islandPair = root.querySelector<HTMLElement>("[data-testid='island-pair']");
     if (islandPair) islandPair.hidden = listedIslands.length === 0;
     renderDetail(fires);
@@ -1774,8 +1791,7 @@ export function start(root: HTMLElement): void {
     return count === 1 ? text("point") : text("points");
   }
 
-  function row(province: ProvinceFeature, fires: FirePoint[], max: number): HTMLButtonElement {
-    const value = metrics(province.code, fires);
+  function row(province: ProvinceFeature, fires: FirePoint[], max: number, value: ReturnType<typeof metrics>): HTMLButtonElement {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "province";
@@ -2598,7 +2614,7 @@ export function start(root: HTMLElement): void {
     }));
   }
 
-  function pushMap(): void {
+  function drawMap(): void {
     const fires = visibleFires();
     const { main, islands } = splitProvinces(bundle?.provinces ?? []);
     const markers:MapViewState["fires"] = [];

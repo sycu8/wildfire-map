@@ -5,8 +5,11 @@ import {dispatch,connect,mail,botName} from "./ranger-alerts.mjs";
 
 const path="/kiem-lam/dia-ban";
 const escape=s=>String(s).replaceAll("&","&amp;").replaceAll("<","&lt;").replaceAll(">","&gt;").replaceAll('"',"&quot;");
-function page(content,status=200){
- return new Response(`<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>FireTrace · Địa bàn</title>
+function page(content,status=200,publicTrends=false){
+ const metadata=publicTrends
+  ? '<title>Xu hướng điểm nhiệt theo tỉnh | FireTrace</title><link rel="canonical" href="https://chayrung.vn/intelligence"><meta name="description" content="So sánh điểm nhiệt theo tỉnh trong hai tuần gần nhất và xem số vụ cháy rừng đã được xác nhận công khai.">'
+  : '<title>FireTrace · Địa bàn</title>';
+ return new Response(`<!doctype html><html lang="vi"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${metadata}
  <style>body{background:#f0f5f3;color:#173a32;margin:4vh auto;padding:0 12px;max-width:820px;font:16px/1.55 system-ui}h1{font-size:clamp(24px,5vw,38px)}section,table{background:white;border-radius:16px;padding:16px;margin:18px 0;overflow-wrap:anywhere}a,b{color:#00715c}button,select,input{border-radius:9px;padding:11px;font:inherit;border:1px solid #91aea7;margin:5px 0;max-width:100%;box-sizing:border-box}button{background:#075d4e;color:white;cursor:pointer}input,select{width:100%}table{width:100%;padding:4px;text-align:right;font-size:clamp(12px,3vw,16px)}td,th{padding:8px 3px;border-bottom:1px solid #dae8e5}td:first-child,th:first-child{text-align:left}</style>
  <main>${content}</main></html>`,{status,headers:{"content-type":"text/html;charset=utf-8","cache-control":"no-store","referrer-policy":"no-referrer","content-security-policy":"default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'; base-uri 'none'"}});
 }
@@ -105,7 +108,7 @@ async function desk(req,env,catalog){
 export async function ranger(req,env,catalog){
  try{
   if(!env?.DB||env.P1_ENABLED!=="true")throw new CaseError(503,"disabled");
-  if(new URL(req.url).pathname==="/intelligence")return req.method==="GET"?page(await intelligence(env.DB,catalog)):page("GET",405);
+  if(new URL(req.url).pathname==="/intelligence")return req.method==="GET"?page(await intelligence(env.DB,catalog),200,true):page("GET",405);
   if(!["GET","POST"].includes(req.method))return page("GET / POST",405);
   return await desk(req,env,catalog);
  }catch(e){
