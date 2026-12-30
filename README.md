@@ -10,6 +10,10 @@
 
 **Tiếng Việt** · [English](README.en.md)　|　[**Mở bản đồ**](https://chayrung.vn/) · [Gửi ghi nhận](https://chayrung.vn/ghi-nhan) · [Tra cứu vụ việc](https://chayrung.vn/vu-viec) · [Theo dõi địa bàn](https://chayrung.vn/theo-doi)
 
+[Đọc bản đồ](#đọc-bản-đồ) · [Từ quan sát đến xác minh](#từ-quan-sát-đến-xác-minh) · [Chạy trên máy](#chạy-trên-máy)
+
+> **Đọc đúng tín hiệu** · Điểm nhiệt vệ tinh chưa đủ để kết luận có cháy. Đối chiếu điểm nhiệt với thời gian quan sát, cảnh báo tại địa phương và thông tin xác minh tại hiện trường.
+
 **FireTrace** giúp người dân và kiểm lâm cùng theo dõi nguy cơ cháy rừng ở Việt Nam. Bạn có thể đối chiếu điểm nhiệt NASA FIRMS với cấp cảnh báo theo xã từ [PCCCR](https://v2.pcccr.vn/), gửi ghi nhận hiện trường và xem căn cứ xác minh từng vụ việc.
 
 [**Bản đồ nguy cơ 72 giờ**](https://chayrung.vn/?forecast=72h) · Mỗi ô hiển thị mức FWI cao nhất trong ba mốc trưa kế tiếp theo giờ Việt Nam. Chỉ hiển thị ô có đủ ba mốc dự báo. Chọn **Tắt dự báo** để quay về bản đồ và bỏ tham số forecast khỏi đường dẫn. Đây là chỉ số thời tiết tham khảo, không phải cảnh báo chính thức hay xác suất xảy ra cháy.
